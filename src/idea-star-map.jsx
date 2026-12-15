@@ -86,6 +86,11 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
   const stage = useRef(null);
   const activeId = hoveredId || selectedId;
   const selected = positions.get(selectedId)?.idea;
+  useEffect(() => {
+    if (selectedId && !positions.has(selectedId)) {
+      setView(previous => previous.selectedId === selectedId ? { ...previous, selectedId: '' } : previous);
+    }
+  }, [selectedId, positions, setView]);
   const nearby = graph.neighbors.get(selectedId) || [];
   const relations = useIdeaRelations().filter(row => row.status === 'confirmed' && positions.has(row.first_id) && positions.has(row.second_id));
   const selectedRelations = relations.filter(row => row.first_id === selectedId || row.second_id === selectedId);
@@ -123,7 +128,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     if (!hasIdeas) return;
     const element = stage.current;
     function wheel(event) {
-      if (event.target.closest('button') && !event.target.closest('.star-node')) return;
+      if (event.target?.closest?.('button') && !event.target?.closest?.('.star-node')) return;
       event.preventDefault();
       const rect = element.getBoundingClientRect();
       const ratio = mapScale(rect);
@@ -195,7 +200,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     <div className="map-stage" ref={stage} data-interactive={hasIdeas} tabIndex={hasIdeas ? 0 : undefined}
       aria-label={hasIdeas ? '星图画布，方向键平移，加减键缩放，0 键复位' : '暂无 Idea 的星空'} onKeyDown={keyboard}
       onPointerDown={event => {
-        if (!hasIdeas || event.button !== 0 || event.target.closest('button, select') || pointers.current.size >= 2) return;
+        if (!hasIdeas || event.button !== 0 || event.target?.closest?.('button, select') || pointers.current.size >= 2) return;
         if (!pointers.current.size) {
           moved.current = 0;
           event.currentTarget.focus({ preventScroll: true });
@@ -324,10 +329,11 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
           <button type="button" aria-label="放大" title="放大 (+)" disabled={camera.scale >= maxZoom}
             onClick={() => zoom(1.2)}><Icon name="plus" /></button>
         </>}
-        <button type="button" className="map-motion" aria-label={preferences.motion ? '暂停星空动画' : '播放星空动画'}
-          title={preferences.motion ? '暂停星空动画' : '播放星空动画'}
+        <button type="button" className="map-motion" disabled={reducedMotion}
+          aria-label={reducedMotion ? '系统已开启减弱动态效果' : preferences.motion ? '暂停星空动画' : '播放星空动画'}
+          title={reducedMotion ? '系统已开启减弱动态效果' : preferences.motion ? '暂停星空动画' : '播放星空动画'}
           onClick={() => changePreferences({ motion: !preferences.motion })}>
-          <Icon name={preferences.motion ? 'pause' : 'play'} />
+          <Icon name={preferences.motion && !reducedMotion ? 'pause' : 'play'} />
         </button>
       </div>
     </div>

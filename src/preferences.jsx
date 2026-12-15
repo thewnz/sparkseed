@@ -114,6 +114,18 @@ function AppearanceSettings({ appearance }) {
       </div>
     </fieldset>
 
+    <fieldset disabled={busy} className="preference-group">
+      <legend>界面材质</legend>
+      <label className="weight-control glass-material-toggle">
+        <div>
+          <strong>通透纸面玻璃材质</strong>
+          <p className="muted">为顶栏、侧栏、悬浮窗、PDF 跳页胶囊与星图 HUD 启用克制磨砂玻璃与镜面微边；正文与画布始终保持绝对锐利。</p>
+        </div>
+        <input type="checkbox" role="switch" checked={appearance.glass !== false}
+          onChange={event => void change({ glass: event.target.checked })} />
+      </label>
+    </fieldset>
+
     <fieldset disabled={busy} className="preference-group typography-settings">
       <legend>字体与阅读尺度</legend>
       <div className="typography-controls">
@@ -165,23 +177,72 @@ function AppearanceSettings({ appearance }) {
 
 const customTemplates = {
   custom: [
-    { label: 'Ollama 本地', base: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:14b' },
-    { label: 'LM Studio', base: 'http://127.0.0.1:1234/v1', model: 'local-model' },
-    { label: 'vLLM 本地', base: 'http://127.0.0.1:8000/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
-    { label: 'OneAPI / 聚合网关', base: 'https://api.example.com/v1', model: 'gpt-4o' },
+    { label: 'Ollama 本地', base: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:14b', protocol: 'openai' },
+    { label: 'LM Studio', base: 'http://127.0.0.1:1234/v1', model: 'local-model', protocol: 'openai' },
+    { label: 'vLLM 本地', base: 'http://127.0.0.1:8000/v1', model: 'Qwen/Qwen2.5-7B-Instruct', protocol: 'openai' },
+    { label: 'SiliconFlow', base: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', protocol: 'openai' },
+    { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o', protocol: 'openai' },
+    { label: 'Kimi / Moonshot', base: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', protocol: 'openai' },
+    { label: 'OneAPI / 聚合网关', base: 'https://api.example.com/v1', model: 'gpt-4o', protocol: 'openai' },
   ],
   'custom-anthropic': [
-    { label: 'DeepSeek Anthropic', base: 'https://api.deepseek.com/anthropic', model: 'deepseek-chat' },
-    { label: '智谱 GLM Anthropic', base: 'https://open.bigmodel.cn/api/anthropic', model: 'glm-4-plus' },
-    { label: 'MiniMax Anthropic', base: 'https://api.minimaxi.com/anthropic', model: 'MiniMax-Text-01' },
+    { label: 'DeepSeek Anthropic', base: 'https://api.deepseek.com/anthropic', model: 'deepseek-chat', protocol: 'anthropic' },
+    { label: '智谱 GLM Anthropic', base: 'https://open.bigmodel.cn/api/anthropic', model: 'glm-4-plus', protocol: 'anthropic' },
+    { label: 'MiniMax Anthropic', base: 'https://api.minimaxi.com/anthropic', model: 'MiniMax-Text-01', protocol: 'anthropic' },
   ],
 };
 
-function ApiForm({ entry, save, close }) {
-  const [form, setForm] = useState({ base: entry.base, model: entry.model, key: '', clearKey: false });
+function NewCustomApiForm({ save, close }) {
+  const [form, setForm] = useState({ label: '', protocol: 'openai', base: '', model: '', key: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const templates = customTemplates[entry.id] || [];
+  const field = key => ({ value: form[key], onChange: event => setForm(prev => ({ ...prev, [key]: event.target.value })) });
+  return <form className="api-form" onSubmit={async event => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try { await api.addCustomApi(form); await save(); }
+    catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }}>
+    <h3>添加自定义模型服务</h3>
+    <p className="muted">可自由添加任意 OpenAI 或 Anthropic 兼容服务（支持 SiliconFlow、OpenRouter、Kimi、Ollama、vLLM、OneAPI 或校内自建服务）。</p>
+    <div className="api-chips" aria-label="快捷服务模板">
+      {customTemplates.custom.map(item => <button key={item.label} type="button" className="api-chip"
+        onClick={() => setForm(prev => ({ ...prev, label: prev.label || item.label, base: item.base, model: item.model, protocol: item.protocol }))}>
+        {item.label}
+      </button>)}
+    </div>
+    <label>服务名称<input required maxLength={60} autoFocus placeholder="例如：硅基流动 / 本地 Ollama / 课题组中转" {...field('label')} /></label>
+    <label>接口协议
+      <select {...field('protocol')}>
+        <option value="openai">OpenAI 兼容（/chat/completions）</option>
+        <option value="anthropic">Anthropic 兼容（/messages）</option>
+      </select>
+    </label>
+    <label>API Base URL<input type="url" required placeholder="https://api.example.com/v1" {...field('base')} /></label>
+    <label>默认模型 ID<input required placeholder="例如 deepseek-chat / qwen2.5:14b" {...field('model')} /></label>
+    <label>API Key<input type="password" autoComplete="off" placeholder="输入 API Key（本机免密服务可留空）" {...field('key')} /></label>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="actions">
+      <button type="button" className="quiet" disabled={busy} onClick={close}>取消</button>
+      <button className="primary" disabled={busy}>{busy ? '正在添加…' : '添加并保存'}</button>
+    </div>
+  </form>;
+}
+
+function ApiForm({ entry, save, close }) {
+  const [form, setForm] = useState({
+    label: entry.label,
+    protocol: entry.protocol || 'openai',
+    base: entry.base,
+    model: entry.model,
+    key: '',
+    clearKey: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const templates = customTemplates[entry.id] || (entry.custom ? customTemplates.custom : []);
   function field(key) {
     return { value: form[key], onChange: event => setForm(previous => ({ ...previous, [key]: event.target.value })) };
   }
@@ -194,19 +255,35 @@ function ApiForm({ entry, save, close }) {
     finally { setBusy(false); }
   }}>
     <h3>配置 {entry.label}</h3>
-    {entry.preset
-      ? <p className="muted">已预填官方接口地址与推荐模型，填入 API Key 即可使用；地址与模型支持自定义修改。</p>
-      : <p className="muted">可填写任意 {entry.id === 'custom-anthropic' ? 'Anthropic' : 'OpenAI'} 兼容网关或本机服务地址（本机支持 http://127.0.0.1，免密钥服务可留空 API Key）。</p>}
+    {entry.campus
+      ? <div className="campus-network-hint" role="note">
+          <Icon name="shield" />
+          <p>{entry.hint || '需连接校园网或校园 VPN 后使用。地址、模型与密钥均已预留，软件不会在未配置前自动探测。'}</p>
+        </div>
+      : entry.preset
+        ? <p className="muted">已预填官方接口地址与推荐模型，填入 API Key 即可使用；地址与模型支持自定义修改。</p>
+        : <p className="muted">可填写任意 {(entry.protocol === 'anthropic' || entry.id === 'custom-anthropic') ? 'Anthropic' : 'OpenAI'} 兼容网关或本机服务地址（本机与校园内网支持 HTTP，免密钥服务可留空 API Key）。</p>}
+    {entry.custom && <>
+      <label>服务名称<input required maxLength={60} {...field('label')} /></label>
+      <label>接口协议
+        <select {...field('protocol')}>
+          <option value="openai">OpenAI 兼容（/chat/completions）</option>
+          <option value="anthropic">Anthropic 兼容（/messages）</option>
+        </select>
+      </label>
+    </>}
     {templates.length > 0 && <div className="api-chips" aria-label="常用地址模板">
       {templates.map(item => <button key={item.label} type="button" className="api-chip"
         onClick={() => setForm(previous => ({ ...previous, base: item.base, model: item.model }))}>
         {item.label}
       </button>)}
     </div>}
-    <label>API Base URL<input type="url" autoFocus={!entry.preset} required placeholder="https://api.example.com/v1" {...field('base')} /></label>
-    <label>默认模型 ID<input required placeholder="例如 gpt-4.1" {...field('model')} /></label>
-    <label>API Key<input type="password" autoComplete="off" disabled={form.clearKey} autoFocus={entry.preset && !entry.hasKey}
-      placeholder={entry.hasKey ? '密钥已加密存储，留空则继续沿用' : (entry.preset ? '输入服务商提供的 API Key' : '输入 API Key（本机 Ollama/vLLM 可留空）')} {...field('key')} /></label>
+    <label>API Base URL<input type="url" autoFocus={!entry.base} required
+      placeholder={entry.placeholderBase || 'https://api.example.com/v1'} {...field('base')} /></label>
+    <label>默认模型 ID<input required
+      placeholder={entry.placeholderModel || '例如 gpt-4.1'} {...field('model')} /></label>
+    <label>API Key<input type="password" autoComplete="off" disabled={form.clearKey} autoFocus={Boolean(entry.base) && !entry.hasKey}
+      placeholder={entry.hasKey ? '密钥已加密存储，留空则继续沿用' : entry.campus ? '接入校园网后填入 Token鲨 分配的 API Key' : (entry.preset ? '输入服务商提供的 API Key' : '输入 API Key（本机 Ollama/vLLM 可留空）')} {...field('key')} /></label>
     {entry.hasKey && <label className="choice"><input type="checkbox" checked={form.clearKey}
       onChange={event => setForm({ ...form, clearKey: event.target.checked, key: '' })} />移除已保存的 API Key</label>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -230,13 +307,15 @@ function ApiModelForm({ entry, save, close }) {
   const [models, setModels] = useState([]);
   const [recommended, setRecommended] = useState('');
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !entry.campus);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    if (entry.campus && reloadKey === 0) return;
     let active = true;
     setLoading(true);
+    setError('');
     void api.listApiModels(entry.id).then(result => {
       if (!active) return;
       const list = Array.isArray(result) ? result : result?.models || [];
@@ -244,10 +323,10 @@ function ApiModelForm({ entry, save, close }) {
       setModels([...new Set(list)]);
       setRecommended(top);
       setModel(current => current && current.trim() ? current : top);
-    }, () => { if (active) setError('无法在线拉取模型列表，可直接输入模型 ID。'); })
+    }, () => { if (active) setError(entry.campus ? '校园网未连通或接口未返回列表，请直接输入模型 ID。' : '无法在线拉取模型列表，可直接输入模型 ID。'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [entry.id, reloadKey]);
+  }, [entry.id, entry.campus, reloadKey]);
 
   const choices = models.length ? models : modelPresets;
 
@@ -265,7 +344,7 @@ function ApiModelForm({ entry, save, close }) {
     <div className="actions">
       <button type="button" className="quiet" disabled={busy || loading}
         onClick={() => setReloadKey(value => value + 1)}>
-        <Icon name="refresh" />{loading ? '正在拉取模型列表…' : '刷新官方模型列表'}
+        <Icon name="refresh" />{loading ? '正在拉取模型列表…' : entry.campus ? '在校园网中拉取模型列表' : '刷新官方模型列表'}
       </button>
     </div>
     {recommended && <p className="muted">官方主推：{recommended}</p>}
@@ -327,7 +406,7 @@ function CliModelForm({ entry, save, close }) {
 }
 
 function ConnectionCard({ entry, primary, local, pending, onTest, onStop, onDefault, onEdit, onModel }) {
-  const available = local ? entry.installed : entry.preset ? Boolean(entry.base) && entry.hasKey : Boolean(entry.base);
+  const available = local ? entry.installed : Boolean(entry.ready);
   const testing = pending || entry.test?.status === 'running';
   const status = testing ? '连接诊断中…' : !available ? local ? '未检测到本机 CLI' : '尚未配置' :
     entry.test?.status === 'ready' ? '连接就绪' : entry.test?.status === 'failed' ? '部分检测未通过' :
@@ -366,6 +445,7 @@ function ConnectionCard({ entry, primary, local, pending, onTest, onStop, onDefa
 
 function AgentSettings({ data, reload }) {
   const [editing, setEditing] = useState('');
+  const [addingCustom, setAddingCustom] = useState(false);
   const [modelEditing, setModelEditing] = useState('');
   const [pending, setPending] = useState({});
   const [error, setError] = useState('');
@@ -374,14 +454,15 @@ function AgentSettings({ data, reload }) {
   const entry = data.entries.find(item => item.id === editing);
   const modelEntry = data.entries.find(item => item.id === modelEditing);
   const isLocal = item => !item.api;
+  const userCustomIds = data.entries.filter(item => item.custom).map(item => item.id);
 
   const apiGroups = [
-    { label: '国际模型', ids: ['openai', 'anthropic', 'gemini', 'xai', 'mistral', 'groq', 'together', 'perplexity', 'openrouter'] },
-    { label: '国内模型', ids: ['deepseek', 'kimi-api', 'qwen', 'zhipu', 'doubao', 'minimax', 'siliconflow', 'stepfun', 'yi', 'qianfan', 'spark'] },
-    { label: '自建与协议兼容', ids: ['custom', 'custom-anthropic'] },
+    { label: '校园网接入', ids: ['ahau-tokenshark'] },
+    { label: '主流大模型', ids: ['openai', 'anthropic', 'gemini', 'deepseek', 'qwen', 'zhipu'] },
+    { label: '自定义与本地服务', ids: ['custom', 'custom-anthropic', ...userCustomIds] },
   ];
 
-  const configuredApi = data.entries.filter(item => item.api && (item.hasKey || (!item.preset && Boolean(item.base))));
+  const configuredApi = data.entries.filter(item => item.api && Boolean(item.ready));
   const statusText = item => pending[item.id] || item.test?.status === 'running' ? '测试中…'
     : item.test?.status === 'ready' ? '连接可用' : item.test?.status === 'failed' ? '部分未通过'
     : item.test?.status === 'cancelled' ? '测试已停止' : '已配置 · 待测试';
@@ -452,16 +533,27 @@ function AgentSettings({ data, reload }) {
             <span className="api-picker-label">{group.label}</span>
             <div className="api-chips">
               {group.ids.map(id => data.entries.find(item => item.id === id)).filter(Boolean).map(item => (
-                <button key={item.id} type="button" className="api-chip" data-active={editing === item.id || undefined}
-                  data-configured={(item.hasKey || (!item.preset && Boolean(item.base))) || undefined}
-                  onClick={() => setEditing(editing === item.id ? '' : item.id)}>
-                  {item.label}{(item.hasKey || (!item.preset && Boolean(item.base))) && <i aria-hidden="true" />}
+                <button key={item.id} type="button" className={item.campus ? 'api-chip campus-chip' : 'api-chip'}
+                  data-active={editing === item.id || undefined}
+                  data-configured={Boolean(item.ready) || undefined}
+                  title={item.hint || undefined}
+                  onClick={() => { setAddingCustom(false); setEditing(editing === item.id ? '' : item.id); }}>
+                  {item.label}{item.campus && !item.ready && <em className="campus-slot-badge">预留位</em>}{Boolean(item.ready) && <i aria-hidden="true" />}
                 </button>
               ))}
+              {group.label === '自定义与本地服务' && (
+                <button type="button" className="api-chip" data-active={addingCustom || undefined}
+                  onClick={() => { setEditing(''); setAddingCustom(v => !v); }}>
+                  + 添加自定义服务
+                </button>
+              )}
             </div>
           </div>
         ))}
       </div>
+
+      {addingCustom && <NewCustomApiForm close={() => setAddingCustom(false)}
+        save={async () => { await reload(); setAddingCustom(false); }} />}
 
       {entry && !isLocal(entry) && <ApiForm key={entry.id} entry={entry} close={() => setEditing('')}
         save={async () => { await reload(); setEditing(''); }} />}
@@ -479,7 +571,12 @@ function AgentSettings({ data, reload }) {
                 : <button className="quiet" onClick={() => void test(item.id)}>测试</button>}
               {data.provider !== item.id && <button className="quiet" disabled={switching} onClick={() => void choose(item.id)}>设为默认</button>}
               <button className="quiet" onClick={() => setModelEditing(item.id)}>模型</button>
-              <button className="quiet" onClick={() => setEditing(item.id)}>编辑</button>
+              <button className="quiet" onClick={() => { setAddingCustom(false); setEditing(item.id); }}>编辑</button>
+              {item.custom && <button className="quiet" onClick={async () => {
+                setError('');
+                try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); await reload(); }
+                catch (err) { setError(errorText(err)); }
+              }}>删除</button>}
             </span>
           </div>
         ))}
@@ -672,9 +769,11 @@ export function Preferences({
           : section === 'general' ? <GeneralSettings data={data} reload={reload} />
           : section === 'research' ? <ResearchProfileSettings drafts={researchDrafts} setDrafts={setResearchDrafts} openIdea={openIdea} />
           : section === 'tools' ? <ResearchTools onUse={onUseSource} />
-          : section === 'skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft} provider={data.provider} />
+          : section === 'skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft} provider={data.provider}
+              onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
           : section === 'studio-skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft}
-              provider={data.provider} initialScope="studio" />
+              provider={data.provider} initialScope="studio"
+              onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
           : section === 'automation' ? <AutomationSettings />
           : <AgentSettings data={data} reload={reload} />}
       </div>

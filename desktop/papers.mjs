@@ -39,18 +39,23 @@ export function createPaperQueue(papers, directory, notify) {
   let worker;
   let stopped = false;
 
+  const safeNotify = id => {
+    try { notify?.(id); } catch {}
+  };
+
   function run() {
     if (worker || stopped) return;
-    const job = papers.next();
+    let job;
+    try { job = papers.next(); } catch { return; }
     if (!job) return;
-    papers.begin(job.id);
-    notify();
+    try { papers.begin(job.id); } catch { return; }
+    safeNotify();
     try {
       worker = new Worker(process.env.SPARKSEED_PDF_WORKER || new URL('./pdf-worker.mjs', import.meta.url),
         { execArgv: [], workerData: paperPath(directory, job.id) });
     } catch {
-      papers.finish(job.id, 'failed', '无法启动 PDF 解析器。');
-      notify(job.id);
+      try { papers.finish(job.id, 'failed', '无法启动 PDF 解析器。'); } catch {}
+      safeNotify(job.id);
       queueMicrotask(run);
       return;
     }
@@ -59,30 +64,35 @@ export function createPaperQueue(papers, directory, notify) {
     let failure = '';
     const timer = setTimeout(() => {
       failure = 'PDF 解析超时，可重试或打开原文件。';
-      void current.terminate();
+      void current.terminate().catch(() => {});
     }, 120000);
     current.on('message', message => {
       if (stopped || failure) return;
+      let metadataUpdated = false;
       try {
-        if (message.type === 'metadata') { papers.metadata(job.id, message); notify(); }
+        if (message.type === 'metadata') { papers.metadata(job.id, message); metadataUpdated = true; }
         if (message.type === 'page') papers.addPage(job.id, message.page, message.text);
         if (message.type === 'result') outcome = message.status;
         if (message.type === 'error') failure = message.message;
       } catch {
         failure = '保存 PDF 提取内容失败，可以重试。';
-        void current.terminate();
+        void current.terminate().catch(() => {});
       }
+      if (metadataUpdated) safeNotify();
     });
     current.once('error', () => { failure ||= 'PDF 解析进程异常退出。'; });
     current.once('exit', code => {
       clearTimeout(timer);
       worker = null;
       if (stopped) return;
-      if (code === 0 && outcome && !failure) papers.finish(job.id, outcome);
-      else papers.finish(job.id, 'failed', failure || 'PDF 解析中断，可以重试。');
-      notify(job.id);
-      run();
+      try {
+        if (code === 0 && outcome && !failure) papers.finish(job.id, outcome);
+        else papers.finish(job.id, 'failed', failure || 'PDF 解析中断，可以重试。');
+        safeNotify(job.id);
+      } catch {} finally {
+        if (!stopped) run();
+      }
     });
   }
-  return { run, stop() { stopped = true; if (worker) void worker.terminate(); } };
+  return { run, stop() { stopped = true; if (worker) void worker.terminate().catch(() => {}); } };
 }

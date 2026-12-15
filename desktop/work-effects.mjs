@@ -56,11 +56,23 @@ export class WorkEffects {
 
   dispatch() {
     if (!this.started || this.stopped) return;
-    for (const [kind, handler] of this.handlers) {
-      const running = [...this.tasks].filter(task => task.kind === kind);
-      const room = handler.limit() - running.length;
-      if (room <= 0) continue;
-      for (const row of this.work.effects.due(kind, room)) this.run(kind, handler, row);
+    try {
+      for (const [kind, handler] of this.handlers) {
+        const running = [...this.tasks].filter(task => task.kind === kind);
+        const room = handler.limit() - running.length;
+        if (room <= 0) continue;
+        const activeKeys = new Set(running.map(task => task.key));
+        const candidates = this.work.effects.due(kind, room + activeKeys.size);
+        let launched = 0;
+        for (const row of candidates) {
+          if (activeKeys.has(row.key)) continue;
+          this.run(kind, handler, row);
+          activeKeys.add(row.key);
+          if (++launched >= room) break;
+        }
+      }
+    } catch {
+      // Keep periodic timer alive if SQLite is transiently busy or closing.
     }
   }
 
@@ -74,15 +86,18 @@ export class WorkEffects {
   async attempt(kind, handler, row) {
     try {
       await handler.run(row.payload, row.key);
+      if (this.stopped) return;
       this.work.effects.complete(kind, row.key);
     } catch (error) {
       if (this.stopped) return;
-      if (error instanceof Later) {
-        this.work.effects.reschedule(kind, row.key, this.now() + handler.retry[0]);
-      } else {
-        const delay = Math.min(handler.retry[1], handler.retry[0] * 2 ** Math.min(row.attempts || 0, 16));
-        this.work.effects.fail(kind, row.key, error, this.now() + delay);
-      }
+      try {
+        if (error instanceof Later) {
+          this.work.effects.reschedule(kind, row.key, this.now() + handler.retry[0]);
+        } else {
+          const delay = Math.min(handler.retry[1], handler.retry[0] * 2 ** Math.min(row.attempts || 0, 16));
+          this.work.effects.fail(kind, row.key, error, this.now() + delay);
+        }
+      } catch {}
     }
   }
 }

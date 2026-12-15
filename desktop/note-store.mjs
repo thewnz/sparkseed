@@ -50,22 +50,26 @@ export function createNoteStore(db) {
     get(id) {
       return decode(db.prepare('SELECT * FROM notes WHERE id = ?').get(id));
     },
-    save(input = {}) {
+    save(rawInput = {}) {
+      const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
       const title = titleFrom(input.title, input.text);
       const html = cleanText(input.html, 100_000);
-      const text = cleanText(input.text, 32_000);
-      const sourceType = sourceTypes.has(input.sourceType) ? input.sourceType : 'manual';
-      const sourceId = cleanText(input.sourceId, 80);
+      const text = cleanText(input.text, 100_000);
       const tags = [...new Set((Array.isArray(input.tags) ? input.tags : [])
-        .map(tag => String(tag).trim().slice(0, 30)).filter(Boolean))].slice(0, 12);
+        .map(tag => String(tag).trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
       const now = new Date().toISOString();
       if (input.id) {
-        if (!db.prepare('SELECT id FROM notes WHERE id = ?').get(input.id)) throw new Error('笔记不存在。');
+        const existing = db.prepare('SELECT id, source_type, source_id FROM notes WHERE id = ?').get(input.id);
+        if (!existing) throw new Error('笔记不存在。');
+        const sourceType = sourceTypes.has(input.sourceType) ? input.sourceType : existing.source_type;
+        const sourceId = input.sourceId !== undefined ? cleanText(input.sourceId, 80) : existing.source_id;
         db.prepare(`UPDATE notes SET title = ?, html = ?, text = ?, source_type = ?, source_id = ?,
           tags = ?, updated = ? WHERE id = ?`)
           .run(title, html, text, sourceType, sourceId, JSON.stringify(tags), now, input.id);
         return this.get(input.id);
       }
+      const sourceType = sourceTypes.has(input.sourceType) ? input.sourceType : 'manual';
+      const sourceId = cleanText(input.sourceId, 80);
       const id = randomUUID();
       db.prepare(`INSERT INTO notes (id, title, html, text, source_type, source_id, tags, created, updated)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)

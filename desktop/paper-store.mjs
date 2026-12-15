@@ -28,6 +28,11 @@ export function createPaperStore(db) {
       paper_id TEXT NOT NULL, page INTEGER NOT NULL, source_key TEXT NOT NULL, text TEXT NOT NULL,
       PRIMARY KEY (paper_id, page, source_key)
     );
+    CREATE TABLE IF NOT EXISTS paper_block_translations (
+      paper_id TEXT NOT NULL, page INTEGER NOT NULL, block_id TEXT NOT NULL,
+      source_hash TEXT NOT NULL, text TEXT NOT NULL, updated TEXT NOT NULL,
+      PRIMARY KEY (paper_id, page, block_id)
+    );
     CREATE TABLE IF NOT EXISTS paper_categories (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT,
       color TEXT NOT NULL DEFAULT '', created TEXT NOT NULL
@@ -90,6 +95,9 @@ export function createPaperStore(db) {
     );
     UPDATE papers SET status = 'queued' WHERE status = 'running';
   `);
+  if (!db.prepare('PRAGMA table_info(paper_annotations)').all().some(column => column.name === 'target')) {
+    db.exec("ALTER TABLE paper_annotations ADD COLUMN target TEXT NOT NULL DEFAULT 'source'");
+  }
   const columns = [
     ['doi', "TEXT NOT NULL DEFAULT ''"], ['arxiv_id', "TEXT NOT NULL DEFAULT ''"],
     ['year', 'INTEGER'], ['venue', "TEXT NOT NULL DEFAULT ''"],
@@ -124,6 +132,8 @@ export function createPaperStore(db) {
     byHash: hash => db.prepare('SELECT id FROM papers WHERE sha256 = ?').get(hash),
     byDoi: doi => /^10\.\d{4,9}\/\S+$/.test(doi || '')
       ? db.prepare('SELECT * FROM papers WHERE lower(doi) = lower(?)').get(doi) : undefined,
+    byArxiv: arxiv => arxiv
+      ? db.prepare('SELECT * FROM papers WHERE lower(arxiv_id) = lower(?)').get(arxiv) : undefined,
     list: () => withCategories(db.prepare(selectList + ' ORDER BY imported DESC, rowid DESC').all()),
     next: () => db.prepare("SELECT id FROM papers WHERE status = 'queued' ORDER BY imported, rowid LIMIT 1").get(),
     create({ id, hash, filename, title }) {
@@ -175,8 +185,32 @@ export function createPaperStore(db) {
     },
     saveJournalRating(id, value) {
       if (!this.get(id)) throw new Error('论文不存在。');
+      const normalized = value && typeof value === 'object' ? {
+        venue: cleanText(value.venue, 300),
+        source: cleanText(value.source, 60),
+        fetchedAt: cleanText(value.fetchedAt, 60),
+        rank: cleanText(value.rank, 120),
+        quartile: cleanText(value.quartile, 60),
+        impactFactor: value.impactFactor ?? null,
+        tags: Array.isArray(value.tags) ? value.tags.slice(0, 20).map(t => cleanText(String(t), 80)) : undefined,
+        raw: typeof value.raw === 'object' && value.raw !== null ? undefined : cleanText(value.raw, 500),
+        ...Object.fromEntries(Object.entries(value)
+          .filter(([k]) => !['raw'].includes(k))
+          .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 600) : v])),
+      } : {};
+      let serialized = JSON.stringify(normalized);
+      if (serialized.length > 12000) {
+        serialized = JSON.stringify({
+          venue: cleanText(value?.venue, 300),
+          source: cleanText(value?.source, 60),
+          fetchedAt: cleanText(value?.fetchedAt, 60),
+          rank: cleanText(value?.rank, 120),
+          quartile: cleanText(value?.quartile, 60),
+          impactFactor: value?.impactFactor ?? null,
+        });
+      }
       db.prepare('UPDATE papers SET journal_rating = ?, journal_rating_at = ? WHERE id = ?')
-        .run(JSON.stringify(value).slice(0, 12000), new Date().toISOString(), id);
+        .run(serialized, new Date().toISOString(), id);
     },
     categories: {
       list() {
@@ -194,7 +228,9 @@ export function createPaperStore(db) {
         if (id) {
           if (!db.prepare('SELECT id FROM paper_categories WHERE id = ?').get(id)) throw new Error('分类不存在。');
           let walk = parent;
-          while (walk) {
+          const visited = new Set();
+          while (walk && !visited.has(walk.id)) {
+            visited.add(walk.id);
             if (walk.id === id) throw new Error('不能移动到自己的子分类。');
             walk = walk.parent_id ? db.prepare('SELECT id, parent_id FROM paper_categories WHERE id = ?').get(walk.parent_id) : null;
           }
@@ -224,12 +260,12 @@ export function createPaperStore(db) {
           }
         }
         const marks = ids.map(() => '?').join(',');
-        db.exec('BEGIN');
+        db.exec('BEGIN IMMEDIATE');
         try {
           db.prepare(`DELETE FROM paper_category_links WHERE category_id IN (${marks})`).run(...ids);
           db.prepare(`DELETE FROM paper_categories WHERE id IN (${marks})`).run(...ids);
           db.exec('COMMIT');
-        } catch (error) { db.exec('ROLLBACK'); throw error; }
+        } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
         return this.list();
       },
       assign(paperId, categoryId, assigned) {
@@ -250,6 +286,7 @@ export function createPaperStore(db) {
             id: row.id, paperId: row.paper_id, kind: row.kind, page: row.page, color: row.color,
             quote: row.quote, prefix: row.prefix, suffix: row.suffix,
             rects: safeJson(row.rects, []), note: row.note, tags: safeJson(row.tags, []),
+            target: row.target === 'translation' ? 'translation' : 'source',
             created: row.created, updated: row.updated,
           }));
       },
@@ -271,23 +308,24 @@ export function createPaperStore(db) {
         const color = /^#[0-9a-f]{6}$/i.test(input.color || '') ? input.color : '';
         const prefix = String(input.prefix || '').slice(0, 120);
         const suffix = String(input.suffix || '').slice(0, 120);
+        const target = input.target === 'translation' ? 'translation' : 'source';
         const now = new Date().toISOString();
         let savedId = input.id;
         if (savedId) {
-          if (!db.prepare('SELECT id FROM paper_annotations WHERE id = ? AND paper_id = ?').get(savedId, paperId)) {
+          if (!db.prepare('SELECT id FROM paper_annotations WHERE id = ? AND paper_id = ? AND deleted_at IS NULL').get(savedId, paperId)) {
             throw new Error('批注不存在。');
           }
           db.prepare(`UPDATE paper_annotations SET kind = ?, page = ?, color = ?, quote = ?, prefix = ?,
-            suffix = ?, rects = ?, note = ?, tags = ?, updated = ? WHERE id = ?`)
+            suffix = ?, rects = ?, note = ?, tags = ?, target = ?, updated = ? WHERE id = ?`)
             .run(kind, page, color, quote || '第 ' + page + ' 页', prefix, suffix,
-              JSON.stringify(rects), note, JSON.stringify(tags), now, savedId);
+              JSON.stringify(rects), note, JSON.stringify(tags), target, now, savedId);
         } else {
           savedId = randomUUID();
           db.prepare(`INSERT INTO paper_annotations
-            (id, paper_id, kind, page, color, quote, prefix, suffix, rects, note, tags, created, updated)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            (id, paper_id, kind, page, color, quote, prefix, suffix, rects, note, tags, target, created, updated)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
             .run(savedId, paperId, kind, page, color, quote || '第 ' + page + ' 页', prefix, suffix,
-              JSON.stringify(rects), note, JSON.stringify(tags), now, now);
+              JSON.stringify(rects), note, JSON.stringify(tags), target, now, now);
         }
         return this.list(paperId).find(row => row.id === savedId);
       },
@@ -481,7 +519,7 @@ export function createPaperStore(db) {
           }
         };
         const errors = (Array.isArray(graph.errors) ? graph.errors : []).join('\n').slice(0, 2000);
-        db.exec('BEGIN');
+        db.exec('BEGIN IMMEDIATE');
         try {
           db.prepare('DELETE FROM citation_edges WHERE paper_id = ?').run(paperId);
           write((graph.references || []).map(row => ({ ...row, direction: 'references' })));
@@ -496,14 +534,14 @@ export function createPaperStore(db) {
             .run(paperId, now, now, cleanText(graph.referenceSource, 60), cleanText(graph.citationSource, 60),
               errors, errors);
           db.exec('COMMIT');
-        } catch (error) { db.exec('ROLLBACK'); throw error; }
+        } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
         return this.get(paperId);
       },
       coCited() {
         return db.prepare(`SELECT work_key, title, author, year, venue, doi, arxiv_id, url, pdf_url,
           abstract, MAX(citation_count) AS citation_count, COUNT(DISTINCT paper_id) AS shared,
           GROUP_CONCAT(DISTINCT paper_id) AS paper_ids
-          FROM citation_edges WHERE direction = 'reference' GROUP BY work_key
+          FROM citation_edges WHERE direction = 'references' GROUP BY work_key
           HAVING COUNT(DISTINCT paper_id) > 1 ORDER BY shared DESC, citation_count DESC LIMIT 100`).all()
           .map(row => ({
             key: row.work_key, title: row.title, author: row.author, year: row.year, venue: row.venue,
@@ -516,16 +554,23 @@ export function createPaperStore(db) {
       get(key) {
         const row = db.prepare('SELECT * FROM paper_comparisons WHERE paper_ids = ?').get(key);
         if (!row) return null;
-        return { paperIds: row.paper_ids.split('|'), rows: safeJson(row.rows, []),
+        const parsed = safeJson(row.rows, null);
+        const rows = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.rows) ? parsed.rows : []);
+        const order = !Array.isArray(parsed) && Array.isArray(parsed?.paperIds) && parsed.paperIds.length
+          ? parsed.paperIds
+          : row.paper_ids.split('|');
+        return { paperIds: order, rows,
           generated: Boolean(row.generated), model: row.model, updated: row.updated };
       },
       save(key, paperIds, rows, { generated = false, model = '' } = {}) {
         if (!key) throw new Error('请先选择要比较的论文。');
         const now = new Date().toISOString();
+        const storedIds = Array.isArray(paperIds) && paperIds.length ? paperIds : key.split('|');
+        const payload = { paperIds: storedIds, rows: Array.isArray(rows) ? rows : [] };
         db.prepare(`INSERT INTO paper_comparisons (paper_ids, rows, generated, model, created, updated)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(paper_ids) DO UPDATE SET rows=excluded.rows,
             generated=excluded.generated, model=excluded.model, updated=excluded.updated`)
-          .run(key, JSON.stringify(Array.isArray(rows) ? rows : []),
+          .run(key, JSON.stringify(payload),
             generated ? 1 : 0, cleanText(model, 120), now, now);
         return this.get(key);
       },
@@ -539,13 +584,45 @@ export function createPaperStore(db) {
         .run(metadata.title, metadata.author, metadata.pages, id);
     },
     addPage(id, page, text) {
-      db.prepare('INSERT INTO paper_pages (paper_id, page, text) VALUES (?, ?, ?)').run(id, page, text);
+      db.prepare('INSERT OR REPLACE INTO paper_pages (paper_id, page, text) VALUES (?, ?, ?)').run(id, page, text);
     },
     page: (id, page) => db.prepare('SELECT page, text FROM paper_pages WHERE paper_id = ? AND page = ?').get(id, page),
     translation: (id, page, key) => db.prepare('SELECT text FROM paper_translations WHERE paper_id = ? AND page = ? AND source_key = ?').get(id, page, key)?.text,
+    translationsAll(id) {
+      const pages = db.prepare('SELECT page, text FROM paper_pages WHERE paper_id = ? ORDER BY page').all(id);
+      const rows = db.prepare('SELECT page, text FROM paper_translations WHERE paper_id = ? ORDER BY page, rowid DESC').all(id);
+      const result = {};
+      for (const row of rows) {
+        const text = row.text || '';
+        if (!result[row.page] || text.length > result[row.page].length) {
+          result[row.page] = text;
+        }
+      }
+      return { pageCount: pages.length, translations: result };
+    },
     saveTranslation(id, page, key, text) {
       db.prepare('INSERT INTO paper_translations (paper_id, page, source_key, text) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
         .run(id, page, key, text);
+    },
+    blockTranslations: {
+      list(id) {
+        const rows = db.prepare('SELECT page, block_id, source_hash, text FROM paper_block_translations WHERE paper_id = ? ORDER BY page, block_id').all(id);
+        const byPage = {};
+        for (const row of rows) {
+          if (!byPage[row.page]) byPage[row.page] = {};
+          byPage[row.page][row.block_id] = { text: row.text, sourceHash: row.source_hash };
+        }
+        return byPage;
+      },
+      get(id, page, blockId) {
+        return db.prepare('SELECT text, source_hash FROM paper_block_translations WHERE paper_id = ? AND page = ? AND block_id = ?').get(id, page, blockId);
+      },
+      save(id, page, blockId, sourceHash, text) {
+        db.prepare(`INSERT INTO paper_block_translations (paper_id, page, block_id, source_hash, text, updated)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(paper_id, page, block_id) DO UPDATE SET source_hash = excluded.source_hash, text = excluded.text, updated = excluded.updated`)
+          .run(id, page, blockId, sourceHash, text, new Date().toISOString());
+      },
     },
     search(id, query) {
       return db.prepare(`

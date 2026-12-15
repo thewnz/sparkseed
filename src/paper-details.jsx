@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
+import { BilingualReader } from './bilingual-reader.jsx';
 import { PaperAnnotations } from './paper-annotations.jsx';
 import { PaperNote } from './paper-note.jsx';
 import { DeskTriage } from './desk-triage.jsx';
@@ -46,6 +47,7 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
     try {
       const value = await api.importSearchResult({
         retry: true,
+        paperId: paper.id,
         result: {
           title: paper.title, doi: paper.doi, arxiv: paper.arxiv_id, year: paper.year, venue: paper.venue,
           abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url,
@@ -92,10 +94,28 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
   </article>;
 }
 
+function loadSavedPosition(paperId) {
+  try {
+    const raw = JSON.parse(localStorage.getItem('sparkseed:paper-pos:' + paperId) || 'null');
+    return raw && typeof raw === 'object' ? raw : null;
+  } catch { return null; }
+}
+
 function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献库', evidenceClaim, saveEvidence, evidenceLink }) {
   const { pdf, outline, error: loadError } = usePdf(paper.id);
-  const [page, setPage] = useState(Math.min(initialPage, paper.page_count || initialPage));
-  const [zoom, setZoom] = useState(1);
+  const savedPos = useRef(loadSavedPosition(paper.id));
+  const [page, setPage] = useState(() => {
+    const start = initialPage > 1 || evidenceLink ? initialPage : (savedPos.current?.page || initialPage);
+    return Math.max(1, Math.min(start, paper.page_count || start));
+  });
+  const [zoom, setZoom] = useState(() => {
+    const z = savedPos.current?.zoom;
+    return Number.isFinite(z) && z >= 0.5 && z <= 3 ? z : 1;
+  });
+  const [paperTone, setPaperTone] = useState(() => {
+    const tone = localStorage.getItem('sparkseed:pdf-paper-tone');
+    return ['original', 'warm', 'dark'].includes(tone) ? tone : 'original';
+  });
   const [content, setContent] = useState(null);
   const [selection, setSelection] = useState(null);
   const [evidenceSelection, setEvidenceSelection] = useState(null);
@@ -113,9 +133,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const [deckWidth, setDeckWidth] = useState(() => {
     const val = Number(localStorage.getItem('sparkseed:desk-deck-width'));
-    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 392;
+    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 376;
   });
   const deckDrag = useRef(null);
+  const readerRef = useRef(null);
+  const moreMenuRef = useRef(null);
   const forceOriginal = Boolean(evidenceClaim || evidenceLink);
   const [saved, setSaved] = useState(null);
   const [result, setResult] = useState(null);
@@ -124,10 +146,52 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [matches, setMatches] = useState(null);
   const [error, setError] = useState('');
   const [deckTab, setDeckTab] = useState('triage');
-  const [deckOpen, setDeckOpen] = useState(() => !evidenceClaim);
+  const [deckOpen, setDeckOpen] = useState(() => {
+    if (evidenceClaim) return false;
+    try {
+      const savedDeck = localStorage.getItem('sparkseed:desk-deck-open');
+      return savedDeck === null ? true : savedDeck === 'true';
+    } catch { return true; }
+  });
+  const [leftCollapsed, setLeftCollapsed] = useState(() => {
+    try { return localStorage.getItem('sparkseed:desk-left-collapsed') === 'true'; } catch { return false; }
+  });
   const [annotationTab, setAnnotationTab] = useState('annotations');
   const [outlineOpen, setOutlineOpen] = useState(() => localStorage.getItem('sparkseed:desk-outline-pinned') === 'true');
   const [outlinePinned, setOutlinePinned] = useState(() => localStorage.getItem('sparkseed:desk-outline-pinned') === 'true');
+
+  function setDeckOpenPersisted(nextOrFn) {
+    setDeckOpen(prev => {
+      const next = typeof nextOrFn === 'function' ? nextOrFn(prev) : nextOrFn;
+      if (!evidenceClaim) {
+        try { localStorage.setItem('sparkseed:desk-deck-open', String(next)); } catch {}
+      }
+      return next;
+    });
+  }
+
+  function toggleLeftCollapsed() {
+    setLeftCollapsed(prev => {
+      const next = !prev;
+      if (next) setOutlineOpen(false);
+      try { localStorage.setItem('sparkseed:desk-left-collapsed', String(next)); } catch {}
+      return next;
+    });
+  }
+
+  function toggleImmersiveReading() {
+    const immersive = leftCollapsed && !deckOpen;
+    if (immersive) {
+      setLeftCollapsed(false);
+      setDeckOpenPersisted(true);
+      try { localStorage.setItem('sparkseed:desk-left-collapsed', 'false'); } catch {}
+    } else {
+      setLeftCollapsed(true);
+      setOutlineOpen(false);
+      setDeckOpenPersisted(false);
+      try { localStorage.setItem('sparkseed:desk-left-collapsed', 'true'); } catch {}
+    }
+  }
   const [outlineTab, setOutlineTab] = useState('outline');
   const [readStatus, setReadStatus] = useState(paper.read_status || 'unread');
   const [favorite, setFavorite] = useState(Boolean(paper.favorite));
@@ -139,6 +203,22 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [annotations, setAnnotations] = useState([]);
   const [activeAnnotation, setActiveAnnotation] = useState('');
   const [editingAnnotation, setEditingAnnotation] = useState('');
+  const [jumpSeq, setJumpSeq] = useState(0);
+  const [jumpBackPage, setJumpBackPage] = useState(0);
+  const [blocksByPage, setBlocksByPage] = useState({});
+  const [blockTranslations, setBlockTranslations] = useState({});
+  const [busyBlockId, setBusyBlockId] = useState('');
+  const [activeBlock, setActiveBlock] = useState(null);
+  const [translationsMap, setTranslationsMap] = useState({});
+  const [syncScroll, setSyncScroll] = useState(() => {
+    try { return localStorage.getItem('sparkseed:bilingual-sync-scroll') !== 'false'; } catch { return true; }
+  });
+  const [splitRatio, setSplitRatio] = useState(() => {
+    const savedRatio = Number(localStorage.getItem('sparkseed:bilingual-split-ratio'));
+    return Number.isFinite(savedRatio) && savedRatio >= 28 && savedRatio <= 72 ? savedRatio : 50;
+  });
+  const splitDrag = useRef(null);
+  const panesRef = useRef(null);
   const [glossaryVersion, setGlossaryVersion] = useState(0);
   const [glossaryFocus, setGlossaryFocus] = useState(0);
   const active = useRef(null);
@@ -148,6 +228,18 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const ready = paper.status === 'ready' || paper.status === 'empty';
   const total = pdf?.numPages || paper.page_count || 0;
   const currentPage = content?.page === page ? content : null;
+
+  useEffect(() => {
+    try { localStorage.setItem('sparkseed:paper-pos:' + paper.id, JSON.stringify({ page, zoom })); }
+    catch { /* ignore */ }
+  }, [paper.id, page, zoom]);
+
+  useEffect(() => {
+    if (ready && (!paper.read_status || paper.read_status === 'unread')) {
+      setReadStatus('reading');
+      void api.setPaperReadStatus?.(paper.id, 'reading').catch(() => {});
+    }
+  }, [paper.id, ready]);
 
   useEffect(() => {
     let live = true;
@@ -179,6 +271,18 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   useEffect(() => {
     if (!ready) return;
     let current = true;
+    void api.listPaperTranslations?.(paper.id).then(res => {
+      if (current) {
+        if (res?.translations) setTranslationsMap(res.translations);
+        if (res?.blocks) setBlockTranslations(res.blocks);
+      }
+    }, () => {});
+    return () => { current = false; };
+  }, [paper.id, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let current = true;
     void Promise.all([
       api.getPaperPage(paper.id, page),
       api.translatePaper({ id: paper.id, page, lookup: true }),
@@ -186,23 +290,110 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       if (current) {
         setContent(row);
         setSaved(prev => (text || prev?.page !== page ? { page, text } : prev));
+        if (text) setTranslationsMap(prev => prev[page] === text ? prev : { ...prev, [page]: text });
       }
     }, err => { if (current) setError(errorText(err)); });
     return () => { current = false; };
   }, [paper.id, page, ready, Boolean(progress)]);
 
-  function go(number, annotationId = '') {
-    const target = Math.max(1, Math.min(total, number));
+  function handleScrollPageChange(nextPage) {
+    if (!nextPage || nextPage === currentPageNumber.current) return;
+    currentPageNumber.current = nextPage;
+    setPage(nextPage);
+  }
+
+  function go(number, annotationId = '', recordReturn = false) {
+    const target = Math.max(1, Math.min(total || number, number));
+    if (recordReturn && Math.abs(target - currentPageNumber.current) >= 2) {
+      setJumpBackPage(currentPageNumber.current);
+    }
+    if (active.current && active.current.scope !== 'paper' && target !== currentPageNumber.current) {
+      active.current.stopped = true;
+      if (active.current.request) void api.stopPaperTranslation(active.current.request);
+    }
     currentPageNumber.current = target;
     setPage(target);
+    setJumpSeq(seq => seq + 1);
     setSelection(null);
     setEvidenceSelection(null);
     setResult(null);
-    translationPane.current?.scrollTo(0, 0);
     if (annotationId) {
       setActiveAnnotation(annotationId);
       setDeckTab('annotations');
       setDeckOpen(true);
+    }
+  }
+
+  function handlePageBlocks(pageNumber, blocks) {
+    setBlocksByPage(prev => prev[pageNumber] === blocks ? prev : { ...prev, [pageNumber]: blocks });
+  }
+
+  async function translateBlock(pageNumber, block, force = false) {
+    if (!block?.text || busyBlockId || active.current) return;
+    setBusyBlockId(block.id);
+    setError('');
+    try {
+      const text = await api.translatePaperBlock({
+        id: paper.id,
+        page: pageNumber,
+        blockId: block.id,
+        source: block.text,
+        force,
+      });
+      if (mounted.current && text) {
+        setBlockTranslations(prev => ({
+          ...prev,
+          [pageNumber]: { ...(prev[pageNumber] || {}), [block.id]: { text } },
+        }));
+      }
+    } catch (err) {
+      if (mounted.current) setError(errorText(err));
+    } finally {
+      if (mounted.current) setBusyBlockId('');
+    }
+  }
+
+  async function translatePageBlocks(pageNumber) {
+    const blocks = (blocksByPage[pageNumber] || []).filter(b => b.kind !== 'figure' && b.text?.trim());
+    if (!blocks.length) {
+      await translate('page', undefined, pageNumber);
+      return;
+    }
+    if (active.current) return;
+    const job = { stopped: false, request: '', scope: 'page-blocks' };
+    active.current = job;
+    setError('');
+    setProgress({ scope: 'page', done: 0, total: blocks.length });
+    try {
+      for (let i = 0; i < blocks.length && !job.stopped; i++) {
+        const blk = blocks[i];
+        setBusyBlockId(blk.id);
+        job.request = crypto.randomUUID();
+        const text = await api.translatePaperBlock({
+          id: paper.id,
+          page: pageNumber,
+          blockId: blk.id,
+          source: blk.text,
+          force: false,
+          request: job.request,
+        });
+        if (!mounted.current || job.stopped) break;
+        if (text) {
+          setBlockTranslations(prev => ({
+            ...prev,
+            [pageNumber]: { ...(prev[pageNumber] || {}), [blk.id]: { text } },
+          }));
+        }
+        setProgress({ scope: 'page', done: i + 1, total: blocks.length });
+      }
+    } catch (err) {
+      if (mounted.current && !job.stopped) setError(errorText(err));
+    } finally {
+      active.current = null;
+      if (mounted.current) {
+        setBusyBlockId('');
+        setProgress(null);
+      }
     }
   }
 
@@ -219,15 +410,15 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     setProgress(previous => previous && { ...previous, stopping: true });
   }
 
-  async function translate(scope, source) {
+  async function translate(scope, source, explicitPage) {
     if (active.current) return;
-    const job = { stopped: false, request: '' };
+    const job = { stopped: false, request: '', scope };
     active.current = job;
     const range = scope === 'paper' ? total : 1;
-    const first = scope === 'paper' ? 1 : page;
+    const first = scope === 'paper' ? 1 : (explicitPage || page);
     setError('');
     setProgress({ scope, done: 0, total: range });
-    if (scope === 'selection') setResult({ page, source, text: '' });
+    if (scope === 'selection') setResult({ page: first, source, text: '' });
     try {
       for (let offset = 0; offset < range && !job.stopped; offset++) {
         const target = first + offset;
@@ -237,8 +428,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         if (scope === 'selection') {
           if (!text) throw new Error('该选区暂时无法翻译。');
           setResult(previous => previous?.page === target && previous.source === source ? { ...previous, text } : previous);
-        } else if (text && target === currentPageNumber.current) {
-          setSaved({ page: target, text });
+        } else if (text) {
+          setTranslationsMap(prev => ({ ...prev, [target]: text }));
+          if (target === currentPageNumber.current) setSaved({ page: target, text });
         }
         setProgress({ scope, done: offset + 1, total: range });
       }
@@ -262,7 +454,8 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       const row = await api.saveAnnotation({
         paperId: paper.id, kind, page: payload.page || page, quote,
         prefix: payload.prefix || '', suffix: payload.suffix || '', rects: payload.rects || [],
-        color: colors[kind] || '',
+        color: payload.color || colors[kind] || '',
+        target: payload.target === 'translation' ? 'translation' : 'source',
       });
       await reloadAnnotations();
       setActiveAnnotation(row.id);
@@ -285,7 +478,16 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   function openAnnotation(annotation) {
+    if (annotation.target === 'translation' && readingView === 'original') {
+      switchReadingView('parallel');
+    }
     go(annotation.page, annotation.id);
+    if (annotation.target === 'translation') {
+      setTimeout(() => {
+        translationPane.current?.querySelector(`.trans-annotation-mark[data-id="${annotation.id}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
   }
 
   async function defineTerm(text) {
@@ -319,23 +521,76 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     setFavorite(Boolean(paper.favorite));
   }, [paper.id, paper.read_status, paper.favorite]);
 
+  function switchReadingView(id) {
+    setReadingView(id);
+    if (!forceOriginal) localStorage.setItem('sparkseed:paper-reading-view', id);
+    if (id === 'parallel' && dockMode === 'right' && (readerRef.current?.clientWidth || window.innerWidth) < 1680) {
+      setDeckOpen(false);
+    }
+  }
+
+  function toggleSyncScroll(next) {
+    setSyncScroll(next);
+    try { localStorage.setItem('sparkseed:bilingual-sync-scroll', String(next)); } catch {}
+  }
+
+  function changePaperTone(tone) {
+    setPaperTone(tone);
+    localStorage.setItem('sparkseed:pdf-paper-tone', tone);
+  }
+
+  async function togglePageBookmark() {
+    const existing = annotations.find(a => a.page === page && a.kind === 'bookmark');
+    if (existing) {
+      try { await removeAnnotation(existing.id); }
+      catch (err) { setError(errorText(err)); }
+    } else {
+      await createAnnotation('bookmark');
+    }
+  }
+
   useEffect(() => {
     function onKeyDown(event) {
       const tag = event.target?.tagName;
       const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
+        setLeftCollapsed(false);
         setOutlineTab('search');
         setOutlineOpen(true);
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && ['=', '+', '-', '0'].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === '0') setZoom(1);
+        else if (event.key === '-') setZoom(z => Math.max(0.5, +(z - 0.25).toFixed(2)));
+        else setZoom(z => Math.min(3, +(z + 0.25).toFixed(2)));
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (moreMenuRef.current?.open) { moreMenuRef.current.open = false; return; }
+        if (outlineOpen && !outlinePinned) { setOutlineOpen(false); return; }
+        if (selection) { setSelection(null); return; }
+      }
       if (inInput) return;
-      if (event.key === 'ArrowLeft' && page > 1) { event.preventDefault(); go(page - 1); }
-      else if (event.key === 'ArrowRight' && page < total) { event.preventDefault(); go(page + 1); }
+      if ((event.key === 'ArrowLeft' || event.key === 'PageUp') && page > 1) { event.preventDefault(); go(page - 1); }
+      else if ((event.key === 'ArrowRight' || event.key === 'PageDown') && page < total) { event.preventDefault(); go(page + 1); }
+      else if (event.key === 'b' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void togglePageBookmark(); }
+      else if (event.key === 't' && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        const order = ['original', 'parallel', 'reflow', 'translated'];
+        switchReadingView(order[(order.indexOf(readingView) + 1) % order.length]);
+      } else if (event.key === '[' && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        toggleLeftCollapsed();
+      } else if (event.key === ']' && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        setDeckOpenPersisted(v => !v);
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [page, total]);
+  }, [page, total, readingView, outlineOpen, outlinePinned, selection, annotations, leftCollapsed, deckOpen]);
 
   async function cycleReadStatus() {
     const next = (readStatusMeta[readStatus] || readStatusMeta.unread).next;
@@ -373,7 +628,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     } catch { /* ignore */ }
   }
 
-  async function appendToPaperNote(text) {
+  async function appendToPaperNote(text, key = 'note-' + page) {
     if (!text?.trim()) return;
     try {
       const existing = await api.getPaperNote(paper.id);
@@ -381,7 +636,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       const nextText = (existing?.text || '').trim() + block;
       const escaped = block.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
       await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + escaped });
-      setCopiedPara('note-' + page);
+      setCopiedPara(key);
       setTimeout(() => setCopiedPara(''), 1600);
     } catch (err) { setError(errorText(err)); }
   }
@@ -394,77 +649,80 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     .map(p => p.trim())
     .filter(Boolean);
 
-  return <article className="paper-reader reader-workspace desk-reader"
+  return <article className="paper-reader reader-workspace desk-reader" ref={readerRef}
     data-dock={deckOpen ? dockMode : 'closed'}
-    data-outline-pinned={outlineOpen && outlinePinned ? 'true' : undefined}
+    data-left-collapsed={leftCollapsed ? 'true' : undefined}
+    data-paper-tone={paperTone}
+    data-outline-pinned={!leftCollapsed && outlineOpen && outlinePinned ? 'true' : undefined}
     style={{ '--desk-deck-width': deckWidth + 'px', '--desk-trans-font': translationFont + 'px' }}>
     <header className="desk-bar">
       <button className="desk-back icon-label" type="button" onClick={back}><Icon name="back" />{backLabel}</button>
 
       <div className="desk-title">
         <h1 title={paper.title}>{paper.title}</h1>
-        <p>{[paper.venue, paper.year].filter(Boolean).join(' · ') || paper.author}</p>
-      </div>
-
-      <div className="desk-status-actions">
-        <button type="button" className="quiet desk-read-status" data-status={readStatus}
-          title="点击切换阅读状态（未读 → 在读 → 已读）" onClick={() => void cycleReadStatus()}>
-          {(readStatusMeta[readStatus] || readStatusMeta.unread).label}
-        </button>
-        <button type="button" className="quiet icon-only-btn desk-fav-btn" aria-pressed={favorite}
-          title={favorite ? '取消收藏' : '收藏论文'} aria-label="收藏论文" onClick={() => void toggleFavorite()}>
-          <Icon name="star" />
-        </button>
+        <p>{[paper.venue, paper.year, (readStatusMeta[readStatus] || readStatusMeta.unread).label].filter(Boolean).join(' · ') || paper.author}</p>
       </div>
 
       <div className="desk-reading-views segmented-pills" role="group" aria-label="阅读显示模式">
-        {[['original', '原文'], ['parallel', '双语对照'], ['translated', '译文']].map(([id, label]) =>
-          <button key={id} type="button" className="quiet" aria-pressed={readingView === id} onClick={() => {
-            setReadingView(id);
-            if (!forceOriginal) localStorage.setItem('sparkseed:paper-reading-view', id);
-          }}>{label}</button>)}
-      </div>
-
-      {readingView === 'parallel' && <div className="desk-parallel-controls">
-        <button type="button" className="quiet desk-reading-layout-toggle" onClick={() => {
-          const value = translationLayout === 'side' ? 'stacked' : 'side';
-          setTranslationLayout(value);
-          localStorage.setItem('sparkseed:paper-translation-layout', value);
-        }}>{translationLayout === 'side' ? '上下排' : '左右排'}</button>
-        <button type="button" className="quiet" onClick={() => {
-          setTranslationFirst(!translationFirst);
-          localStorage.setItem('sparkseed:paper-translation-first', String(!translationFirst));
-        }}>换序</button>
-      </div>}
-
-      <div className="desk-nav">
-        <button type="button" className="quiet" aria-label="上一页" disabled={page <= 1} onClick={() => go(page - 1)}><Icon name="back" /></button>
-        <select aria-label="PDF 页码" value={page} onChange={event => go(Number(event.target.value))}>
-          {Array.from({ length: total }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
-        </select>
-        <span>/ {total || '–'}</span>
-        <button type="button" className="quiet" aria-label="下一页" disabled={page >= total} onClick={() => go(page + 1)}><Icon name="forward" /></button>
+        {[['original', '原文'], ['parallel', '双语对照'], ['reflow', '逐段重排'], ['translated', '纯译文']].map(([id, label]) =>
+          <button key={id} type="button" className="quiet" aria-pressed={readingView === id} onClick={() => switchReadingView(id)}>{label}</button>)}
       </div>
 
       <div className="desk-zoom">
-        <button type="button" className="quiet" aria-label="缩小" disabled={zoom <= .5} onClick={() => setZoom(Math.max(.5, zoom - .25))}><Icon name="minus" /></button>
-        <button type="button" className="quiet" title="适应宽度 (100%)" onClick={() => setZoom(1)}>{zoom === 1 ? '适宽' : Math.round(zoom * 100) + '%'}</button>
-        <button type="button" className="quiet" aria-label="放大" disabled={zoom >= 3} onClick={() => setZoom(Math.min(3, zoom + .25))}><Icon name="plus" /></button>
+        <button type="button" className="quiet" aria-label="缩小" disabled={zoom <= .5} onClick={() => setZoom(Math.max(.5, +(zoom - .25).toFixed(2)))}><Icon name="minus" /></button>
+        <button type="button" className="quiet" title="适应宽度 (Ctrl+0)" onClick={() => setZoom(1)}>{zoom === 1 ? '适宽' : Math.round(zoom * 100) + '%'}</button>
+        <button type="button" className="quiet" aria-label="放大" disabled={zoom >= 3} onClick={() => setZoom(Math.min(3, +(zoom + .25).toFixed(2)))}><Icon name="plus" /></button>
       </div>
 
       <div className="desk-bar-actions">
+        <button type="button" className="quiet icon-label" aria-pressed={!leftCollapsed}
+          title={leftCollapsed ? '展开左侧目录栏 ([)' : '收起左侧目录栏 ([)'}
+          onClick={toggleLeftCollapsed}>
+          <Icon name="sidebar" /><span>{leftCollapsed ? '展开左栏' : '左侧栏'}</span>
+        </button>
         <button type="button" className="quiet icon-label" aria-pressed={deckOpen}
-          title={deckOpen ? '收起研读台' : '展开研读台'} onClick={() => setDeckOpen(v => !v)}>
-          <Icon name="split" /><span>研读台</span>
+          title={deckOpen ? '收起右侧研读台 (])' : '展开右侧研读台 (])'} onClick={() => setDeckOpenPersisted(v => !v)}>
+          <Icon name="split" /><span>{deckOpen ? '研读台' : '展开研读台'}</span>
+        </button>
+        <button type="button" className="quiet icon-label" aria-pressed={leftCollapsed && !deckOpen}
+          title={leftCollapsed && !deckOpen ? '恢复左右侧栏' : '一键收起左右侧栏进入宽屏沉浸阅读'}
+          onClick={toggleImmersiveReading}>
+          <Icon name="focus" /><span>{leftCollapsed && !deckOpen ? '退出沉浸' : '沉浸'}</span>
         </button>
         {use && <button type="button" className="primary desk-attach icon-label" disabled={!pdf}
-          onClick={() => attach(selection?.quote || currentPage?.text, '')}>
+          onClick={() => attach(selection?.quote || currentPage?.text, readingView !== 'original' ? (pickedTranslation?.text || pageTranslation) : '')}>
           <Icon name="excerpt" /><span>带入讨论</span>
         </button>}
-        <button type="button" className="quiet icon-only-btn" title="用系统阅读器打开" aria-label="用系统阅读器打开"
-          onClick={() => void api.openPaper(paper.id).catch(err => setError(errorText(err)))}>
-          <Icon name="external" />
-        </button>
+        <details className="desk-more-menu" ref={moreMenuRef}>
+          <summary className="quiet icon-only-btn" aria-label="阅读选项与更多" title="阅读状态、收藏与护眼纸色">
+            <Icon name="sliders" />
+          </summary>
+          <div className="desk-more-popover">
+            <div className="desk-more-row">
+              <span>阅读状态</span>
+              <button type="button" className="quiet desk-read-status" data-status={readStatus}
+                onClick={() => void cycleReadStatus()}>
+                {(readStatusMeta[readStatus] || readStatusMeta.unread).label} ↻
+              </button>
+            </div>
+            <div className="desk-more-row">
+              <span>护眼纸色</span>
+              <div className="segmented-pills" role="group" aria-label="PDF 纸色">
+                {[['original', '原纸'], ['warm', '暖纸'], ['dark', '暗夜']].map(([id, label]) =>
+                  <button key={id} type="button" className="quiet" aria-pressed={paperTone === id}
+                    onClick={() => changePaperTone(id)}>{label}</button>)}
+              </div>
+            </div>
+            <button type="button" className="quiet icon-label" aria-pressed={favorite}
+              onClick={() => void toggleFavorite()}>
+              <Icon name="star" />{favorite ? '取消星标收藏' : '加入星标收藏'}
+            </button>
+            <button type="button" className="quiet icon-label"
+              onClick={() => { if (moreMenuRef.current) moreMenuRef.current.open = false; void api.openPaper(paper.id).catch(err => setError(errorText(err))); }}>
+              <Icon name="external" />用系统阅读器打开 PDF
+            </button>
+          </div>
+        </details>
       </div>
     </header>
     <div className="desk-progress-rail" aria-hidden="true">
@@ -478,7 +736,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
 
     <div className="desk-main-split">
       <div className="desk-stage">
-        <aside className="desk-ribbon" aria-label="阅读导航">
+        {leftCollapsed ? (
+          <button type="button" className="desk-edge-restore desk-edge-left"
+            title="展开左侧目录、标注与搜索栏 ([)" aria-label="展开左侧目录栏"
+            onClick={toggleLeftCollapsed}>
+            <Icon name="sidebar" />
+            <span>目录</span>
+          </button>
+        ) : <aside className="desk-ribbon" aria-label="阅读导航">
           <button type="button" aria-pressed={outlineOpen && outlineTab === 'outline'} title="文档目录"
             onClick={() => { setOutlineTab('outline'); setOutlineOpen(!(outlineOpen && outlineTab === 'outline')); }}>
             <Icon name="list" /><span>目录</span>
@@ -492,9 +757,13 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             <Icon name="search" /><span>搜索</span>
           </button>
           <span className="desk-ribbon-page">{progressPct}%</span>
-        </aside>
+          <button type="button" className="desk-ribbon-collapse" title="收起左侧导航栏 ([)" aria-label="收起左侧导航栏"
+            onClick={toggleLeftCollapsed}>
+            <Icon name="back" /><span>收起</span>
+          </button>
+        </aside>}
 
-        {outlineOpen && <aside className="desk-outline" data-pinned={outlinePinned || undefined} aria-label="文档导航">
+        {!leftCollapsed && outlineOpen && <aside className="desk-outline" data-pinned={outlinePinned || undefined} aria-label="文档导航">
           <div className="desk-outline-head">
             <div className="desk-subtabs" role="group">
               <button type="button" aria-pressed={outlineTab === 'outline'} onClick={() => setOutlineTab('outline')}>目录</button>
@@ -536,95 +805,131 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                   <i className="mark-dot" style={{ background: mark.color || colors[mark.kind] || 'var(--accent)' }} />
                   <strong>第 {mark.page} 页</strong>
                   <small>{annotationKindLabel[mark.kind] || mark.kind}</small>
+                  {mark.target === 'translation' && <em className="mark-target-badge">译文</em>}
                 </span>
                 {(mark.quote || mark.note) && <span className="mark-jump-text">{mark.note || mark.quote}</span>}
               </button>)}
             </div> : <p className="muted">还没有书签或划线标注。在 PDF 中划选文字或点击底部「加书签」即可记录。</p>
-          ) : (outline.length ? <PdfOutline pdf={pdf} items={outline} onPage={go} />
+          ) : (outline.length ? <PdfOutline pdf={pdf} items={outline} onPage={p => go(p, '', true)} />
             : <p className="muted">{pdf ? '原 PDF 未内嵌章节目录。' : '正在加载目录…'}</p>)}
         </aside>}
 
-        <div className="desk-reading-panes" data-view={readingView} data-layout={translationLayout} data-translation-first={translationFirst}>
-          <div className="desk-paper" hidden={readingView === 'translated'}>
+        <div ref={panesRef} className="desk-reading-panes" data-view={readingView} data-layout={translationLayout} data-translation-first={translationFirst}>
+          <div className="desk-paper" hidden={readingView === 'translated' || readingView === 'reflow'}
+            style={readingView === 'parallel' && translationLayout === 'side' ? { flex: `0 0 ${splitRatio}%` } : undefined}>
             {!pdf && !loadError && <p className="muted pdf-loading-inline" role="status">正在渲染 PDF 原文…</p>}
-            <PdfPage pdf={pdf} page={page} zoom={zoom} annotations={annotations} activeAnnotation={activeAnnotation} evidenceLink={evidenceLink}
+            <PdfPage pdf={pdf} page={page} jumpSeq={jumpSeq} zoom={zoom} onZoomChange={setZoom} annotations={annotations} activeAnnotation={activeAnnotation} evidenceLink={evidenceLink}
+              syncBlock={activeBlock}
+              onPageBlocks={handlePageBlocks}
+              onBlockClick={blk => {
+                setActiveBlock(blk);
+                const target = translationPane.current?.querySelector(`.neo-block[data-block-id="${blk.id}"]`);
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
+              onPageChange={handleScrollPageChange}
               onSelect={setSelection} onCreate={createAnnotation} onAnnotationClick={openAnnotation}
               onDefineTerm={text => void defineTerm(text)}
-              onTranslate={text => { if (readingView === 'original') setReadingView('parallel'); void translate('selection', text); }}
+              onTranslate={text => { if (readingView === 'original') switchReadingView('parallel'); void translate('selection', text); }}
               onAttach={use ? attach : undefined}
               onBindEvidence={evidenceClaim ? setEvidenceSelection : undefined} />
             {evidenceClaim && !evidenceSelection && <p className="evidence-reader-hint">划选原文文字，在弹出工具条点击「绑定证据」</p>}
             {evidenceClaim && evidenceSelection && <EvidenceConfirmation claim={evidenceClaim} paper={paper}
               selection={evidenceSelection} cancel={() => setEvidenceSelection(null)} save={saveEvidence} />}
             <div className="desk-bottom-pill" role="toolbar" aria-label="快捷翻页与书签">
+              {jumpBackPage > 0 && jumpBackPage !== page && (
+                <>
+                  <button type="button" className="quiet neo-return-jump" onClick={() => {
+                    const ret = jumpBackPage;
+                    setJumpBackPage(0);
+                    go(ret);
+                  }}>← 返回 P.{jumpBackPage}</button>
+                  <span className="pill-divider" aria-hidden="true" />
+                </>
+              )}
               <button type="button" className="quiet" disabled={page <= 1} onClick={() => go(page - 1)} title="上一页 (←)">
                 <Icon name="back" />
               </button>
-              <span className="pill-page-stat">{page} / {total || '–'} · {progressPct}%</span>
+              <label className="pill-page-jump">
+                <span className="visually-hidden">跳转页码</span>
+                <select aria-label="PDF 页码" value={page} onChange={event => go(Number(event.target.value), '', true)}>
+                  {Array.from({ length: total || 1 }, (_, index) => <option key={index} value={index + 1}>P.{index + 1}</option>)}
+                </select>
+                <span>/ {total || '–'} · {progressPct}%</span>
+              </label>
               <button type="button" className="quiet" disabled={page >= total} onClick={() => go(page + 1)} title="下一页 (→)">
                 <Icon name="forward" />
               </button>
               <span className="pill-divider" aria-hidden="true" />
               <button type="button" className="quiet icon-label" aria-pressed={pageBookmarked}
-                onClick={() => void createAnnotation('bookmark')} title="为当前页添加书签">
+                onClick={() => void togglePageBookmark()} title={pageBookmarked ? '移除本页书签 (B)' : '为当前页添加书签 (B)'}>
                 <Icon name="location" /><span>{pageBookmarked ? '已加书签' : '书签'}</span>
               </button>
             </div>
           </div>
 
-          {readingView !== 'original' && <section ref={translationPane} className="desk-translated-page" aria-label="当前页译文">
-            <header className="translated-pane-head">
-              <div>
-                <h2>{pickedTranslation ? '划选片段译文' : '双语精排译文'}</h2>
-                <span>PDF 第 {page} 页{total ? ` / 共 ${total} 页` : ''}</span>
-              </div>
-              <div className="inline-actions">
-                <div className="desk-font-stepper" role="group" aria-label="译文字号">
-                  <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 13}>A-</button>
-                  <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 20}>A+</button>
-                </div>
-                {translatedParagraphs.length > 0 && <button type="button" className="quiet icon-label"
-                  onClick={() => void copyParagraph(translatedParagraphs.join('\n\n'), 'all')}>
-                  <Icon name={copiedPara === 'all' ? 'check' : 'copy'} />{copiedPara === 'all' ? '已复制' : '复制译文'}
-                </button>}
-                <button type="button" className="primary" disabled={Boolean(progress) || !currentPage?.text}
-                  onClick={() => { setResult(null); void translate('page'); }}>翻译本页</button>
-                <button type="button" className="quiet" disabled={Boolean(progress) || !ready || !total}
-                  onClick={() => { setResult(null); void translate('paper'); }}>翻译全文</button>
-                {progress && <button type="button" className="quiet" disabled={progress.stopping} onClick={stop}>停止</button>}
-                {pickedTranslation && <button type="button" className="quiet" onClick={() => setResult(null)}>返回整页译文</button>}
-              </div>
-            </header>
-            {progress && <p role="status" className="active-thinking-bar" aria-live="polite">
-              {progress.stopping ? '正在停止…' : `正在翻译 · ${progress.done} / ${progress.total} 页`}
-            </p>}
-            {pickedTranslation?.source && <blockquote>{pickedTranslation.source}</blockquote>}
-            {translatedParagraphs.length > 0
-              ? <div className="desk-bilingual-blocks">
-                  {translatedParagraphs.map((para, idx) => <article key={idx} className="desk-bilingual-card">
-                    <div className="bilingual-card-head">
-                      <span className="para-index">¶{idx + 1}</span>
-                      <div className="bilingual-card-actions">
-                        <button type="button" className="quiet" onClick={() => void copyParagraph(para, `p-${idx}`)}>
-                          {copiedPara === `p-${idx}` ? '已复制' : '复制'}
-                        </button>
-                        <button type="button" className="quiet" onClick={() => void appendToPaperNote(para)}>
-                          {copiedPara === `note-${page}` ? '已存入' : '存入笔记'}
-                        </button>
-                      </div>
-                    </div>
-                    <p className="desk-translation-text">{para}</p>
-                  </article>)}
-                </div>
-              : !progress && <div className="workbench-empty-card">
-                  <Icon name="book" />
-                  <strong>当前页尚未生成双语译文</strong>
-                  <p>{currentPage?.text ? '点击上方「翻译本页」由默认 Agent 生成并缓存分段译文，或在左侧 PDF 划选任意句子局部翻译。' : '当前页没有可提取的文字层。'}</p>
-                  {currentPage?.text && <button type="button" className="primary" onClick={() => { setResult(null); void translate('page'); }}>
-                    立即翻译第 {page} 页
-                  </button>}
-                </div>}
-          </section>}
+          {readingView === 'parallel' && translationLayout === 'side' && (
+            <div className="desk-bilingual-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调节原文与译文比例"
+              onPointerDown={e => {
+                if (e.button !== 0 || !panesRef.current) return;
+                splitDrag.current = { id: e.pointerId, rect: panesRef.current.getBoundingClientRect() };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={e => {
+                if (splitDrag.current?.id !== e.pointerId) return;
+                const { left, width } = splitDrag.current.rect;
+                if (!width) return;
+                const rawPct = ((e.clientX - left) / width) * 100;
+                const pct = Math.max(28, Math.min(72, Math.round(translationFirst ? 100 - rawPct : rawPct)));
+                setSplitRatio(pct);
+              }}
+              onPointerUp={e => {
+                if (splitDrag.current?.id !== e.pointerId) return;
+                splitDrag.current = null;
+                try { localStorage.setItem('sparkseed:bilingual-split-ratio', String(splitRatio)); } catch {}
+              }} />
+          )}
+
+          {readingView !== 'original' && (
+            <BilingualReader
+              paneRef={translationPane}
+              page={page}
+              total={total}
+              readingView={readingView}
+              translationLayout={translationLayout}
+              setTranslationLayout={setTranslationLayout}
+              translationFirst={translationFirst}
+              setTranslationFirst={setTranslationFirst}
+              translationFont={translationFont}
+              changeTranslationFont={changeTranslationFont}
+              syncScroll={syncScroll}
+              setSyncScroll={toggleSyncScroll}
+              blocksByPage={blocksByPage}
+              blockTranslations={blockTranslations}
+              translationsMap={translationsMap}
+              pickedTranslation={pickedTranslation}
+              clearPickedTranslation={() => setResult(null)}
+              progress={progress}
+              busyBlockId={busyBlockId}
+              activeBlock={activeBlock}
+              onHoverBlock={setActiveBlock}
+              onTranslatePageBlocks={p => void translatePageBlocks(p)}
+              onRetranslateBlock={(p, blk, force) => void translateBlock(p, blk, force)}
+              onTranslatePaper={() => void translate('paper')}
+              onStop={stop}
+              annotations={annotations}
+              activeAnnotation={activeAnnotation}
+              onCreateAnnotation={createAnnotation}
+              onSaveAnnotation={saveAnnotation}
+              onRemoveAnnotation={removeAnnotation}
+              onOpenAnnotation={openAnnotation}
+              onDefineTerm={text => void defineTerm(text)}
+              onCopyParagraph={(text, key) => void copyParagraph(text, key)}
+              copiedPara={copiedPara}
+              onAppendToNote={(text, key) => void appendToPaperNote(text, key)}
+              onAttach={use ? (text, p) => attach(currentPage?.text || text, text) : undefined}
+              canTranslate={Boolean(currentPage?.text || ready)}
+            />
+          )}
         </div>
       </div>
 
@@ -649,7 +954,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       <section className="desk-deck" data-open={deckOpen}>
         <div className="desk-deck-tabs" role="tablist" aria-label="研读台">
           {deckTabs.map(([id, label, icon]) => <button key={id} type="button" role="tab"
-            aria-selected={deckTab === id} onClick={() => { setDeckTab(id); setDeckOpen(true); }}>
+            aria-selected={deckTab === id} onClick={() => { setDeckTab(id); setDeckOpenPersisted(true); }}>
             <Icon name={icon} />
             <span>{label}</span>
             {id === 'annotations' && annotations.length > 0 && <small>{annotations.length}</small>}
@@ -659,7 +964,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onClick={cycleDockPosition}>
               {dockMode === 'right' ? '移至底部' : '移至右侧'}
             </button>}
-            <button type="button" className="desk-deck-toggle" onClick={() => setDeckOpen(!deckOpen)}>
+            <button type="button" className="desk-deck-toggle" onClick={() => setDeckOpenPersisted(!deckOpen)}>
               {deckOpen ? '收起' : '展开研读台'}
               <Icon name={deckOpen ? 'close' : 'plus'} />
             </button>
@@ -667,12 +972,16 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         </div>
 
         <div className="desk-deck-body" hidden={!deckOpen}>
-          {deckTab === 'triage' && <DeskTriage paperId={paper.id} onDecision={value => {
-            if (value.decision === 'continue') { setDeckTab('understand'); setDeckOpen(true); }
-          }} />}
-          {deckTab === 'understand' && <DeskUnderstand paper={paper} page={page} translation={translation}
-            onGo={go} glossaryVersion={glossaryVersion} focusGlossary={glossaryFocus} onClear={() => setResult(null)} />}
-          {deckTab === 'annotations' && <div className="desk-annotations">
+          <div hidden={deckTab !== 'triage'}>
+            <DeskTriage paperId={paper.id} onDecision={value => {
+              if (value.decision === 'continue') { setDeckTab('understand'); setDeckOpen(true); }
+            }} />
+          </div>
+          <div hidden={deckTab !== 'understand'}>
+            <DeskUnderstand paper={paper} page={page} translation={translation}
+              onGo={go} glossaryVersion={glossaryVersion} focusGlossary={glossaryFocus} onClear={() => setResult(null)} />
+          </div>
+          <div className="desk-annotations" hidden={deckTab !== 'annotations'}>
             <div className="desk-subtabs" role="group">
               <button type="button" aria-pressed={annotationTab === 'annotations'} onClick={() => setAnnotationTab('annotations')}>
                 划线与批注 ({annotations.length})
@@ -681,14 +990,19 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 整篇读书笔记
               </button>
             </div>
-            {annotationTab === 'annotations'
-              ? <PaperAnnotations annotations={annotations} activeId={activeAnnotation}
-                  editingId={editingAnnotation} setEditingId={setEditingAnnotation} onSave={saveAnnotation}
-                  onRemove={removeAnnotation} onGo={(target, id) => go(target, id)} currentPage={page}
-                  onBookmark={() => void createAnnotation('bookmark')} />
-              : <PaperNote paperId={paper.id} annotations={annotations} />}
-          </div>}
-          {deckTab === 'quiz' && <DeskQuiz paperId={paper.id} onGo={go} />}
+            <div hidden={annotationTab !== 'annotations'}>
+              <PaperAnnotations annotations={annotations} activeId={activeAnnotation}
+                editingId={editingAnnotation} setEditingId={setEditingAnnotation} onSave={saveAnnotation}
+                onRemove={removeAnnotation} onGo={(target, id) => go(target, id)} currentPage={page}
+                onBookmark={() => void togglePageBookmark()} />
+            </div>
+            <div hidden={annotationTab !== 'note'}>
+              <PaperNote paperId={paper.id} annotations={annotations} />
+            </div>
+          </div>
+          <div hidden={deckTab !== 'quiz'}>
+            <DeskQuiz paperId={paper.id} onGo={go} />
+          </div>
         </div>
       </section>
     </div>

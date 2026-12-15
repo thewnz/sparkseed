@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
 
@@ -15,16 +16,20 @@ export function CommandPalette({
   open,
   onClose,
   ideas = [],
+  shortcut = 'Ctrl+Shift+Space',
   onOpenIdea,
   onOpenLibraryIdea,
   onNavigate,
   onQuickCapture,
   onVoiceCapture,
   onCycleTheme,
+  onToggleGlass,
+  glassEnabled = true,
   onOpenSettings,
 }) {
   const dialog = useRef(null);
   const input = useRef(null);
+  const listRef = useRef(null);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState('all');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -62,7 +67,7 @@ export function CommandPalette({
       },
       {
         id: 'act:capture', scope: 'actions', group: '快捷操作', icon: 'bolt',
-        title: '快速记录（不离开当前页）', subtitle: '弹出轻量记录窗，保存后自动回到原位置', kbd: 'Ctrl+Shift+Space',
+        title: '快速记录（不离开当前页）', subtitle: '弹出轻量记录窗，保存后自动回到原位置', kbd: shortcut || 'Ctrl+Shift+Space',
         previewTitle: '全局快速记录',
         previewBody: '适合阅读或思考过程中快速记录片段灵感、粘贴引文或语音速记。',
         run: () => onQuickCapture(false),
@@ -116,6 +121,14 @@ export function CommandPalette({
         previewBody: '即时切换 4 套低疲劳主题配色，保持内容与草稿状态不变。',
         run: () => onCycleTheme(),
       },
+      ...(onToggleGlass ? [{
+        id: 'act:glass', scope: 'actions', group: '外观与设置', icon: 'stars',
+        title: glassEnabled ? '切换为经典实面材质' : '开启通透纸面玻璃材质',
+        subtitle: glassEnabled ? '关闭毛玻璃通透层次，回归经典纯纸实面' : '为顶栏、浮窗与悬浮胶囊开启柔和磨砂玻璃质感',
+        previewTitle: '界面材质切换',
+        previewBody: '在「通透纸面玻璃」与「经典纯纸实面」之间一键切换，阅读正文与画布始终保持锐利清晰。',
+        run: () => onToggleGlass(),
+      }] : []),
       {
         id: 'set:agents', scope: 'actions', group: '外观与设置', icon: 'agent',
         title: 'Agent 与模型设置', subtitle: '管理本机 CLI 与兼容 API 连接',
@@ -190,17 +203,34 @@ export function CommandPalette({
         : scope === 'notes' ? noteItems
           : scope === 'actions' ? actions
             : term ? [...ideaItems, ...paperItems, ...noteItems, ...actions]
-              : [...actions.slice(0, 8), ...ideaItems.slice(0, 5), ...actions.slice(8)];
+              : [...actions.slice(0, 8), ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3), ...actions.slice(8)];
 
     if (!term) return scopedPool.slice(0, 28);
     return scopedPool.filter(item =>
       (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta || '')).toLowerCase().includes(term)
     ).slice(0, 32);
-  }, [query, scope, ideas, papers, notes, onNavigate, onQuickCapture, onVoiceCapture, onCycleTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea]);
+  }, [query, scope, ideas, papers, notes, shortcut, onNavigate, onQuickCapture, onVoiceCapture, onCycleTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query, scope]);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector('.command-palette-item[data-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onWindowKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -226,7 +256,7 @@ export function CommandPalette({
 
   let flatCursor = -1;
 
-  return <dialog ref={dialog} className="command-palette-dialog" aria-label="全局检索与命令面板"
+  return createPortal(<dialog ref={dialog} className="command-palette-dialog" aria-label="全局检索与命令面板"
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => {
       if (event.target === event.currentTarget) onClose();
@@ -241,7 +271,7 @@ export function CommandPalette({
       } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         setActiveIndex(current => commands.length ? (current - 1 + commands.length) % commands.length : 0);
-      } else if (event.key === 'Enter' && activeItem) {
+      } else if (event.key === 'Enter' && activeItem && !event.target?.closest?.('button:not(.command-palette-item)')) {
         event.preventDefault();
         execute(activeItem);
       }
@@ -262,7 +292,7 @@ export function CommandPalette({
       </div>
 
       <div className="command-palette-body">
-        <div className="command-palette-list" role="listbox" aria-label="检索与命令结果">
+        <div className="command-palette-list" ref={listRef} role="listbox" aria-label="检索与命令结果">
           {grouped.length ? grouped.map(section => <div className="command-palette-group" key={section.group}>
             <div className="command-palette-group-label">{section.group}</div>
             {section.items.map(item => {
@@ -319,5 +349,5 @@ export function CommandPalette({
         <span><kbd>Ctrl+K</kbd> 随时唤起</span>
       </footer>
     </div>
-  </dialog>;
+  </dialog>, document.body);
 }

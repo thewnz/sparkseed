@@ -197,7 +197,7 @@
 .guide-product-lead .guide-product-intro {
   max-width: 38em;
   margin-top: 14px;
-  color: #d2d4e4;
+  color: var(--muted);
   line-height: 1.8;
 }
 

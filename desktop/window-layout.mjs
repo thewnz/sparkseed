@@ -13,13 +13,19 @@ export function isWindowBounds(bounds) {
 }
 
 export function fitMainWindow(bounds, workArea) {
-  const minWidth = Math.min(mainWindowSize.minWidth, workArea.width);
-  const minHeight = Math.min(mainWindowSize.minHeight, workArea.height);
-  const width = Math.min(workArea.width, Math.max(minWidth, bounds?.width ?? mainWindowSize.width));
-  const height = Math.min(workArea.height, Math.max(minHeight, bounds?.height ?? mainWindowSize.height));
-  const x = bounds ? Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width)) :
-    workArea.x + Math.round((workArea.width - width) / 2);
-  const y = bounds ? Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height)) :
-    workArea.y + Math.round((workArea.height - height) / 2);
+  const area = {
+    x: Number.isFinite(workArea?.x) ? Math.round(workArea.x) : 0,
+    y: Number.isFinite(workArea?.y) ? Math.round(workArea.y) : 0,
+    width: Number.isFinite(workArea?.width) && workArea.width > 0 ? Math.round(workArea.width) : mainWindowSize.width,
+    height: Number.isFinite(workArea?.height) && workArea.height > 0 ? Math.round(workArea.height) : mainWindowSize.height,
+  };
+  const minWidth = Math.min(mainWindowSize.minWidth, area.width);
+  const minHeight = Math.min(mainWindowSize.minHeight, area.height);
+  const width = Math.min(area.width, Math.max(minWidth, Math.round(bounds?.width ?? mainWindowSize.width)));
+  const height = Math.min(area.height, Math.max(minHeight, Math.round(bounds?.height ?? mainWindowSize.height)));
+  const x = bounds ? Math.max(area.x, Math.min(Math.round(bounds.x), area.x + area.width - width)) :
+    area.x + Math.round((area.width - width) / 2);
+  const y = bounds ? Math.max(area.y, Math.min(Math.round(bounds.y), area.y + area.height - height)) :
+    area.y + Math.round((area.height - height) / 2);
   return { x, y, width, height, minWidth, minHeight };
 }

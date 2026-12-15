@@ -32,7 +32,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         setCharCount((editor.current.innerText || '').trim().length);
       }
       setLoaded(true);
-      setSaveState(ideaId ? '自动归档至手稿室' : '已保存草稿');
+      setSaveState(ideaId ? '自动归档至笔记库' : '已保存草稿');
     }, () => { if (active) { setError('暂时无法读取记录本。'); setSaveState('读取失败'); } });
     return () => { active = false; };
   }, [ideaId]);
@@ -51,7 +51,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         await (ideaId ? api.saveIdeaNote(ideaId, value) : api.saveNotebook(value));
         if (version !== saveVersion.current) return;
         setError('');
-        setSaveState(ideaId ? '已同步至手稿室' : '已保存');
+        setSaveState(ideaId ? '已同步至笔记库' : '已保存');
       } catch (err) {
         if (version !== saveVersion.current) return;
         setError(err.message);
@@ -98,7 +98,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         <span className="workbench-pane-icon"><Icon name="document" /></span>
         <div>
           <h2>随手记录本</h2>
-          <p>{ideaId ? '与当前思辨绑定 · 自动归档手稿室' : '新思辨临时速记本'}</p>
+          <p>{ideaId ? '与当前思辨绑定 · 自动归档笔记库' : '新思辨临时速记本'}</p>
         </div>
       </div>
       <div className="inline-actions">
@@ -123,13 +123,13 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         onMouseDown={event => event.preventDefault()} onClick={() => format('insertUnorderedList')}>
         <Icon name="list" />
       </button>
-      <select aria-label="字体" defaultValue="" onChange={event => format('fontName', event.target.value)}>
+      <select aria-label="字体" value="" onChange={event => { if (event.target.value) format('fontName', event.target.value); }}>
         <option value="" disabled>字体</option>
         <option>Microsoft YaHei</option>
         <option>Arial</option>
         <option>Georgia</option>
       </select>
-      <select aria-label="字号" defaultValue="" onChange={event => format('fontSize', event.target.value)}>
+      <select aria-label="字号" value="" onChange={event => { if (event.target.value) format('fontSize', event.target.value); }}>
         <option value="" disabled>字号</option>
         {[['2', 13], ['3', 16], ['4', 18], ['5', 24], ['6', 32]].map(([id, size]) =>
           <option key={id} value={id}>{size}</option>)}

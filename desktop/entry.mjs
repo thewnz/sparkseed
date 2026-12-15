@@ -1,14 +1,35 @@
 import { app, dialog } from 'electron';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-function logStartupFailure(error) {
+const MAX_LOG_BYTES = 2 * 1024 * 1024;
+
+function appendLog(filename, label, error) {
   try {
-    const file = join(app.getPath('userData'), 'startup-error.log');
+    const file = join(app.getPath('userData'), filename);
     mkdirSync(dirname(file), { recursive: true });
-    appendFileSync(file, new Date().toISOString() + '\n' + (error?.stack || String(error)) + '\n');
+    try {
+      if (statSync(file).size > MAX_LOG_BYTES) {
+        renameSync(file, file + '.old');
+      }
+    } catch {}
+    const detail = error?.stack || (error instanceof Error ? error.message : String(error));
+    appendFileSync(file, `[${new Date().toISOString()}] [${label}] ${detail}\n`);
   } catch {}
 }
+
+function logStartupFailure(error) {
+  appendLog('startup-error.log', 'startup', error);
+  appendLog('runtime.log', 'startup', error);
+}
+
+process.on('uncaughtException', error => {
+  appendLog('runtime.log', 'uncaughtException', error);
+});
+
+process.on('unhandledRejection', reason => {
+  appendLog('runtime.log', 'unhandledRejection', reason);
+});
 
 try {
   await import('./main.mjs');

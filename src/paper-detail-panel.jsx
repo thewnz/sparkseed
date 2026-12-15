@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { PaperRating } from './paper-rating.jsx';
 
@@ -23,6 +23,8 @@ export function PaperDetailPanel({
   onAssign,
   onApplySuggestions,
   hasEasyScholar,
+  inCompare = false,
+  onToggleCompare,
   onJournal,
   onReload,
 }) {
@@ -39,6 +41,8 @@ export function PaperDetailPanel({
   const [networkBusy, setNetworkBusy] = useState('');
   const [networkError, setNetworkError] = useState('');
   const [networkNotice, setNetworkNotice] = useState('');
+  const [networkExpanded, setNetworkExpanded] = useState(false);
+  const networkReq = useRef(0);
 
   const assigned = new Set(paper.categoryIds || []);
   const rows = flatten(categories);
@@ -49,11 +53,13 @@ export function PaperDetailPanel({
     setExpanded(false);
     setCopiedDoi(false);
     setCopiedCite('');
+    networkReq.current += 1;
     setNetwork(null);
     setNetworkTab('references');
     setNetworkBusy('');
     setNetworkError('');
     setNetworkNotice('');
+    setNetworkExpanded(false);
     try { setJournal(paper.journal_rating ? JSON.parse(paper.journal_rating) : null); }
     catch { setJournal(null); }
   }, [paper.id, paper.journal_rating]);
@@ -98,6 +104,7 @@ export function PaperDetailPanel({
     try {
       const value = await api.importSearchResult({
         retry: true,
+        paperId: paper.id,
         result: {
           title: paper.title, doi: paper.doi, arxiv: paper.arxiv_id, year: paper.year, venue: paper.venue,
           abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url,
@@ -109,22 +116,23 @@ export function PaperDetailPanel({
     finally { setBusy(''); }
   }
 
-  async function openNetwork(refresh = false) {
-    if (network && !refresh) return;
+  async function openNetwork(refresh = false, paperId = paper.id, direction = networkTab) {
+    const req = ++networkReq.current;
     setNetworkBusy('load');
     setNetworkError('');
     setNetworkNotice('');
     try {
-      const value = await api.getPaperCitations(paper.id, { refresh, direction: networkTab });
+      const value = await api.getPaperCitations(paperId, { refresh, direction });
+      if (req !== networkReq.current) return;
       setNetwork(value);
       if (value.error) setNetworkError(value.error);
-    } catch (err) { setNetworkError(errorText(err)); }
-    finally { setNetworkBusy(''); }
+    } catch (err) { if (req === networkReq.current) setNetworkError(errorText(err)); }
+    finally { if (req === networkReq.current) setNetworkBusy(''); }
   }
 
   useEffect(() => {
-    if (inspectorTab === 'network' && !network && !networkBusy) {
-      void openNetwork(false);
+    if (inspectorTab === 'network') {
+      void openNetwork(false, paper.id, 'references');
     }
   }, [inspectorTab, paper.id]);
 
@@ -206,6 +214,9 @@ export function PaperDetailPanel({
         <button className="primary icon-label" type="button" onClick={() => onRead(paper.id)}>
           <Icon name="book" />{paper.status === 'linked' ? '查看题录页' : '开始研读'}
         </button>
+        {onToggleCompare && <button className="quiet icon-label" type="button" aria-pressed={inCompare} onClick={onToggleCompare}>
+          <Icon name="split" />{inCompare ? '已在对比' : '加入对比'}
+        </button>}
         <button className="quiet icon-label" type="button" title="复制 BibTeX 引文" onClick={() => void copyCitation('bibtex')}>
           <Icon name={copiedCite === 'bibtex' ? 'check' : 'bibtex'} />{copiedCite === 'bibtex' ? '已复制 BibTeX' : 'BibTeX'}
         </button>
@@ -356,7 +367,7 @@ export function PaperDetailPanel({
           {networkSource && <p className="network-source">{networkSource}
             {networkFetched ? ' · ' + dateFormat.format(new Date(networkFetched)) : ''}</p>}
           {networkRows.length ? <div className="network-list">
-            {networkRows.slice(0, 14).map(row => <article className="network-row" key={row.key}
+            {(networkExpanded ? networkRows : networkRows.slice(0, 14)).map(row => <article className="network-row" key={row.key}
               data-shared={row.sharedBy > 0 || undefined}>
               <div className="network-main">
                 <p className="network-title">
@@ -377,7 +388,10 @@ export function PaperDetailPanel({
             </article>)}
           </div> : <p className="muted">{networkBusy === 'load' ? '正在连接学术引文网络…'
             : network ? '这篇论文暂时没有查询到引文记录。' : '点击右上角刷新获取引文关系。'}</p>}
-          {networkRows.length > 14 && <p className="muted">另有 {networkRows.length - 14} 条关联文献未展开。</p>}
+          {networkRows.length > 14 && <button type="button" className="quiet"
+            onClick={() => setNetworkExpanded(v => !v)}>
+            {networkExpanded ? '收起多余文献' : `展开全部 ${networkRows.length} 条关联文献`}
+          </button>}
           {networkNotice && <p className="success" role="status">{networkNotice}</p>}
           {(networkError || (!networkRows.length && networkMessage)) &&
             <p className="error" role="alert">{networkError || networkMessage}</p>}

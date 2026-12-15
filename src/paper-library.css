@@ -769,6 +769,63 @@
   color: #e0c37e;
 }
 
+.paper-detail-hero-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.inspector-subtabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.inspector-subtabs button[role="tab"] {
+  position: relative;
+  flex: 1;
+  min-height: 32px;
+  padding: 4px 8px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 560;
+}
+
+.inspector-subtabs button[role="tab"]:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.inspector-subtabs button[role="tab"][aria-selected="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 620;
+}
+
+.row-compare-cta {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+}
+
+.row-compare-cta[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+}
+
 .paper-detail-actions {
   display: flex;
   flex-wrap: wrap;
@@ -978,6 +1035,12 @@
   place-items: center;
 }
 
+.network-source {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin: 0;
+}
+
 .network-list {
   display: flex;
   flex-direction: column;
@@ -1018,6 +1081,10 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+.paper-search-page[hidden] {
+  display: none !important;
 }
 
 .paper-search-page:has(.paper-compare-page) {
@@ -1159,8 +1226,18 @@
 .compare-table-wrap {
   border: 1px solid var(--line);
   border-radius: 13px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: visible;
   background: var(--paper);
+}
+
+.compare-notice,
+.compare-stamp {
+  padding: 8px 13px;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.74rem;
+  color: var(--muted);
 }
 
 .compare-table {

@@ -60,8 +60,15 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
     async function reload() {
       const request = ++version;
       try {
-        const jobs = await window.recorder.researchDashboard();
-        if (live && version === request) { setRows(jobs); setError(''); }
+        const [jobs, nextHealth] = await Promise.all([
+          window.recorder.researchDashboard(),
+          window.recorder.workHealth?.().catch(() => null),
+        ]);
+        if (live && version === request) {
+          setRows(jobs);
+          if (nextHealth) setHealth(nextHealth);
+          setError('');
+        }
       } catch (err) {
         if (live && version === request) setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
       }
@@ -130,7 +137,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
         { id: 'synthesis', tone: 'emerald', title: '跨轮守护 · 整理', meta: problems.length ? `异常 ${problems.length}` : `${available?.filter(r => r.kind === 'synthesis').length || 0} 项整理`, active: !problems.length },
       ].map(worker => <button key={worker.id} type="button" className="superagent-worker-card"
         data-tone={worker.tone} data-active={worker.active || undefined}
-        aria-pressed={kindFilter === worker.id}
+        aria-pressed={worker.id === 'router' ? kindFilter === 'all' : kindFilter === worker.id}
         onClick={() => setKindFilter(worker.id === 'router' ? 'all' : (kindFilter === worker.id ? 'all' : worker.id))}>
         <span className="worker-card-head">
           <i className="worker-dot" aria-hidden="true" />

@@ -151,7 +151,7 @@ export function createWorkStore(db) {
     remove(id) {
       const job = get(id);
       if (!job) return undefined;
-      db.exec('BEGIN');
+      db.exec('BEGIN IMMEDIATE');
       try {
         const latest = job.kind === 'synthesis' && job.status === 'ready' && db.prepare(`SELECT id FROM research_work
           WHERE idea_id = ? AND kind = 'synthesis' AND status = 'ready' ORDER BY rowid DESC LIMIT 1`).get(job.idea_id);
@@ -167,7 +167,7 @@ export function createWorkStore(db) {
         }
         db.exec('COMMIT');
         return job;
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
     },
     retry(id, provider) {
       db.prepare(`UPDATE research_work SET provider = ?, status = 'queued', error = NULL, requested_at = ?
@@ -195,7 +195,7 @@ export function createWorkStore(db) {
       if (!previous) throw new Error('这条记忆已不存在。');
       if (!text?.trim() || text.length > 1000) throw new Error('记忆内容须为 1–1000 字符。');
       if (previous.text === text.trim()) return;
-      db.exec('BEGIN');
+      db.exec('BEGIN IMMEDIATE');
       try {
         db.prepare("UPDATE memory_entries SET status = 'withdrawn' WHERE id = ?").run(id);
         const now = new Date().toISOString();
@@ -205,7 +205,7 @@ export function createWorkStore(db) {
           .run(randomUUID(), text.trim(), '用户编辑记忆；旧条目已撤回', previous.idea_id, now,
             previous.kind || 'fact', Math.max(1, previous.strength || 1), now, previous.pinned ? 1 : 0);
         db.exec('COMMIT');
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
     },
     addMemory(job, proposal) {
       const text = typeof proposal.text === 'string' ? proposal.text.trim() : '';
@@ -258,7 +258,7 @@ export function createWorkStore(db) {
     consolidateMemory(groups, reason = 'Agent 整理：合并重复记忆') {
       const now = new Date().toISOString();
       const used = new Set();
-      db.exec('BEGIN');
+      db.exec('BEGIN IMMEDIATE');
       try {
         for (const group of Array.isArray(groups) ? groups : []) {
           const ids = Array.isArray(group?.ids) ? group.ids.filter(id => typeof id === 'string') : [];
@@ -269,18 +269,19 @@ export function createWorkStore(db) {
           ids.forEach(id => used.add(id));
           const strength = Math.min(2.5, Math.max(...rows.map(row => row.strength || 1)) + 0.2);
           const hits = rows.reduce((total, row) => total + (row.hits || 1), 0);
+          const pinned = rows.some(row => row.pinned) ? 1 : 0;
           const previousMerged = rows.flatMap(row => safeJson(row.merged_from, []));
           const mergedFrom = [...new Set([...ids, ...previousMerged])];
           db.prepare(`UPDATE memory_entries SET status = 'withdrawn', reason = ?, merged_from = ? WHERE id IN (${ids.map(() => '?').join(',')})`)
             .run(reason, JSON.stringify(mergedFrom), ...ids);
           db.prepare(`INSERT INTO memory_entries
             (id, text, reason, idea_id, status, created, kind, strength, hits, last_seen, pinned, merged_from)
-            VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, 0, ?)`)
+            VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`)
             .run(randomUUID(), text, reason, rows[0].idea_id || '', now, group.kind || rows[0].kind || 'fact',
-              strength, hits, now, JSON.stringify(mergedFrom));
+              strength, hits, now, pinned, JSON.stringify(mergedFrom));
         }
         db.exec('COMMIT');
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
       return this.memories();
     },
     addManualMemory(text) {
@@ -327,14 +328,14 @@ export function createWorkStore(db) {
         .run(first, second, kind, reason, status);
     },
     resolveMemory(job, decision, saveMemory) {
-      db.exec('BEGIN');
+      db.exec('BEGIN IMMEDIATE');
       try {
         saveMemory();
         job.progress.result.memory.decision = decision;
         this.update(job.id, job.status, job.progress, job.error);
         db.exec('COMMIT');
       } catch (error) {
-        db.exec('ROLLBACK');
+        if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
         throw error;
       }
     },
@@ -366,6 +367,15 @@ export function createWorkStore(db) {
           CASE WHEN json_valid(w.progress) THEN json_extract(w.progress, '$.stage') END AS stage,
           CASE WHEN json_valid(w.progress) THEN json_extract(w.progress, '$.attention') END AS attention_json,
           CASE WHEN json_valid(w.progress) THEN json_extract(w.progress, '$.result.questions[0]') END AS first_question,
+          CASE WHEN json_valid(w.progress) THEN COALESCE(
+            json_extract(w.progress, '$.result.assessment'),
+            json_extract(w.progress, '$.result.abstract'),
+            json_extract(w.progress, '$.result.hypothesis')
+          ) END AS summary_text,
+          CASE WHEN json_valid(w.progress) THEN COALESCE(
+            json_extract(w.progress, '$.result.cards'),
+            json_extract(w.progress, '$.result.confirmed')
+          ) END AS findings_json,
           CASE WHEN json_valid(w.progress) THEN json_array_length(w.progress, '$.found.papers') END AS paper_count
         FROM research_work w JOIN ideas i ON i.id = w.idea_id
         WHERE w.status NOT IN ('superseded', 'deleted')
@@ -378,8 +388,11 @@ export function createWorkStore(db) {
         const attention = safeJson(row.attention_json, null) ||
           (row.status === 'waiting' && row.first_question
             ? { kind: 'question', question: row.first_question, options: [] } : null);
-        const { attention_json, first_question, mandate, policy_notice, ...rest } = row;
+        const findings = safeJson(row.findings_json, []);
+        const { attention_json, first_question, summary_text, findings_json, mandate, policy_notice, ...rest } = row;
         const view = { ...rest, attention, manual: Boolean(row.requested_at),
+          summary: typeof summary_text === 'string' ? summary_text : '',
+          findings: Array.isArray(findings) ? findings.slice(0, 6) : [],
           mandate: safeJson(mandate, null), policyNotice: safeJson(policy_notice, null) };
         return { ...view, workStage: researchWorkStage(view), canRetry: canRetryWork(view, 'research') };
       });

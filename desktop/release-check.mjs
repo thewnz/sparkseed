@@ -23,7 +23,10 @@ export async function checkRelease(source, current, request = fetch) {
   const response = await request(url, {
     headers: { Accept: 'application/json' }, redirect: 'error', signal,
   }).catch(() => { throw signal.aborted ? timeout() : new Error('无法连接更新源，请检查地址和网络。'); });
-  if (!response.ok || !response.body) throw new Error('更新源暂不可用（HTTP ' + response.status + '）。');
+  if (!response.ok || !response.body) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error('更新源暂不可用（HTTP ' + response.status + '）。');
+  }
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;

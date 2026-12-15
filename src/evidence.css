@@ -108,7 +108,7 @@
 }
 
 .evidence-link[data-relation="support"] {
-  border-left: 3px solid var(--status-ok, #22865e);
+  border-left: 3px solid var(--ok, #059669);
 }
 
 .evidence-link[data-relation="counter"] {
@@ -116,7 +116,7 @@
 }
 
 .evidence-link[data-relation="pending"] {
-  border-left: 3px solid var(--status-warn, #b7791f);
+  border-left: 3px solid var(--warn, #d97706);
 }
 
 .evidence-source {
@@ -146,8 +146,8 @@
 }
 
 .evidence-badge[data-relation="support"] {
-  background: color-mix(in srgb, var(--status-ok, #22865e) 14%, transparent);
-  color: var(--status-ok, #22865e);
+  background: color-mix(in srgb, var(--ok, #059669) 14%, transparent);
+  color: var(--ok, #059669);
 }
 
 .evidence-badge[data-relation="counter"] {
@@ -156,8 +156,8 @@
 }
 
 .evidence-badge[data-relation="pending"] {
-  background: color-mix(in srgb, var(--status-warn, #b7791f) 15%, transparent);
-  color: var(--status-warn, #b7791f);
+  background: color-mix(in srgb, var(--warn, #d97706) 15%, transparent);
+  color: var(--warn, #d97706);
 }
 
 .evidence-link blockquote,

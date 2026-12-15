@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
@@ -17,6 +17,7 @@ export function DeskQuiz({ paperId, onGo }) {
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const cardRef = useRef(null);
   const card = queue[index];
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export function DeskQuiz({ paperId, onGo }) {
       </button>
     </div>}
 
-    {card && <article className="desk-quiz-card" tabIndex={0}>
+    {card && <article className="desk-quiz-card" ref={cardRef} tabIndex={0}>
       <header>
         <span className="desk-quiz-count">题卡 {index + 1} / {queue.length}</span>
         <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
@@ -116,7 +117,10 @@ export function DeskQuiz({ paperId, onGo }) {
       <h4>{card.question}</h4>
 
       {!revealed
-        ? <button type="button" className="primary icon-label" onClick={() => setRevealed(true)}>
+        ? <button type="button" className="primary icon-label" onClick={() => {
+            setRevealed(true);
+            requestAnimationFrame(() => cardRef.current?.focus({ preventScroll: true }));
+          }}>
             <Icon name="eye" />翻转核对答案
           </button>
         : <>

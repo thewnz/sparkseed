@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+安装包/
 
 # 本地验收用的临时资料目录（真实资料的副本，不入库）。
 .smoke-profile/

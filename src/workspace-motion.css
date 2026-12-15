@@ -50,11 +50,11 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow);
   }
 
-  :is(.bento-idea-card, .starter-bento-card, .kpi-bento-tile, .library-card, .research-module, .connection-card, .studio-canvas, .guide-feature-card) {
+  :is(.bento-idea-card, .starter-bento-card, .kpi-bento-tile, .library-card, .research-module, .connection-card, .guide-feature-card) {
     position: relative;
     isolation: isolate;
   }
-  :is(.bento-idea-card, .starter-bento-card, .kpi-bento-tile, .library-card, .research-module, .connection-card, .studio-canvas, .guide-feature-card)::before {
+  :is(.bento-idea-card, .starter-bento-card, .kpi-bento-tile, .library-card, .research-module, .connection-card, .guide-feature-card)::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -65,7 +65,7 @@
     opacity: 0;
     transition: opacity 0.3s ease;
   }
-  :is(.bento-idea-card, .starter-bento-card, .kpi-bento-tile, .library-card, .research-module, .connection-card, .studio-canvas, .guide-feature-card)[data-pointer-lit]::before {
+  :is(.bento-idea-card, .starter-bento-card, .kpi-bento-tile, .library-card, .research-module, .connection-card, .guide-feature-card)[data-pointer-lit]::before {
     opacity: 1;
   }
 

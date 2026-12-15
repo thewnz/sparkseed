@@ -45,7 +45,10 @@ export function metadataRows(papers = []) {
     ['作者', paper => paper.author ? clean(paper.author, 80) : '—'],
     ['你的评分', paper => paper.rating ? '★'.repeat(paper.rating) : '未评分'],
     ['阅读状态', paper => ({ unread: '未读', reading: '在读', done: '已读' })[paper.read_status] || '未读'],
-    ['被引次数', paper => Number.isFinite(paper.citationCount) ? String(paper.citationCount) : '—'],
+    ['被引次数', paper => {
+      const count = paper.citationCount ?? paper.citation_count;
+      return Number.isFinite(count) ? String(count) : '—';
+    }],
   ];
   return rows.map(([label, map]) => ({ label, values: papers.map(map) }));
 }

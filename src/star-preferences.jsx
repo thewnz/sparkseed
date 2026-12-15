@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 
 const storageKey = 'sparkseed.star.preferences';
@@ -25,11 +26,11 @@ export function StarPreferences({ value, onChange, close, info, reducedMotion })
   const dialog = useRef(null);
   useLayoutEffect(() => {
     const element = dialog.current;
-    element.showModal();
-    element.querySelector('select').focus();
-    return () => element.close();
+    if (element && !element.open) element.showModal();
+    element?.querySelector('select')?.focus();
+    return () => { if (element?.open) element.close(); };
   }, []);
-  return <dialog ref={dialog} className="star-preferences" aria-labelledby="star-preferences-title"
+  return createPortal(<dialog ref={dialog} className="star-preferences" aria-labelledby="star-preferences-title"
     onCancel={event => { event.preventDefault(); close(); }} onClick={event => {
       if (event.target === event.currentTarget) {
         const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
@@ -53,5 +54,5 @@ export function StarPreferences({ value, onChange, close, info, reducedMotion })
     <p className="star-render-info">{info === undefined ? '正在初始化渲染器…' : info
       ? [info.width + ' × ' + info.height, info.hdr ? 'HDR' : 'SDR', info.fps !== null && info.fps + ' fps'].filter(Boolean).join(' · ')
       : '兼容星空渲染 · 星点可用'}</p>
-  </dialog>;
+  </dialog>, document.body);
 }

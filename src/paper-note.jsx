@@ -11,6 +11,7 @@ export function PaperNote({ paperId, annotations }) {
   const selection = useRef(null);
   const pending = usePendingSave(240, paperId);
   const version = useRef(0);
+  const selfSaving = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState('正在读取…');
   const [charCount, setCharCount] = useState(0);
@@ -24,8 +25,9 @@ export function PaperNote({ paperId, annotations }) {
     setLoaded(false);
     setSaveState('正在读取…');
     setError('');
-    void api.getPaperNote(paperId).then(value => {
+    const load = (isExternal = false) => void api.getPaperNote(paperId).then(value => {
       if (!live) return;
+      if (isExternal && document.activeElement === editor.current) return;
       if (editor.current) {
         editor.current.replaceChildren(...cleanHtml(value.html).childNodes);
         setCharCount((editor.current.innerText || '').trim().length);
@@ -37,7 +39,11 @@ export function PaperNote({ paperId, annotations }) {
       setError(errorText(err));
       setSaveState('读取失败');
     });
-    return () => { live = false; };
+    load(false);
+    const off = api.onPaperNotesChanged?.(changedId => {
+      if (changedId === paperId && !selfSaving.current) load(true);
+    });
+    return () => { live = false; off?.(); };
   }, [paperId]);
 
   function queueSave() {
@@ -49,11 +55,14 @@ export function PaperNote({ paperId, annotations }) {
     const current = ++version.current;
     setSaveState('正在保存…');
     pending.queue(async () => {
+      selfSaving.current = true;
       try {
         await api.savePaperNote(paperId, { html: cleanHtml(html).innerHTML, text });
         if (current === version.current) { setSaveState('已保存'); setError(''); }
       } catch (err) {
         if (current === version.current) { setSaveState('保存失败'); setError(errorText(err)); }
+      } finally {
+        selfSaving.current = false;
       }
     });
   }
@@ -115,13 +124,19 @@ export function PaperNote({ paperId, annotations }) {
         onMouseDown={event => event.preventDefault()} onClick={() => format('insertUnorderedList')}>
         <Icon name="list" />
       </button>
-      <select aria-label="字体" defaultValue="" onChange={event => format('fontName', event.target.value)}>
+      <select aria-label="字体" value="" onChange={event => {
+        if (!event.target.value) return;
+        format('fontName', event.target.value);
+      }}>
         <option value="" disabled>字体</option>
         <option>Microsoft YaHei</option>
         <option>Arial</option>
         <option>Georgia</option>
       </select>
-      <select aria-label="字号" defaultValue="" onChange={event => format('fontSize', event.target.value)}>
+      <select aria-label="字号" value="" onChange={event => {
+        if (!event.target.value) return;
+        format('fontSize', event.target.value);
+      }}>
         <option value="" disabled>字号</option>
         {[['2', 13], ['3', 16], ['4', 18], ['5', 24]].map(([id, size]) =>
           <option key={id} value={id}>{size}</option>)}

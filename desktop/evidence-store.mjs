@@ -54,13 +54,13 @@ export function createEvidenceStore(db) {
       }
       if (typeof claimId !== 'string' || !claimFor.get(ideaId, claimId)) throw new Error('找不到此讨论中的结论。');
       if (action === 'delete') {
-        db.exec('BEGIN');
+        db.exec('BEGIN IMMEDIATE');
         try {
           removeLinks.run(claimId);
           db.prepare('DELETE FROM evidence_claims WHERE id = ?').run(claimId);
           db.exec('COMMIT');
         } catch (error) {
-          db.exec('ROLLBACK');
+          if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
           throw error;
         }
       } else if (action === 'rename') {

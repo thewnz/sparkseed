@@ -41,6 +41,7 @@ let categories = [
 ];
 const listeners = new Set();
 const annotationListeners = new Set();
+const paperNoteListeners = new Set();
 let annotations = [
   { id: 'a-1', paperId: 'p-ready', kind: 'highlight', page: 1, color: '#f2c94c',
     quote: 'small sample estimation', prefix: 'We study', suffix: 'for time series.',
@@ -167,6 +168,7 @@ window.recorder = {
     label: 'sci Q1 · sciif 8.2', fetchedAt: new Date().toISOString() }),
   classifyPaper: async () => wait({ categories: ['Koopman 方法', '时间序列', '新方向：谱方法'] }),
   importPapers: async () => ({ added: 0, duplicates: 0, errors: [] }),
+  getFilePath: file => file?.path || '',
   getPaperSearchConfig: async () => ({ sources: ['crossref', 'arxiv', 'openalex', 'semantic', 'europepmc', 'web'] }),
   savePaperSearchConfig: async () => {},
   searchPapers: async () => {
@@ -360,8 +362,10 @@ window.recorder = {
   getPaperNote: async () => paperNote,
   savePaperNote: async (paperId, value) => {
     paperNote = { html: value.html, text: value.text, updated: new Date().toISOString() };
+    for (const cb of paperNoteListeners) cb(paperId);
     return paperNote;
   },
+  onPaperNotesChanged: callback => { paperNoteListeners.add(callback); return () => paperNoteListeners.delete(callback); },
   getReaderLayout: async () => readerLayout,
   saveReaderLayout: async value => { readerLayout = { ...readerLayout, ...value }; return readerLayout; },
   getTriage: async () => triage,
@@ -481,9 +485,13 @@ const previewStubs = {
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
     entries: [
-      { id: 'codex', label: 'Codex', installed: true, base: '', model: 'gpt-5', hasKey: false, test: { ok: true, message: '预览：已连接' } },
-      { id: 'claude', label: 'Claude Code', installed: true, base: '', model: 'sonnet', hasKey: false, test: null },
-      { id: 'kimi', label: 'Kimi Code', installed: false, base: '', model: '', hasKey: false, test: null },
+      { id: 'codex', label: 'Codex', ready: true, installed: true, base: '', model: 'gpt-5', hasKey: false, test: { ok: true, message: '预览：已连接' } },
+      { id: 'claude', label: 'Claude Code', ready: true, installed: true, base: '', model: 'sonnet', hasKey: false, test: null },
+      { id: 'kimi', label: 'Kimi Code', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
+      { id: 'ahau-tokenshark', label: '安农 Token鲨（校园网）', api: true, preset: false, campus: true, ready: false, installed: false, base: '', model: '', hasKey: false,
+        placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
+        placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
+        hint: '需连接安徽农业大学校园网或校园 VPN 后使用。地址、模型与密钥均已预留空位，接入校园网后按实际分配填写即可，软件不会在后台自动探测。', test: null },
       { id: 'openai', label: 'OpenAI', api: true, preset: true, installed: false, base: 'https://api.openai.com/v1', model: 'gpt-4o', hasKey: false, test: null },
       { id: 'anthropic', label: 'Anthropic Claude', api: true, preset: true, installed: false, base: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', hasKey: false, test: null },
       { id: 'gemini', label: 'Google Gemini', api: true, preset: true, installed: false, base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash', hasKey: false, test: null },

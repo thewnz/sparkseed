@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apiPresets, apiProtocol, apiPresetDefaults, isApiProvider } from '../desktop/api-presets.mjs';
+import { apiPresets, apiProtocol, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost } from '../desktop/api-presets.mjs';
 import { diagnoseAgent, generateQuestion, listApiModels, providers } from '../desktop/agents.mjs';
 import { rankTextModels } from '../desktop/model-catalog.mjs';
 import { detectCapability } from '../desktop/figure-capabilities.mjs';
@@ -10,12 +10,20 @@ test('预设覆盖主流大模型且接口均为 https、协议合法', () => {
   assert.equal(new Set(ids).size, ids.length, 'id 不重复');
   for (const preset of apiPresets) {
     assert.ok(['openai', 'anthropic'].includes(preset.protocol), preset.id + ' 协议合法');
-    if (preset.id !== 'custom') assert.match(preset.base, /^https:\/\//, preset.id + ' 官方接口 https');
-    if (preset.id !== 'custom') assert.ok(preset.model, preset.id + ' 有默认模型');
+    if (preset.id !== 'custom' && !preset.campus) assert.match(preset.base, /^https:\/\//, preset.id + ' 官方接口 https');
+    if (preset.id !== 'custom' && !preset.campus) assert.ok(preset.model, preset.id + ' 有默认模型');
   }
-  for (const id of ['openai', 'deepseek', 'kimi-api', 'qwen', 'zhipu', 'doubao', 'minimax', 'siliconflow', 'openrouter', 'gemini', 'anthropic', 'custom']) {
+  for (const id of ['ahau-tokenshark', 'openai', 'anthropic', 'gemini', 'deepseek', 'qwen', 'zhipu', 'custom', 'custom-anthropic']) {
     assert.ok(ids.includes(id), '包含 ' + id);
   }
+  assert.ok(ids.length <= 10, '预设列表精简只保留主流与自定义服务');
+  const campus = apiPresetMeta('ahau-tokenshark');
+  assert.equal(campus?.campus, true);
+  assert.equal(campus?.base, '');
+  assert.equal(campus?.model, '');
+  assert.equal(isCampusOrLanHost('10.10.2.8'), true);
+  assert.equal(isCampusOrLanHost('tokenshark.ahau.edu.cn'), true);
+  assert.equal(isCampusOrLanHost('api.openai.com'), false);
 });
 
 test('协议映射与自定义默认值', () => {
@@ -29,9 +37,12 @@ test('协议映射与自定义默认值', () => {
   assert.equal(apiPresetDefaults('custom').model, '');
 });
 
-test('providers 表包含全部 API 预设供设置页列出', () => {
+test('providers 表包含全部 API 预设与本机 CLI（含 Antigravity CLI）', () => {
   for (const preset of apiPresets) assert.ok(providers[preset.id], 'providers 含 ' + preset.id);
-  assert.ok(providers.claude && providers.codex && providers.kimi, '保留本机 CLI');
+  assert.ok(providers.claude && providers.codex && providers.kimi && providers.agy, '保留本机 CLI 并新增 agy');
+  assert.equal(isApiProvider('agy'), false, 'agy 属于本机 CLI');
+  assert.equal(isApiProvider('custom:siliconflow'), true, '支持动态自定义服务 ID');
+  assert.equal(apiProtocol('custom:my-claude', { protocol: 'anthropic' }), 'anthropic');
 });
 
 test('listApiModels 拒绝 CLI、未保存地址的预设提示先保存', async () => {
@@ -57,11 +68,9 @@ test('新增 API 预设的连接测试使用已保存配置并支持取消', asy
   assert.deepEqual(stageUpdates.at(-1), ['cancel', 'passed', '已中止发起的请求']);
 });
 
-test('扩展云端与自建预设覆盖协议、旗舰排序与视觉/推理能力识别', () => {
+test('自定义协议、旗舰排序与视觉/推理能力识别', () => {
   const ids = apiPresets.map(p => p.id);
-  for (const id of ['xai', 'mistral', 'groq', 'together', 'perplexity', 'stepfun', 'yi', 'qianfan', 'spark', 'custom-anthropic']) {
-    assert.ok(ids.includes(id), '包含扩展预设 ' + id);
-  }
+  assert.ok(ids.includes('custom-anthropic'), '包含自定义 Anthropic 兼容');
   assert.equal(apiProtocol('custom-anthropic'), 'anthropic');
   assert.equal(rankTextModels('xai', ['grok-2', 'grok-3-mini', 'grok-3']).recommended, 'grok-3');
   assert.equal(rankTextModels('perplexity', ['sonar', 'sonar-pro', 'sonar-reasoning-pro']).recommended, 'sonar-reasoning-pro');

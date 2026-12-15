@@ -93,9 +93,14 @@ async function readEuropePmc(paper, query, signal, request, illustrations) {
   const response = await metadata(new URL(paper.pmcid + '/fullTextXML', europeBase), signal, request);
   let xml = '';
   const decoder = new TextDecoder();
-  for await (const chunk of response.body) {
-    xml += decoder.decode(chunk, { stream: true });
-    if (xml.length > 3_000_000) throw new Error('正文超出读取上限。');
+  if (response.body) {
+    for await (const chunk of response.body) {
+      xml += decoder.decode(chunk, { stream: true });
+      if (xml.length > 3_000_000) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new Error('正文超出读取上限。');
+      }
+    }
   }
   xml += decoder.decode();
   if (illustrations) {
@@ -129,15 +134,39 @@ function relevantPages(rows, query) {
 
 export async function fetchArxivPdf(id, signal, request = fetch) {
   if (!arxivId(id)) throw new Error('arXiv 论文编号无效。');
-  const url = new URL('https://arxiv.org/pdf/' + id);
-  const response = await request(url, { signal, redirect: 'error' });
-  if (!response.ok || Number(response.headers.get('content-length')) > 12 * 1024 * 1024) throw new Error('开放 PDF 无法读取。');
+  const effectiveSignal = signal || AbortSignal.timeout(23_000);
+  let url = new URL('https://arxiv.org/pdf/' + id);
+  let response;
+  for (let hops = 0; hops < 4; hops++) {
+    response = await request(url, { signal: effectiveSignal, redirect: 'manual' });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers?.get?.('location');
+      await response.body?.cancel?.().catch(() => {});
+      if (!location) throw new Error('开放 PDF 无法读取。');
+      const next = new URL(location, url);
+      if (next.protocol !== 'https:' || !/(?:^|\.)arxiv\.org$/i.test(next.hostname)) {
+        throw new Error('开放 PDF 跳转地址不受支持。');
+      }
+      url = next;
+      continue;
+    }
+    break;
+  }
+  if (!response?.ok || Number(response.headers?.get?.('content-length')) > 12 * 1024 * 1024) {
+    await response?.body?.cancel?.().catch(() => {});
+    throw new Error('开放 PDF 无法读取。');
+  }
   const chunks = [];
   let length = 0;
-  for await (const chunk of response.body) {
-    length += chunk.length;
-    if (length > 12 * 1024 * 1024) throw new Error('开放 PDF 超过读取上限。');
-    chunks.push(chunk);
+  if (response.body) {
+    for await (const chunk of response.body) {
+      length += chunk.length;
+      if (length > 12 * 1024 * 1024) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new Error('开放 PDF 超过读取上限。');
+      }
+      chunks.push(chunk);
+    }
   }
   const data = Buffer.concat(chunks);
   if (!data.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new Error('下载内容不是 PDF。');
@@ -146,7 +175,8 @@ export async function fetchArxivPdf(id, signal, request = fetch) {
 
 export async function readArxiv(paper, query, signal, request = fetch, illustrations = false) {
   if (!arxivId(paper.arxiv)) return [];
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(23000)]);
+  const timeout = AbortSignal.timeout(23000);
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const data = await fetchArxivPdf(paper.arxiv, deadline, request);
   return readPaperPdf(data, paper, query, deadline, illustrations);
 }
@@ -174,7 +204,7 @@ export async function readPaperPdf(data, paper, query, deadline, illustrations) 
       worker.once('exit', () => { deadline.removeEventListener('abort', stop); reject(new Error('PDF 读取中断。')); });
     });
   } finally {
-    void worker.terminate();
+    void worker.terminate().catch(() => {});
   }
 }
 
@@ -238,21 +268,29 @@ async function readLiterature(snapshot, queries, { signal, onStage, request, ill
   const arxivPapers = papers.filter(paper => paper.arxiv && !paper.paperId).slice(0, 2);
   const europePapers = papers.filter(paper => paper.pmcid).slice(0, 2);
   const local = illustrations && localPdf ? papers.filter(paper => paper.paperId).slice(0, 1) : [];
-  await Promise.all([...arxivPapers, ...europePapers, ...local].map(async paper => {
+  const seenIds = new Set();
+  const tasks = [...europePapers, ...arxivPapers, ...local].filter(paper => {
+    const key = paper.id || paper.paperId || paper.arxiv || paper.pmcid;
+    if (!key || seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
+  await Promise.all(tasks.map(async paper => {
     if (paper.readAttempted) return;
     try {
       if (europePapers.includes(paper)) paper.sections = await readEuropePmc(paper, queries.join(' '), signal, request, illustrations);
       else if (paper.paperId) {
-        const deadline = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+        const timeout = AbortSignal.timeout(15000);
+        const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
         const data = await localPdf(paper.paperId, deadline);
         if (data) await readPaperPdf(data, paper, queries.join(' '), deadline, true);
       } else paper.pages = await readArxiv(paper, queries.join(' '), signal, request, illustrations);
     }
     catch {
-      if (signal.aborted) return;
+      if (signal?.aborted) return;
       paper.readError = '开放正文暂未取回，可从论文来源查看。';
     }
-    if (!signal.aborted) {
+    if (!signal?.aborted) {
       paper.readAttempted = true;
       onStage?.('read', progress);
     }

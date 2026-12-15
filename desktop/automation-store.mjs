@@ -56,8 +56,9 @@ export function createAutomationStore(db) {
           mandate ? JSON.stringify(mandate) : null);
       return this.get(id);
     },
-    next: () => decode(db.prepare(`SELECT * FROM automation_jobs WHERE status = 'queued'
-      ORDER BY created LIMIT 1`).get()),
+    next: (globalMode = 'record') => decode(db.prepare(`SELECT * FROM automation_jobs
+      WHERE status = 'queued' AND (? <> 'off' OR mode = 'act')
+      ORDER BY (mode = 'act') DESC, created LIMIT 1`).get(globalMode)),
     update(id, patch = {}) {
       const fields = ['status', 'stage', 'mode', 'attempts', 'requires_attention', 'result', 'error', 'checkpoint'];
       const sets = [];
@@ -98,8 +99,8 @@ export function createAutomationStore(db) {
     attention: () => db.prepare(`SELECT COUNT(*) AS total FROM automation_jobs
       WHERE requires_attention = 1 AND status IN ('waiting', 'failed')`).get().total,
     downgradeAct() {
-      db.prepare(`UPDATE automation_jobs SET status = 'waiting', stage = '已切换为只记录，等待确认',
-        requires_attention = 1, updated = ? WHERE status = 'queued' AND mode = 'act'`)
+      db.prepare(`UPDATE automation_jobs SET status = 'waiting', mode = 'record', stage = '已切换为只记录，等待确认',
+        requires_attention = 1, updated = ? WHERE status = 'queued' AND mode = 'act' AND stage <> '已批准，等待执行'`)
         .run(new Date().toISOString());
     },
   };

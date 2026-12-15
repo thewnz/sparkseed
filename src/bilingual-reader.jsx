@@ -1,0 +1,562 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './icons.jsx';
+import { alignLegacyTranslationToBlocks, extractReferenceMap } from './pdf-layout.mjs';
+
+const swatches = [
+  { color: '#facc15', label: '明黄高亮' },
+  { color: '#4ade80', label: '青绿高亮' },
+  { color: '#60a5fa', label: '天蓝高亮' },
+  { color: '#f472b6', label: '柔粉高亮' },
+];
+
+function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMarkClick, onCiteClick) {
+  if (!text) return null;
+  const spans = [];
+  for (const mark of pageMarks) {
+    if (!mark.quote) continue;
+    let start = text.indexOf(mark.quote);
+    if (start < 0) continue;
+    if (mark.prefix) {
+      let best = start;
+      let idx = start;
+      while (idx >= 0) {
+        if (text.slice(Math.max(0, idx - 48), idx).includes(mark.prefix.slice(-12))) { best = idx; break; }
+        idx = text.indexOf(mark.quote, idx + 1);
+      }
+      start = best;
+    }
+    const end = start + mark.quote.length;
+    if (!spans.some(s => !(end <= s.start || start >= s.end))) {
+      spans.push({ start, end, mark });
+    }
+  }
+  spans.sort((a, b) => a.start - b.start);
+
+  function renderCitations(chunk, keyPrefix) {
+    if (!Object.keys(refMap).length || !/\[\d{1,3}\]/.test(chunk)) return chunk;
+    const parts = chunk.split(/(\[\d{1,3}\])/g);
+    return parts.map((part, idx) => {
+      const m = part.match(/^\[(\d{1,3})\]$/);
+      if (m && refMap[m[1]]) {
+        return <button key={`${keyPrefix}-c-${idx}`} type="button" className="neo-cite-chip"
+          title={refMap[m[1]]}
+          onClick={e => { e.stopPropagation(); onCiteClick(m[1], refMap[m[1]], e.currentTarget); }}>
+          {part}
+        </button>;
+      }
+      return part;
+    });
+  }
+
+  if (!spans.length) return renderCitations(text, 'plain');
+  const out = [];
+  let cursor = 0;
+  for (const span of spans) {
+    if (span.start > cursor) out.push(renderCitations(text.slice(cursor, span.start), `pre-${cursor}`));
+    out.push(
+      <mark
+        key={span.mark.id}
+        className="trans-annotation-mark"
+        data-id={span.mark.id}
+        data-kind={span.mark.kind}
+        data-active={span.mark.id === activeAnnotation || undefined}
+        style={span.mark.color ? { '--annotation-color': span.mark.color } : undefined}
+        title={span.mark.note ? `批注：${span.mark.note}` : '点击编辑批注或更换高亮颜色'}
+        onClick={event => {
+          event.stopPropagation();
+          onMarkClick(span.mark, event.currentTarget);
+        }}>
+        {text.slice(span.start, span.end)}
+        {span.mark.note && <span className="neo-mark-note-dot" aria-hidden="true" />}
+      </mark>
+    );
+    cursor = span.end;
+  }
+  if (cursor < text.length) out.push(renderCitations(text.slice(cursor), `tail-${cursor}`));
+  return out;
+}
+
+export function BilingualReader({
+  paneRef,
+  page,
+  total,
+  readingView,
+  translationLayout,
+  setTranslationLayout,
+  translationFirst,
+  setTranslationFirst,
+  translationFont,
+  changeTranslationFont,
+  syncScroll,
+  setSyncScroll,
+  blocksByPage,
+  blockTranslations,
+  translationsMap,
+  pickedTranslation,
+  clearPickedTranslation,
+  progress,
+  busyBlockId,
+  activeBlock,
+  onHoverBlock,
+  onTranslatePageBlocks,
+  onRetranslateBlock,
+  onTranslatePaper,
+  onStop,
+  annotations,
+  activeAnnotation,
+  onCreateAnnotation,
+  onSaveAnnotation,
+  onRemoveAnnotation,
+  onOpenAnnotation,
+  onDefineTerm,
+  onCopyParagraph,
+  copiedPara,
+  onAppendToNote,
+  onAttach,
+  canTranslate,
+}) {
+  const [selectionBubble, setSelectionBubble] = useState(null);
+  const [inlinePopover, setInlinePopover] = useState(null);
+  const [citePopover, setCitePopover] = useState(null);
+  const [zoomFigure, setZoomFigure] = useState(null);
+  const [savingPopover, setSavingPopover] = useState(false);
+  const alignTimer = useRef(null);
+
+  const isReflow = readingView === 'reflow';
+  const pageNumbers = useMemo(() => Array.from({ length: Math.max(1, total || 1) }, (_, idx) => idx + 1), [total]);
+  const refMap = useMemo(() => extractReferenceMap(blocksByPage), [blocksByPage]);
+
+  const translatedPageCount = useMemo(() => {
+    let count = 0;
+    for (const p of pageNumbers) {
+      const hasBlock = blockTranslations?.[p] && Object.keys(blockTranslations[p]).length > 0;
+      const hasLegacy = Boolean(translationsMap?.[p]);
+      if (hasBlock || hasLegacy) count++;
+    }
+    return count;
+  }, [pageNumbers, blockTranslations, translationsMap]);
+
+  // Steady alignment: wait ~180ms after scrolling settles, then glide to active block or page
+  useEffect(() => {
+    if (!syncScroll || pickedTranslation || !paneRef.current) return;
+    clearTimeout(alignTimer.current);
+    alignTimer.current = setTimeout(() => {
+      if (!paneRef.current) return;
+      const target = activeBlock?.id
+        ? paneRef.current.querySelector(`.neo-block[data-block-id="${activeBlock.id}"]`)
+        : paneRef.current.querySelector(`.neo-page-block[data-page="${page}"]`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 180);
+    return () => clearTimeout(alignTimer.current);
+  }, [page, activeBlock?.id, syncScroll, pickedTranslation]);
+
+  function handleSelectionUp() {
+    const sel = window.getSelection();
+    const pane = paneRef.current;
+    if (!sel?.rangeCount || !pane) { setSelectionBubble(null); return; }
+    const anchorEl = sel.anchorNode?.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement;
+    const focusEl = sel.focusNode?.nodeType === 1 ? sel.focusNode : sel.focusNode?.parentElement;
+    const paraEl = anchorEl?.closest?.('.desk-translation-text');
+    if (!paraEl || !pane.contains(paraEl) || focusEl?.closest?.('.desk-translation-text') !== paraEl) {
+      setSelectionBubble(null);
+      return;
+    }
+    const quote = sel.toString().trim();
+    if (!quote) { setSelectionBubble(null); return; }
+    const pageBlock = paraEl.closest('.neo-page-block');
+    const blockEl = paraEl.closest('.neo-block');
+    const targetPage = Number(pageBlock?.dataset.page) || page;
+    const blockId = blockEl?.dataset.blockId || '';
+    const matchedBlock = (blocksByPage?.[targetPage] || []).find(b => b.id === blockId);
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    const paneRect = pane.getBoundingClientRect();
+    const before = document.createRange();
+    before.selectNodeContents(paraEl);
+    before.setEnd(range.startContainer, range.startOffset);
+    const after = document.createRange();
+    after.selectNodeContents(paraEl);
+    after.setStart(range.endContainer, range.endOffset);
+    const rawTop = rect.top - paneRect.top + pane.scrollTop - 48;
+    const top = rawTop < pane.scrollTop + 8 ? rect.bottom - paneRect.top + pane.scrollTop + 8 : rawTop;
+    const left = Math.max(12, Math.min(rect.left - paneRect.left, Math.max(12, paneRect.width - 396)));
+    setInlinePopover(null);
+    setCitePopover(null);
+    setSelectionBubble({
+      page: targetPage,
+      quote,
+      target: 'translation',
+      rects: matchedBlock?.bbox ? [matchedBlock.bbox] : [],
+      prefix: before.toString().slice(-40).trim(),
+      suffix: after.toString().slice(0, 40).trim(),
+      left, top,
+    });
+  }
+
+  function openMarkPopover(mark, element) {
+    const pane = paneRef.current;
+    if (!pane || !element) { onOpenAnnotation?.(mark); return; }
+    const paneRect = pane.getBoundingClientRect();
+    const elRect = element.getBoundingClientRect();
+    const top = Math.max(pane.scrollTop + 12, elRect.bottom - paneRect.top + pane.scrollTop + 8);
+    const left = Math.max(12, Math.min(elRect.left - paneRect.left, Math.max(12, paneRect.width - 320)));
+    setSelectionBubble(null);
+    setCitePopover(null);
+    setInlinePopover({ mark, top, left, note: mark.note || '', color: mark.color || '#facc15' });
+  }
+
+  function openCitePopover(num, text, element) {
+    const pane = paneRef.current;
+    if (!pane || !element) return;
+    const paneRect = pane.getBoundingClientRect();
+    const elRect = element.getBoundingClientRect();
+    setCitePopover({
+      num, text,
+      top: Math.max(pane.scrollTop + 12, elRect.bottom - paneRect.top + pane.scrollTop + 6),
+      left: Math.max(12, Math.min(elRect.left - paneRect.left, Math.max(12, paneRect.width - 340))),
+    });
+  }
+
+  async function saveInlineEdit() {
+    if (!inlinePopover || savingPopover) return;
+    setSavingPopover(true);
+    try {
+      await onSaveAnnotation({ ...inlinePopover.mark, note: inlinePopover.note, color: inlinePopover.color, target: 'translation' });
+      setInlinePopover(null);
+    } finally {
+      setSavingPopover(false);
+    }
+  }
+
+  return (
+    <section
+      ref={paneRef}
+      className="desk-translated-page neo-bilingual-pane"
+      data-reflow={isReflow || undefined}
+      aria-label={isReflow ? '逐段重排双语视图' : '双语精排译文'}
+      onScroll={() => { setSelectionBubble(null); setCitePopover(null); }}
+      onPointerUp={handleSelectionUp}
+      onKeyUp={handleSelectionUp}
+      onClick={event => {
+        if (!event.target?.closest?.('.neo-inline-popover') && !event.target?.closest?.('.trans-annotation-mark')) {
+          setInlinePopover(null);
+        }
+        if (!event.target?.closest?.('.neo-cite-popover') && !event.target?.closest?.('.neo-cite-chip')) {
+          setCitePopover(null);
+        }
+      }}>
+      <header className="translated-pane-head neo-trans-head">
+        <div className="neo-trans-title">
+          <h2>{pickedTranslation ? '划选片段译文' : isReflow ? '逐段重排（英中交错）' : '双语精排译文'}</h2>
+          <span>第 {page} / {total || '–'} 页 · 已译 {translatedPageCount} 页</span>
+        </div>
+        <div className="inline-actions neo-trans-tools">
+          {readingView === 'parallel' && (
+            <button type="button" className="quiet" aria-pressed={syncScroll}
+              title={syncScroll ? '稳态对齐已开启：滚动停稳后自动对齐同段' : '自由独立滑动：点击开启稳态对齐'}
+              onClick={() => setSyncScroll(!syncScroll)}>
+              {syncScroll ? '稳态对齐' : '自由滑动'}
+            </button>
+          )}
+          {readingView === 'parallel' && (
+            <>
+              <button type="button" className="quiet" onClick={() => {
+                const value = translationLayout === 'side' ? 'stacked' : 'side';
+                setTranslationLayout(value);
+                localStorage.setItem('sparkseed:paper-translation-layout', value);
+              }}>{translationLayout === 'side' ? '上下排' : '左右排'}</button>
+              <button type="button" className="quiet" onClick={() => {
+                setTranslationFirst(!translationFirst);
+                localStorage.setItem('sparkseed:paper-translation-first', String(!translationFirst));
+              }}>换序</button>
+            </>
+          )}
+          <div className="desk-font-stepper" role="group" aria-label="译文字号">
+            <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 13}>A-</button>
+            <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 20}>A+</button>
+          </div>
+          <button type="button" className="primary" disabled={Boolean(progress) || !canTranslate}
+            onClick={() => { clearPickedTranslation(); onTranslatePageBlocks(page); }}>翻译本页</button>
+          <button type="button" className="quiet" disabled={Boolean(progress) || !total}
+            onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>翻译全文</button>
+          {progress && <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>}
+          {pickedTranslation && <button type="button" className="quiet" onClick={clearPickedTranslation}>返回连续译文</button>}
+        </div>
+      </header>
+
+      {progress && (
+        <p role="status" className="active-thinking-bar neo-progress-bar" aria-live="polite">
+          {progress.stopping ? '正在停止翻译…' : `正在逐段精排翻译 · ${progress.done} / ${progress.total}`}
+        </p>
+      )}
+
+      {pickedTranslation ? (
+        <div className="neo-article-stream">
+          <div className="neo-page-block" data-page={pickedTranslation.page}>
+            {pickedTranslation.source && <blockquote className="neo-picked-source">{pickedTranslation.source}</blockquote>}
+            <p className="neo-prose-para desk-translation-text">
+              {renderHighlightedProse(
+                pickedTranslation.text,
+                annotations.filter(a => a.page === pickedTranslation.page && a.target === 'translation'),
+                activeAnnotation,
+                refMap,
+                openMarkPopover,
+                openCitePopover
+              )}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="neo-article-stream">
+          {pageNumbers.map(pNum => {
+            const blocks = blocksByPage?.[pNum] || [];
+            const savedBlockMap = blockTranslations?.[pNum] || {};
+            const legacyText = translationsMap?.[pNum] || '';
+            const legacyAligned = useMemo
+              ? alignLegacyTranslationToBlocks(legacyText, blocks)
+              : {};
+            const pageMarks = annotations.filter(a => a.page === pNum && a.target === 'translation');
+            const hasAnyTrans = Object.keys(savedBlockMap).length > 0 || Boolean(legacyText);
+
+            return (
+              <section key={pNum} className="neo-page-block" data-page={pNum} data-current={pNum === page || undefined}>
+                <div className="neo-page-divider">
+                  <span>第 {pNum} 页{blocks.length > 0 ? ` · ${blocks.filter(b => b.kind !== 'figure').length} 段` : ''}</span>
+                  <div className="neo-page-actions">
+                    <button type="button" className="quiet" disabled={Boolean(progress)}
+                      onClick={() => onTranslatePageBlocks(pNum)}>
+                      {hasAnyTrans ? '重译本页' : '翻译本页'}
+                    </button>
+                  </div>
+                </div>
+
+                {blocks.length > 0 ? (
+                  <div className="neo-page-prose">
+                    {blocks.map(block => {
+                      if (block.kind === 'figure') {
+                        return (
+                          <figure key={block.id} className="neo-block neo-figure-block" data-block-id={block.id}
+                            data-synced={activeBlock?.id === block.id || undefined}
+                            onMouseEnter={() => onHoverBlock?.(block)}
+                            onMouseLeave={() => onHoverBlock?.(null)}>
+                            <img src={block.imageUrl} alt={block.caption || '论文插图'} loading="lazy"
+                              onClick={() => setZoomFigure(block)} />
+                            {block.caption && <figcaption>{block.caption}</figcaption>}
+                          </figure>
+                        );
+                      }
+
+                      const trText = savedBlockMap[block.id]?.text || legacyAligned[block.id] || '';
+                      const isTranslatingThis = busyBlockId === block.id;
+                      const displayText = trText || (isReflow ? '' : '');
+
+                      return (
+                        <div key={block.id} className="neo-block neo-para-row"
+                          data-block-id={block.id}
+                          data-kind={block.kind}
+                          data-synced={activeBlock?.id === block.id || undefined}
+                          onMouseEnter={() => onHoverBlock?.(block)}
+                          onMouseLeave={() => onHoverBlock?.(null)}>
+
+                          {/* Reflow mode: show clean English source right above Chinese translation */}
+                          {isReflow && (
+                            <p className="neo-reflow-source">{block.text}</p>
+                          )}
+
+                          {displayText ? (
+                            block.kind === 'title' ? (
+                              <h1 className="neo-paper-title desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </h1>
+                            ) : block.kind === 'author' ? (
+                              <p className="neo-paper-meta desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </p>
+                            ) : block.kind === 'heading' ? (
+                              <h3 className="neo-sec-heading desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </h3>
+                            ) : block.kind === 'formula' ? (
+                              <div className="neo-formula-block desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </div>
+                            ) : (
+                              <p className="neo-prose-para desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </p>
+                            )
+                          ) : (
+                            <div className="neo-untranslated-block">
+                              {!isReflow && <p className="neo-source-preview">{block.text}</p>}
+                              <button type="button" className="quiet neo-inline-tr-btn" disabled={isTranslatingThis || Boolean(progress)}
+                                onClick={() => onRetranslateBlock(pNum, block, false)}>
+                                {isTranslatingThis ? '翻译中…' : '译此段'}
+                              </button>
+                            </div>
+                          )}
+
+                          {/* NeoRead Hover Micro-Toolbar (Retranslate single paragraph / Copy / Save Note) */}
+                          <div className="neo-para-hover-tools">
+                            <button type="button" className="quiet" title="重新翻译此段" disabled={isTranslatingThis || Boolean(progress)}
+                              onClick={() => onRetranslateBlock(pNum, block, true)}>
+                              {isTranslatingThis ? '重译中…' : '重译'}
+                            </button>
+                            {displayText && (
+                              <>
+                                <button type="button" className="quiet" title="复制译文"
+                                  onClick={() => onCopyParagraph(displayText, `cp-${block.id}`)}>
+                                  {copiedPara === `cp-${block.id}` ? '已复制' : '复制'}
+                                </button>
+                                <button type="button" className="quiet" title="存入读书笔记"
+                                  onClick={() => onAppendToNote(displayText, `nt-${block.id}`)}>
+                                  {copiedPara === `nt-${block.id}` ? '已存入' : '存笔记'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : legacyText ? (
+                  <div className="neo-page-prose">
+                    {legacyText.split(/\n{2,}/).filter(Boolean).map((para, idx) => (
+                      <p key={idx} className="neo-prose-para desk-translation-text">
+                        {renderHighlightedProse(para, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="neo-untranslated-strip">
+                    <span className="muted">第 {pNum} 页 · 滚动到本页或点击右侧立即翻译</span>
+                    <button type="button" className="quiet" disabled={Boolean(progress)}
+                      onClick={() => onTranslatePageBlocks(pNum)}>
+                      翻译第 {pNum} 页
+                    </button>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Floating Selection Annotation Bubble */}
+      {selectionBubble && (
+        <div className="pdf-selection-tools translation-selection-tools neo-float-bubble"
+          style={{ left: selectionBubble.left, top: selectionBubble.top }}>
+          <span className="pdf-color-swatches" role="group" aria-label="译文高亮颜色">
+            {swatches.map(swatch => (
+              <button key={swatch.color} type="button" className="pdf-swatch-btn" title={swatch.label} aria-label={swatch.label}
+                style={{ background: swatch.color }}
+                onPointerDown={e => e.preventDefault()}
+                onClick={() => {
+                  const payload = { ...selectionBubble, color: swatch.color };
+                  setSelectionBubble(null);
+                  window.getSelection()?.removeAllRanges();
+                  void onCreateAnnotation('highlight', payload);
+                }} />
+            ))}
+          </span>
+          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+            const payload = selectionBubble;
+            setSelectionBubble(null);
+            window.getSelection()?.removeAllRanges();
+            void onCreateAnnotation('underline', payload);
+          }}>下划线</button>
+          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+            const payload = selectionBubble;
+            setSelectionBubble(null);
+            window.getSelection()?.removeAllRanges();
+            void onCreateAnnotation('note', payload);
+          }}>批注</button>
+          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+            const payload = selectionBubble;
+            setSelectionBubble(null);
+            window.getSelection()?.removeAllRanges();
+            void onCreateAnnotation('question', payload);
+          }}>问题</button>
+          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+            const text = selectionBubble.quote;
+            setSelectionBubble(null);
+            window.getSelection()?.removeAllRanges();
+            void onDefineTerm(text);
+          }}>术语</button>
+          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+            const text = selectionBubble.quote;
+            setSelectionBubble(null);
+            window.getSelection()?.removeAllRanges();
+            void onAppendToNote(text, 'trans-sel-' + Date.now());
+          }}>存笔记</button>
+          {onAttach && (
+            <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+              const { quote, page: p } = selectionBubble;
+              setSelectionBubble(null);
+              window.getSelection()?.removeAllRanges();
+              onAttach(quote, p);
+            }}>引用</button>
+          )}
+        </div>
+      )}
+
+      {/* Inline Click-to-Edit Highlight Popover */}
+      {inlinePopover && (
+        <div className="neo-inline-popover" style={{ left: inlinePopover.left, top: inlinePopover.top }}
+          role="dialog" aria-label="编辑译文批注">
+          <div className="neo-popover-head">
+            <span className="pdf-color-swatches">
+              {swatches.map(swatch => (
+                <button key={swatch.color} type="button" className="pdf-swatch-btn"
+                  data-selected={inlinePopover.color === swatch.color || undefined}
+                  style={{ background: swatch.color }}
+                  onClick={() => setInlinePopover(prev => prev && { ...prev, color: swatch.color })} />
+              ))}
+            </span>
+            <div className="inline-actions">
+              <button type="button" className="quiet" onClick={() => { onOpenAnnotation?.(inlinePopover.mark); setInlinePopover(null); }}>侧栏查看</button>
+              <button type="button" className="quiet" onClick={async () => {
+                await onRemoveAnnotation(inlinePopover.mark.id);
+                setInlinePopover(null);
+              }}>删除</button>
+            </div>
+          </div>
+          <blockquote className="neo-popover-quote">{inlinePopover.mark.quote.slice(0, 120)}</blockquote>
+          <textarea
+            rows={3}
+            value={inlinePopover.note}
+            placeholder="写下你的批注、质疑或灵感…"
+            onChange={e => setInlinePopover(prev => prev && { ...prev, note: e.target.value })}
+          />
+          <div className="neo-popover-actions">
+            <button type="button" className="quiet" onClick={() => setInlinePopover(null)}>取消</button>
+            <button type="button" className="primary" disabled={savingPopover} onClick={() => void saveInlineEdit()}>
+              {savingPopover ? '保存中…' : '保存批注'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Citation Hover/Click Preview Popover */}
+      {citePopover && (
+        <div className="neo-cite-popover" style={{ left: citePopover.left, top: citePopover.top }} role="note">
+          <div className="neo-cite-head">
+            <strong>参考文献 [{citePopover.num}]</strong>
+            <button type="button" className="quiet" onClick={() => setCitePopover(null)}>关闭</button>
+          </div>
+          <p>{citePopover.text}</p>
+        </div>
+      )}
+
+      {/* Figure Zoom Lightbox */}
+      {zoomFigure && (
+        <div className="neo-figure-lightbox" role="dialog" aria-label="论文图表放大预览" onClick={() => setZoomFigure(null)}>
+          <div className="neo-figure-lightbox-inner" onClick={e => e.stopPropagation()}>
+            <img src={zoomFigure.imageUrl} alt={zoomFigure.caption || '图表预览'} />
+            {zoomFigure.caption && <p>{zoomFigure.caption}</p>}
+            <button type="button" className="primary" onClick={() => setZoomFigure(null)}>关闭预览</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

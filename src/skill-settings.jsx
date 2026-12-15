@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { skillTextLimit, studioSkillTextLimit } from '../desktop/skill-limits.mjs';
 
@@ -6,7 +6,7 @@ const api = window.recorder;
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 const blankSkill = { name: '', description: '', text: '', enabled: false, origin: '' };
 
-export function SkillSettings({ draft, setDraft, provider, initialScope = 'research' }) {
+export function SkillSettings({ draft, setDraft, provider, initialScope = 'research', onScopeChange }) {
   const [skills, setSkills] = useState([]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -15,11 +15,14 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
   const [scope, setScope] = useState(draft?.scope || initialScope);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState(null);
+  const prevInitialScope = useRef(initialScope);
   const scoped = skills.filter(skill => (skill.scope || 'research') === scope);
   const limit = scope === 'studio' ? studioSkillTextLimit : skillTextLimit;
   const overLimit = draft?.text?.length > limit;
   useEffect(() => { void api.listSkills().then(setSkills, error => setError(errorText(error))); }, []);
   useEffect(() => {
+    if (prevInitialScope.current === initialScope) return;
+    prevInitialScope.current = initialScope;
     setScope(initialScope);
     setDraft(null);
     setFound(null);
@@ -44,7 +47,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
     <div className="library-views segmented-pills" role="group" aria-label="技能用途">
       {[['research','科研讨论'], ['studio','图文生成']].map(([id,label]) => <button key={id} type="button" className="quiet"
         disabled={Boolean(draft) || Boolean(busy)} aria-pressed={scope === id}
-        onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); }}>{label}</button>)}
+        onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); onScopeChange?.(id); }}>{label}</button>)}
     </div>
     <div className="preference-title"><h2>技能管理</h2>
       {!draft && <div className="inline-actions">
@@ -106,7 +109,36 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
       <div className="actions"><button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => setDraft(null)}>取消编辑</button>
         <button className="primary" disabled={Boolean(busy) || overLimit}>{busy === 'save' ? '正在保存…' : '保存技能'}</button></div>
     </form> : <div className="skill-list">
-      {!scoped.length && <p className="muted">可以导入已有技能，也可以从 Idea 详情提炼一段讨论。</p>}
+      {!scoped.length && <div className="skill-empty-deck">
+        <div className="skill-empty-lead">
+          <span className="workbench-pane-icon"><Icon name="skill" /></span>
+          <div>
+            <h3>还没有{scope === 'studio' ? '自定义制图技能' : '启用的科研讨论技能'}</h3>
+            <p className="muted">技能是可复用的方法论清单（SKILL.md），启用后会在对应场景自动协同 Agent 发挥作用。</p>
+          </div>
+        </div>
+        <div className="skill-empty-actions">
+          <button type="button" className="quiet skill-empty-action" disabled={Boolean(busy)} onClick={() => void perform('import', async () => {
+            const value = await api.importSkill();
+            if (value) setDraft(previous => previous || { ...value, scope });
+          })}>
+            <Icon name="import" />
+            <span><strong>导入本地 SKILL.md</strong><small>复用已有的 Markdown 方法论与评审清单</small></span>
+          </button>
+          <button type="button" className="quiet skill-empty-action" disabled={Boolean(busy)} onClick={() => setDraft({ ...blankSkill, scope })}>
+            <Icon name="compose" />
+            <span><strong>撰写专属技能</strong><small>沉淀课题组论文查证、实验设计或出图规范</small></span>
+          </button>
+          <button type="button" className="quiet skill-empty-action" disabled={Boolean(busy)} onClick={() => {
+            const seed = scope === 'studio' ? 'scientific figure' : 'literature review';
+            setQuery(seed);
+            void perform('search', async () => { setFound(null); setFound(await api.findSkills(scope, seed)); });
+          }}>
+            <Icon name="repository" />
+            <span><strong>从 GitHub 发现技能</strong><small>一键检索开源学术技能仓库并导入预览</small></span>
+          </button>
+        </div>
+      </div>}
       {scoped.map(skill => <article key={skill.id} className="skill-item">
         <span className="connection-icon"><Icon name="skill" /></span>
         <div><h3>{skill.name}</h3><p className="muted">{skill.description || (skill.origin ? '来自已保存的讨论' : skill.source ? '来自 GitHub' : '自定义技能')}</p></div>

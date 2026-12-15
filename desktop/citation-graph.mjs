@@ -66,7 +66,8 @@ export function rankCoCitations(sets = []) {
         existing.sharedBy += 1;
         existing.paperIds.push(set.paperId);
         if (!existing.abstract && item.abstract) existing.abstract = item.abstract;
-        existing.citationCount = Math.max(existing.citationCount ?? -1, item.citationCount ?? -1);
+        const maxCite = Math.max(existing.citationCount ?? -1, item.citationCount ?? -1);
+        existing.citationCount = maxCite >= 0 ? maxCite : null;
         continue;
       }
       byKey.set(key, {
@@ -86,7 +87,9 @@ function invertedAbstract(index) {
   if (!index || typeof index !== 'object') return '';
   const words = [];
   for (const [word, positions] of Object.entries(index)) {
-    for (const position of Array.isArray(positions) ? positions : []) words[position] = word;
+    for (const position of Array.isArray(positions) ? positions : []) {
+      if (Number.isInteger(position) && position >= 0 && position < 20000) words[position] = word;
+    }
   }
   return plain(words.filter(Boolean).join(' ')).slice(0, 2400);
 }
@@ -150,9 +153,19 @@ function dedupe(rows, limit) {
 }
 
 async function readJson(response, label) {
-  if (response.status === 429) throw new Error(label + '请求过于频繁，请稍后再试。');
-  if (!response.ok) throw new Error(label + '返回 HTTP ' + response.status);
-  return response.json();
+  if (response.status === 429) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error(label + '请求过于频繁，请稍后再试。');
+  }
+  if (!response.ok) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error(label + '返回 HTTP ' + response.status);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(label + '返回了无效 JSON 数据。');
+  }
 }
 
 async function openAlexSeed(paper, { request, signal, openalexKey }) {
@@ -231,7 +244,7 @@ async function semanticSupport(paper, { request, signal, semanticKey, limit }) {
   const headers = { ...header };
   if (semanticKey) headers['x-api-key'] = semanticKey;
   const fetchList = async (kind, max) => {
-    const url = new URL(SEMANTIC + '/' + id + '/' + kind);
+    const url = new URL(SEMANTIC + '/' + encodeURIComponent(id) + '/' + kind);
     url.search = new URLSearchParams({ limit: String(max), fields: S2_FIELDS });
     const response = await request(url, { signal, redirect: 'error', headers });
     const data = await readJson(response, 'Semantic Scholar');
@@ -251,6 +264,7 @@ async function semanticSupport(paper, { request, signal, semanticKey, limit }) {
 export async function fetchCitationGraph(paper = {}, {
   request = fetch, signal, openalexKey = '', semanticKey = '', limit = 30,
 } = {}) {
+  signal ||= AbortSignal.timeout(25_000);
   if (!normalizeText(paper.title)) throw new Error('这篇论文还没有题名，无法查询引文。');
   const errors = [];
   let references = [];

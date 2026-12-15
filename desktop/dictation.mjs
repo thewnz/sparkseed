@@ -15,10 +15,11 @@ export async function dictate(signal) {
       '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout: 35000, signal, encoding: 'utf8' });
     result = JSON.parse(stdout);
   } catch (error) {
-    if (signal.aborted) return '';
-    if (error.killed) throw new Error('听写超时，可以重试。');
+    if (signal?.aborted) return '';
+    if (error?.killed) throw new Error('听写超时，可以重试。');
     throw new Error('无法启动 Windows 听写。可在输入框中按 Win + H 使用系统语音输入。');
   }
+  if (!result || typeof result !== 'object') throw new Error('无法使用本地语音识别，请检查麦克风和 Windows 语音权限。也可尝试 Win + H。');
   if (result.status === 'unavailable') throw new Error('Windows 缺少兼容的本地语音识别组件。可尝试 Win + H。');
   if (result.status === 'empty') throw new Error('没有听清语音，请重试。');
   if (result.status !== 'ok') throw new Error('无法使用本地语音识别，请检查麦克风和 Windows 语音权限。也可尝试 Win + H。');

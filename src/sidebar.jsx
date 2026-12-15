@@ -216,6 +216,7 @@ export function SessionRail({
 
 export function Sidebar({
   ideas = [],
+  active = '',
   mode,
   counts = {},
   openDiscussion,
@@ -243,7 +244,7 @@ export function Sidebar({
       title: '研究对话与追问',
       dot: waitingCount > 0,
       onClick: () => {
-        if (ideas.length && mode !== 'inbox') openDiscussion(ideas[0].id);
+        if (ideas.length && mode !== 'inbox') openDiscussion(active && ideas.some(row => row.id === active) ? active : ideas[0].id);
         else openNew();
       },
     },

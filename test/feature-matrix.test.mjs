@@ -67,7 +67,7 @@ test('preload 暴露的 IPC 通道与主进程注册一一对应', () => {
   const missing = [...invoked].filter(channel => !handled.has(channel));
   assert.deepEqual(missing, []);
   const listened = new Set([...preload.matchAll(/listen\('([^']+)'/g)].map(match => match[1]));
-  const sent = new Set([...main.matchAll(/webContents\.send\('([^']+)'/g)].map(match => match[1]));
+  const sent = new Set([...main.matchAll(/(?:webContents\.send|sendToMain)\('([^']+)'/g)].map(match => match[1]));
   const missingEvents = [...listened].filter(event => !sent.has(event));
   assert.deepEqual(missingEvents, []);
 });

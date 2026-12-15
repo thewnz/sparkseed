@@ -280,7 +280,7 @@ export function UserGuide({ onNavigate }) {
   }
 
   return <section className="user-guide guide-page" aria-label="使用指南" onKeyDown={event => {
-    if (view !== 'guide' || event.defaultPrevented || event.target.closest('.guide-sections') ||
+    if (view !== 'guide' || event.defaultPrevented || event.target?.closest?.('.guide-sections') ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key === 'ArrowLeft') { event.preventDefault(); back(); }
     if (event.key === 'ArrowRight') { event.preventDefault(); next(); }

@@ -13,10 +13,10 @@ export const relationKinds = ['重复', '互补', '冲突', '可迁移方法'];
 
 export function researchSnapshot(idea) {
   return {
-    body: idea.body, paper: idea.paper, page: idea.page, excerpt: idea.excerpt.slice(0, 5000),
-    discussion: idea.discussion.flatMap(turn => {
-      if (turn.message || turn.paper || turn.artifact) return [{ message: text(turn.message, 1600), paper: turn.paper, artifact: turn.artifact }];
-      if (turn.answer && !turn.answer.skipped) return [{ question: turn.question, answer: turn.answer }];
+    body: idea?.body || '', paper: idea?.paper || '', page: idea?.page || '', excerpt: String(idea?.excerpt || '').slice(0, 5000),
+    discussion: (Array.isArray(idea?.discussion) ? idea.discussion : []).flatMap(turn => {
+      if (turn?.message || turn?.paper || turn?.artifact) return [{ message: text(turn.message, 1600), paper: turn.paper, artifact: turn.artifact }];
+      if (turn?.answer && !turn.answer.skipped) return [{ question: turn.question, answer: turn.answer }];
       return [];
     }),
   };
@@ -141,14 +141,14 @@ export async function executeResearch(job, { ask, collect, checkpoint, signal })
   const { input } = job;
   const progress = { ...job.progress };
   const save = (stage, patch = {}) => {
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     Object.assign(progress, patch, { stage });
     checkpoint(progress);
   };
   if (job.kind === 'synthesis') {
     save('organize');
     const result = await ask(synthesisPrompt, input, signal);
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     return { ...progress, result: synthesis(result, input) };
   }
   if (!progress.plan) {

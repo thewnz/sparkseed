@@ -19,7 +19,7 @@ function ScorePips({ label, value }) {
   </span>;
 }
 
-function IdeaCard({ idea, open, openDiscussion, previewed }) {
+function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
   const intro = ideaPreview(idea);
   const usability = ideaUsability(idea);
   const state = ideaDisplayStatus(idea);
@@ -59,6 +59,9 @@ function IdeaCard({ idea, open, openDiscussion, previewed }) {
     <footer className="library-card-footer">
       <RatingField idea={idea} field="usability" label="可用度" value={usability} compact />
       <div className="library-card-actions">
+        <button type="button" className="quiet" title="打开完整档案" onClick={() => openDossier(idea.id)}>
+          档案
+        </button>
         <button type="button" className="quiet card-discuss-btn icon-label" title="进入对话"
           onClick={() => openDiscussion(idea.id)}>
           <Icon name="discussion" />对话
@@ -438,6 +441,7 @@ export function IdeaLibrary({
               ? <div className="library-grid">
                   {cardIdeas.map(item => <IdeaCard key={item.id} idea={item}
                     previewed={cardPreview === item.id}
+                    openDossier={id => { setCardPreview(''); select(id); }}
                     openDiscussion={openDiscussion}
                     open={event => {
                       cardTrigger.current = event.currentTarget;

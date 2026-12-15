@@ -31,34 +31,47 @@ export function normalizeStudioDiagram(value) {
 
 export async function makeMiniMaxImage(prompt, key, signal, request = fetch, model = 'image-01', base = 'https://api.minimax.io/v1') {
   if (!key) throw new Error('请在偏好设置的 Agent 接入中配置 MiniMax 连接（api.minimax.io 或 api.minimax.chat）的 API Key。');
+  const effectiveSignal = signal || AbortSignal.timeout(120_000);
   const endpoint = base.replace(/\/+$/, '').replace(/\/image_generation$/, '') + '/image_generation';
   const ask = async useModel => {
     const response = await request(endpoint, {
-      method: 'POST', signal, redirect: 'error',
+      method: 'POST', signal: effectiveSignal, redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
       body: JSON.stringify({ model: useModel, prompt: clip(prompt, 1450), aspect_ratio: '16:9', response_format: 'base64', n: 1 }),
     });
-    if (!response.ok) throw new Error('MiniMax 图片请求失败（HTTP ' + response.status + '）。');
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
+      throw new Error('MiniMax 图片请求失败（HTTP ' + response.status + '）。');
+    }
+    if (!response.body) throw new Error('MiniMax 图片响应为空。');
     const chunks = [];
     let length = 0;
     for await (const chunk of response.body) {
       length += chunk.length;
-      if (length > 20_000_000) throw new Error('图片超过本地预览大小上限。');
+      if (length > 20_000_000) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new Error('图片超过本地预览大小上限。');
+      }
       chunks.push(chunk);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    try {
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      throw new Error('MiniMax 返回了无法解析的响应格式。');
+    }
   };
   const chosen = model || 'image-01';
   let data = await ask(chosen);
   // 账号未开通所选图像模型（服务代码 2013）时回退到通用 image-01，避免整次出图失败。
-  if (Number(data.base_resp?.status_code) === 2013 && chosen !== 'image-01') data = await ask('image-01');
-  const serviceCode = data.base_resp?.status_code;
+  if (Number(data?.base_resp?.status_code) === 2013 && chosen !== 'image-01') data = await ask('image-01');
+  const serviceCode = data?.base_resp?.status_code;
 
   if (serviceCode != null && Number(serviceCode) !== 0) {
     throw new Error('MiniMax 拒绝了图片请求（服务代码 ' + String(serviceCode).replace(/[^0-9-]/g, '').slice(0, 12) + '），请检查账号额度、API Key 和图片服务权限。');
   }
-  const encoded = data.data?.image_base64?.[0];
-  if (typeof encoded !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(encoded)) throw new Error('MiniMax 未返回图片，请检查账号和图片服务权限。');
+  const rawEncoded = data?.data?.image_base64?.[0];
+  const encoded = typeof rawEncoded === 'string' ? rawEncoded.replace(/\s+/g, '') : '';
+  if (!encoded || !/^[A-Za-z0-9+/=]+$/.test(encoded)) throw new Error('MiniMax 未返回图片，请检查账号和图片服务权限。');
   const bytes = Buffer.from(encoded, 'base64');
   const mime = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' :
     bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'image/png' : '';
@@ -78,7 +91,7 @@ export async function makePresentation(artifact) {
     const content = item.points.map(text => ({ text, options: { bullet: true, breakLine: true } }));
     slide.addText(content, { x: .9, y: 2.03, w: hasImage ? 6.0 : 11.3, h: 4.55, color: 'DDD9EE',
       fontSize: 20, fontFace: 'Microsoft YaHei', valign: 'top', breakLine: true, fit: 'shrink', paraSpaceAfterPt: 10 });
-    if (hasImage) slide.addImage({ data: artifact.cover, x: 7.3, y: 2.55, w: 5.1, h: 2.87 });
+    if (hasImage) slide.addImage({ data: artifact.cover, x: 7.3, y: 2.55, w: 5.1, h: 2.87, sizing: { type: 'contain', w: 5.1, h: 2.87 } });
     slide.addText(String(index + 1), { x: 12, y: 6.75, w: .5, h: .3, color: 'AFA6D1', align: 'right', fontSize: 11 });
   }
   return pptx.write({ outputType: 'nodebuffer' });

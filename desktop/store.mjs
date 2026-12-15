@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createPaperStore } from './paper-store.mjs';
 import { createWorkStore } from './work-store.mjs';
@@ -12,9 +14,15 @@ const safeJson = (value, fallback) => {
 };
 
 export function openStore(path) {
+  if (path && path !== ':memory:') {
+    try { mkdirSync(dirname(path), { recursive: true }); } catch {}
+  }
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS ideas (
       id TEXT PRIMARY KEY, body TEXT NOT NULL, excerpt TEXT NOT NULL,
       paper TEXT NOT NULL, page TEXT NOT NULL, created TEXT NOT NULL,
@@ -73,8 +81,33 @@ export function openStore(path) {
     FROM ideas
     LEFT JOIN idea_ratings r ON r.idea_id = ideas.id LEFT JOIN idea_origins o ON o.idea_id = ideas.id`;
 
+  function runTx(fn) {
+    const nested = db.isTransaction;
+    const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+    db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+    try {
+      const value = fn();
+      db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
+      return value;
+    } catch (error) {
+      try {
+        if (nested) {
+          db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+          db.exec(`RELEASE SAVEPOINT ${sp}`);
+        } else if (db.isTransaction) {
+          db.exec('ROLLBACK');
+        }
+      } catch {}
+      throw error;
+    }
+  }
+
   function set(key, value) {
-    db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    if (value === undefined) {
+      db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+      return;
+    }
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run(key, JSON.stringify(value));
   }
 
@@ -101,16 +134,11 @@ export function openStore(path) {
     combine(job, candidate, body) {
       const existing = db.prepare('SELECT idea_id FROM idea_origins WHERE job_id = ? AND other_id = ?').get(job.id, candidate);
       if (existing) return existing.idea_id;
-      db.exec('BEGIN');
-      try {
+      return runTx(() => {
         const idea = this.create({ body, excerpt: '', paper: '', page: '' });
-        db.prepare('INSERT INTO idea_origins VALUES (?, ?, ?, ?)').run(idea.id, job.id, candidate, job.idea_id);
-        db.exec('COMMIT');
+        db.prepare('INSERT INTO idea_origins (idea_id, job_id, other_id, primary_id) VALUES (?, ?, ?, ?)').run(idea.id, job.id, candidate, job.idea_id);
         return idea.id;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+      });
     },
     update(id, status, provider, error = null, discussion = get(id)?.discussion || []) {
       if (!get(id)) throw new Error('这条讨论已不存在。');
@@ -135,10 +163,16 @@ export function openStore(path) {
       db.prepare('UPDATE ideas SET pinned_at = ? WHERE id = ?').run(pinned ? new Date().toISOString() : null, id);
     },
     removeIdea(id) {
-      db.exec('BEGIN');
-      try {
+      runTx(() => {
+        const jobs = db.prepare('SELECT id FROM research_work WHERE idea_id = ?').all(id);
+        for (const job of jobs) {
+          db.prepare('DELETE FROM work_effect WHERE key = ?').run(job.id);
+        }
+        db.prepare('DELETE FROM work_effect WHERE key = ?').run(id);
+        db.prepare("DELETE FROM notes WHERE source_type = 'idea' AND source_id = ?").run(id);
+        db.prepare('DELETE FROM settings WHERE key = ?').run('memorySummary:' + id);
         db.prepare('DELETE FROM idea_ratings WHERE idea_id = ?').run(id);
-        db.prepare('DELETE FROM idea_origins WHERE idea_id = ?').run(id);
+        db.prepare('DELETE FROM idea_origins WHERE idea_id = ? OR primary_id = ? OR other_id = ?').run(id, id, id);
         db.prepare('DELETE FROM research_work WHERE idea_id = ?').run(id);
         db.prepare('DELETE FROM learned_research WHERE idea_id = ?').run(id);
         db.prepare('DELETE FROM memory_suggestions WHERE idea_id = ?').run(id);
@@ -146,26 +180,17 @@ export function openStore(path) {
         db.prepare("UPDATE memory_entries SET idea_id = '', reason = reason || ' · 来源 Idea 已删除' WHERE idea_id = ?").run(id);
         evidence.removeIdea(id);
         db.prepare('DELETE FROM ideas WHERE id = ?').run(id);
-        db.exec('COMMIT');
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+      });
     },
     saveConnection(provider, config, endpointChanged) {
-      db.exec('BEGIN');
-      try {
+      runTx(() => {
         set(provider, config);
         if (endpointChanged) {
           db.prepare("UPDATE ideas SET status = 'failed', error = ? WHERE status = 'queued' AND provider = ?")
             .run('API 地址已更换，确认新地址后可重试。', provider);
           this.work.pauseProvider(provider);
         }
-        db.exec('COMMIT');
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+      });
     },
     close: () => db.close(),
   };

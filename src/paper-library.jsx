@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { PaperSearch } from './paper-search.jsx';
 import { PaperSidebar } from './paper-sidebar.jsx';
@@ -57,22 +57,68 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   const [view, setView] = useState('list'); // 'list' | 'shelf' | 'table'
   const [filter, setFilter] = useState('all');
   const [quickKind, setQuickKind] = useState('all'); // 'all' | 'pdf' | 'linked' | 'high'
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('sparkseed:paper-side-collapsed') === 'true'; } catch { return false; }
+  });
+  const [detailCollapsed, setDetailCollapsed] = useState(() => {
+    try { return localStorage.getItem('sparkseed:paper-detail-collapsed') === 'true'; } catch { return false; }
+  });
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  function toggleLibrarySidebar() {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem('sparkseed:paper-side-collapsed', String(next)); } catch {}
+      return next;
+    });
+  }
+
+  function toggleDetailPanel() {
+    setDetailCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem('sparkseed:paper-detail-collapsed', String(next)); } catch {}
+      return next;
+    });
+  }
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState({ key: 'imported', dir: 'desc' });
   const [selectedId, setSelectedId] = useState(target?.id || initialPaperId || '');
   const [reading, setReading] = useState(target ? { id: target.id, page: target.page || 1 } : null);
+  const [compareIds, setCompareIds] = useState([]);
   const [importing, setImporting] = useState(false);
+  const [draggingPdf, setDraggingPdf] = useState(false);
+  const dragDepth = useRef(0);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (initialPaperId) {
       setTab('mine');
+      setReading(null);
       setSelectedId(initialPaperId);
     }
   }, [initialPaperId]);
+
+  useEffect(() => {
+    if (target?.id) {
+      setSelectedId(target.id);
+      setReading({ id: target.id, page: target.page || 1 });
+    } else if (target === null) {
+      setReading(null);
+    }
+  }, [target?.id, target?.page, target?.link?.id]);
+
+  function toggleCompare(id) {
+    setCompareIds(prev => {
+      if (prev.includes(id)) return prev.filter(item => item !== id);
+      if (prev.length >= 4) {
+        setNotice('跨篇对比最多同时选择 4 篇文献，可前往「跨篇对比」调整。');
+        return prev;
+      }
+      setNotice(`已加入对比列表（${prev.length + 1}/4），切换到「跨篇对比」即可生成矩阵。`);
+      return [...prev, id];
+    });
+  }
 
   useEffect(() => {
     let active = true;
@@ -95,7 +141,22 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }, []);
 
   const paper = papers.find(row => row.id === selectedId);
+  const showDetail = Boolean(paper && !detailCollapsed);
   const readingPaper = papers.find(row => row.id === reading?.id);
+
+  useEffect(() => {
+    if (reading || tab !== 'mine') return;
+    function onKeyDown(event) {
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.key === '[') { event.preventDefault(); toggleLibrarySidebar(); }
+        else if (event.key === ']' && paper) { event.preventDefault(); toggleDetailPanel(); }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reading, tab, paper]);
 
   const progressStats = useMemo(() => ({
     done: papers.filter(row => row.read_status === 'done').length,
@@ -205,12 +266,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     setRatingConfig(await api.getPaperRatingConfig());
   }
 
-  async function importFiles() {
+  async function importFiles(paths) {
     setImporting(true);
     setNotice('');
     setError('');
     try {
-      const report = await api.importPapers();
+      const report = await api.importPapers(paths);
       if (report.added || report.duplicates) {
         setNotice([
           report.added > 0 && '已导入 ' + report.added + ' 份 PDF',
@@ -220,6 +281,73 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       if (report.errors.length) setError(report.errors.join('\n'));
     } catch (err) { setError(errorText(err)); }
     finally { setImporting(false); }
+  }
+
+  function handleDragEnter(event) {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDraggingPdf(true);
+  }
+
+  function handleDragOver(event) {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDragLeave(event) {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDraggingPdf(false);
+  }
+
+  function handleDrop(event) {
+    if (!event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDraggingPdf(false);
+    const paths = Array.from(event.dataTransfer.files)
+      .filter(f => /\.pdf$/i.test(f.name))
+      .map(f => api.getFilePath?.(f) || f.path || '')
+      .filter(Boolean);
+    if (!paths.length) {
+      setError('请拖入 PDF 格式的论文文件。');
+      return;
+    }
+    setTab('mine');
+    void importFiles(paths);
+  }
+
+  function exportVisibleBibtex() {
+    if (!visible.length) return;
+    const entries = visible.map((row, idx) => {
+      const firstAuthor = (row.author || 'ref').split(/[,，、;；]/)[0].trim().replace(/\s+/g, '') || 'ref';
+      const key = `${firstAuthor}${row.year || ''}_${idx + 1}`.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_]/g, '');
+      const fields = [
+        row.title && `  title={${row.title}}`,
+        row.author && `  author={${row.author}}`,
+        row.year && `  year={${row.year}}`,
+        row.venue && `  journal={${row.venue}}`,
+        row.doi && `  doi={${row.doi}}`,
+        row.arxiv_id && `  eprint={${row.arxiv_id}}`,
+        row.source_url && `  url={${row.source_url}}`,
+      ].filter(Boolean);
+      return `@article{${key || 'paper_' + (idx + 1)},\n${fields.join(',\n')}\n}`;
+    });
+    const content = entries.join('\n\n') + '\n';
+    try {
+      const blob = new Blob([content], { type: 'application/x-bibtex;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sparkseed-papers-${visible.length}.bib`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`已导出 ${visible.length} 篇文献的 BibTeX 引文文件。`);
+    } catch {
+      void navigator.clipboard?.writeText(content).then(() => setNotice(`已复制 ${visible.length} 篇 BibTeX 到剪贴板。`), () => {});
+    }
   }
 
   function openFromSearch(id, downloaded) {
@@ -242,7 +370,15 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     </section>;
   }
 
-  return <section className="paper-library-shell">
+  return <section className="paper-library-shell"
+    onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+    {draggingPdf && <div className="paper-drop-overlay" aria-live="polite">
+      <div className="paper-drop-card">
+        <span className="workbench-pane-icon"><Icon name="import" /></span>
+        <strong>松开鼠标，批量导入本地 PDF 论文</strong>
+        <p className="muted">自动去重归档并提取页码全文，随时进入三栏 5C 研读台</p>
+      </div>
+    </div>}
     <header className="library-shell-header academic-command-bar">
       <div className="page-heading">
         <div>
@@ -265,7 +401,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
           <Icon name="search" />多源检索
         </button>
         <button type="button" role="tab" aria-selected={tab === 'compare'} onClick={() => setTab('compare')}>
-          <Icon name="split" />跨篇对比
+          <Icon name="split" />跨篇对比{compareIds.length > 0 && <em className="mini-badge">{compareIds.length}</em>}
         </button>
       </div>
 
@@ -280,6 +416,16 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
             <button type="button" className="quiet" aria-pressed={view === 'table'} aria-label="表格视图" title="紧凑表格视图"
               onClick={() => setView('table')}><Icon name="library" /></button>
           </div>
+          {paper && <button type="button" className="quiet icon-label"
+            aria-pressed={!detailCollapsed}
+            title={detailCollapsed ? '展开右侧文献详情 (])' : '收起右侧文献详情 (])'}
+            onClick={toggleDetailPanel}>
+            <Icon name="split" /><span>{detailCollapsed ? '展开详情' : '收起详情'}</span>
+          </button>}
+          {visible.length > 0 && <button type="button" className="quiet icon-label" title="导出当前列表为 BibTeX (.bib)"
+            onClick={exportVisibleBibtex}>
+            <Icon name="bibtex" />导出 BibTeX
+          </button>}
           <button className="primary icon-label" disabled={importing} onClick={() => void importFiles()}>
             <Icon name="import" />{importing ? '正在导入…' : '导入 PDF'}
           </button>
@@ -287,19 +433,26 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       </div>
     </header>
 
-    {tab === 'search' ? <div className="paper-search-page"><PaperSearch openPaper={openFromSearch} existingPapers={papers} /></div>
-      : tab === 'compare' ? <div className="paper-search-page"><PaperCompare papers={papers} onOpen={openReading} /></div>
-      : <div className="paper-library-body" data-detail={Boolean(paper)} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
+    <div className="paper-search-page" hidden={tab !== 'search'}>
+      <PaperSearch openPaper={openFromSearch} existingPapers={papers} />
+    </div>
+    <div className="paper-search-page" hidden={tab !== 'compare'}>
+      <PaperCompare papers={papers} onOpen={openReading} selectedIds={compareIds} onSelectedChange={setCompareIds}
+        onSearch={() => setTab('search')} onImport={() => void importFiles()} />
+    </div>
+    {tab === 'mine' && <div className="paper-library-body" data-detail={showDetail} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
           {!sidebarCollapsed && <PaperSidebar papers={papers} categories={categories} filter={filter} setFilter={chooseFilter}
             onSaveCategory={saveCategory} onRemoveCategory={removeCategory} onAssign={assign}
             ratingConfig={ratingConfig} onRatingConfig={saveRatingConfig} />}
 
           <section className="paper-library-center">
             <div className="paper-library-toolbar">
-              <button type="button" className="quiet desktop-side-toggle icon-only-btn"
-                title={sidebarCollapsed ? '展开分类栏' : '收起分类栏'} aria-label={sidebarCollapsed ? '展开分类栏' : '收起分类栏'}
-                onClick={() => setSidebarCollapsed(v => !v)}>
-                <Icon name="sidebar" />
+              <button type="button" className="quiet desktop-side-toggle icon-label"
+                aria-pressed={sidebarCollapsed}
+                title={sidebarCollapsed ? '展开左侧分类栏 ([)' : '收起左侧分类栏 ([)'}
+                aria-label={sidebarCollapsed ? '展开左侧分类栏' : '收起左侧分类栏'}
+                onClick={toggleLibrarySidebar}>
+                <Icon name="sidebar" /><span>{sidebarCollapsed ? '展开分类' : '收起分类'}</span>
               </button>
               <button type="button" className="quiet compact-paper-filter icon-label" aria-expanded={filtersOpen}
                 onClick={() => setFiltersOpen(value => !value)}>
@@ -335,15 +488,24 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
               <span className="pill-counter">{visible.length} / {papers.length}</span>
             </div>
 
-            {visible.length ? (view === 'table'
-              ? <PaperTable rows={visible} categories={categories} sort={sort} changeSort={changeSort}
-                  active={selectedId} onSelect={setSelectedId} onOpen={openReading}
-                  onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />
-              : <div className={view === 'shelf' ? 'paper-rows paper-shelf-grid' : 'paper-rows'}>
-                  {visible.map(item => <PaperRow key={item.id} paper={item} categories={categories} shelf={view === 'shelf'}
-                    active={item.id === selectedId} onSelect={() => setSelectedId(current => current === item.id ? '' : item.id)}
-                    onOpen={() => openReading(item.id)} onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />)}
-                </div>)
+            {visible.length ? <>
+              {view === 'table'
+                ? <PaperTable rows={visible} categories={categories} sort={sort} changeSort={changeSort}
+                    active={selectedId} onSelect={setSelectedId} onOpen={openReading}
+                    onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />
+                : <div className={view === 'shelf' ? 'paper-rows paper-shelf-grid' : 'paper-rows'}>
+                    {visible.map(item => <PaperRow key={item.id} paper={item} categories={categories} shelf={view === 'shelf'}
+                      active={item.id === selectedId} inCompare={compareIds.includes(item.id)}
+                      onSelect={() => setSelectedId(current => current === item.id ? '' : item.id)}
+                      onOpen={() => openReading(item.id)} onToggleCompare={() => toggleCompare(item.id)}
+                      onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />)}
+                  </div>}
+              {visible.length <= 4 && !query.trim() && <div className="paper-drop-hint-strip">
+                <Icon name="import" />
+                <span>支持将本地 PDF 直接拖入窗口批量入库，或前往六源检索一键拉取开放全文</span>
+                <button type="button" className="quiet" onClick={() => setTab('search')}>去多源检索 →</button>
+              </div>}
+            </>
               : <div className="page-empty-state" role="status">
                   <Icon name="book" />
                   <h2>{loading ? '正在读取文献馆藏…' : papers.length ? '没有匹配的文献' : '你的学术馆藏还是空的'}</h2>
@@ -358,8 +520,9 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                 </div>}
           </section>
 
-          {paper && <PaperDetailPanel paper={paper} categories={categories} use={use}
-            hasEasyScholar={ratingConfig.hasEasyScholar} onClose={() => setSelectedId('')}
+          {showDetail && <PaperDetailPanel paper={paper} categories={categories} use={use}
+            hasEasyScholar={ratingConfig.hasEasyScholar} inCompare={compareIds.includes(paper.id)}
+            onToggleCompare={() => toggleCompare(paper.id)} onClose={() => toggleDetailPanel()}
             onRead={openReading} onRate={rate} onFavorite={favorite} onReadStatus={readStatus}
             onAssign={assign} onApplySuggestions={applySuggestions} onJournal={journal}
             onReload={async () => setPapers(await api.listPapers())} />}
@@ -380,7 +543,7 @@ function CategoryChips({ paper, categories }) {
   </span>)}</span>;
 }
 
-function PaperRow({ paper, categories, shelf = false, active, onSelect, onOpen, onRate, onFavorite, onReadStatus }) {
+function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus }) {
   const readKey = paper.read_status || 'unread';
   return <div className={shelf ? 'paper-row paper-folio-card' : 'paper-row'} data-active={active || undefined} draggable
     onDragStart={event => event.dataTransfer.setData('text/paper-id', paper.id)}
@@ -417,6 +580,11 @@ function PaperRow({ paper, categories, shelf = false, active, onSelect, onOpen, 
       </div>
       <div className="row-actions-cluster">
         <PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} />
+        <button type="button" className="quiet row-compare-cta" aria-pressed={inCompare}
+          title={inCompare ? '移出跨篇对比' : '加入跨篇对比'}
+          onClick={event => { event.stopPropagation(); onToggleCompare?.(); }}>
+          {inCompare ? '已入对比' : '对比'}
+        </button>
         <button type="button" className="quiet row-read-cta icon-label" title="打开沉浸研读台"
           onClick={event => { event.stopPropagation(); onOpen(); }}>
           <Icon name="book" />研读

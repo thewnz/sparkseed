@@ -1,5 +1,5 @@
 import { Question } from './question.jsx';
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useDictation } from './use-dictation.jsx';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons.jsx';
@@ -49,10 +49,11 @@ const chooseOpening = (openings, avoid = '') => {
 };
 
 const agentNames = {
-  codex: 'Codex', claude: 'Claude Code', kimi: 'Kimi Code',
+  codex: 'Codex', claude: 'Claude Code', kimi: 'Kimi Code', agy: 'Antigravity CLI',
+  'ahau-tokenshark': '安农 Token鲨',
   openai: 'OpenAI API', anthropic: 'Anthropic API', gemini: 'Gemini',
-  deepseek: 'DeepSeek', 'kimi-api': 'Kimi API', qwen: 'Qwen', zhipu: '智谱 GLM',
-  doubao: '豆包', minimax: 'MiniMax', siliconflow: 'SiliconFlow', openrouter: 'OpenRouter', custom: '自定义 API',
+  deepseek: 'DeepSeek', qwen: 'Qwen', zhipu: '智谱 GLM',
+  'custom-anthropic': 'Anthropic 兼容', custom: '自定义 API',
 };
 
 const modeNames = {
@@ -468,13 +469,16 @@ function IdeaConversation({
 }) {
   const [inspector, setInspector] = useState(() => targetJob ? 'research' : '');
   const [workbenchFull, setWorkbenchFull] = useState(false);
-  const [claimSeed, setClaimSeed] = useState('');
+  const [claimSeed, setClaimSeed] = useState(null);
   const evidenceButton = useRef(null);
   const feed = useRef(null);
+  const prevNotebookOpen = useRef(notebookOpen);
 
   useEffect(() => {
-    if (notebookOpen && inspector !== 'notebook') setInspector('notebook');
-    else if (!notebookOpen && inspector === 'notebook') setInspector('');
+    if (prevNotebookOpen.current === notebookOpen) return;
+    prevNotebookOpen.current = notebookOpen;
+    if (notebookOpen) setInspector('notebook');
+    else setInspector(cur => cur === 'notebook' ? '' : cur);
   }, [notebookOpen]);
 
   function selectInspector(next) {
@@ -488,12 +492,12 @@ function IdeaConversation({
   function closeEvidence() {
     setInspector('');
     setWorkbenchFull(false);
-    setClaimSeed('');
+    setClaimSeed(null);
     evidenceButton.current?.focus();
   }
 
   function sendToEvidence(text) {
-    setClaimSeed((text || '').trim().slice(0, 2000));
+    setClaimSeed({ text: (text || '').trim().slice(0, 2000), seq: Date.now() });
     if (notebookOpen) onCloseNotebook();
     setInspector('evidence');
     requestAnimationFrame(() => document.querySelector('.evidence-panel textarea')?.focus({ preventScroll: true }));
@@ -519,7 +523,7 @@ function IdeaConversation({
     if (!visible || !waitingForAnswer || !round?.options?.length) return;
     function onNumberKey(event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       const num = Number(event.key);
       if (!Number.isInteger(num) || num < 1 || num > round.options.length) return;
       const idx = num - 1;
@@ -547,11 +551,43 @@ function IdeaConversation({
     });
   }
 
+  useEffect(() => {
+    if (!selectionBar) return;
+    const clear = () => setSelectionBar(null);
+    const onPointerDown = event => {
+      if (!event.target.closest?.('.feed-selection-popover')) clear();
+    };
+    const onKeyDown = event => { if (event.key === 'Escape') clear(); };
+    const el = feed.current;
+    el?.addEventListener('scroll', clear, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      el?.removeEventListener('scroll', clear);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectionBar]);
+
   async function copyThreadMarkdown() {
     try {
       await navigator.clipboard.writeText(formatIdeaMarkdown(idea));
       setCopiedThread(true);
       setTimeout(() => setCopiedThread(false), 1600);
+    } catch { /* ignore */ }
+  }
+
+  function exportThreadMarkdown() {
+    try {
+      const md = formatIdeaMarkdown(idea);
+      const safeName = title(idea).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) || 'sparkseed-discussion';
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch { /* ignore */ }
   }
 
@@ -623,6 +659,10 @@ function IdeaConversation({
           <button type="button" className="quiet icon-label" title="复制整段讨论为 Markdown"
             onClick={() => void copyThreadMarkdown()}>
             <Icon name={copiedThread ? 'check' : 'copy'} />{copiedThread ? '已复制' : '复制纪要'}
+          </button>
+          <button type="button" className="quiet icon-only-btn" title="导出讨论纪要为 Markdown (.md)"
+            aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
+            <Icon name="import" />
           </button>
           <div className="segmented-pills" role="group" aria-label="右侧协同面板">
             <button type="button" className="quiet icon-label" aria-pressed={inspector === 'research'}
@@ -807,7 +847,7 @@ function ResearchWorkspace({ appearance }) {
   const [commandOpen, setCommandOpen] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
   const [counts, setCounts] = useState({ papers: 0, notes: 0, tasks: 0, attention: 0 });
-  const [navTargetId, setNavTargetId] = useState('');
+  const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
 
   useEffect(() => {
     localStorage.setItem('sparkseed:session-rail', String(sessionRailOpen));
@@ -838,6 +878,16 @@ function ResearchWorkspace({ appearance }) {
   const [opening, setOpening] = useState(() => chooseOpening(openings));
   useEffect(() => { if (!openings.includes(opening)) setOpening(chooseOpening(openings)); }, [openings, opening]);
 
+  const [navCollapsed, setNavCollapsed] = useState(() => {
+    try { return localStorage.getItem('sparkseed:nav-collapsed') === 'true'; } catch { return false; }
+  });
+  const toggleNavRail = useCallback(() => {
+    setNavCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem('sparkseed:nav-collapsed', String(next)); } catch {}
+      return next;
+    });
+  }, []);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickDraft, setQuickDraft] = useState(blank);
   const [paperPicker, setPaperPicker] = useState(null);
@@ -879,6 +929,7 @@ function ResearchWorkspace({ appearance }) {
   }, [refreshCounts]);
 
   // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+N (New Spark), Ctrl+/ (Toggle Session Rail)
+  const shortcutState = useRef({ openNew: null, isDialogueMode: true });
   useEffect(() => {
     function onKeyDown(event) {
       if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
@@ -891,10 +942,13 @@ function ResearchWorkspace({ appearance }) {
       if (event.target.closest?.('dialog[open]')) return;
       if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'n') {
         event.preventDefault();
-        openNew();
-      } else if (mod && event.key === '/') {
+        shortcutState.current.openNew?.();
+      } else if (mod && event.key === '/' && shortcutState.current.isDialogueMode) {
         event.preventDefault();
         setSessionRailOpen(current => !current);
+      } else if (mod && event.key.toLowerCase() === 'b' && (event.shiftKey || !event.target?.isContentEditable && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName))) {
+        event.preventDefault();
+        toggleNavRail();
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -965,6 +1019,12 @@ function ResearchWorkspace({ appearance }) {
     catch { /* ignore */ }
   }
 
+  async function toggleGlass() {
+    if (!appearance) return;
+    try { await api.saveAppearance({ ...appearance, glass: appearance.glass === false }); }
+    catch { /* ignore */ }
+  }
+
   function useSource(result) {
     const excerpt = result.entries.length
       ? result.entries.map(item => [item.title, item.url, item.description].filter(Boolean).join('\n')).join('\n\n')
@@ -983,6 +1043,7 @@ function ResearchWorkspace({ appearance }) {
     setPaperPicker(null);
     setMode('new');
   }
+  shortcutState.current = { openNew, isDialogueMode };
 
   useEffect(() => {
     let mounted = true;
@@ -1119,7 +1180,7 @@ function ResearchWorkspace({ appearance }) {
   function openWorkspacePage(page, targetId = '') {
     setQuickOpen(false);
     setPaperPicker(null);
-    setNavTargetId(targetId);
+    setNavTarget({ id: targetId, seq: Date.now() });
     setMode(page);
   }
 
@@ -1133,6 +1194,7 @@ function ResearchWorkspace({ appearance }) {
 
   return <div className="workspace"
     data-surface={starSurface ? 'stars' : paperPicker || mode === 'papers' ? 'papers' : mode}
+    data-nav-collapsed={navCollapsed ? 'true' : undefined}
     data-star-motion={starSurface && (!starOptions.motion || reducedStarMotion) ? 'paused' : undefined}>
 
     {starSurface && <div className="workspace-star-background"><SpaceBackground camera={starView.camera}
@@ -1140,6 +1202,13 @@ function ResearchWorkspace({ appearance }) {
 
     <header className="workspace-topbar">
       <div className="topbar-left">
+        <button type="button" className="quiet icon-only-btn topbar-nav-toggle"
+          aria-pressed={navCollapsed}
+          aria-label={navCollapsed ? '展开主导航栏' : '收起主导航栏'}
+          title={navCollapsed ? '展开左侧主导航栏 (Ctrl+B)' : '收起左侧主导航栏以扩大阅读/写作视野 (Ctrl+B)'}
+          onClick={toggleNavRail}>
+          <Icon name="sidebar" />
+        </button>
         <WorkspaceBrand />
         <span className="topbar-divider" aria-hidden="true" />
         <span className="topbar-context-pill">
@@ -1158,6 +1227,16 @@ function ResearchWorkspace({ appearance }) {
         <span>搜索对话、文献、笔记或命令…</span>
         <kbd>Ctrl K</kbd>
       </button>
+
+      <div className="topbar-right">
+        <button type="button" className="quiet topbar-theme-btn icon-label"
+          title="点击切换外观主题（清透浅色 / 温润纸张 / 深空石墨 / 极夜纯黑）"
+          aria-label="切换外观主题"
+          onClick={() => void cycleTheme()}>
+          <Icon name={appearance?.palette === 'graphite' || appearance?.palette === 'black' ? 'moon' : 'sun'} />
+          <span>{{ light: '清透', paper: '纸张', graphite: '石墨', black: '纯黑' }[appearance?.palette] || '主题'}</span>
+        </button>
+      </div>
     </header>
 
     <Sidebar ideas={ideas} active={idea?.id} counts={counts}
@@ -1209,8 +1288,8 @@ function ResearchWorkspace({ appearance }) {
               createSkill={targetIdea => { setSkillDraft(draftDiscussionSkill(targetIdea)); openSettings('skills'); }} />
 
           : mode === 'guide' ? <UserGuide onNavigate={navigateFromGuide} />
-          : mode === 'papers' ? <PaperLibrary use={usePaper} initialPaperId={navTargetId} />
-          : mode === 'notes' ? <NotesLibrary ideas={ideas} openIdea={openDiscussion} initialNoteId={navTargetId} />
+          : mode === 'papers' ? <PaperLibrary key={navTarget.id ? 'p-' + navTarget.seq : 'papers'} use={usePaper} initialPaperId={navTarget.id} />
+          : mode === 'notes' ? <NotesLibrary key={navTarget.id ? 'n-' + navTarget.seq : 'notes'} ideas={ideas} openIdea={openDiscussion} initialNoteId={navTarget.id} />
           : mode === 'tasks' ? <ResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} />
           : mode === 'studio' ? <Studio ideas={ideas} defaultIdea={idea?.id} entries={settings?.entries || []}
               insert={attachStudio} openAgents={() => openSettings('agents')} />
@@ -1323,15 +1402,48 @@ function ResearchWorkspace({ appearance }) {
       open={commandOpen}
       onClose={() => setCommandOpen(false)}
       ideas={ideas}
+      shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'}
       onOpenIdea={openDiscussion}
       onOpenLibraryIdea={id => { setLibraryId(id); openWorkspacePage('library'); }}
       onNavigate={openWorkspacePage}
       onQuickCapture={openQuickCapture}
       onVoiceCapture={() => openQuickCapture(true)}
       onCycleTheme={() => void cycleTheme()}
+      onToggleGlass={() => void toggleGlass()}
+      glassEnabled={appearance?.glass !== false}
       onOpenSettings={openSettings}
     />
   </div>;
+}
+
+class WorkspaceErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error) {
+    console.error('[Sparkseed UI ErrorBoundary]', error);
+  }
+  render() {
+    if (this.state.error) {
+      return <div className="workspace-error-fallback" role="alert">
+        <div className="workspace-error-card">
+          <span className="workbench-pane-icon"><Icon name="notice" /></span>
+          <h2>当前页面遇到了渲染异常</h2>
+          <p className="muted">本地数据已安全保存，点击下方按钮即可恢复界面，无需重启软件。</p>
+          <pre className="workspace-error-detail">{String(this.state.error?.message || this.state.error)}</pre>
+          <div className="inline-actions">
+            <button type="button" className="primary" onClick={() => this.setState({ error: null })}>恢复工作区</button>
+            <button type="button" className="quiet" onClick={() => window.location.reload()}>重新加载页面</button>
+          </div>
+        </div>
+      </div>;
+    }
+    return this.props.children;
+  }
 }
 
 function App() {
@@ -1352,6 +1464,7 @@ function App() {
       document.documentElement.dataset.typeface = next.typeface;
       document.documentElement.dataset.fontSize = next.fontSize;
       document.documentElement.dataset.bold = next.bold;
+      document.documentElement.dataset.glass = next.glass === false ? 'off' : 'on';
       setAppearance(next);
     }
     const off = api.onAppearance(next => { changed = true; apply(next); });
@@ -1361,7 +1474,7 @@ function App() {
   }, []);
   if (!appearance) return null;
   return <>
-    <div inert={startup}><ResearchWorkspace appearance={appearance} /></div>
+    <div inert={startup}><WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary></div>
     {startup && <StartupSplash finish={finishStartup} />}
   </>;
 }

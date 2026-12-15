@@ -51,7 +51,9 @@ export function AutomationSettings() {
     catch (error) { setError(errorText(error)); }
     finally { setBusy(''); }
   }
-  if (!data) return <p role="status">正在读取自动化设置…</p>;
+  if (!data) return error
+    ? <p className="error" role="alert">无法读取自动化设置：{error}</p>
+    : <p role="status">正在读取自动化设置…</p>;
   return <section className="automation-settings">
     <div className="preference-title"><h2>自动化</h2>
       <button className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void scan()}>

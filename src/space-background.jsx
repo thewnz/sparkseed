@@ -187,9 +187,9 @@ export function SpaceBackground({ camera, preferences, mapActive, selectedId, id
     }
 
     function pointer(event) {
-      const isMap = options.current.mapActive && event.target.closest('.map-stage') && !media.matches;
+      const isMap = options.current.mapActive && event.target?.closest?.('.map-stage') && !media.matches;
       if (!isMap && !litNode && targetX === 0 && targetY === 0) return;
-      const node = isMap ? event.target.closest('.star-node') : null;
+      const node = isMap ? event.target?.closest?.('.star-node') : null;
       if (node !== litNode) {
         litNode = node;
         lightsPending = true;

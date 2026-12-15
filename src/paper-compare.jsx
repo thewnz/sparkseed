@@ -4,8 +4,10 @@ import { Icon } from './icons.jsx';
 const api = window.recorder;
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 
-export function PaperCompare({ papers, onOpen }) {
-  const [selected, setSelected] = useState([]);
+export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, onSearch, onImport }) {
+  const [localSelected, setLocalSelected] = useState([]);
+  const selected = selectedIds ?? localSelected;
+  const setSelected = onSelectedChange ?? setLocalSelected;
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -15,10 +17,13 @@ export function PaperCompare({ papers, onOpen }) {
   const version = useRef(0);
 
   const selectionKey = selected.join('|');
+  const prevKey = useRef('');
   useEffect(() => {
-    if (selected.length < 2) { setResult(null); setError(''); return; }
+    if (selected.length < 2) { prevKey.current = selectionKey; setResult(null); setError(''); setBusy(''); return; }
     const request = ++version.current;
-    setBusy('load');
+    const isNewSelection = prevKey.current !== selectionKey;
+    prevKey.current = selectionKey;
+    if (isNewSelection) setBusy('load');
     setError('');
     void api.comparePapers(selected).then(value => {
       if (request === version.current) setResult(value);
@@ -42,11 +47,17 @@ export function PaperCompare({ papers, onOpen }) {
 
   async function generate() {
     if (selected.length < 2 || busy) return;
+    const request = ++version.current;
     setBusy('generate');
     setError('');
-    try { setResult(await api.comparePapers(selected, { generate: true })); }
-    catch (reason) { setError(errorText(reason)); }
-    finally { setBusy(''); }
+    try {
+      const next = await api.comparePapers(selected, { generate: true });
+      if (request === version.current) setResult(next);
+    } catch (reason) {
+      if (request === version.current) setError(errorText(reason));
+    } finally {
+      if (request === version.current) setBusy('');
+    }
   }
 
   const columns = result?.papers || [];
@@ -161,8 +172,16 @@ export function PaperCompare({ papers, onOpen }) {
       {selected.length < 2
         ? <div className="compare-empty page-empty-state">
             <Icon name="split" />
-            <h3>{selected.length ? '再勾选 1 篇即可生成对比矩阵' : '勾选 2–4 篇同方向或竞争方法论文'}</h3>
-            <p className="muted">从左侧列表挑选论文，即可先对比题录元数据，再由 Agent 归纳核心方法与局限。</p>
+            <h3>{papers.length < 2
+              ? '再补充 1 篇论文即可开启跨篇对比'
+              : selected.length ? '再勾选 1 篇即可生成对比矩阵' : '勾选 2–4 篇同方向或竞争方法论文'}</h3>
+            <p className="muted">{papers.length < 2
+              ? '当前馆藏少于 2 篇，可前往「多源检索」拉取同方向论文，或直接导入本地 PDF。'
+              : '从左侧列表挑选论文，即可先对比题录元数据，再由 Agent 归纳核心方法与局限。'}</p>
+            {papers.length < 2 && (onSearch || onImport) && <div className="inline-actions">
+              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />去多源检索找论文</button>}
+              {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入本地 PDF</button>}
+            </div>}
           </div>
         : busy === 'load' ? <p className="muted" role="status">正在读取已保存的对比矩阵…</p>
         : result && <div className="compare-table-wrap">

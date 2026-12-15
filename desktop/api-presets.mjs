@@ -1,40 +1,62 @@
-// 主流大模型官方兼容接口预设：用户只需填 API Key；custom / custom-anthropic 保留完全自定义。
+// 精简主流大模型官方兼容接口预设 + 校园网预留位 + 自定义多服务扩展。
 export const apiPresets = [
+  {
+    id: 'ahau-tokenshark',
+    label: '安农 Token鲨（校园网）',
+    base: '',
+    model: '',
+    protocol: 'openai',
+    campus: true,
+    placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
+    placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
+    hint: '需连接安徽农业大学校园网或校园 VPN 后使用。地址、模型与密钥均已预留空位，接入校园网后按实际分配填写即可，软件不会在后台自动探测。',
+  },
   { id: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o', protocol: 'openai' },
-  { id: 'anthropic', label: 'Anthropic Claude', base: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', protocol: 'anthropic' },
+  { id: 'anthropic', label: 'Anthropic Claude', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', protocol: 'anthropic' },
   { id: 'gemini', label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash', protocol: 'openai' },
-  { id: 'xai', label: 'xAI Grok', base: 'https://api.x.ai/v1', model: 'grok-3-mini', protocol: 'openai' },
-  { id: 'mistral', label: 'Mistral AI', base: 'https://api.mistral.ai/v1', model: 'mistral-large-latest', protocol: 'openai' },
-  { id: 'groq', label: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', protocol: 'openai' },
-  { id: 'together', label: 'Together AI', base: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', protocol: 'openai' },
-  { id: 'perplexity', label: 'Perplexity', base: 'https://api.perplexity.ai', model: 'sonar-pro', protocol: 'openai' },
-  { id: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o', protocol: 'openai' },
   { id: 'deepseek', label: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat', protocol: 'openai' },
-  { id: 'kimi-api', label: 'Kimi / Moonshot', base: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', protocol: 'openai' },
   { id: 'qwen', label: '通义千问 Qwen', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', protocol: 'openai' },
   { id: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-plus', protocol: 'openai' },
-  { id: 'doubao', label: '豆包 / 火山方舟', base: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-pro-32k', protocol: 'openai' },
-  { id: 'minimax', label: 'MiniMax', base: 'https://api.minimax.chat/v1', model: 'MiniMax-Text-01', protocol: 'openai' },
-  { id: 'siliconflow', label: 'SiliconFlow', base: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', protocol: 'openai' },
-  { id: 'stepfun', label: '阶跃星辰 StepFun', base: 'https://api.stepfun.com/v1', model: 'step-2-16k', protocol: 'openai' },
-  { id: 'yi', label: '零一万物 Yi', base: 'https://api.lingyiwanwu.com/v1', model: 'yi-lightning', protocol: 'openai' },
-  { id: 'qianfan', label: '百度千帆', base: 'https://qianfan.baidubce.com/v2', model: 'ernie-4.5-turbo-32k', protocol: 'openai' },
-  { id: 'spark', label: '讯飞星火', base: 'https://spark-api-open.xf-yun.com/v1', model: '4.0Ultra', protocol: 'openai' },
-  { id: 'custom-anthropic', label: '自定义 Anthropic 兼容', base: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', protocol: 'anthropic' },
-  { id: 'custom', label: '自定义兼容 API', base: '', model: '', protocol: 'openai' },
+  { id: 'custom', label: '自定义 OpenAI 兼容', base: '', model: '', protocol: 'openai' },
+  { id: 'custom-anthropic', label: '自定义 Anthropic 兼容', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', protocol: 'anthropic' },
 ];
 
 const byId = new Map(apiPresets.map(preset => [preset.id, preset]));
 
-export function isApiProvider(id) {
-  return byId.has(id);
+export function isCustomApiId(id) {
+  return typeof id === 'string' && /^custom:[a-z0-9][a-z0-9_-]{0,47}$/i.test(id);
 }
 
-export function apiProtocol(id) {
+export function isApiProvider(id) {
+  return byId.has(id) || isCustomApiId(id);
+}
+
+export function apiProtocol(id, config) {
+  if (config?.protocol === 'anthropic' || config?.protocol === 'openai') return config.protocol;
   return byId.get(id)?.protocol || 'openai';
 }
 
 export function apiPresetDefaults(id) {
   const preset = byId.get(id);
   return { base: preset?.base || '', model: preset?.model || '' };
+}
+
+export function apiPresetMeta(id) {
+  return byId.get(id) || null;
+}
+
+export function isCampusOrLanHost(hostname) {
+  const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+  if (!host) return false;
+  if (['localhost', '127.0.0.1', '::1'].includes(host)) return true;
+  if (host.endsWith('.local') || host.endsWith('.edu.cn')) return true;
+  if (/^(?:fc|fd)[0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host)) return true;
+  const parts = host.split('.').map(Number);
+  if (parts.length === 4 && parts.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
+    return parts[0] === 10
+      || (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127)
+      || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
+      || (parts[0] === 192 && parts[1] === 168);
+  }
+  return false;
 }

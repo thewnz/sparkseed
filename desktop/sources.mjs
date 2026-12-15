@@ -53,8 +53,13 @@ async function searchGitHub(query, request, signal) {
     throw new Error('GitHub 暂时限制了匿名检索。请稍后重试，或在浏览器打开。');
   }
   if (response.status === 422) throw new Error('GitHub 无法处理这条检索。请缩短关键词或检查检索条件。');
-  if (!response.ok) throw new Error('GitHub 检索暂时不可用，可在浏览器打开。');
-  const data = await response.json();
+  if (!response.ok) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error('GitHub 检索暂时不可用，可在浏览器打开。');
+  }
+  let data;
+  try { data = await response.json(); }
+  catch { throw new Error('GitHub 返回了无法读取的结果，可在浏览器打开。'); }
   if (!Array.isArray(data.items)) throw new Error('GitHub 返回了无法读取的结果，可在浏览器打开。');
   return {
     entries: data.items.slice(0, 15).flatMap(repo => {
@@ -147,13 +152,13 @@ export async function useResearchSource(config, query, cancellation) {
     let cursor;
     let tool;
     for (let page = 0; page < 3 && !tool; page++) {
-      const result = await client.listTools(cursor ? { cursor } : {});
-      tool = result.tools.find(item => item.name === name);
+      const result = await client.listTools(cursor ? { cursor } : {}, { timeout: 20000 });
+      tool = (result.tools || []).find(item => item.name === name);
       cursor = result.nextCursor;
       if (!cursor) break;
     }
     if (!tool || tool.annotations?.destructiveHint === true) throw new Error('服务没有提供所选的只读搜索工具。');
-    const schema = tool.inputSchema;
+    const schema = tool.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : {};
     const argument = config.queryField || ['query', 'q', 'keyword', 'search_query'].find(key => schema.properties?.[key]);
     if (!argument || !schema.properties?.[argument] || (schema.required || []).some(key => key !== argument)) {
       throw new Error('搜索工具需要额外参数，或查询字段不匹配。请检查工具名与字段。');

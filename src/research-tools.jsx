@@ -98,7 +98,7 @@ export function ResearchTools({ onUse }) {
         setList(await api.listSources());
         setEditing(false); setResult(null); setNotice('已保存 MCP 连接。'); setError('');
       }} /> : <>
-        {source.configured && <label className="choice">搜索方式
+        {source.configured && <label className="choice tool-mode-choice"><span>搜索方式</span>
           <select value={mode} disabled={Boolean(busy)} onChange={event => {
             setMode(event.target.value); setResult(null); setError(''); setNotice('');
           }}>

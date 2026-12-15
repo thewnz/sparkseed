@@ -54,7 +54,7 @@ function Result({ item, existing, open, importing, toggle, collect, openExisting
         {existing ? <button className="quiet icon-label" type="button" onClick={() => openExisting(existing)}>
           <Icon name="book" />打开研读
         </button> : <button className="primary icon-label" type="button" disabled={Boolean(importing)} onClick={() => collect(item)}>
-          <Icon name="import" />{importing === item.id ? '正在收录…' : item.pdfUrl ? '收录并研读' : '收入题录'}
+          <Icon name="import" />{importing === item.id ? '正在收录…' : item.pdfUrl ? '收录 PDF' : '收入题录'}
         </button>}
       </div>
     </div>
@@ -92,6 +92,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [collectedRef, setCollectedRef] = useState(null);
   const [expanded, setExpanded] = useState('');
   const [importing, setImporting] = useState('');
   const [keys, setKeys] = useState({ semantic: '', openalex: '' });
@@ -181,10 +182,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     setImporting(result.id);
     setError('');
     setNotice('');
+    setCollectedRef(null);
     try {
       const value = await api.importSearchResult({ result });
-      setNotice(value.reason || (value.downloaded ? '已下载 PDF 并收入馆藏，正在打开研读台…' : '已收入论文题录。'));
-      if (value.paperId) openPaper?.(value.paperId, value.downloaded);
+      setNotice(value.reason || (value.downloaded ? `已下载《${result.title}》PDF 并收入馆藏。` : `已收入《${result.title}》题录。`));
+      if (value.paperId) setCollectedRef({ id: value.paperId, downloaded: Boolean(value.downloaded) });
     } catch (err) { setError(errorText(err)); }
     finally { setImporting(''); }
   }
@@ -208,10 +210,12 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   return <section className="paper-search" aria-label="论文检索">
     <div className="search-hero-box">
       <form className="paper-search-form" onSubmit={event => void search(event)}>
-        <Icon name="search" className="search-form-lead-icon" />
-        <label className="visually-hidden" htmlFor="paper-search-query">检索词</label>
-        <input id="paper-search-query" ref={input} value={query} maxLength={300}
-          placeholder="输入英文/中文研究主题、论文题名、作者或 DOI…" onChange={event => setQuery(event.target.value)} />
+        <div className="search-input-box">
+          <Icon name="search" className="search-form-lead-icon" />
+          <label className="visually-hidden" htmlFor="paper-search-query">检索词</label>
+          <input id="paper-search-query" ref={input} value={query} maxLength={300}
+            placeholder="输入英文/中文研究主题、论文题名、作者或 DOI…" onChange={event => setQuery(event.target.value)} />
+        </div>
         {busy ? <button type="button" onClick={cancel}>停止检索</button>
           : <button className="primary icon-label" type="submit" disabled={!query.trim()}>
               <Icon name="search" />多源检索
@@ -281,7 +285,13 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       </div>
     </div>}
 
-    {notice && <p className="success" role="status">{notice}</p>}
+    {notice && <div className="search-collect-notice" role="status">
+      <span className="success">{notice}</span>
+      {collectedRef && <button type="button" className="quiet icon-label"
+        onClick={() => openPaper?.(collectedRef.id, collectedRef.downloaded)}>
+        <Icon name="book" />立即打开研读
+      </button>}
+    </div>}
     {error && <p className="error" role="alert">{error}</p>}
 
     {displayedResults.length > 0 && <div className="search-results">

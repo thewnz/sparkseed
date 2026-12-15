@@ -59,8 +59,9 @@ export function relevantMemory(store, idea, question = '') {
   const context = new Set(terms([question, idea.body, idea.paper, ...recent].filter(Boolean).join(' ')));
   const entries = store.work?.memories() || [];
   const structured = new Set(entries.map(entry => entry.text));
+  const memoryText = typeof profile.memory?.text === 'string' ? profile.memory.text : '';
   const notes = [...entries.filter(entry => entry.status === 'active').map(entry => entry.text),
-    ...profile.memory.text.split(/\n\s*\n/).map(note => note.trim()).filter(note => note && !structured.has(note))];
+    ...memoryText.split(/\n\s*\n/).map(note => note.trim()).filter(note => note && !structured.has(note))];
   const memory = [...new Set(notes)].map(note => ({ note, score: terms(note).filter(term => context.has(term)).length }))
     .filter(row => row.score > 0).sort((a, b) => b.score - a.score).slice(0, 5)
     .map(row => row.note.slice(0, 900)).join('\n\n');
@@ -81,7 +82,7 @@ export function saveResearchSection(store, { section, text, revision } = {}, ori
   const { history, ...previous } = current;
   profile[section] = {
     text, revision: revision + 1, savedAt: new Date().toISOString(), ...(origin ? { origin } : {}),
-    history: [previous, ...history].slice(0, 12),
+    history: [previous, ...(Array.isArray(history) ? history : [])].slice(0, 12),
   };
   store.set('researchProfile', profile);
   return profile;

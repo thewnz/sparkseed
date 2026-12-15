@@ -44,7 +44,13 @@ export function DeskTriage({ paperId, onDecision }) {
 
   useEffect(() => {
     if (!running) return;
-    timer.current = setInterval(() => setSeconds(previous => previous + 1), 1000);
+    timer.current = setInterval(() => setSeconds(previous => {
+      if (previous + 1 >= 300) {
+        setRunning(false);
+        return 300;
+      }
+      return previous + 1;
+    }), 1000);
     return () => clearInterval(timer.current);
   }, [running]);
 
@@ -109,16 +115,17 @@ export function DeskTriage({ paperId, onDecision }) {
         <p>用 5 分钟快速抓准骨架，再决定是否投入精读时间。内容实时自动保存。</p>
       </div>
       <div className="desk-timer">
-        <strong>{clock}</strong>
-        <button type="button" className={running ? 'quiet' : 'primary'} onClick={() => {
-          if (running) {
-            setRunning(false);
-            void api.saveTriage(paperId, { ...latest.current.value, seconds: latest.current.seconds })
-              .catch(err => setError(errorText(err)));
-          } else setRunning(true);
-        }}>
-          <Icon name={running ? 'pause' : 'play'} />{running ? '暂停' : '计时'}
-        </button>
+        <strong>{seconds >= 300 ? '00:00' : clock}</strong>
+        {seconds >= 300 ? <span className="mini-tag accent">5 分钟已到</span>
+          : <button type="button" className={running ? 'quiet' : 'primary'} onClick={() => {
+            if (running) {
+              setRunning(false);
+              void api.saveTriage(paperId, { ...latest.current.value, seconds: latest.current.seconds })
+                .catch(err => setError(errorText(err)));
+            } else setRunning(true);
+          }}>
+            <Icon name={running ? 'pause' : 'play'} />{running ? '暂停' : '计时'}
+          </button>}
       </div>
     </div>
 
@@ -138,7 +145,14 @@ export function DeskTriage({ paperId, onDecision }) {
       <span>筛查结论：</span>
       {[['continue', '进入深度精读 →'], ['pause', '暂存待读'], ['skip', '略过不读']].map(([id, label]) =>
         <button key={id} type="button" aria-pressed={value.decision === id}
-          onClick={() => { const next = { ...value, decision: id }; setValue(next); onDecision?.(next); }}>{label}</button>)}
+          onClick={() => {
+            const next = { ...value, decision: id };
+            latest.current = { ...latest.current, value: next };
+            clearTimeout(saver.current);
+            setValue(next);
+            void api.saveTriage(paperId, { ...next, seconds: latest.current.seconds }).catch(err => setError(errorText(err)));
+            onDecision?.(next);
+          }}>{label}</button>)}
       <button type="button" className="quiet icon-label" disabled={!filledCount || syncingNote}
         title="将已填写的 5C 速读要点追加到这篇论文的读书笔记" onClick={() => void syncToPaperNote()}>
         <Icon name={syncedNote ? 'check' : 'document'} />{syncedNote ? '已写入笔记' : '同步至论文笔记'}

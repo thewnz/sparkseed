@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { skillTextLimit, studioSkillTextLimit } from './skill-limits.mjs';
+import { defaultResearchSkills } from './default-research-skills.mjs';
 
 export { skillTextLimit } from './skill-limits.mjs';
 const enabledTextLimit = 32000;
@@ -16,20 +17,21 @@ export function saveSkill(store, input) {
   const name = typeof input?.name === 'string' ? input.name.trim() : '';
   const description = typeof input?.description === 'string' ? input.description.trim() : '';
   const text = typeof input?.text === 'string' ? input.text.trim() : '';
-  const scope = input.scope === 'studio' ? 'studio' : 'research';
+  const scope = input?.scope === 'studio' ? 'studio' : 'research';
   const limit = scope === 'studio' ? studioSkillTextLimit : skillTextLimit;
   if (!name || name.length > 80 || description.length > 280 || !text || text.length > limit) {
     throw new Error('请填写技能名称与内容，并检查长度。');
   }
   const item = {
     id: existing?.id || randomUUID(), name, description, text,
-    enabled: input.enabled === true, origin: existing?.origin || input.origin || '',
-    source: existing?.source || githubSkillLocation(input.source)?.href || '',
+    enabled: input?.enabled === true, origin: existing?.origin || input?.origin || '',
+    source: existing?.source || githubSkillLocation(input?.source)?.href || '',
     scope,
+    category: existing?.category || input?.category || '',
   };
   const next = [item, ...skills.filter(skill => skill.id !== item.id)];
-  if (next.filter(skill => skill.enabled).reduce((sum, skill) => sum + skill.text.length, 0) > enabledTextLimit) {
-    throw new Error('启用的技能内容合计最多 32,000 字符。请先停用或精简部分技能。');
+  if (next.filter(skill => skill.enabled && (skill.scope || 'research') === scope).reduce((sum, skill) => sum + skill.text.length, 0) > enabledTextLimit) {
+    throw new Error('当前分类已启用的技能内容合计最多 32,000 字符。请先停用或精简部分技能。');
   }
   store.set('skills', next);
   return next;
@@ -39,12 +41,41 @@ export function enabledSkills(store, scope = 'research') {
   return listSkills(store).filter(skill => skill.enabled && (skill.scope || 'research') === scope);
 }
 
+/** Returns concise skill guidance for any AI task (paper desk, translation, comparison, memory, etc.) so weaker models stay reliable. */
+export function skillGuidanceFor(store, category = 'all', maxChars = 2400) {
+  const active = enabledSkills(store, 'research');
+  if (!active.length) return '';
+  const prioritized = category === 'all'
+    ? active
+    : [
+        ...active.filter(s => s.category === category),
+        ...active.filter(s => s.category !== category),
+      ];
+  let budget = maxChars;
+  const parts = [];
+  for (const skill of prioritized) {
+    if (budget <= 120) break;
+    const body = String(skill.text || '').replace(/^---[\s\S]*?---\s*/, '').trim();
+    if (!body) continue;
+    const chunk = `【${skill.name}】\n${body.slice(0, Math.min(body.length, budget))}`;
+    parts.push(chunk);
+    budget -= chunk.length + 2;
+  }
+  return parts.join('\n\n');
+}
+
 export async function findGitHubSkills(query, signal, request = fetch) {
+  const effectiveSignal = signal || AbortSignal.timeout(15_000);
   const url = new URL('https://api.github.com/search/repositories');
   url.search = new URLSearchParams({ q: query + ' archived:false', sort: 'stars', per_page: '10' });
-  const result = await request(url, { signal, redirect: 'error', headers: githubHeaders });
-  if (!result.ok) throw new Error(result.status === 403 || result.status === 429 ? 'GitHub 暂时限制搜索请求，请稍后重试。' : 'GitHub 搜索失败。');
-  const data = await result.json();
+  const result = await request(url, { signal: effectiveSignal, redirect: 'error', headers: githubHeaders });
+  if (!result.ok) {
+    await result.body?.cancel?.().catch(() => {});
+    throw new Error(result.status === 403 || result.status === 429 ? 'GitHub 暂时限制搜索请求，请稍后重试。' : 'GitHub 搜索失败。');
+  }
+  let data;
+  try { data = await result.json(); }
+  catch { throw new Error('GitHub 返回了无效的搜索响应。'); }
   const repositories = (data.items || []).slice(0, 7).map(item => ({
     title: String(item.full_name || '').slice(0, 150), description: String(item.description || '').slice(0, 450),
     url: /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/i.test(item.html_url) ? item.html_url : '',
@@ -52,7 +83,7 @@ export async function findGitHubSkills(query, signal, request = fetch) {
   })).filter(item => item.title && item.url);
   return Promise.all(repositories.map(async ({ branch, ...item }) => {
     const path = new URL(item.url).pathname;
-    const budget = AbortSignal.any([signal, AbortSignal.timeout(3500)]);
+    const budget = AbortSignal.any([effectiveSignal, AbortSignal.timeout(3500)]);
     let files = [];
     try {
       const tree = await request('https://api.github.com/repos' + path + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1',
@@ -61,7 +92,7 @@ export async function findGitHubSkills(query, signal, request = fetch) {
         entry.type === 'blob' && typeof entry.path === 'string' && /(^|\/)SKILL\.md$/i.test(entry.path)).slice(0, 4).map(entry => ({
           name: entry.path, url: item.url + '/blob/' + encodeURIComponent(branch) + '/' + entry.path.split('/').map(encodeURIComponent).join('/'),
         }));
-    } catch { signal.throwIfAborted(); }
+    } catch { effectiveSignal.throwIfAborted(); }
     return { ...item, files };
   }));
 }
@@ -80,13 +111,15 @@ function githubSkillLocation(value) {
 }
 
 export async function downloadGitHubSkill(value, signal, request = fetch) {
+  const effectiveSignal = signal || AbortSignal.timeout(15_000);
   const location = githubSkillLocation(value);
   if (!location) throw new Error('请选择 GitHub 上的 SKILL.md 文件。');
   const { href, owner, repo, ref, path } = location;
   const url = new URL(`https://api.github.com/repos/${owner}/${repo}/contents/${path.map(encodeURIComponent).join('/')}`);
   url.searchParams.set('ref', ref);
-  const response = await request(url, { signal, redirect: 'error', headers: { ...githubHeaders, Accept: 'application/vnd.github.raw+json' } });
+  const response = await request(url, { signal: effectiveSignal, redirect: 'error', headers: { ...githubHeaders, Accept: 'application/vnd.github.raw+json' } });
   if (!response.ok || !response.body) {
+    await response.body?.cancel?.().catch(() => {});
     throw new Error([403, 429].includes(response.status) ? 'GitHub 暂时限制下载请求，请稍后重试。' : '无法读取该 SKILL.md，请检查文件是否仍然公开。');
   }
   const decoder = new TextDecoder();
@@ -115,7 +148,7 @@ export function skillFromMarkdown(markdown, fallback, limit = skillTextLimit) {
   function field(key) {
     return header.match(new RegExp('^' + key + ':[ \\t]*([^\\r\\n]+)', 'm'))?.[1].trim().replace(/^(['"])(.*)\1$/, '$2') || '';
   }
-  const name = field('name') || input.match(/^#\s+(.+)$/m)?.[1] || fallback;
+  const name = String(field('name') || input.match(/^#\s+(.+)$/m)?.[1] || fallback || '未命名技能');
   const description = field('description');
   return { name: name.slice(0, 80), description: description.slice(0, 280), text: input, enabled: false };
 }
@@ -125,12 +158,17 @@ export const defaultFigureSkillSource = 'https://github.com/Sleepy-Avacado/FigGe
 /** Seeds the bundled FigGenie skill once as the default, user-editable studio figure skill (MIT, see bundled LICENSE). */
 export function seedDefaultFigureSkill(store, markdown) {
   if (store.setting('defaultFigureSkillSeeded')) return null;
-  store.set('defaultFigureSkillSeeded', true);
-  if (typeof markdown !== 'string' || !markdown.trim()) return null;
+  if (typeof markdown !== 'string' || !markdown.trim()) {
+    store.set('defaultFigureSkillSeeded', true);
+    return null;
+  }
   let parsed;
   try { parsed = skillFromMarkdown(markdown, 'FigGenie · 论文插图', studioSkillTextLimit); }
-  catch { return null; }
-  const next = saveSkill(store, {
+  catch {
+    store.set('defaultFigureSkillSeeded', true);
+    return null;
+  }
+  const skillPayload = {
     name: 'FigGenie · 论文插图（默认）',
     description: '默认科研绘图技能：按顶会惯例画架构/机制/AI 示意图（SVG）。源自 FigGenie（MIT），可在图文技能中修改、停用或删除。',
     text: parsed.text,
@@ -138,6 +176,47 @@ export function seedDefaultFigureSkill(store, markdown) {
     scope: 'studio',
     origin: 'bundled',
     source: defaultFigureSkillSource,
-  });
+  };
+  let next;
+  try {
+    next = saveSkill(store, skillPayload);
+  } catch {
+    next = saveSkill(store, { ...skillPayload, enabled: false });
+  }
+  store.set('defaultFigureSkillSeeded', true);
   return next[0];
+}
+
+/** Seeds curated high-star GitHub academic skills once so every AI workflow has a strong capability floor even on lighter models. */
+export function seedDefaultResearchSkills(store) {
+  const seededKeys = new Set(Array.isArray(store.setting('defaultResearchSkillsSeeded')) ? store.setting('defaultResearchSkillsSeeded') : []);
+  const added = [];
+  for (const entry of defaultResearchSkills) {
+    if (seededKeys.has(entry.key)) continue;
+    const existing = listSkills(store).find(skill => skill.origin === 'bundled:' + entry.key || skill.name === entry.name);
+    if (!existing) {
+      const payload = {
+        name: entry.name,
+        description: entry.description,
+        text: entry.text,
+        enabled: true,
+        scope: entry.scope,
+        origin: 'bundled:' + entry.key,
+        source: entry.source,
+        category: entry.category,
+      };
+      try {
+        const saved = saveSkill(store, payload);
+        added.push(saved[0]);
+      } catch {
+        try {
+          const saved = saveSkill(store, { ...payload, enabled: false });
+          added.push(saved[0]);
+        } catch { /* ignore if user already hit hard cap */ }
+      }
+    }
+    seededKeys.add(entry.key);
+  }
+  store.set('defaultResearchSkillsSeeded', [...seededKeys]);
+  return added;
 }

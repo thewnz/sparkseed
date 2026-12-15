@@ -31,7 +31,7 @@ function currentJobs(jobs) {
 
 export function RetryAgent({ entries, provider, label = '继续', run, disabled }) {
   const [choice, setChoice] = useState('');
-  const available = entries.filter(entry => entry.installed || entry.base);
+  const available = entries.filter(entry => entry.ready ?? (entry.installed || entry.hasKey));
   const defaultChoice = available.some(entry => entry.id === provider) ? provider : '';
   const selected = available.some(entry => entry.id === choice) ? choice : defaultChoice;
   return <form className="inline-actions agent-retry" onSubmit={event => {

@@ -48,12 +48,15 @@ export function EvidenceConfirmation({ claim, paper, selection, cancel, save }) 
 }
 
 export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, onOpen }) {
+  const seedText = typeof selectedText === 'string' ? selectedText : selectedText?.text || '';
+  const seedSeq = typeof selectedText === 'string' ? selectedText : selectedText?.seq || 0;
   const [rows, setRows] = useState([]);
-  const [text, setText] = useState(selectedText || '');
+  const [text, setText] = useState(seedText);
   const [claimQuery, setClaimQuery] = useState('');
   const [editing, setEditing] = useState('');
   const [editLink, setEditLink] = useState('');
   const [remove, setRemove] = useState('');
+  const [confirmUnlink, setConfirmUnlink] = useState('');
   const [relationFilter, setRelationFilter] = useState('all');
   const [copiedTable, setCopiedTable] = useState(false);
   const [error, setError] = useState('');
@@ -61,16 +64,17 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (selectedText) {
-      setText(selectedText);
+    if (seedText) {
+      setText(seedText);
       setEditing('');
     }
-  }, [selectedText]);
+  }, [seedText, seedSeq]);
 
   useEffect(() => {
     if (!visible) return;
     let active = true;
     setLoading(true);
+    setError('');
     (async () => {
       try {
         const result = await api.listEvidence(ideaId);
@@ -141,7 +145,12 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const coveragePct = rows.length ? Math.round(((rows.length - stats.unlinked) / rows.length) * 100) : 0;
 
   return <aside className="evidence-panel" aria-label="证据台" onKeyDown={event => {
-    if (event.key === 'Escape' && !busy) onClose();
+    if (event.key !== 'Escape' || busy) return;
+    if (editLink) { event.stopPropagation(); setEditLink(''); return; }
+    if (confirmUnlink) { event.stopPropagation(); setConfirmUnlink(''); return; }
+    if (remove) { event.stopPropagation(); setRemove(''); return; }
+    if (editing) { event.stopPropagation(); setEditing(''); setText(''); return; }
+    onClose();
   }}>
     <header className="workbench-pane-header">
       <div className="workbench-pane-title">
@@ -252,8 +261,12 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
                     <Icon name="eye" />查看原文
                   </button>
                   <button type="button" className="quiet" onClick={() => setEditLink(link.id)}>编辑</button>
-                  <button type="button" className="quiet" disabled={busy}
-                    onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id })}>解绑</button>
+                  {confirmUnlink === link.id ? <>
+                    <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
+                    <button type="button" className="delete-confirm" disabled={busy}
+                      onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id }, () => setConfirmUnlink(''))}>确认解绑</button>
+                  </> : <button type="button" className="quiet" disabled={busy}
+                    onClick={() => setConfirmUnlink(link.id)}>解绑</button>}
                 </div>}
             </article>)}
         </div>}

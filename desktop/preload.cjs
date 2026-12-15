@@ -1,6 +1,7 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 function listen(channel, callback) {
+  if (typeof callback !== 'function') return () => {};
   const handler = (_event, value) => callback(value);
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.removeListener(channel, handler);
@@ -64,6 +65,7 @@ contextBridge.exposeInMainWorld('recorder', {
   onAnnotationsChanged: callback => listen('annotations:changed', callback),
   getPaperNote: paperId => ipcRenderer.invoke('paper-notes:get', paperId),
   savePaperNote: (paperId, value) => ipcRenderer.invoke('paper-notes:save', paperId, value),
+  onPaperNotesChanged: callback => listen('paper-notes:changed', callback),
   getReaderLayout: () => ipcRenderer.invoke('reader:layout-get'),
   saveReaderLayout: value => ipcRenderer.invoke('reader:layout-save', value),
   getTriage: paperId => ipcRenderer.invoke('desk:triage-get', paperId),
@@ -80,12 +82,18 @@ contextBridge.exposeInMainWorld('recorder', {
   reviewQuiz: (id, rating) => ipcRenderer.invoke('desk:quiz-review', id, rating),
   readPaperPdf: id => ipcRenderer.invoke('papers:bytes', id),
   readPdfAsset: (kind, filename) => ipcRenderer.invoke('papers:asset', kind, filename),
+  listPaperTranslations: id => ipcRenderer.invoke('papers:translations-all', id),
+  translatePaperBlock: input => ipcRenderer.invoke('papers:translate-block', input),
   translatePaper: input => ipcRenderer.invoke('papers:translate', input),
   stopPaperTranslation: request => ipcRenderer.invoke('papers:stop-translation', request),
   setStarSurface: enabled => ipcRenderer.invoke('window:star-surface', enabled),
   getWindowVisibility: () => ipcRenderer.invoke('window:visibility-get'),
   onWindowVisibility: callback => listen('window:visibility', callback),
-  importPapers: () => ipcRenderer.invoke('papers:import'),
+  importPapers: paths => ipcRenderer.invoke('papers:import', paths),
+  getFilePath: file => {
+    try { return webUtils?.getPathForFile ? webUtils.getPathForFile(file) : (file?.path || ''); }
+    catch { return file?.path || ''; }
+  },
   saveArxivPaper: (jobId, paperId) => ipcRenderer.invoke('papers:save-arxiv', jobId, paperId),
   getPaperPage: (id, page) => ipcRenderer.invoke('papers:page', id, page),
   searchPaper: (id, query) => ipcRenderer.invoke('papers:search', id, query),
@@ -124,6 +132,8 @@ contextBridge.exposeInMainWorld('recorder', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setDefaultAgent: provider => ipcRenderer.invoke('settings:default', provider),
   configureApi: (provider, input) => ipcRenderer.invoke('settings:configure', provider, input),
+  addCustomApi: input => ipcRenderer.invoke('settings:custom-api-add', input),
+  removeCustomApi: id => ipcRenderer.invoke('settings:custom-api-remove', id),
   configureCliModel: (provider, model) => ipcRenderer.invoke('settings:cli-model', provider, model),
   listCliModels: provider => ipcRenderer.invoke('settings:cli-models', provider),
   listApiModels: provider => ipcRenderer.invoke('settings:api-models', provider),

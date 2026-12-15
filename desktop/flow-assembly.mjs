@@ -80,7 +80,7 @@ export function vectorBlock(value) {
   return 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
 }
 
-export const assemblyInstructions = [
+const assemblyInstructionLines = [
   '按用户的要求、已确认的流程连接、已审核素材的图像与检索到的论文参考图，设计整图阅读方向、块的比例和间距。论文仅借鉴构图，禁止改写素材和流程连接。',
   'composition 选择 stacked（按方向顺序拼接）或 overviewDetail（小写 (a)(b)(c) 标记的独立详图面板，适合阶段 2–8 且各块素材已完整）。overviewDetail 不使用顶部缩略总览条、扇形放大线或彩色虚线底板；每个面板由阶段标题带、白底主体和面板底注组成，用细箭头组织阅读顺序，direction 决定主方向，sizes 表示各面板的相对高度。',
   'overviewDetail 还要给出 archetype：grid（多面板网格，100 张中 63%）、vertical（纵向分层，16%）、horizontal（横向流水线，4%）、single（单幅主图，17%）。4 块优先 grid 2×2，5–8 块优先 grid 3 列，3 块严格顺序可用 horizontal，3 块强调上下推进可用 vertical。archetype 只决定外层面板排列，不改变流程连接；每个面板内部仍需 2–4 个相关子图。',
@@ -88,13 +88,14 @@ export const assemblyInstructions = [
   '可用 alignment 为 center、UL、UR、DL、DR，routing 为 polyline 或 smooth，frame 为 outlined 或 open。用户指定画布宽度时设置 canvasWidth（480–2000 px）。给出参考图的索引和借鉴的具体构图特点。',
   'captions 为每个块提供面板底部短说明（≤60 字符，语言跟随标注语言；英文论文用英文，如 "Rainfall–runoff forecasting with LSTM"，长解释放论文图注，不进图内）。',
   '返回 JSON {"direction":"LR","rankGap":75,"nodeGap":45,"sizes":[{"width":280,"height":220}],"alignment":"center","routing":"polyline","frame":"outlined","composition":"stacked","archetype":"grid","captions":["短说明"],"canvasWidth":null,"referenceIndex":0,"rationale":"布局理由"}。',
-].join('\n');
+];
+
+export const assemblyInstructions = assemblyInstructionLines.join('\n');
 
 export const assemblyInstructionsTextOnly = [
-  ...assemblyInstructions.slice(0, -1),
+  ...assemblyInstructionLines.slice(0, -2),
   '本轮没有图像输入：仅凭参考图的来源、图注与构图说明、各块摘要和布局反馈决定方向、比例与间距，不要声称已查看图片。',
-  'captions 为每个块提供面板底部短说明（≤60 字符，语言跟随标注语言；英文论文用英文，如 "Rainfall–runoff forecasting with LSTM"，长解释放论文图注，不进图内）。',
-  '返回 JSON {"direction":"LR","rankGap":75,"nodeGap":45,"sizes":[{"width":280,"height":220}],"alignment":"center","routing":"polyline","frame":"outlined","composition":"stacked","archetype":"grid","captions":["短说明"],"canvasWidth":null,"referenceIndex":0,"rationale":"布局理由"}。',
+  ...assemblyInstructionLines.slice(-2),
 ].join('\n');
 
 export function normalizeAssembly(value, count, references) {
@@ -234,16 +235,22 @@ function renderOverviewDetail(flow, specification, layout, style) {
 }
 
 function clampPanelBody(asset, panelW, sizeHeight, compact = false) {
-  if (asset?.kind === 'paper' && asset.data.startsWith('data:image/')) {
+  if (!asset || typeof asset.data !== 'string' || !asset.data.includes(',')) {
+    return compact ? 230 : 280;
+  }
+  if (asset.kind === 'paper' && asset.data.startsWith('data:image/')) {
     return Math.round(Math.min(compact ? 320 : 420, Math.max(200, (sizeHeight || 260) * (compact ? 0.9 : 1.2))));
   }
-  const svg = Buffer.from(asset.data.split(',')[1], 'base64').toString('utf8');
-  const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
-  const widthAttr = Number.parseFloat(root.getAttribute('width'));
-  const heightAttr = Number.parseFloat(root.getAttribute('height'));
-  if (Number.isFinite(widthAttr) && Number.isFinite(heightAttr) && widthAttr > 0) {
-    return Math.round(Math.min(compact ? 340 : 460, Math.max(190, (panelW - 20) * heightAttr / widthAttr)));
-  }
+  try {
+    const svg = Buffer.from(asset.data.split(',')[1], 'base64').toString('utf8');
+    const root = new DOMParser().parseFromString(svg, 'image/svg+xml')?.documentElement;
+    if (!root) return compact ? 230 : 280;
+    const widthAttr = Number.parseFloat(root.getAttribute('width'));
+    const heightAttr = Number.parseFloat(root.getAttribute('height'));
+    if (Number.isFinite(widthAttr) && Number.isFinite(heightAttr) && widthAttr > 0) {
+      return Math.round(Math.min(compact ? 340 : 460, Math.max(190, (panelW - 20) * heightAttr / widthAttr)));
+    }
+  } catch {}
   return compact ? 230 : 280;
 }
 
@@ -277,11 +284,13 @@ function normalizeSvgColors(root) {
 }
 
 function renderBlock(asset, index, x, y, width, height, prefixOverride) {
+  if (!asset || typeof asset.data !== 'string' || !asset.data.includes(',')) return '';
   if (asset.kind === 'paper') {
     return `<image data-assembly-material="" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" href="${xml(asset.data)}"/>`;
   }
   const svg = Buffer.from(asset.data.split(',')[1], 'base64').toString('utf8');
-  const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+  const root = new DOMParser().parseFromString(svg, 'image/svg+xml')?.documentElement;
+  if (!root) return '';
   normalizeSvgColors(root);
   const prefix = prefixOverride || 'block-' + index + '-';
   for (const element of [root, ...Array.from(root.getElementsByTagName('*'))]) {
@@ -314,7 +323,7 @@ export function renderAssembly(flow, specification, layout, style) {
     nodesep: layout?.nodeGap || 36, align: layout?.alignment, marginx: 25, marginy: 25, acyclicer: 'greedy' });
   graph.setDefaultEdgeLabel(() => ({}));
   const blockLines = flow.blocks.map(({ label }, index) => {
-    const { width, height } = layout?.sizes[index] || { width: 200, height: 68 };
+    const { width, height } = layout?.sizes?.[index] || { width: 200, height: 68 };
     const lines = wrapFlowNodeLabel(label, width - 60, 16);
     graph.setNode(String(index), { width, height: Math.max(height, lines.length * 20 + (layout ? 115 : 28)) });
     return lines;

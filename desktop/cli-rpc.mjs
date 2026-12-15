@@ -1,4 +1,36 @@
+import { execFile } from 'node:child_process';
 import { createInterface } from 'node:readline';
+
+function waitForExit(child, escalateMs = 1500, giveUpMs = 3000) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(escalateTimer);
+      clearTimeout(giveUpTimer);
+      child.off('close', finish);
+      child.off('exit', finish);
+      child.off('error', finish);
+      resolve();
+    };
+    const escalateTimer = setTimeout(() => {
+      if (settled) return;
+      try {
+        if (process.platform === 'win32' && child.pid) {
+          execFile('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }, () => {});
+        } else {
+          child.kill('SIGKILL');
+        }
+      } catch {}
+    }, escalateMs);
+    const giveUpTimer = setTimeout(finish, giveUpMs);
+    child.once('close', finish);
+    child.once('exit', finish);
+    child.once('error', finish);
+  });
+}
 
 // CLI protocols use one JSON object per line. Server-initiated requests never
 // inherit the desktop's filesystem, terminal or approval capabilities.
@@ -10,17 +42,25 @@ export async function withCliRpc(child, signal, { envelope = {}, failure, permis
   let abortTimer;
   let terminal;
   let closing = false;
+  let exited = false;
   const pending = new Map();
   const lines = createInterface({ input: child.stdout });
-  const closed = new Promise(resolve => child.once('close', resolve));
+  const markExited = () => { exited = true; };
+  child.once('close', markExited);
+  child.once('exit', markExited);
+  child.once('error', markExited);
   function terminate() {
-    child.kill();
-    child.stdin.destroy();
-    child.stdout.destroy();
-    child.stderr.destroy();
+    try { child.kill(); } catch {}
+    try { child.stdin?.destroy(); } catch {}
+    try { child.stdout?.destroy(); } catch {}
+    try { child.stderr?.destroy(); } catch {}
   }
   const send = message => {
-    if (!child.stdin.destroyed) child.stdin.write(JSON.stringify({ ...envelope, ...message }) + '\n');
+    try {
+      if (child.stdin && !child.stdin.destroyed && !child.stdin.writableEnded) {
+        child.stdin.write(JSON.stringify({ ...envelope, ...message }) + '\n');
+      }
+    } catch {}
   };
   function fail(error) {
     terminal ??= error;
@@ -35,8 +75,11 @@ export async function withCliRpc(child, signal, { envelope = {}, failure, permis
     fail(signal.reason);
   }
   signal.addEventListener('abort', abort, { once: true });
-  child.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8000); });
-  child.stdin.on('error', error => { if (!closing) fail(signal.aborted ? signal.reason : failure(error.message)); });
+  child.stdout?.on('error', () => {});
+  child.stderr?.on('error', () => {});
+  lines.on('error', () => {});
+  child.stderr?.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8000); });
+  child.stdin?.on('error', error => { if (!closing) fail(signal.aborted ? signal.reason : failure(error.message)); });
   child.once('error', error => fail(failure(error.message)));
   child.once('close', () => { if (!closing) fail(signal.aborted ? signal.reason : failure(stderr)); });
   lines.on('line', line => {
@@ -85,9 +128,9 @@ export async function withCliRpc(child, signal, { envelope = {}, failure, permis
   } finally {
     closing = true;
     signal.removeEventListener('abort', abort);
-    lines.close();
+    try { lines.close(); } catch {}
     if (!abortTimer) terminate();
-    await closed;
+    if (!exited) await waitForExit(child);
     clearTimeout(abortTimer);
   }
 }

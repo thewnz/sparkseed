@@ -1,8 +1,8 @@
 export const palettes = {
-  light: { canvas: '#fdfdfe', symbols: '#50515c' },
-  paper: { canvas: '#f9f5ed', symbols: '#5d5043' },
-  graphite: { canvas: '#1d1d22', symbols: '#bfc0cc' },
-  black: { canvas: '#111113', symbols: '#c8c8cf' },
+  light: { canvas: '#f7f7f8', sidebar: '#f7f7f8', symbols: '#50515c' },
+  paper: { canvas: '#f4f0e7', sidebar: '#eae4d8', symbols: '#5d5043' },
+  graphite: { canvas: '#19191c', sidebar: '#131316', symbols: '#bfc0cc' },
+  black: { canvas: '#09090b', sidebar: '#000000', symbols: '#c8c8cf' },
 };
 
 export const accents = ['iris', 'blue', 'jade', 'amber'];
@@ -20,6 +20,7 @@ export function normalizeAppearance(value) {
     typeface: typefaces.includes(value?.typeface) ? value.typeface : defaultTypeface,
     fontSize: fontSizes.includes(value?.fontSize) ? value.fontSize : 14,
     bold: value?.bold === true,
+    glass: value?.glass !== false,
     openings: Array.isArray(value?.openings)
       ? [...new Set(value.openings.filter(item => typeof item === 'string').map(item => item.trim().slice(0, 90)).filter(Boolean))].slice(0, 20)
       : defaultOpenings,

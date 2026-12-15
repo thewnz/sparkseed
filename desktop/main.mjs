@@ -1,18 +1,18 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray } from 'electron';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diagnoseAgent, diagnosticMessage, draftSkillFromDiscussion, findCli, generateQuestion, listApiModels, listCliModels, listImageModels, normalizeCliModel, providers, requestResearchJson, translatePaperText } from './agents.mjs';
-import { apiPresets, apiPresetDefaults } from './api-presets.mjs';
+import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
 import { appendMemoryProfile, learnedResearch, readResearchProfile, relevantMemory, rememberExplicitRequest, saveResearchSection } from './research.mjs';
 import { consolidateInstructions, normalizeConsolidation, normalizeSuggestions, shouldDecay, summaryInstructions } from './memory-summary.mjs';
 import { researchLimits } from './research-limits.mjs';
 import { mcpEndpoint, researchSources, scholarUrl, searchPublicSource, sourceBrowserUrl, useResearchSource, validateSearchTool } from './sources.mjs';
-import { downloadGitHubSkill, enabledSkills, findGitHubSkills, listSkills, removeSkill, saveSkill, seedDefaultFigureSkill, skillFromMarkdown } from './skills.mjs';
+import { downloadGitHubSkill, enabledSkills, findGitHubSkills, listSkills, removeSkill, saveSkill, seedDefaultFigureSkill, seedDefaultResearchSkills, skillFromMarkdown, skillGuidanceFor } from './skills.mjs';
 import { fitMainWindow, isWindowBounds, normalizeSidebarWidth } from './window-layout.mjs';
 import { packagedPaths } from './runtime-paths.mjs';
 import { checkRelease, updateUrl } from './release-check.mjs';
@@ -56,7 +56,7 @@ import { exportFlowArchive, flowDesignFromStages, flowGeometryScore, preservesFl
   selectFlowReferences } from './flow-design.mjs';
 import { flowPlanToD2 } from './flow-d2.mjs';
 import { pictureWorkflowOf } from './picture-workflow.mjs';
-import { inspectRenderedFigure, renderFigureExport } from './figure-export.mjs';
+import { disposeFigureWindow, inspectRenderedFigure, renderFigureExport } from './figure-export.mjs';
 import { dictate } from './dictation.mjs';
 
 const shortcuts = {
@@ -76,7 +76,6 @@ const brandPath = runtime.brand;
 const appTitle = 'Sparkseed · 火种';
 const appId = 'com.sparkseed.recorder';
 if (process.platform === 'win32') app.setAppUserModelId(appId);
-const apiProviders = new Set(apiPresets.map(preset => preset.id));
 let store;
 let main;
 let brandIcon;
@@ -103,24 +102,101 @@ const searchControllers = new Map();
 const classifyRequests = new Set();
 const memoryTimers = new Map();
 const memoryRunning = new Set();
+const shutdownController = new AbortController();
 let studioRequest;
 let starSurface = false;
 const pdfAssets = { cMapUrl: 'cmaps', standardFontDataUrl: 'standard_fonts', wasmUrl: 'wasm' };
 
+function logRuntimeError(scope, error) {
+  try {
+    const file = join(app.getPath('userData'), 'runtime.log');
+    mkdirSync(dirname(file), { recursive: true });
+    try {
+      if (statSync(file).size > 2 * 1024 * 1024) renameSync(file, file + '.old');
+    } catch {}
+    const detail = error?.stack || (error instanceof Error ? error.message : String(error));
+    appendFileSync(file, `[${new Date().toISOString()}] [${scope}] ${detail}\n`);
+  } catch {}
+}
+
+function appSignal(timeoutMs, extraSignal) {
+  const parts = [shutdownController.signal];
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) parts.push(AbortSignal.timeout(timeoutMs));
+  if (extraSignal) parts.push(extraSignal);
+  return parts.length === 1 ? parts[0] : AbortSignal.any(parts);
+}
+
+function sendToMain(channel, ...args) {
+  if (!quitting && main && !main.isDestroyed() && !main.webContents.isDestroyed()) {
+    try { main.webContents.send(channel, ...args); } catch {}
+  }
+}
+
+function isCampusProvider(provider) {
+  return Boolean(provider && apiPresetMeta(provider)?.campus === true);
+}
+
 function publish(select) {
-  if (main && !main.isDestroyed()) main.webContents.send('ideas:changed', select);
+  sendToMain('ideas:changed', select);
+}
+
+function unseal(secret, { optional = true } = {}) {
+  if (!secret || typeof secret !== 'string') return '';
+  if (!safeStorage.isEncryptionAvailable()) {
+    if (optional) return '';
+    throw new Error('当前系统密钥加密服务不可用，请重新保存 API Key。');
+  }
+  try {
+    return safeStorage.decryptString(Buffer.from(secret, 'base64'));
+  } catch (error) {
+    logRuntimeError('safeStorage:decrypt', error);
+    if (optional) return '';
+    throw new Error('已保存的密钥无法在当前环境解密，请在偏好设置中重新填写并保存 API Key。');
+  }
+}
+
+function seal(key, previous = '') {
+  if (!key) return previous || '';
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('当前系统密钥加密服务暂不可用，无法安全保存密钥。');
+  }
+  try {
+    return safeStorage.encryptString(key).toString('base64');
+  } catch (error) {
+    logRuntimeError('safeStorage:encrypt', error);
+    throw new Error('保存 API Key 失败，请检查系统凭据服务权限。');
+  }
+}
+
+function customApiList() {
+  const rows = store?.setting('customApiProviders');
+  return Array.isArray(rows) ? rows.filter(item => item && isCustomApiId(item.id) && typeof item.label === 'string') : [];
+}
+
+function customApiEntry(id) {
+  return customApiList().find(item => item.id === id) || null;
+}
+
+function knownProvider(id) {
+  return Object.hasOwn(providers, id) || Boolean(customApiEntry(id));
 }
 
 function configFor(provider) {
-  if (!apiProviders.has(provider)) return { model: store.setting('cli:model:' + provider) || '' };
+  if (!isApiProvider(provider)) return { model: store.setting('cli:model:' + provider) || '' };
   const config = store.setting(provider);
   if (!config) return undefined;
-  return { base: config.base, model: config.model,
-    key: config.secret ? safeStorage.decryptString(Buffer.from(config.secret, 'base64')) : '' };
+  const customMeta = customApiEntry(provider);
+  return {
+    base: config.base,
+    model: config.model,
+    protocol: config.protocol || customMeta?.protocol || apiPresetMeta(provider)?.protocol || 'openai',
+    label: customMeta?.label || providers[provider] || provider,
+    key: config.secret ? unseal(config.secret, { optional: false }) : '',
+  };
 }
 
 function agentAvailable(provider) {
-  return Object.hasOwn(providers, provider) && (apiProviders.has(provider) ? Boolean(store.setting(provider)) : Boolean(findCli(provider)));
+  return knownProvider(provider) && (isApiProvider(provider) ? Boolean(store.setting(provider)) : Boolean(findCli(provider)));
 }
 
 function citationView(seed, value) {
@@ -148,7 +224,7 @@ function searchConnector(name) {
   const config = store.setting('mcp:' + name);
   if (!config) return undefined;
   return (query, signal) => useResearchSource({ ...config, token: config.secret
-    ? safeStorage.decryptString(Buffer.from(config.secret, 'base64')) : '' }, query, signal);
+    ? unseal(config.secret, { optional: false }) : '' }, query, signal);
 }
 
 function studioArtifact(id) {
@@ -158,32 +234,27 @@ function studioArtifact(id) {
 function studioReference(id) {
   const result = studioArtifact(id);
   if (!result) return null;
-  const summary = result.type === 'slides' ? result.slides.map(slide => slide.title + '：' + slide.points.join('、')).join('\n') : result.description;
-  return { id: result.id, title: result.title, type: result.type, summary: clean(summary, 4500) };
-}
-
-function unseal(secret) {
-  return secret ? safeStorage.decryptString(Buffer.from(secret, 'base64')) : '';
-}
-
-function seal(key, previous) {
-  return key ? safeStorage.encryptString(key).toString('base64') : previous || '';
+  const slides = Array.isArray(result.slides) ? result.slides : [];
+  const summary = result.type === 'slides'
+    ? slides.map(slide => (slide?.title || '') + '：' + (Array.isArray(slide?.points) ? slide.points.join('、') : '')).join('\n')
+    : result.description;
+  return { id: result.id, title: clean(result.title, 120) || '未命名作品', type: result.type, summary: clean(summary, 4500) };
 }
 
 function publishResearch(id) {
-  if (main && !main.isDestroyed()) main.webContents.send('work:changed', id);
+  sendToMain('work:changed', id);
 }
 
 function publishNotes() {
-  if (main && !main.isDestroyed()) main.webContents.send('notes:changed');
+  sendToMain('notes:changed');
 }
 
 function publishMemory() {
-  if (main && !main.isDestroyed()) main.webContents.send('memory:changed');
+  sendToMain('memory:changed');
 }
 
 function publishAutomation() {
-  if (main && !main.isDestroyed()) main.webContents.send('automation:changed');
+  sendToMain('automation:changed');
 }
 
 /** One notification handler for the whole app: durable, deduplicated by receipt, retried with backoff. */
@@ -198,16 +269,21 @@ function installWorkEffects() {
       store.work.receipts.add(id, 'notify', 'dropped', '任务已删除');
       return;
     }
-    if (main?.isFocused()) return;
+    if (main && !main.isDestroyed() && main.isFocused()) return;
     if (!Notification.isSupported()) {
       store.work.receipts.add(id, 'notify', 'unsupported', '系统通知不可用');
       return;
     }
     const notification = new Notification({ title: payload.title, body: payload.body });
     notification.on('click', () => {
-      if (!store.work.get(payload.jobId)) return;
-      showMain();
-      main.webContents.send('work:open', { ideaId: payload.ideaId, jobId: payload.jobId });
+      if (quitting || !store) return;
+      try {
+        if (!store.work.get(payload.jobId)) return;
+        showMain();
+        sendToMain('work:open', { ideaId: payload.ideaId, jobId: payload.jobId });
+      } catch (error) {
+        logRuntimeError('notification:click', error);
+      }
     });
     notification.show();
     store.work.receipts.add(id, 'notify', 'sent');
@@ -280,8 +356,11 @@ function applyWorkPolicyChange(before, after) {
   publishAutomation();
 }
 
-function schedulePaperAutomation() {
-  if (automationMode() === 'off' || !store.setting('provider')) return;
+function schedulePaperAutomation({ manual = false } = {}) {
+  if (quitting || !store) return;
+  const provider = store.setting('provider');
+  if (automationMode() === 'off' || !provider) return;
+  if (!manual && isCampusProvider(provider)) return;
   const mode = automationMode();
   const policy = currentWorkPolicy();
   const autoPlain = store.setting('autoPlain') !== false;
@@ -306,14 +385,19 @@ function schedulePaperAutomation() {
     }
   }
   publishAutomation();
-  void processAutomation();
+  void processAutomation().catch(err => logRuntimeError('processAutomation', err));
+}
+
+function withSkillGuide(instructions, category, maxChars = 1600) {
+  const guide = skillGuidanceFor(store, category, maxChars);
+  return guide ? `${instructions}\n\n[已启用的内置科研方法约束]\n${guide}` : instructions;
 }
 
 async function generatePlainForPaper(paper, page = 1, signal) {
   const text = store.papers.page(paper.id, page)?.text;
   if (!text) throw new Error('这一页没有可提取的文字。');
   const provider = store.setting('provider');
-  const output = await requestResearchJson(provider, configFor(provider), plainInstructions(), {
+  const output = await requestResearchJson(provider, configFor(provider), withSkillGuide(plainInstructions(), 'reading'), {
     title: paper.title, page, text: text.slice(0, 12000),
   }, signal);
   const value = normalizePlain(output, { [page]: text });
@@ -323,13 +407,23 @@ async function generatePlainForPaper(paper, page = 1, signal) {
 
 async function generateQuizForPaper(paper, signal) {
   const provider = store.setting('provider');
+  const totalPages = Math.max(1, paper.page_count || 4);
+  const candidates = totalPages <= 6
+    ? Array.from({ length: totalPages }, (_, i) => i + 1)
+    : [...new Set([1, 2, Math.max(3, Math.round(totalPages * 0.35)), Math.max(4, Math.round(totalPages * 0.65)), Math.max(5, totalPages - 1), totalPages])];
   const texts = {};
-  for (let page = 1; page <= Math.min(paper.page_count || 4, 4); page++) {
+  let chars = 0;
+  for (const page of candidates) {
     const row = store.papers.page(paper.id, page);
-    if (row?.text) texts[page] = row.text;
+    if (!row?.text) continue;
+    const snippet = row.text.slice(0, Math.max(1500, Math.min(5000, 24000 - chars)));
+    if (!snippet) break;
+    texts[page] = snippet;
+    chars += snippet.length;
+    if (chars >= 24000) break;
   }
   if (!Object.keys(texts).length) throw new Error('还没有可用的正文，无法生成自测题。');
-  const output = await requestResearchJson(provider, configFor(provider), quizInstructions(), {
+  const output = await requestResearchJson(provider, configFor(provider), withSkillGuide(quizInstructions(), 'reading'), {
     title: paper.title, pages: texts,
   }, signal);
   const cards = normalizeQuiz(output, texts);
@@ -339,10 +433,17 @@ async function generateQuizForPaper(paper, signal) {
 }
 
 async function processAutomation() {
-  if (automationRunning || quitting) return;
-  const job = store.automation.next();
+  if (automationRunning || quitting || !store) return;
+  let job;
+  let mode;
+  try {
+    mode = automationMode();
+    job = store.automation.next(mode);
+  } catch (error) {
+    logRuntimeError('automation:next', error);
+    return;
+  }
   if (!job) return;
-  const mode = automationMode();
   const decision = automationDecision(mode, job.mode);
   if (decision === 'skip') return;
   automationRunning = job.id;
@@ -358,38 +459,46 @@ async function processAutomation() {
     const paper = store.papers.get(job.subject_id);
     if (!paper) throw new Error('论文已不可用。');
     automationController = new AbortController();
-    const signal = AbortSignal.any([automationController.signal, AbortSignal.timeout(50000)]);
+    const signal = appSignal(50000, automationController.signal);
     if (job.kind === 'paper-plain') await generatePlainForPaper(paper, 1, signal);
     else if (job.kind === 'paper-quiz') await generateQuizForPaper(paper, signal);
     else throw new Error('未知的自动化任务。');
+    if (quitting) return;
     store.automation.update(job.id, { status: 'ended', stage: '已完成', requires_attention: false, result: { ok: true } });
   } catch (error) {
     if (!quitting) {
-      if (automationController?.signal.aborted) {
-        store.automation.update(job.id, { status: 'waiting', stage: '已停止，等待确认', requires_attention: true });
-      } else {
-        store.automation.update(job.id, { status: 'failed', stage: '失败',
-          requires_attention: true, error: clean(error.message, 300) || '自动化任务失败。' });
+      try {
+        if (automationController?.signal.aborted) {
+          store.automation.update(job.id, { status: 'waiting', stage: '已停止，等待确认', requires_attention: true });
+        } else {
+          store.automation.update(job.id, { status: 'failed', stage: '失败',
+            requires_attention: true, error: clean(error?.message, 300) || '自动化任务失败。' });
+        }
+      } catch (dbErr) {
+        logRuntimeError('automation:update-error', dbErr);
       }
     }
   } finally {
     automationController = null;
     automationRunning = null;
     publishAutomation();
-    if (!quitting) queueMicrotask(() => void processAutomation());
+    if (!quitting) queueMicrotask(() => void processAutomation().catch(err => logRuntimeError('processAutomation', err)));
   }
 }
 
 function scheduleMemorySummary(ideaId) {
-  if (!ideaId || !store.setting('provider') || store.setting('autoMemory') === false) return;
+  if (quitting || !store || !ideaId) return;
+  const provider = store.setting('provider');
+  if (!provider || isCampusProvider(provider) || store.setting('autoMemory') === false) return;
   clearTimeout(memoryTimers.get(ideaId));
   memoryTimers.set(ideaId, setTimeout(() => {
     memoryTimers.delete(ideaId);
-    void summarizeMemory(ideaId).catch(() => {});
+    if (!quitting) void summarizeMemory(ideaId).catch(err => logRuntimeError('summarizeMemory', err));
   }, 90000));
 }
 
 async function summarizeMemory(ideaId) {
+  if (quitting || !store) return { added: 0, accepted: 0 };
   const idea = store.get(ideaId);
   if (!idea || memoryRunning.has(ideaId)) return { added: 0, accepted: 0 };
   const provider = store.setting('provider');
@@ -400,20 +509,23 @@ async function summarizeMemory(ideaId) {
     const memories = store.work.memories().filter(row => row.status === 'active').map(row => row.text);
     const pending = store.work.suggestions().filter(row => row.status === 'pending').map(row => row.text);
     const existing = [...memories, ...profile.memory.text.split(/\n\s*\n/), ...pending];
-    const output = await requestResearchJson(provider, configFor(provider), summaryInstructions(), {
+    const output = await requestResearchJson(provider, configFor(provider), withSkillGuide(summaryInstructions(), 'experiment'), {
       idea: { body: idea.body, paper: idea.paper, excerpt: idea.excerpt },
       discussion: idea.discussion.slice(-10),
       analysis: idea.analysis ? { title: idea.analysis.title, abstract: idea.analysis.abstract } : null,
       currentMemory: profile.memory.text.slice(0, 3000),
       existingMemories: memories.slice(0, 20),
-    }, AbortSignal.timeout(30000));
+    }, appSignal(30000));
+    if (quitting) return { added: 0, accepted: 0 };
     const suggestions = normalizeSuggestions(output?.suggestions, existing);
     let added = 0;
     for (const item of suggestions) {
+      if (quitting) break;
       if (store.work.hasSuggestion(item.text) || store.work.findSimilarMemory(item.text)) continue;
       const id = 'summary-' + createHash('sha256').update(ideaId + '\n' + item.text).digest('hex').slice(0, 40);
       if (store.work.addSuggestion({ id, ...item, idea_id: ideaId })) added++;
     }
+    if (quitting) return { added, accepted: 0 };
     store.set('memorySummary:' + ideaId, new Date().toISOString());
     publishMemory();
     publishResearch(ideaId);
@@ -440,20 +552,20 @@ const researchTasks = () => [...activeResearch.values()];
 const researchUsesProvider = provider => researchTasks().some(task => task.provider === provider);
 
 async function runResearch(job, slot) {
-  if (quitting || activeResearch.has(job.id)) return;
+  if (quitting || !store || activeResearch.has(job.id)) return;
   const controller = new AbortController();
   activeResearch.set(job.id, { id: job.id, ideaId: job.idea_id, provider: job.provider, slot, controller });
   let checkpoint = job.progress;
   const save = (status, progress, error) => {
-    if (quitting) return;
+    if (quitting || !store) return;
     checkpoint = progress;
     store.work.update(job.id, status, progress, error);
     publishResearch(job.idea_id);
   };
-  save('running', checkpoint);
   try {
+    save('running', checkpoint);
     const result = await executeResearch(job, {
-      signal: controller.signal,
+      signal: appSignal(0, controller.signal),
       ask: (instructions, data, signal) => requestResearchJson(job.provider, configFor(job.provider), instructions, {
         ...data, profile: relevantMemory(store, job.input.snapshot, job.input.question),
       }, signal),
@@ -463,52 +575,68 @@ async function runResearch(job, slot) {
       }),
       checkpoint: progress => save('running', progress),
     });
+    if (quitting) return;
     controller.signal.throwIfAborted();
     const delivery = researchDelivery(job, result, { notifications: store.setting('researchNotifications') !== false });
     save(delivery.status, result);
     store.work.effects.enqueue('deliver', job.id, { jobId: job.id, ideaId: job.idea_id });
     workEffects?.kick();
   } catch (error) {
-    if (quitting || !store.work.get(job.id)) return;
-    save(controller.signal.aborted ? 'paused' : 'failed', checkpoint, controller.signal.aborted ? null :
-      error.name === 'TimeoutError' ? '任务超时，可以继续。' : clean(error.message, 500) || '研究任务失败。');
-    if (job.kind === 'synthesis' && !quitting) publish();
+    if (quitting || !store) return;
+    try {
+      if (!store.work.get(job.id)) return;
+      save(controller.signal.aborted ? 'paused' : 'failed', checkpoint, controller.signal.aborted ? null :
+        error?.name === 'TimeoutError' ? '任务超时，可以继续。' : clean(error?.message, 500) || '研究任务失败。');
+      if (job.kind === 'synthesis' && !quitting) publish();
+    } catch (dbErr) {
+      logRuntimeError('research:catch-save', dbErr);
+    }
   } finally {
     activeResearch.delete(job.id);
-    if (!quitting) queueMicrotask(() => void processResearch());
+    if (!quitting) queueMicrotask(() => processResearch());
   }
 }
 
 /** Fills the reserved human slot first, then the automatic slot. A running task is never preempted. */
 function processResearch() {
-  if (quitting) return;
-  const taken = new Set(activeResearch.keys());
-  for (const slot of ['manual', 'auto']) {
-    if (researchTasks().some(task => task.slot === slot)) continue;
-    const job = store.work.nextForSlot(slot, [...taken]);
-    if (!job) continue;
-    taken.add(job.id);
-    void runResearch(job, slot);
+  if (quitting || !store) return;
+  try {
+    const taken = new Set(activeResearch.keys());
+    for (const slot of ['manual', 'auto']) {
+      if (researchTasks().some(task => task.slot === slot)) continue;
+      const job = store.work.nextForSlot(slot, [...taken]);
+      if (!job) continue;
+      taken.add(job.id);
+      void runResearch(job, slot).catch(err => logRuntimeError('runResearch', err));
+    }
+  } catch (error) {
+    logRuntimeError('processResearch', error);
   }
 }
 
 async function processQueue() {
-  if (active || quitting) return;
-  const next = store.queued()[0];
-  if (!next) return;
-  const idea = store.get(next.id);
-  if (!idea) return;
+  if (active || quitting || !store) return;
+  let idea;
+  try {
+    const next = store.queued()[0];
+    if (!next) return;
+    idea = store.get(next.id);
+    if (!idea) return;
+  } catch (error) {
+    logRuntimeError('processQueue:load', error);
+    return;
+  }
   const controller = new AbortController();
   active = { id: idea.id, provider: idea.provider, controller };
-  store.update(idea.id, 'running', idea.provider);
-  publish();
   const start = performance.now();
   try {
+    store.update(idea.id, 'running', idea.provider);
+    publish();
     const { soul, memory, adaptive } = relevantMemory(store, idea);
     const skills = enabledSkills(store)
       .map(({ name, description, text }) => ({ name, description, text }));
     const question = await generateQuestion(idea.provider, configFor(idea.provider),
-      { ...idea, previousSummary: store.work.latestSummary(idea.id) }, controller.signal,
+      { ...idea, previousSummary: store.work.latestSummary(idea.id) }, appSignal(0, controller.signal),
       { soul, memory, adaptive }, skills);
     if (quitting) return;
     controller.signal.throwIfAborted();
@@ -516,16 +644,21 @@ async function processQueue() {
       skills: skills.map(skill => skill.name), elapsed: Math.round(performance.now() - start) };
     store.update(idea.id, 'ready', idea.provider, null, [...idea.discussion, { ...question, provider: idea.provider, activity }]);
   } catch (error) {
-    if (quitting || !store.get(idea.id)) return;
-    const cancelled = controller.signal.aborted;
-    store.update(idea.id, cancelled ? 'idle' : 'failed', idea.provider,
-      cancelled ? null : error.name === 'TimeoutError' ? '请求超时，可以重试。' :
-        error instanceof TypeError || error instanceof SyntaxError ? '连接或响应异常，可以在设置中测试。' : error.message);
+    if (quitting || !store) return;
+    try {
+      if (!store.get(idea.id)) return;
+      const cancelled = controller.signal.aborted;
+      store.update(idea.id, cancelled ? 'idle' : 'failed', idea.provider,
+        cancelled ? null : error?.name === 'TimeoutError' ? '请求超时，可以重试。' :
+          error instanceof TypeError || error instanceof SyntaxError ? '连接或响应异常，可以在设置中测试。' : (error?.message || '处理失败。'));
+    } catch (dbErr) {
+      logRuntimeError('processQueue:catch-save', dbErr);
+    }
   } finally {
     active = undefined;
     if (!quitting) {
       publish();
-      void processQueue();
+      void processQueue().catch(err => logRuntimeError('processQueue', err));
     }
   }
 }
@@ -535,16 +668,18 @@ function appearance() {
 }
 
 function titlebar(palette) {
-  return { color: palette.canvas, symbolColor: palette.symbols, height: 34 };
+  return { color: palette.sidebar || palette.canvas, symbolColor: palette.symbols, height: 38 };
 }
 
 function applyAppearance() {
+  if (quitting || !store || !main || main.isDestroyed()) return;
   const choice = appearance();
   const palette = palettes[choice.palette];
-  if (!main || main.isDestroyed()) return;
   main.setBackgroundColor(palette.canvas);
-  if (process.platform === 'win32') main.setTitleBarOverlay(titlebar(starSurface ? { canvas: '#080b17', symbols: '#eceaff' } : palette));
-  main.webContents.send('appearance:changed', choice);
+  if (process.platform === 'win32') {
+    try { main.setTitleBarOverlay(titlebar(starSurface ? { canvas: '#080b17', symbols: '#eceaff' } : palette)); } catch {}
+  }
+  sendToMain('appearance:changed', choice);
 }
 
 function createWindow(geometry, icon) {
@@ -563,28 +698,63 @@ function createWindow(geometry, icon) {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
+  let reloadAttempts = 0;
+  window.webContents.on('render-process-gone', (_event, details) => {
+    logRuntimeError('render-process-gone', `${details?.reason || 'unknown'} (exitCode=${details?.exitCode ?? 'n/a'})`);
+    if (quitting || window.isDestroyed()) return;
+    if (reloadAttempts < 2 && details?.reason !== 'clean-exit') {
+      reloadAttempts += 1;
+      setTimeout(() => {
+        if (!quitting && !window.isDestroyed()) {
+          window.loadFile(runtime.renderer, { hash: 'inbox' }).catch(err => logRuntimeError('reload-after-crash', err));
+        }
+      }, 450);
+    }
+  });
+  window.webContents.on('did-fail-load', (_event, code, desc) => {
+    if (code === -3) return; // ERR_ABORTED
+    logRuntimeError('did-fail-load', `${code}: ${desc}`);
+  });
+  window.webContents.on('unresponsive', () => {
+    logRuntimeError('window-unresponsive', 'Main window renderer became unresponsive');
+  });
   for (const event of ['show', 'hide', 'minimize', 'restore']) {
-    window.on(event, () => window.webContents.send('window:visibility', isWindowVisible(window)));
+    window.on(event, () => {
+      if (!quitting && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+        try { window.webContents.send('window:visibility', isWindowVisible(window)); } catch {}
+      }
+    });
   }
   window.on('close', event => {
-    if (quitting) return;
+    if (quitting || !tray) return;
     event.preventDefault();
     window.hide();
   });
-  void window.loadFile(runtime.renderer, { hash: 'inbox' });
+  window.on('closed', () => {
+    if (main === window) main = null;
+  });
+  window.loadFile(runtime.renderer, { hash: 'inbox' }).catch(error => {
+    if (!quitting) logRuntimeError('loadFile', error);
+  });
   return window;
 }
 
 function isWindowVisible(window) {
-  return window.isVisible() && !window.isMinimized();
+  return Boolean(window && !window.isDestroyed() && window.isVisible() && !window.isMinimized());
 }
 
 function rememberMainWindow(window) {
   let timer;
   function save() {
     clearTimeout(timer);
-    if (!window.isDestroyed() && !window.isMinimized()) {
-      store.set('mainWindow', { bounds: window.getNormalBounds(), maximized: window.isMaximized() });
+    if (!quitting && store && !window.isDestroyed() && !window.isMinimized()) {
+      try {
+        const raw = window.getNormalBounds();
+        const bounds = { x: Math.round(raw.x), y: Math.round(raw.y), width: Math.round(raw.width), height: Math.round(raw.height) };
+        store.set('mainWindow', { bounds, maximized: window.isMaximized() });
+      } catch (error) {
+        logRuntimeError('rememberMainWindow', error);
+      }
     }
   }
   function schedule() {
@@ -597,15 +767,17 @@ function rememberMainWindow(window) {
 }
 
 function showMain() {
+  if (quitting || !main || main.isDestroyed()) return;
   if (main.isMinimized()) main.restore();
   main.show();
   main.focus();
 }
 
 function showCapture(voice = false) {
+  if (quitting || !main || main.isDestroyed()) return;
   captureRequested = voice === true ? 'voice' : 'text';
   showMain();
-  main.webContents.send('capture:open');
+  sendToMain('capture:open');
 }
 
 function clean(value, max) {
@@ -641,7 +813,7 @@ function installHandlers() {
   handle('evidence:change', workspace, (ideaId, input) => store.evidence.change(ideaId, input));
   handle('studio:get', workspace, id => studioArtifact(id || store.setting('studio:last')));
   const publishStudio = () => {
-    if (!quitting && main && !main.isDestroyed()) main.webContents.send('studio:changed');
+    sendToMain('studio:changed');
   };
   handle('studio:projects', workspace, () => ({ projects: store.studio.list(), generating: studioRequest?.projectId ?? null }));
   handle('studio:project', workspace, id => {
@@ -699,13 +871,13 @@ function installHandlers() {
       base = previous.base;
       model = previous.model;
     } else if (provider) {
-      model = apiProviders.has(provider) ? clean(input?.model, 240) : normalizeCliModel(input?.model);
+      model = isApiProvider(provider) ? clean(input?.model, 240) : normalizeCliModel(input?.model);
     }
     const vision = input?.vision && agentAvailable(input.vision) ? input.vision : '';
-    const visionModel = vision ? (apiProviders.has(vision) ? clean(input?.visionModel, 240) : normalizeCliModel(input?.visionModel)) : '';
+    const visionModel = vision ? (isApiProvider(vision) ? clean(input?.visionModel, 240) : normalizeCliModel(input?.visionModel)) : '';
     const leader = clean(input?.leader, 80);
     if (leader && !agentAvailable(leader)) throw new Error('领导 Agent 不可用，请检查连接或改用生成 Agent。');
-    const leaderModel = leader ? (apiProviders.has(leader) ? clean(input?.leaderModel, 240) : normalizeCliModel(input?.leaderModel)) : '';
+    const leaderModel = leader ? (isApiProvider(leader) ? clean(input?.leaderModel, 240) : normalizeCliModel(input?.leaderModel)) : '';
     store.set('studio:options', { provider, imageMode, base, model, vision, visionModel, leader, leaderModel,
       imageModel: clean(input?.imageModel, 120),
       secret: legacy ? previous.secret : '',
@@ -721,9 +893,10 @@ function installHandlers() {
   }
   function minimaxImageBase() {
     const shared = store.setting('minimax');
+    const origins = ['https://api.minimax.io', 'https://api.minimax.chat'];
     try {
       const url = URL.parse(shared?.base);
-      if (url) return url.origin + '/v1';
+      if (url && origins.includes(url.origin)) return url.origin + '/v1';
     } catch {}
     return 'https://api.minimax.io/v1';
   }
@@ -771,7 +944,12 @@ function installHandlers() {
     }
     const fallback = config.provider || store.setting('provider');
     if (fallback && (fallback === 'custom' || agentAvailable(fallback))) {
-      const fallbackModel = config.model || (fallback !== 'custom' ? configFor(fallback)?.model : '') || providers[fallback] || '';
+      const savedModel = fallback === 'custom'
+        ? ''
+        : isApiProvider(fallback)
+          ? store.setting(fallback)?.model
+          : store.setting('cli:model:' + fallback);
+      const fallbackModel = config.model || savedModel || providers[fallback] || '';
       if (detectCapability(fallback, fallbackModel, overrides).vision) {
         return { provider: fallback, model: config.model || '' };
       }
@@ -783,19 +961,19 @@ function installHandlers() {
     if (!reviewer) return null;
     let png;
     try { png = await renderFigureExport(artifact.data, 'png'); } catch { return null; }
-    const pngDataUrl = 'data:image/png;base64,' + png.toString('base64');
-    const [provider, connection] = studioFigureConnection(reviewer.provider === config.provider ? config : { provider: reviewer.provider, model: reviewer.model });
+    const pngAttachment = { mime: 'image/png', bytes: png };
     try {
+      const [provider, connection] = studioFigureConnection(reviewer.provider === config.provider ? config : { provider: reviewer.provider, model: reviewer.model });
       const result = await requestResearchJson(provider, connection, visionReviewInstructions,
         { title: artifact.title, kind: pictureType, summary: String(artifact.description || '').slice(0, 400) },
-        signal, 1500, [pngDataUrl]);
+        signal, 1500, [pngAttachment]);
       const normalized = normalizeVisionReview(result);
       if (!normalized) return null;
       return {
         ...normalized,
         reviewer: provider,
         model: connection.model || providers[provider] || '',
-        _pngDataUrl: pngDataUrl,
+        _pngImage: pngAttachment,
       };
     } catch { return null; }
   }
@@ -808,7 +986,7 @@ function installHandlers() {
       signal.throwIfAborted();
       const review = await visionReviewOf(current, config, signal, pictureType);
       if (!review) break;
-      const { _pngDataUrl, ...cleanReview } = review;
+      const { _pngImage, ...cleanReview } = review;
       history.push({ round, ...cleanReview });
       current.figure.visionReview = {
         ...cleanReview,
@@ -826,7 +1004,7 @@ function installHandlers() {
           artifact: current,
           review: cleanReview,
           hint,
-          renderedPng: _pngDataUrl,
+          renderedPng: _pngImage,
           round: round + 1,
         });
         if (!refined) break;
@@ -871,13 +1049,27 @@ function installHandlers() {
     if (config.provider && config.model) connection.model = config.model;
     return [selected, connection];
   }
-  // 文献检索缓存与并行预热：同一检索词 15 分钟内复用，块生成时不再重复等待网络。
+  // 文献检索缓存与并行预热：同一检索词 15 分钟内复用（上限 20 项防内存增长），块生成时不再重复等待网络。
   const literatureCache = new Map();
   const literatureInflight = new Map();
+  const LITERATURE_CACHE_LIMIT = 20;
   const literatureKeyOf = queries => queries.map(query => String(query).trim().toLowerCase()).join('|');
+  const setLiteratureCache = (key, value) => {
+    const now = Date.now();
+    for (const [k, entry] of literatureCache) {
+      if (now - entry.at >= 15 * 60_000) literatureCache.delete(k);
+    }
+    if (literatureCache.has(key)) literatureCache.delete(key);
+    literatureCache.set(key, { at: now, value });
+    while (literatureCache.size > LITERATURE_CACHE_LIMIT) {
+      const oldest = literatureCache.keys().next().value;
+      literatureCache.delete(oldest);
+    }
+  };
+  shutdownController.signal.addEventListener('abort', () => literatureCache.clear(), { once: true });
   const literatureOptions = snapshotRef => ({
     illustrations: true,
-    localPapers: query => localLiterature(store.papers, query),
+    localPapers: query => (quitting || !store ? [] : localLiterature(store.papers, query)),
     scholar: searchConnector('scholar'),
     onStage: (_stage, result) => { snapshotRef.result = result; },
     localPdf: async (id, signal) => {
@@ -895,13 +1087,13 @@ function installHandlers() {
     let job = literatureInflight.get(key);
     if (!job) {
       const snapshotRef = { result: null };
-      job = collectLiterature(queries, { ...literatureOptions(snapshotRef), signal: AbortSignal.timeout(65_000) })
+      job = collectLiterature(queries, { ...literatureOptions(snapshotRef), signal: appSignal(65_000) })
         .catch(error => {
           if (snapshotRef.result?.papers?.length) return snapshotRef.result;
           throw new Error('论文检索未完成。请更换关键词或稍后重试。', { cause: error });
         })
         .then(snapshot => {
-          if (snapshot?.papers?.length) literatureCache.set(key, { at: Date.now(), value: snapshot });
+          if (!quitting && snapshot?.papers?.length) setLiteratureCache(key, snapshot);
           return snapshot;
         })
         .finally(() => literatureInflight.delete(key));
@@ -918,19 +1110,17 @@ function installHandlers() {
   }
   async function prefetchLiterature(queries) {
     const unique = [...new Set((queries || []).map(query => String(query).trim()).filter(Boolean))].slice(0, 12);
-    for (let i = 0; i < unique.length; i += 4) {
-      await Promise.all(unique.slice(i, i + 4).map(query => fetchLiterature([query]).catch(() => null)));
+    for (let i = 0; i < unique.length && !quitting; i += 2) {
+      await Promise.all(unique.slice(i, i + 2).map(query => fetchLiterature([query]).catch(() => null)));
     }
   }
-  const flowOptions = store.setting('studio:options') || {};
-  const flowCanVision = Boolean(flowOptions.vision) ||
-    (flowOptions.provider || store.setting('provider')) === 'codex';
+  const flowCanVision = () => Boolean(resolveVisionReviewer(store.setting('studio:options') || {}));
   const flowAssembly = createFlowAssemblySession({
     studio: store.studio,
     changed: publishStudio,
     getArtifact: studioArtifact,
     progress(event) {
-      if (!quitting && main && !main.isDestroyed()) main.webContents.send('studio:flow-progress', event);
+      sendToMain('studio:flow-progress', event);
     },
     async runModel(projectId, operation) {
       if (studioRequest) throw new Error('已有图文任务正在生成。');
@@ -992,7 +1182,7 @@ function installHandlers() {
         if (image.isEmpty()) return null;
         const { width, height } = image.getSize();
         if (!width || !height) return null;
-        return { w: width, h: height, bitmap: image.getBitmap() };
+        return { w: width, h: height, bitmap: image.toBitmap() };
       } catch { return null; }
     },
   });
@@ -1055,8 +1245,8 @@ function installHandlers() {
     if (revision) {
       const id = clean(input?.referenceId, 80);
       reference = projectId && store.studio.get(projectId).versions.some(version => version.id === id) ? studioArtifact(id) : null;
-      if (gptConcept && (!reference?.concept || !/^data:image\/png;base64,/.test(reference.data) || reference.data.length > 20_971_520)) {
-        throw new Error('请选择此项目中可用于修改的 GPT 示意草案。');
+      if (gptConcept && (!reference?.concept || !/^data:image\/(png|jpeg);base64,/.test(reference.data) || reference.data.length > 20_971_520)) {
+        throw new Error('请选择此项目中可用于修改的示意草案。');
       }
       if (dataFigure && (!reference?.figure || !reference.data.startsWith('data:image/svg+xml;base64,'))) {
         throw new Error('请选择此项目中可用于修改的科研图。');
@@ -1445,7 +1635,6 @@ function installHandlers() {
           }, 2);
         }
       } else if (gptConcept) {
-        const key = unseal(studioImageSecret(config, 'openai'));
         const record = figureBriefRecord(answers, { includeSkipped: true });
         const brief = record.filter(item => !item.skipped);
         const title = reference?.title || clean(input.figure?.title, 120) || 'GPT 科研示意图';
@@ -1504,10 +1693,10 @@ function installHandlers() {
       }
       if (artifact.figure) {
         artifact.figure.quality = lintVenueFigure(svgTextOf(artifact.data), artifact.figure.renderChecks);
-        if (artifact.figure.engine !== 'local-fallback' && !artifact.figure.visionReview) {
+        if (input?.visionRefine !== false && artifact.figure.engine !== 'local-fallback' && !artifact.figure.visionReview) {
           const review = await visionReviewOf(artifact, config, signal, pictureType);
           if (review) {
-            const { _pngDataUrl, ...cleanReview } = review;
+            const { _pngImage, ...cleanReview } = review;
             artifact.figure.visionReview = { ...cleanReview, rounds: 1, refined: false };
           }
         }
@@ -1523,17 +1712,19 @@ function installHandlers() {
       store.studio.record(artifact, projectId);
       return artifact;
     } catch (error) {
-      if (controller.signal.aborted) return null;
+      if (controller.signal.aborted || quitting) return null;
       if (signal.aborted) throw new Error('图文生成超时：所选模型绘制过慢，建议改用非推理型绘图模型后重试。');
-      if (input?.type === 'image' || input?.type === 'concept' || dataFigure) {
+      const message = String(error?.message || '');
+      const isUserConfigError = /请先|未配置|缺失|密钥|API Key|请选择|至少需要/.test(message);
+      if (!isUserConfigError && (input?.type === 'image' || input?.type === 'concept' || dataFigure)) {
         // 保证出图：模型或接口失败时仍产出可编辑的本地兜底流程图，并记录失败原因。
         const fallback = localFallbackArtifact({
           title: clean(input?.figure?.title, 60) || '研究方法流程',
           text: [prompt, concept, input?.flowPrompt].filter(Boolean).join('；'),
           specification: specification || input?.figure,
         });
-        fallback.figure.fallbackReason = String(error?.message || '生成失败').slice(0, 160);
-        store.studio.record(fallback, projectId);
+        fallback.figure.fallbackReason = (message || '生成失败').slice(0, 160);
+        if (!quitting) store.studio.record(fallback, projectId);
         return fallback;
       }
       throw error;
@@ -1548,10 +1739,11 @@ function installHandlers() {
     if (!artifact) throw new Error('图文内容已不可用。');
     const allowed = artifact.figure?.designBrief ? ['svg', 'pdf', 'png', 'json', 'zip'] : ['svg', 'pdf', 'png', 'json'];
     if (Array.isArray(artifact.figure?.flowPlan)) allowed.push('d2');
+    const dataStr = typeof artifact.data === 'string' ? artifact.data : '';
     const extension = artifact.figure && allowed.includes(format) ? format :
-      artifact.type === 'slides' ? 'pptx' : artifact.data.startsWith('data:image/jpeg') ? 'jpg' :
-      artifact.data.startsWith('data:image/png') ? 'png' : 'svg';
-    const defaultPath = artifact.title.replace(/[<>:"/\\|?*]/g, '').slice(0, 65) || 'Sparkseed';
+      artifact.type === 'slides' ? 'pptx' : dataStr.startsWith('data:image/jpeg') ? 'jpg' :
+      dataStr.startsWith('data:image/png') ? 'png' : 'svg';
+    const defaultPath = clean(artifact.title, 80).replace(/[<>:"/\\|?*]/g, '').slice(0, 65) || 'Sparkseed';
     const picked = await dialog.showSaveDialog(main, { defaultPath: defaultPath + '.' + extension,
       filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
     if (picked.canceled || !picked.filePath) return false;
@@ -1565,8 +1757,12 @@ function installHandlers() {
       title: artifact.figure.specification?.title || artifact.title,
       layout: artifact.figure.flowLayout?.name === 'ELK' ? 'elk' : 'tala',
     });
-    else if (artifact.figure && extension !== 'svg') data = await renderFigureExport(artifact.data, extension);
-    else data = Buffer.from(artifact.data.split(',')[1], 'base64');
+    else if (artifact.figure && extension !== 'svg') data = await renderFigureExport(dataStr, extension);
+    else {
+      const comma = dataStr.indexOf(',');
+      if (comma < 0) throw new Error('作品数据不完整，无法导出。');
+      data = Buffer.from(dataStr.slice(comma + 1), 'base64');
+    }
     await writeFile(picked.filePath, data);
     return true;
   });
@@ -1603,7 +1799,8 @@ function installHandlers() {
   handle('notes:save-idea', workspace, (ideaId, value) => {
     const idea = store.get(clean(ideaId, 80));
     if (!idea) throw new Error('讨论不存在。');
-    const row = store.notes.ensureIdea(idea.id, '讨论记录本');
+    const derivedTitle = clean(idea.analysis?.title || (idea.body || '').trim().split(/\r?\n/)[0] || idea.paper || '讨论记录本', 80);
+    const row = store.notes.ensureIdea(idea.id, derivedTitle || '讨论记录本');
     const saved = store.notes.save({ ...row, ...value, id: row.id, sourceType: 'idea', sourceId: idea.id });
     publishNotes();
     return saved;
@@ -1626,12 +1823,13 @@ function installHandlers() {
       const graph = await fetchCitationGraph(paper, {
         openalexKey: unseal(store.setting('openalexKey')),
         semanticKey: unseal(store.setting('semanticScholarKey')),
-        signal: AbortSignal.timeout(25000),
+        signal: appSignal(25000),
       });
+      if (quitting) return citationView(paper, cached);
       store.papers.citation.save(paper.id, graph);
       if (Number.isFinite(graph.seedCitationCount) && graph.seedCitationCount !== paper.citation_count) {
         store.papers.updateMeta(paper.id, { citationCount: graph.seedCitationCount });
-        if (!quitting) main.webContents.send('papers:changed');
+        sendToMain('papers:changed');
       }
     } catch (error) {
       const value = citationView(paper, cached);
@@ -1666,8 +1864,9 @@ function installHandlers() {
     if (options?.generate === true) {
       const provider = store.setting('provider');
       if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入 Agent，再生成对比。');
-      const output = await requestResearchJson(provider, configFor(provider), comparisonInstructions(),
-        { papers: comparisonPayload(enriched) }, AbortSignal.timeout(45000));
+      const output = await requestResearchJson(provider, configFor(provider), withSkillGuide(comparisonInstructions(), 'verification'),
+        { papers: comparisonPayload(enriched) }, appSignal(45000));
+      if (quitting) return { paperIds, metadata, papers: summary, rows: [], generated: false, model: '', updated: null, notice: '' };
       const rows = normalizeComparison(output, papers.length);
       cached = store.papers.comparison.save(key, paperIds, rows, { generated: true, model: provider });
     }
@@ -1690,32 +1889,36 @@ function installHandlers() {
     if (!sources.length) throw new Error('请至少保留一个检索来源。');
     store.set('paperSearchSources', sources);
     if (input?.clearSemanticKey) store.set('semanticScholarKey', '');
-    else if (clean(input?.semanticKey, 200)) store.set('semanticScholarKey',
-      safeStorage.encryptString(clean(input.semanticKey, 200)).toString('base64'));
+    else if (clean(input?.semanticKey, 200)) store.set('semanticScholarKey', seal(clean(input.semanticKey, 200)));
     if (input?.clearOpenAlexKey) store.set('openalexKey', '');
-    else if (clean(input?.openalexKey, 200)) store.set('openalexKey',
-      safeStorage.encryptString(clean(input.openalexKey, 200)).toString('base64'));
+    else if (clean(input?.openalexKey, 200)) store.set('openalexKey', seal(clean(input.openalexKey, 200)));
   });
   handle('papers:search-sources', workspace, async input => {
     const requestId = clean(input?.requestId, 80) || randomUUID();
     const requested = Array.isArray(input?.sources) ? input.sources.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
+    searchControllers.get(requestId)?.abort();
     const controller = new AbortController();
     searchControllers.set(requestId, controller);
     try {
       const value = await searchAll(clean(input?.query, 300), {
-        sources: requested, signal: controller.signal,
+        sources: requested, signal: appSignal(0, controller.signal),
         semanticKey: unseal(store.setting('semanticScholarKey')),
         openalexKey: unseal(store.setting('openalexKey')),
       });
       return { ...value, requestId };
-    } finally { searchControllers.delete(requestId); }
+    } finally {
+      if (searchControllers.get(requestId) === controller) searchControllers.delete(requestId);
+    }
   });
   handle('papers:search-cancel', workspace, requestId => {
     searchControllers.get(clean(requestId, 80))?.abort();
   });
   handle('papers:import-from-search', workspace, async input => {
     const meta = resultMeta(input?.result);
-    const existing = meta.doi ? store.papers.byDoi(meta.doi) : null;
+    const targetId = clean(input?.paperId, 80);
+    const existing = (targetId ? store.papers.get(targetId) : null)
+      || (meta.doi ? store.papers.byDoi(meta.doi) : null)
+      || (meta.arxiv ? store.papers.byArxiv(meta.arxiv) : null);
     if (existing && !(input?.retry === true && existing.status === 'linked')) {
       return { paperId: existing.id, downloaded: existing.status !== 'linked',
         reason: existing.status === 'linked' ? '这篇论文已在库中，目前只有论文信息。' : '' };
@@ -1725,7 +1928,8 @@ function installHandlers() {
     let reason = '';
     if (meta.pdfUrl) {
       try {
-        const { data } = await downloadPdf(meta.pdfUrl, { signal: AbortSignal.timeout(25000) });
+        const { data } = await downloadPdf(meta.pdfUrl, { signal: appSignal(25000) });
+        if (quitting) return { paperId: '', downloaded: false, reason: '' };
         const filename = (meta.arxiv || meta.doi.replace(/[^\w.-]+/g, '-') || 'paper') + '.pdf';
         if (existing?.status === 'linked') {
           const hash = createHash('sha256').update(data).digest('hex');
@@ -1751,6 +1955,7 @@ function installHandlers() {
     } else {
       reason = '这篇论文没有开放 PDF，已收入论文信息。';
     }
+    if (quitting) return { paperId, downloaded, reason };
     if (!paperId) {
       paperId = randomUUID();
       store.papers.createLinked({ id: paperId, title: meta.title, author: meta.author, doi: meta.doi,
@@ -1762,7 +1967,7 @@ function installHandlers() {
         citationCount: meta.citationCount ?? undefined });
     }
     if (!quitting) {
-      main.webContents.send('papers:changed');
+      sendToMain('papers:changed');
       paperQueue.run();
     }
     return { paperId, downloaded, reason };
@@ -1774,35 +1979,34 @@ function installHandlers() {
       parentId: clean(input?.parentId, 80) || null,
       color: /^#[0-9a-f]{6}$/i.test(input?.color || '') ? input.color : '',
     });
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
     return rows;
   });
   handle('paper-categories:remove', workspace, id => {
     const rows = store.papers.categories.remove(clean(id, 80));
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
     return rows;
   });
   handle('paper-categories:assign', workspace, (paperId, categoryId, assigned) => {
     store.papers.categories.assign(clean(paperId, 80), clean(categoryId, 80), assigned === true);
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
   });
   handle('papers:favorite', workspace, (id, value) => {
     store.papers.setFavorite(clean(id, 80), value === true);
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
   });
   handle('papers:rate', workspace, (id, value) => {
     store.papers.setRating(clean(id, 80), Number.isInteger(value) && value >= 1 && value <= 5 ? value : null);
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
   });
   handle('papers:read-status', workspace, (id, value) => {
     store.papers.setReadStatus(clean(id, 80), value);
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
   });
   handle('papers:rating-config', workspace, () => ({ hasEasyScholar: Boolean(store.setting('easyScholarSecret')) }));
   handle('papers:rating-config-save', workspace, input => {
     if (input?.clear) store.set('easyScholarSecret', '');
-    else if (clean(input?.secret, 200)) store.set('easyScholarSecret',
-      safeStorage.encryptString(clean(input.secret, 200)).toString('base64'));
+    else if (clean(input?.secret, 200)) store.set('easyScholarSecret', seal(clean(input.secret, 200)));
   });
   handle('papers:journal-rating', workspace, async (id, refresh) => {
     const paper = store.papers.get(clean(id, 80));
@@ -1816,16 +2020,17 @@ function installHandlers() {
       if (cached) return cached;
       throw new Error('请先在论文库设置中填写 easyScholar 密钥。');
     }
-    const value = await fetchJournalRank(paper.venue, secret, { signal: AbortSignal.timeout(15000) });
+    const value = await fetchJournalRank(paper.venue, secret, { signal: appSignal(15000) });
+    if (quitting) return value;
     store.papers.saveJournalRating(paper.id, value);
-    if (!quitting) main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
     return value;
   });
   handle('papers:auto-classify', workspace, async id => {
     const paper = store.papers.get(clean(id, 80));
     if (!paper) throw new Error('论文不存在。');
     const provider = store.setting('provider');
-    if (!provider) throw new Error('请先在偏好设置中接入 Agent。');
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入可用的 Agent。');
     const existing = [...new Set(store.papers.categories.list().map(row => row.name))];
     const controller = new AbortController();
     classifyRequests.add(controller);
@@ -1842,16 +2047,21 @@ function installHandlers() {
   handle('paper-annotations:list', workspace, paperId => store.papers.annotations.list(clean(paperId, 80)));
   handle('paper-annotations:save', workspace, input => {
     const row = store.papers.annotations.save({ ...input, paperId: clean(input?.paperId, 80) });
-    if (!quitting) main.webContents.send('annotations:changed', row.paperId);
+    if (row?.paperId) sendToMain('annotations:changed', row.paperId);
     return row;
   });
   handle('paper-annotations:remove', workspace, id => {
     const paperId = store.papers.annotations.remove(clean(id, 80));
-    if (!quitting) main.webContents.send('annotations:changed', paperId);
+    sendToMain('annotations:changed', paperId);
     return true;
   });
   handle('paper-notes:get', workspace, paperId => store.papers.notes.get(clean(paperId, 80)));
-  handle('paper-notes:save', workspace, (paperId, value) => store.papers.notes.save(clean(paperId, 80), value));
+  handle('paper-notes:save', workspace, (paperId, value) => {
+    const id = clean(paperId, 80);
+    const saved = store.papers.notes.save(id, value);
+    sendToMain('paper-notes:changed', id);
+    return saved;
+  });
   handle('reader:layout-get', workspace, () => normalizeReaderLayout(store.setting('readerLayout')));
   handle('reader:layout-save', workspace, value => {
     const layout = normalizeReaderLayout(value);
@@ -1872,10 +2082,11 @@ function installHandlers() {
     const text = store.papers.page(paper.id, pageNumber)?.text;
     if (!text) throw new Error('本页没有可提取的文字。');
     const provider = store.setting('provider');
-    if (!provider) throw new Error('请先在偏好设置中接入 Agent。');
-    const output = await requestResearchJson(provider, configFor(provider), plainInstructions(), {
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入可用的 Agent。');
+    const output = await requestResearchJson(provider, configFor(provider), withSkillGuide(plainInstructions(), 'reading'), {
       title: paper.title, page: pageNumber, text: text.slice(0, 12000),
-    }, AbortSignal.timeout(40000));
+    }, appSignal(40000));
+    if (quitting) return null;
     const value = normalizePlain(output, { [pageNumber]: text });
     return store.papers.insights.save({ paperId: paper.id, page: pageNumber, kind: 'plain',
       text: value.summary, citations: value.citations, supported: value.supported });
@@ -1890,10 +2101,11 @@ function installHandlers() {
     const text = store.papers.page(paper.id, page)?.text || '';
     if (!text) throw new Error('本页没有可提取的文字。');
     const provider = store.setting('provider');
-    if (!provider) throw new Error('请先在偏好设置中接入 Agent。');
-    const output = await requestResearchJson(provider, configFor(provider), glossaryInstructions(), {
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入可用的 Agent。');
+    const output = await requestResearchJson(provider, configFor(provider), withSkillGuide(glossaryInstructions(), 'reading'), {
       title: paper.title, page, term, context: text.slice(0, 8000),
-    }, AbortSignal.timeout(30000));
+    }, appSignal(30000));
+    if (quitting) return null;
     const value = normalizeGlossary(output, { term, page, text });
     return store.papers.glossary.save({ paperId: paper.id, ...value });
   });
@@ -1903,8 +2115,9 @@ function installHandlers() {
     const paper = store.papers.get(clean(id, 80));
     if (!paper) throw new Error('论文不存在。');
     const provider = store.setting('provider');
-    if (!provider) throw new Error('请先在偏好设置中接入 Agent。');
-    await generateQuizForPaper(paper, AbortSignal.timeout(45000));
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入可用的 Agent。');
+    await generateQuizForPaper(paper, appSignal(45000));
+    if (quitting) return [];
     return store.papers.review.list(paper.id);
   });
   handle('desk:quiz-review', workspace, (id, rating) => store.papers.review.review(clean(id, 80), rating));
@@ -1912,19 +2125,23 @@ function installHandlers() {
     const job = store.work.get(clean(jobId, 80));
     const paper = job?.progress.result?.papers?.find(row => row.id === paperId);
     if (!paper?.arxiv) throw new Error('当前来源没有可收录的开放 PDF。');
-    const data = await fetchArxivPdf(paper.arxiv, AbortSignal.timeout(25000));
+    const data = await fetchArxivPdf(paper.arxiv, appSignal(25000));
     if (quitting) return null;
     const result = await importPaperBytes(store.papers, paperDirectory, paper.arxiv.replace('/', '-') + '.pdf', data);
     if (!quitting) {
-      main.webContents.send('papers:changed');
+      sendToMain('papers:changed');
       paperQueue.run();
     }
     return result.id;
   });
   handle('window:star-surface', workspace, enabled => {
     starSurface = enabled === true;
-    if (process.platform === 'win32') main.setTitleBarOverlay(titlebar(starSurface
-      ? { canvas: '#080b17', symbols: '#eceaff' } : palettes[appearance().palette]));
+    if (process.platform === 'win32' && main && !main.isDestroyed()) {
+      try {
+        main.setTitleBarOverlay(titlebar(starSurface
+          ? { canvas: '#080b17', symbols: '#eceaff' } : palettes[appearance().palette]));
+      } catch {}
+    }
   });
   handle('papers:bytes', workspace, async id => {
     const paper = store.papers.get(clean(id, 80));
@@ -1936,13 +2153,56 @@ function installHandlers() {
         !/^[\w-]+\.(?:bcmap|pfb|ttf|wasm)$/.test(filename)) throw new Error('无效的 PDF 字体或渲染资源。');
     return new Uint8Array(await readFile(join(runtime.pdfjs, pdfAssets[kind], filename)));
   });
+  handle('papers:translations-all', workspace, id => {
+    const paper = store.papers.get(clean(id, 80));
+    if (!paper) return { pageCount: 0, translations: {}, blocks: {} };
+    return {
+      ...store.papers.translationsAll(paper.id),
+      blocks: store.papers.blockTranslations.list(paper.id),
+    };
+  });
+  handle('papers:translate-block', workspace, async input => {
+    const id = clean(input?.id, 80);
+    const blockId = clean(input?.blockId, 80);
+    const request = clean(input?.request, 80) || randomUUID();
+    const page = Number(input?.page);
+    const source = typeof input?.source === 'string' ? input.source.trim().slice(0, 8000) : '';
+    const force = input?.force === true;
+    const paper = store.papers.get(id);
+    if (!paper || !blockId || !Number.isSafeInteger(page) || page < 1 || (paper.page_count && page > paper.page_count) || !source) return null;
+    const sourceHash = createHash('sha256').update('zh-CN\0block\0').update(source).digest('hex');
+    if (!force) {
+      const cached = store.papers.blockTranslations.get(id, page, blockId);
+      if (cached?.text && cached.source_hash === sourceHash) return cached.text;
+    }
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始翻译。');
+    const controller = new AbortController();
+    translations.get(request)?.controller.abort();
+    const entry = { controller, paperId: id };
+    translations.set(request, entry);
+    try {
+      const text = await translatePaperText(provider, configFor(provider), source, appSignal(0, controller.signal), skillGuidanceFor(store, 'reading', 900));
+      if (quitting) return null;
+      controller.signal.throwIfAborted();
+      store.papers.blockTranslations.save(id, page, blockId, sourceHash, text);
+      return text;
+    } catch (error) {
+      if (controller.signal.aborted || quitting) return null;
+      if (error?.name === 'TimeoutError') throw new Error('段落翻译超时，请重试。');
+      throw error;
+    } finally {
+      if (translations.get(request) === entry) translations.delete(request);
+    }
+  });
   handle('papers:translate', workspace, async input => {
     const id = clean(input?.id, 80);
     const request = clean(input?.request, 80);
     const { page, lookup } = input || {};
     const paper = store.papers.get(id);
-    if (!paper || !Number.isSafeInteger(page) || page < 1 || page > paper.page_count) return null;
-    const source = typeof input.selection === 'string' ? input.selection.trim() : store.papers.page(id, page)?.text;
+    const isSelection = typeof input?.selection === 'string' && input.selection.trim().length > 0;
+    if (!paper || !Number.isSafeInteger(page) || page < 1 || (!isSelection && page > paper.page_count)) return null;
+    const source = isSelection ? input.selection.trim() : store.papers.page(id, page)?.text;
     if (!source) return null;
     if (source.length > 24000) throw new Error('选区过长，请缩小选择范围。');
     const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
@@ -1952,30 +2212,42 @@ function installHandlers() {
       throw new Error('这篇论文已有翻译任务在运行，请稍后再试。');
     }
     const provider = store.setting('provider');
-    if (!Object.hasOwn(providers, provider)) throw new Error('请在设置中选择默认 Agent，再开始翻译。');
+    if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始翻译。');
     const controller = new AbortController();
-    translations.set(request, { controller, paperId: id });
+    translations.get(request)?.controller.abort();
+    const entry = { controller, paperId: id };
+    translations.set(request, entry);
     try {
-      const text = await translatePaperText(provider, configFor(provider), source, controller.signal);
+      const text = await translatePaperText(provider, configFor(provider), source, appSignal(0, controller.signal), skillGuidanceFor(store, 'reading', 900));
+      if (quitting) return null;
       controller.signal.throwIfAborted();
       store.papers.saveTranslation(id, page, key, text);
       return text;
     } catch (error) {
-      if (controller.signal.aborted) return null;
-      if (error.name === 'TimeoutError') throw new Error('翻译超时，可以重试。');
+      if (controller.signal.aborted || quitting) return null;
+      if (error?.name === 'TimeoutError') throw new Error('翻译超时，可以重试。');
       throw error;
     } finally {
-      translations.delete(request);
+      if (translations.get(request) === entry) translations.delete(request);
     }
   });
   handle('papers:stop-translation', workspace, request => translations.get(clean(request, 80))?.controller.abort());
-  handle('papers:import', workspace, async () => {
-    const result = await dialog.showOpenDialog(main, { title: '导入论文 PDF', properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'PDF 文档', extensions: ['pdf'] }] });
+  handle('papers:import', workspace, async (paths) => {
+    let filePaths = [];
+    if (Array.isArray(paths) && paths.length > 0) {
+      filePaths = [...new Set(paths
+        .filter(item => typeof item === 'string' && /\.pdf$/i.test(item.trim()))
+        .map(item => item.trim()))].slice(0, 40);
+    } else {
+      const result = await dialog.showOpenDialog(main, { title: '导入论文 PDF', properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'PDF 文档', extensions: ['pdf'] }] });
+      if (result.canceled) return { added: 0, duplicates: 0, errors: [] };
+      filePaths = result.filePaths;
+    }
     const report = { added: 0, duplicates: 0, errors: [] };
-    if (result.canceled) return report;
-    for (const file of result.filePaths) {
-      if (quitting) break;
+    if (!filePaths.length) return report;
+    for (const file of filePaths) {
+      if (quitting) return report;
       try {
         const paper = await importPaper(store.papers, paperDirectory, file);
         if (paper.duplicate) report.duplicates++;
@@ -1985,8 +2257,10 @@ function installHandlers() {
         report.errors.push(basename(file) + ' · ' + reason);
       }
     }
-    main.webContents.send('papers:changed');
-    paperQueue.run();
+    if (!quitting) {
+      sendToMain('papers:changed');
+      paperQueue.run();
+    }
     return report;
   });
   handle('papers:page', workspace, (id, page) => {
@@ -2001,7 +2275,7 @@ function installHandlers() {
     const paper = store.papers.get(clean(id, 80));
     if (paper?.status !== 'failed') return;
     store.papers.finish(paper.id, 'queued');
-    main.webContents.send('papers:changed');
+    sendToMain('papers:changed');
     paperQueue.run();
   });
   handle('papers:open', workspace, async id => {
@@ -2020,10 +2294,13 @@ function installHandlers() {
   handle('ideas:remove', workspace, input => {
     const id = clean(input, 80);
     if (!store.get(id)) return;
+    clearTimeout(memoryTimers.get(id));
+    memoryTimers.delete(id);
     store.removeIdea(id);
     if (active?.id === id) active.controller.abort();
     for (const task of researchTasks()) if (task.ideaId === id) task.controller.abort();
     publish();
+    publishNotes();
     publishResearch(id);
   });
   handle('settings:library-view', workspace, view => {
@@ -2072,7 +2349,7 @@ function installHandlers() {
     const recordOnly = paused || response?.recordOnly === true;
     if (response && previous?.question && !previous.answer) {
       const indexes = Array.isArray(response.options) ? new Set(response.options) : new Set();
-      const options = previous.options.filter((_, index) => indexes.has(index));
+      const options = (Array.isArray(previous.options) ? previous.options : []).filter((_, index) => indexes.has(index));
       const note = clean(response.note, 1500);
       const skipped = response.skip === true || (paused && !options.length && !note && !paper && !artifact);
       if (!options.length && !note && !skipped && !paper && !artifact) throw new Error('请选择、补一句、带入材料，或者跳过。');
@@ -2097,7 +2374,7 @@ function installHandlers() {
     store.update(idea.id, nextProvider ? 'queued' : 'idle', nextProvider, null, discussion);
     if (response && response.skip !== true) rememberExplicitRequest(store, idea.id, response.note);
     publish();
-    if (nextProvider) void processQueue();
+    if (nextProvider) void processQueue().catch(err => logRuntimeError('processQueue', err));
     if (response && response.skip !== true && (!paused || response.note || response.options?.length)) {
       const current = store.get(idea.id);
       scheduleResearch(current, ['synthesis', 'initial'], recordDiscussionReply(store, current));
@@ -2105,11 +2382,12 @@ function installHandlers() {
     }
   });
   handle('ideas:cancel', workspace, id => {
-    if (active?.id === id) active.controller.abort();
+    const ideaId = clean(id, 80);
+    if (active?.id === ideaId) active.controller.abort();
     else {
-      const idea = store.get(clean(id, 80));
+      const idea = store.get(ideaId);
       if (idea?.status === 'queued') {
-        store.update(id, 'idle', idea.provider);
+        store.update(idea.id, 'idle', idea.provider);
         publish();
       }
     }
@@ -2138,14 +2416,49 @@ function installHandlers() {
     voiceShortcut: voiceShortcutRegistered ? 'Ctrl+Shift+Alt+Space' : '',
     shortcutChoice: store.setting('shortcut') || defaultShortcut,
     shortcuts,
-    entries: Object.entries(providers).map(([id, label]) => {
-      const config = apiProviders.has(id) ? store.setting(id) : undefined;
-      const defaults = apiPresetDefaults(id);
-      return { id, label, ready: agentAvailable(id), installed: !apiProviders.has(id) && Boolean(findCli(id)),
-        base: config?.base || defaults.base, model: config?.model || defaults.model || store.setting('cli:model:' + id) || '',
-        hasKey: Boolean(config?.secret), preset: apiProviders.has(id) && id !== 'custom' && id !== 'custom-anthropic', api: apiProviders.has(id),
-        test: connectionResults.get(id) };
-    }),
+    entries: [
+      ...Object.entries(providers).map(([id, label]) => {
+        const isApi = isApiProvider(id);
+        const config = isApi ? store.setting(id) : undefined;
+        const defaults = apiPresetDefaults(id);
+        const meta = apiPresetMeta(id);
+        return {
+          id, label, ready: agentAvailable(id), installed: !isApi && Boolean(findCli(id)),
+          base: config?.base || defaults.base, model: config?.model || defaults.model || store.setting('cli:model:' + id) || '',
+          hasKey: Boolean(config?.secret),
+          protocol: config?.protocol || meta?.protocol || 'openai',
+          preset: isApi && !meta?.campus && id !== 'custom' && id !== 'custom-anthropic',
+          campus: Boolean(meta?.campus),
+          hint: meta?.hint || '',
+          placeholderBase: meta?.placeholderBase || '',
+          placeholderModel: meta?.placeholderModel || '',
+          api: isApi,
+          custom: false,
+          test: connectionResults.get(id),
+        };
+      }),
+      ...customApiList().map(item => {
+        const config = store.setting(item.id);
+        return {
+          id: item.id,
+          label: item.label,
+          ready: Boolean(config?.base && config?.model),
+          installed: false,
+          base: config?.base || '',
+          model: config?.model || '',
+          hasKey: Boolean(config?.secret),
+          protocol: config?.protocol || item.protocol || 'openai',
+          preset: false,
+          campus: false,
+          hint: '',
+          placeholderBase: 'https://api.example.com/v1',
+          placeholderModel: '模型 ID',
+          api: true,
+          custom: true,
+          test: connectionResults.get(item.id),
+        };
+      }),
+    ],
   }));
   handle('notifications:research', workspace, enabled => store.set('researchNotifications', enabled === true));
   handle('updates:check', workspace, async source => {
@@ -2164,7 +2477,9 @@ function installHandlers() {
   handle('research:save', workspace, change => saveResearchSection(store, change));
   handle('research:entries', workspace, () => store.work.memories());
   handle('research:learned', workspace, () => learnedResearch(store));
-  handle('research:approve-observation', workspace, (ideaId, text) => {
+  handle('research:approve-observation', workspace, (rawIdeaId, rawText) => {
+    const ideaId = clean(rawIdeaId, 80);
+    const text = clean(rawText, 400);
     const item = learnedResearch(store).find(row => row.ideaId === ideaId && row.text === text);
     if (!item || !store.get(ideaId)) throw new Error('这条建议已更新，请重新打开。');
     const id = 'observation-' + createHash('sha256').update(ideaId + text).digest('hex').slice(0, 40);
@@ -2224,7 +2539,7 @@ function installHandlers() {
   });
   handle('memory:consolidate-preview', workspace, async () => {
     const provider = store.setting('provider');
-    if (!provider) throw new Error('请先在偏好设置中接入 Agent。');
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入可用的 Agent。');
     const memories = store.work.memories().filter(row => row.status === 'active');
     if (memories.length < 3) throw new Error('至少需要三条已启用记忆才能整理。');
     const output = await requestResearchJson(provider, configFor(provider), consolidateInstructions(), {
@@ -2282,19 +2597,19 @@ function installHandlers() {
     return automationState();
   });
   handle('automation:scan', workspace, () => {
-    schedulePaperAutomation();
+    schedulePaperAutomation({ manual: true });
     return automationState();
   });
   handle('automation:approve', workspace, id => {
     const job = store.automation.approve(clean(id, 80));
     publishAutomation();
-    void processAutomation();
+    void processAutomation().catch(err => logRuntimeError('processAutomation', err));
     return job;
   });
   handle('automation:retry', workspace, id => {
     const job = store.automation.retry(clean(id, 80));
     publishAutomation();
-    void processAutomation();
+    void processAutomation().catch(err => logRuntimeError('processAutomation', err));
     return job;
   });
   handle('automation:dismiss', workspace, id => {
@@ -2364,7 +2679,8 @@ function installHandlers() {
     }
     publishResearch(job.idea_id);
   });
-  handle('work:relation', workspace, (id, candidate, action) => {
+  handle('work:relation', workspace, (id, rawCandidate, action) => {
+    const candidate = clean(rawCandidate, 80);
     const job = store.work.get(clean(id, 80));
     const row = job?.progress.result?.connections?.find(item => item.id === candidate);
     if (!row || !store.get(candidate) || !['confirmed', 'ignored'].includes(action)) throw new Error('找不到可处理的 Idea 关系。');
@@ -2372,7 +2688,8 @@ function installHandlers() {
     publishResearch(job.idea_id);
     publishResearch(candidate);
   });
-  handle('work:combine', workspace, (id, candidate, body) => {
+  handle('work:combine', workspace, (id, rawCandidate, body) => {
+    const candidate = clean(rawCandidate, 80);
     const job = store.work.get(clean(id, 80));
     const other = job?.progress.result?.connections?.find(row => row.id === candidate);
     const draft = clean(body, 2400);
@@ -2383,19 +2700,22 @@ function installHandlers() {
     publish(created);
     return created;
   });
-  handle('work:combination-draft', workspace, async (id, candidate) => {
+  handle('work:combination-draft', workspace, async (id, rawCandidate) => {
+    const candidate = clean(rawCandidate, 80);
     const job = store.work.get(clean(id, 80));
     const relation = job?.progress.result?.connections?.find(row => row.id === candidate);
     const first = job && store.get(job.idea_id);
-    const second = store.get(clean(candidate, 80));
+    const second = store.get(candidate);
     if (!first || !second || !relation || !['互补', '可迁移方法'].includes(relation.kind || '互补')) throw new Error('关联来源不可用。');
     if (relation.draft) return relation.draft;
     const key = job.id + ':' + candidate;
     if (combinationRequests.has(key)) throw new Error('组合草稿正在生成。');
+    const provider = store.setting('provider') || job.provider;
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中接入可用的 Agent，再生成组合草稿。');
     const controller = new AbortController();
     combinationRequests.set(key, controller);
     try {
-      const output = await requestResearchJson(store.setting('provider') || job.provider, configFor(store.setting('provider') || job.provider),
+      const output = await requestResearchJson(provider, configFor(provider),
         '用户已点击生成组合草稿。根据两个原始想法及讨论，说明各自贡献、组合思路和待查证缺口。只做文献研究构想，不执行实验。返回 {"draft":"可编辑的中文草稿"}，最多 2400 字。',
         { first: { body: first.body, discussion: first.discussion.slice(-8) }, second: { body: second.body, discussion: second.discussion.slice(-8) }, relation: relation.reason }, controller.signal);
       controller.signal.throwIfAborted();
@@ -2494,7 +2814,7 @@ function installHandlers() {
     const key = 'mcp:' + id;
     const previous = store.setting(key);
     const token = clean(input?.token, 4000);
-    const secret = token ? safeStorage.encryptString(token).toString('base64') :
+    const secret = token ? seal(token) :
       (previous?.endpoint === endpoint && !input?.clearToken ? previous.secret : '') || '';
     store.set(key, { endpoint, tool, queryField, secret });
   });
@@ -2505,7 +2825,7 @@ function installHandlers() {
     if (!config) throw new Error('请先保存 MCP 连接。');
     const text = query == null ? undefined : clean(query, 600);
     if (query != null && !text) throw new Error('请填写检索词。');
-    return useResearchSource({ ...config, token: config.secret ? safeStorage.decryptString(Buffer.from(config.secret, 'base64')) : '' }, text);
+    return useResearchSource({ ...config, token: config.secret ? unseal(config.secret, { optional: false }) : '' }, text);
   });
   handle('sources:scholar', workspace, query => {
     const text = clean(query, 600);
@@ -2533,21 +2853,25 @@ function installHandlers() {
     store.set('shortcut', next);
   });
   handle('settings:default', workspace, provider => {
-    if (!Object.hasOwn(providers, provider) && provider !== '') throw new Error('未知 Agent。');
-    if (apiProviders.has(provider) && !store.setting(provider)) throw new Error('请先保存 API 配置。');
-    if (provider && !apiProviders.has(provider) && !findCli(provider)) throw new Error('尚未找到这个 CLI。');
+    if (!knownProvider(provider) && provider !== '') throw new Error('未知 Agent。');
+    if (isApiProvider(provider) && !store.setting(provider)) throw new Error('请先保存 API 配置。');
+    if (provider && !isApiProvider(provider) && !findCli(provider)) throw new Error('尚未找到这个 CLI。');
     store.set('provider', provider);
     publish();
     schedulePaperAutomation();
   });
   handle('settings:configure', workspace, (provider, input) => {
-    if (!apiProviders.has(provider)) throw new Error('请选择 API 协议。');
+    if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择 API 协议。');
     if (connectionTests.has(provider)) throw new Error('此连接正在测试，请等待测试结束。');
     let url;
     try { url = new URL(clean(input?.base, 1200)); } catch { throw new Error('请填写完整的 API 地址。'); }
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    const meta = apiPresetMeta(provider);
+    const customMeta = customApiEntry(provider);
+    const allowCampusLan = Boolean(meta?.campus || provider === 'custom' || provider === 'custom-anthropic' || customMeta);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      || (allowCampusLan && isCampusOrLanHost(url.hostname));
     if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search || url.hash) {
-      throw new Error('请使用 HTTPS API 地址。本机服务可用 HTTP。');
+      throw new Error(allowCampusLan ? '请使用 HTTPS 地址，或本机 / 校园内网 HTTP 地址。' : '请使用 HTTPS API 地址。本机服务可用 HTTP。');
     }
     const model = clean(input?.model, 240);
     if (!model) throw new Error('请填写模型名称。');
@@ -2556,17 +2880,60 @@ function installHandlers() {
     if (endpointChanged && (active?.provider === provider || researchUsesProvider(provider))) throw new Error('此连接正在处理讨论或研究任务，请等它完成或停止后再更换地址。');
     const key = clean(input?.key, 4000);
     const keepKey = previous?.base === url.href && !input?.clearKey;
-    const secret = key ? safeStorage.encryptString(key).toString('base64') : (keepKey ? previous.secret : '') || '';
-    store.saveConnection(provider, { base: url.href, model, secret }, endpointChanged);
+    const secret = key ? seal(key) : (keepKey ? previous.secret : '') || '';
+    const protocol = input?.protocol === 'anthropic' ? 'anthropic' : input?.protocol === 'openai' ? 'openai' : (customMeta?.protocol || meta?.protocol || 'openai');
+    if (customMeta) {
+      const nextLabel = clean(input?.label, 60) || customMeta.label;
+      const nextList = customApiList().map(item => item.id === provider ? { ...item, label: nextLabel, protocol } : item);
+      store.set('customApiProviders', nextList);
+    }
+    store.saveConnection(provider, { base: url.href, model, secret, protocol }, endpointChanged);
     connectionResults.delete(provider);
     if (endpointChanged) {
       publish();
       publishResearch();
     }
+    if (!meta?.campus) schedulePaperAutomation();
+  });
+  handle('settings:custom-api-add', workspace, input => {
+    const label = clean(input?.label, 60);
+    if (!label) throw new Error('请填写自定义服务名称。');
+    const protocol = input?.protocol === 'anthropic' ? 'anthropic' : 'openai';
+    let url;
+    try { url = new URL(clean(input?.base, 1200)); } catch { throw new Error('请填写完整的 API 地址。'); }
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || isCampusOrLanHost(url.hostname);
+    if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search || url.hash) {
+      throw new Error('请使用 HTTPS 地址，或本机 / 校园内网 HTTP 地址。');
+    }
+    const model = clean(input?.model, 240);
+    if (!model) throw new Error('请填写默认模型 ID。');
+    const list = customApiList();
+    if (list.length >= 20) throw new Error('最多可添加 20 个自定义模型服务。');
+    const id = 'custom:' + randomUUID().replaceAll('-', '').slice(0, 12);
+    const key = clean(input?.key, 4000);
+    const secret = key ? seal(key) : '';
+    store.set('customApiProviders', [...list, { id, label, protocol }]);
+    store.saveConnection(id, { base: url.href, model, secret, protocol }, false);
     schedulePaperAutomation();
+    return id;
+  });
+  handle('settings:custom-api-remove', workspace, rawId => {
+    const id = clean(rawId, 80);
+    if (!isCustomApiId(id) || !customApiEntry(id)) throw new Error('找不到该自定义服务。');
+    if (connectionTests.has(id) || active?.provider === id || researchUsesProvider(id)) {
+      throw new Error('该服务正在执行任务或测试，请先停止后再删除。');
+    }
+    store.set('customApiProviders', customApiList().filter(item => item.id !== id));
+    store.set(id, undefined);
+    connectionResults.delete(id);
+    if (store.setting('provider') === id) {
+      store.set('provider', '');
+      publish();
+    }
+    return true;
   });
   handle('settings:cli-model', workspace, (provider, value) => {
-    if (!Object.hasOwn(providers, provider) || apiProviders.has(provider)) throw new Error('请选择一个本机 CLI。');
+    if (!Object.hasOwn(providers, provider) || isApiProvider(provider)) throw new Error('请选择一个本机 CLI。');
     const model = normalizeCliModel(value);
     const key = 'cli:model:' + provider;
     if (model === (store.setting(key) || '')) return;
@@ -2578,13 +2945,13 @@ function installHandlers() {
   });
   handle('settings:cli-models', workspace, provider => listCliModels(provider));
   handle('settings:api-models', workspace, provider => {
-    if (!apiProviders.has(provider)) throw new Error('请选择兼容 API。');
+    if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择兼容 API。');
     const config = configFor(provider);
     if (!config) throw new Error('请先保存 API 配置。');
     return listApiModels(provider, config);
   });
   handle('settings:test', workspace, async provider => {
-    if (!Object.hasOwn(providers, provider)) throw new Error('请选择要测试的连接。');
+    if (!knownProvider(provider)) throw new Error('请选择要测试的连接。');
     if (connectionTests.has(provider)) throw new Error('此连接正在测试。');
     const controller = new AbortController();
     connectionTests.set(provider, controller);
@@ -2592,10 +2959,10 @@ function installHandlers() {
     function update(stage, status, message) {
       stages[stage] = { status, message };
       connectionResults.set(provider, { status: 'running', stages });
-      main?.webContents.send('agents:diagnostic');
+      sendToMain('agents:diagnostic');
     }
     try {
-      const ready = await diagnoseAgent(provider, configFor(provider), controller.signal, update);
+      const ready = await diagnoseAgent(provider, configFor(provider), appSignal(0, controller.signal), update);
       connectionResults.set(provider, { status: ready ? 'ready' : 'failed', stages });
     } catch (error) {
       const cancelled = controller.signal.aborted;
@@ -2604,7 +2971,7 @@ function installHandlers() {
       connectionResults.set(provider, { status: cancelled ? 'cancelled' : 'failed', stages, message });
     } finally {
       connectionTests.delete(provider);
-      if (!quitting && main && !main.isDestroyed()) main.webContents.send('agents:diagnostic');
+      sendToMain('agents:diagnostic');
     }
   });
   handle('settings:stop-test', workspace, provider => { connectionTests.get(provider)?.abort(); });
@@ -2612,14 +2979,20 @@ function installHandlers() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (main) showMain(); });
+  app.on('second-instance', () => { showMain(); });
+  app.on('activate', () => { showMain(); });
+  app.on('child-process-gone', (_event, details) => {
+    logRuntimeError('child-process-gone', `${details?.type || 'unknown'} reason=${details?.reason || 'unknown'} exitCode=${details?.exitCode ?? 'n/a'}`);
+  });
   app.on('before-quit', () => {
     quitting = true;
+    shutdownController.abort();
     workEffects?.stop();
     active?.controller.abort();
     for (const task of researchTasks()) task.controller.abort();
     dictation?.controller.abort();
     for (const item of translations.values()) item.controller.abort();
+    for (const controller of searchControllers.values()) controller.abort();
     paperQueue?.stop();
     for (const controller of connectionTests.values()) controller.abort();
     for (const controller of skillRequests) controller.abort();
@@ -2628,11 +3001,15 @@ else {
     for (const timer of memoryTimers.values()) clearTimeout(timer);
     memoryTimers.clear();
     studioRequest?.controller.abort();
+    disposeFigureWindow();
     automationController?.abort();
   });
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
-    store?.close();
+    try { tray?.destroy(); } catch {}
+    tray = null;
+    try { store?.close(); } catch (error) { logRuntimeError('store:close', error); }
+    store = null;
   });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
@@ -2640,41 +3017,62 @@ else {
     try {
       seedDefaultFigureSkill(store, readFileSync(join(root, 'desktop', 'bundled-skills', 'figgenie-paper-diagram', 'SKILL.md'), 'utf8'));
     } catch {}
+    try {
+      seedDefaultResearchSkills(store);
+    } catch {}
     paperDirectory = join(app.getPath('userData'), 'papers');
     const savedWindow = store.setting('mainWindow');
     const savedBounds = isWindowBounds(savedWindow?.bounds) ? savedWindow.bounds : undefined;
     const display = savedBounds ? screen.getDisplayMatching(savedBounds) : screen.getPrimaryDisplay();
     brandIcon = nativeImage.createFromPath(brandPath);
-    main = createWindow(fitMainWindow(savedBounds, display.workArea), brandIcon);
-    rememberMainWindow(main);
-    installWorkEffects();
     paperQueue = createPaperQueue(store.papers, paperDirectory, paperId => {
-      main.webContents.send('papers:changed');
-      if (paperId) recordPaperParsed(store, store.papers.get(paperId));
+      sendToMain('papers:changed');
+      if (paperId && !quitting && store) {
+        try { recordPaperParsed(store, store.papers.get(paperId)); } catch (err) { logRuntimeError('recordPaperParsed', err); }
+      }
       schedulePaperAutomation();
       workEffects?.kick();
     });
-    nativeTheme.on('updated', applyAppearance);
     installHandlers();
-    tray = new Tray(brandIcon.resize({ width: 32, height: 32, quality: 'best' }));
-    tray.setToolTip(appTitle);
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: '快速记录', click: showCapture },
-      { label: '语音快记（说完即保存）', click: () => showCapture(true) },
-      { label: '打开 Sparkseed', click: () => showMain() },
-      { type: 'separator' },
-      { label: '退出', click: () => app.quit() },
-    ]));
-    tray.on('double-click', () => showMain());
+    main = createWindow(fitMainWindow(savedBounds, display.workArea), brandIcon.isEmpty() ? undefined : brandIcon);
+    rememberMainWindow(main);
+    installWorkEffects();
+    nativeTheme.on('updated', applyAppearance);
+    screen.on('display-removed', () => {
+      if (quitting || !main || main.isDestroyed() || main.isMaximized()) return;
+      try {
+        const area = screen.getDisplayMatching(main.getBounds()).workArea;
+        const fitted = fitMainWindow(main.getBounds(), area);
+        main.setBounds({ x: fitted.x, y: fitted.y, width: fitted.width, height: fitted.height });
+      } catch {}
+    });
+    try {
+      if (!brandIcon.isEmpty()) {
+        tray = new Tray(brandIcon.resize({ width: 32, height: 32, quality: 'best' }));
+        tray.setToolTip(appTitle);
+        tray.setContextMenu(Menu.buildFromTemplate([
+          { label: '快速记录', click: showCapture },
+          { label: '语音快记（说完即保存）', click: () => showCapture(true) },
+          { label: '打开 Sparkseed', click: () => showMain() },
+          { type: 'separator' },
+          { label: '退出', click: () => app.quit() },
+        ]));
+        tray.on('double-click', () => showMain());
+      }
+    } catch (error) {
+      logRuntimeError('tray:init', error);
+      tray = null;
+    }
     const preference = store.setting('shortcut') || defaultShortcut;
     if (globalShortcut.register(preference, showCapture)) registered = preference;
     voiceShortcutRegistered = globalShortcut.register(voiceShortcut, () => showCapture(true));
     main.once('ready-to-show', () => {
+      if (quitting || !main || main.isDestroyed()) return;
       if (savedWindow?.maximized === true) main.maximize();
       showMain();
     });
-    void processQueue();
-    void processResearch();
+    void processQueue().catch(err => logRuntimeError('processQueue', err));
+    processResearch();
     paperQueue.run();
     const lastDecay = store.setting('memoryDecayAt');
     if (shouldDecay(lastDecay)) {
@@ -2682,7 +3080,7 @@ else {
       store.set('memoryDecayAt', new Date().toISOString());
     }
     schedulePaperAutomation();
-    void processAutomation();
+    void processAutomation().catch(err => logRuntimeError('processAutomation', err));
     if (store.setting('autoMemory') !== false) {
       for (const idea of store.list().filter(row => row.discussion.length > 0).slice(0, 3)) {
         const last = store.setting('memorySummary:' + idea.id);
@@ -2690,7 +3088,8 @@ else {
       }
     }
   }).catch(error => {
-    try { dialog.showErrorBox('Sparkseed 无法启动', '数据文件无法读取：' + (error?.message || error)); } catch {}
+    logRuntimeError('whenReady', error);
+    try { dialog.showErrorBox('Sparkseed 无法启动', '启动异常：' + (error?.message || error)); } catch {}
     app.quit();
   });
 }

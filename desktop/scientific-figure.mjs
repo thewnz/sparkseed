@@ -48,6 +48,8 @@ export function normalizeFigureDraft(input) {
     theme: has(FIGURE_THEMES, input?.theme) ? input.theme : 'color',
     width: [720, 1080, 1440].find(width => input?.width === width || input?.width === String(width)) || 1080,
     caption: take(input?.caption, FIGURE_TEXT_LIMITS.caption),
+    showGrid: input?.showGrid !== false,
+    showValues: input?.showValues === true,
   };
 }
 
@@ -277,10 +279,10 @@ function axisFigure(draft, table, theme, width, top, notes) {
   const xNames = continuous ? tickLabels(xExtent.ticks) : rows.map(row => row.label);
   const yTickWidth = Math.max(...yTicks.map(value => measure(value, 15)));
   const yLabelLines = yLabel ? splitText(yLabel, Math.round(width * .39), 17).length : 0;
-  const left = Math.ceil(yTickWidth) + 40 + yLabelLines * 22;
+  const left = Math.min(Math.round(width * .36), Math.ceil(yTickWidth) + 40 + yLabelLines * 22);
   const edgeLabelWidth = continuous ? measure(xNames.at(-1), 14) : Math.min(105, measure(xNames.at(-1), 14));
   const right = width - Math.max(37, Math.ceil(edgeLabelWidth / 2 + 9));
-  const plotWidth = right - left;
+  const plotWidth = Math.max(140, right - left);
   const legendGroups = [];
   let legendX = left;
   let legendY = top + 10;
@@ -310,7 +312,7 @@ function axisFigure(draft, table, theme, width, top, notes) {
     bar ? index => left + (index + .5) * categoryStep :
       index => left + categoricalPadding + index / Math.max(1, rows.length - 1) * plotWidth;
   const grid = yExtent.ticks.map((value, index) =>
-    line(left, y(value), right, y(value), `stroke="${theme.grid}"`) +
+    (draft.showGrid !== false ? line(left, y(value), right, y(value), `stroke="${theme.grid}"`) : '') +
     text(left - 11, y(value) + 5, yTicks[index], 'text-anchor="end" font-size="15"')).join('');
   const zero = bar && yExtent.low < 0 ? line(left, y(0), right, y(0), `stroke="${theme.muted}" stroke-width="1.25"`) : '';
   const xTicks = continuous ? xExtent.ticks.map((value, index) => ({ point: x(value), name: xNames[index] })) :
@@ -347,12 +349,29 @@ function axisFigure(draft, table, theme, width, top, notes) {
       if (bar) {
         const center = px + (index - (columns.length - 1) / 2) * barWidth;
         const style = `fill="${index ? `url(#bar-${index})` : color}"`;
-        return layerTooltip(tooltip, value === 0 ? line(center - barWidth * .31, py, center + barWidth * .31, py, `stroke="${color}" stroke-width="2.5"`) :
-          rect(center - barWidth * .43, Math.min(py, y(0)), barWidth * .86, Math.abs(py - y(0)), style));
+        const barTop = Math.min(py, y(0));
+        const valText = draft.showValues
+          ? text(center, Math.max(top + 11, barTop - 6), numberLabel(value), `text-anchor="middle" font-size="12" fill="${theme.text}"`)
+          : '';
+        return layerTooltip(tooltip, (value === 0 ? line(center - barWidth * .31, py, center + barWidth * .31, py, `stroke="${color}" stroke-width="2.5"`) :
+          rect(center - barWidth * .43, barTop, barWidth * .86, Math.abs(py - y(0)), style)) + valText);
       }
       path += `${connected ? 'L' : 'M'}${px} ${py} `;
       connected = true;
-      return layerTooltip(tooltip, marker(px, py, index, color));
+      let pointLabel = '';
+      if (draft.showValues && rows.length <= 24) {
+        const hasCloseAbove = columns.some((_, otherIdx) => {
+          if (otherIdx === index) return false;
+          const otherVal = row.values[otherIdx];
+          if (otherVal === null) return false;
+          const otherY = y(otherVal);
+          return otherY <= py && (py - otherY) < 22;
+        });
+        const labelX = px - left < 18 ? px + 14 : right - px < 18 ? px - 10 : px;
+        const labelY = hasCloseAbove ? Math.min(bottom - 6, py + 17) : Math.max(top + 12, py - 9);
+        pointLabel = text(labelX, labelY, numberLabel(value), `text-anchor="middle" font-size="12" fill="${theme.text}"`);
+      }
+      return layerTooltip(tooltip, marker(px, py, index, color) + pointLabel);
     }).join('');
     return (isLine ? `<path d="${path}" fill="none" stroke="${color}" stroke-width="2.25" stroke-dasharray="${patterns[index] || 'none'}"/>` : '') + points;
   }).join('');
@@ -381,8 +400,8 @@ function heatmap(draft, table, theme, width, top, notes) {
   const yLabelLines = draft.yLabel ? splitText(draft.yLabel, Math.round(width * .36), 17).length : 0;
   const yAxisMargin = yLabelLines ? 26 + (yLabelLines - 1) * 22 : 11;
   const rowLabelWidth = Math.min(width * .29, Math.max(36, ...rows.map(row => measure(row.label, 14))));
-  const gridLeft = yAxisMargin + rowLabelWidth + 22;
-  const gridWidth = width - gridLeft - 38;
+  const gridLeft = Math.min(Math.round(width * .45), yAxisMargin + rowLabelWidth + 22);
+  const gridWidth = Math.max(140, width - gridLeft - 38);
   const cellWidth = gridWidth / columns.length;
   const cellHeight = Math.max(16, Math.min(58, cellWidth * .8));
   const gridTop = top + 21;

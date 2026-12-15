@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const USER_AGENT = 'Sparkseed/0.1 (research workspace)';
 const BROWSER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -52,7 +53,7 @@ export function normalizeQuery(value) {
 function requestOptions(options = {}) {
   return {
     ...options,
-    redirect: options.redirect || 'error',
+    redirect: options.redirect || 'follow',
     headers: { 'User-Agent': USER_AGENT, ...(options.headers || {}) },
   };
 }
@@ -93,11 +94,11 @@ export async function searchArxiv(query, { request = fetch, signal } = {}) {
   });
   const response = await (async () => {
     const wait = Math.max(0, previousArxiv + 3100 - Date.now());
-    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    if (wait) await delay(wait, undefined, { signal });
     previousArxiv = Date.now();
     const first = await request(url, requestOptions({ signal, headers: { Accept: 'application/atom+xml' } }));
     if (first.status !== 429) return first;
-    await new Promise(resolve => setTimeout(resolve, 1600));
+    await delay(1600, undefined, { signal });
     return request(url, requestOptions({ signal, headers: { Accept: 'application/atom+xml' } }));
   })();
   if (!response.ok) throw new Error(response.status === 429
@@ -123,7 +124,9 @@ function invertedAbstract(index) {
   if (!index || typeof index !== 'object') return '';
   const words = [];
   for (const [word, positions] of Object.entries(index)) {
-    for (const position of Array.isArray(positions) ? positions : []) words[position] = word;
+    for (const position of Array.isArray(positions) ? positions : []) {
+      if (Number.isInteger(position) && position >= 0 && position < 20000) words[position] = word;
+    }
   }
   return plain(words.filter(Boolean).join(' ')).slice(0, 2400);
 }
@@ -389,18 +392,31 @@ export async function searchAll(query, { sources, signal, request = fetch, seman
   const statuses = selected.map(id => ({ id, label: SOURCE_LABELS[id], status: 'running', count: 0 }));
   const rows = [];
   await Promise.all(selected.map(async (id, index) => {
+    const sourceTimeout = id === 'web' ? 12000 : 8000;
+    const runOnce = async () => {
+      const perSource = new AbortController();
+      const perTimer = setTimeout(() => perSource.abort(new Error('该来源响应超时。')), sourceTimeout);
+      const sourceSignal = AbortSignal.any([combined, perSource.signal]);
+      try {
+        return await withTimeout(
+          runners[id](text, { request, signal: sourceSignal, semanticKey, openalexKey }),
+          sourceTimeout,
+          '该来源响应超时。',
+        );
+      } finally {
+        clearTimeout(perTimer);
+      }
+    };
     try {
       let value;
       try {
-        value = await withTimeout(runners[id](text, { request, signal: combined, semanticKey, openalexKey }),
-          8000, '该来源响应超时。');
+        value = await runOnce();
       } catch (error) {
         const network = /fetch failed|ECONN|ETIMEDOUT|UND_ERR|socket/i.test(
           String(error?.message) + ' ' + String(error?.cause?.code));
         if (!network || combined.aborted) throw error;
-        await new Promise(resolve => setTimeout(resolve, 350));
-        value = await withTimeout(runners[id](text, { request, signal: combined, semanticKey, openalexKey }),
-          8000, '该来源响应超时。');
+        await delay(350, undefined, { signal: combined });
+        value = await runOnce();
       }
       rows.push(...value);
       statuses[index] = { ...statuses[index], status: value.length ? 'ok' : 'empty', count: value.length };
@@ -480,23 +496,49 @@ export function validateDownloadUrl(value) {
 }
 
 export async function downloadPdf(value, { request = fetch, signal, maxBytes = 25 * 1024 * 1024 } = {}) {
-  const url = validateDownloadUrl(value);
-  const response = await request(url, requestOptions({ signal, redirect: 'follow', headers: { Accept: 'application/pdf' } }));
-  if (!response.ok) throw new Error('PDF 下载失败（HTTP ' + response.status + '）。');
+  const effectiveSignal = signal || AbortSignal.timeout(30_000);
+  let currentUrl = validateDownloadUrl(value);
+  let response;
+  for (let hops = 0; hops < 6; hops++) {
+    response = await request(currentUrl, requestOptions({
+      signal: effectiveSignal,
+      redirect: 'manual',
+      headers: { Accept: 'application/pdf' },
+    }));
+    const status = response.status;
+    if ([301, 302, 303, 307, 308].includes(status)) {
+      const location = response.headers?.get?.('location');
+      await response.body?.cancel?.().catch(() => {});
+      if (!location) throw new Error('PDF 下载跳转地址缺失。');
+      currentUrl = validateDownloadUrl(new URL(location, currentUrl).href);
+      continue;
+    }
+    break;
+  }
+  if (!response?.ok) {
+    await response?.body?.cancel?.().catch(() => {});
+    throw new Error('PDF 下载失败（HTTP ' + (response?.status ?? '未知') + '）。');
+  }
   if (response.url) validateDownloadUrl(response.url);
   const declared = Number(response.headers?.get?.('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new Error('PDF 过大，超过下载上限。');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error('PDF 过大，超过下载上限。');
+  }
   const chunks = [];
   let total = 0;
   if (response.body) {
     for await (const chunk of response.body) {
       const bytes = Buffer.from(chunk);
       total += bytes.length;
-      if (total > maxBytes) throw new Error('PDF 过大，超过下载上限。');
+      if (total > maxBytes) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new Error('PDF 过大，超过下载上限。');
+      }
       chunks.push(bytes);
     }
   }
   const data = Buffer.concat(chunks);
   if (!data.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new Error('该链接不是可下载的 PDF。');
-  return { data, finalUrl: response.url || url };
+  return { data, finalUrl: response.url || currentUrl };
 }
