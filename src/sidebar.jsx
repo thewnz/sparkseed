@@ -156,7 +156,7 @@ export function SessionRail({
           <span className="pill-counter">{ideas.length}</span>
         </div>
         <div className="inline-actions">
-          <button type="button" className="primary session-new-btn icon-label" onClick={() => {
+          <button type="button" className="quiet session-new-btn icon-label" title="新建对话 (Ctrl+N)" onClick={() => {
             openNew();
             if (narrow) onToggle(false);
           }}>

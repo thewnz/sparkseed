@@ -1,0 +1,46 @@
+# Sparkseed UI/UX Deep Overhaul — Clean Context Handoff Ledger
+
+> **Working Directory**: `c:\Users\lenovo\Desktop\移植\sparkseed`  
+> **Live Preview**: `http://localhost:5173/preview-app.html` (Vite dev server)  
+> **Design Constitution**: `docs/ui-overhaul/DESIGN_SYSTEM.md` & `.interface-design/system.md`
+
+## Workflow Rule (Strict Clean-Handoff Protocol)
+Each module is overhauled as one complete vertical slice (all screens, sub-panels, dialogs, states, UX interaction logic, and visual styling) by a clean-context worker briefed only on `DESIGN_SYSTEM.md`, this `HANDOFF.md`, and the module's exact files. Before marking any module `DONE`:
+1. Code & CSS refactor complete (zero legacy `!important` conflicts, zero hardcoded glaring hexes, UX logic simplified & coherent).
+2. `npm run build` passes cleanly.
+3. `npm test` passes (all tests green).
+4. Live rendered browser audit (`preview-app.html`) across Light/Paper/Graphite palettes confirms visual harmony, zero overlap/clipping, clear hierarchy, and smooth interactive flow.
+5. Local git commit recorded for the module and this ledger updated for clean handoff to the next module.
+
+---
+
+## Module Status Board
+
+| # | Module | Scope Files | Status | Commit | Notes |
+| :---: | :--- | :--- | :---: | :---: | :--- |
+| **M0** | Global Design System, Color Tokens & App Shell | `styles.css` (tokens/shell/modals), `visual-refinement.css`, `workspace-material.css`, `workspace-motion.css`, `workspace-motion.jsx`, `sidebar.jsx`, `command-palette.jsx`, `startup-splash.css`, `main.jsx` (shell/topbar) | `DONE` | pending | Verified 238/238 tests + live browser QA (Light/Paper/Graphite/Collapse/Ctrl+K) |
+| **M1** | Conversation, Launchpad, Quick Capture, Inquiry, Evidence & Research Work | `main.jsx` (composer/launchpad/chat/quick-capture), `question.jsx`, `evidence.jsx`, `evidence.css`, `research-work.jsx`, `notebook.jsx`, `idea-record-actions.jsx`, `styles.css` (chat/launchpad/composer) | `IN_PROGRESS` | — | Active clean-context handoff |
+| **M2** | Idea Library, Gallery/List/Dossier & Cosmic Star Map | `idea-library.jsx`, `idea-star-map.jsx`, `star-preferences.jsx`, `space-background.jsx`, `universe.css`, `workspace-material.css` (cosmic HUD), `styles.css` (library/dossier) | `PENDING` | — | |
+| **M3** | Literature Library, 6-Source Search, Bilingual PDF Reader & Reading Desk | `paper-library.jsx`, `paper-library.css`, `paper-sidebar.jsx`, `paper-search.jsx`, `paper-search.css`, `paper-details.jsx`, `paper-detail-panel.jsx`, `paper-compare.jsx`, `paper-annotations.jsx`, `paper-note.jsx`, `paper-rating.jsx`, `bilingual-reader.jsx`, `pdf-reader.jsx`, `reader.css`, `desk.css`, `desk-triage.jsx`, `desk-understand.jsx`, `desk-quiz.jsx` | `PENDING` | — | |
+| **M4** | Linked Markdown Notes Vault | `notes-library.jsx`, `notes-library.css`, `note-html.mjs` | `PENDING` | — | Zero mention of forbidden brand names |
+| **M5** | Studio v4 Scientific Figure, Flowchart & Deck Workbench | `studio.jsx`, `studio.css`, `scientific-figure.jsx`, `flow-assembly.jsx`, `figure-concept.jsx`, `figure-intake.jsx` | `PENDING` | — | |
+| **M6** | Background Task Dashboard & Research Profile (Memory/Soul) | `research-dashboard.jsx`, `research-profile.jsx`, `research-task-delete.jsx`, `styles.css` (dashboard/profile) | `PENDING` | — | |
+| **M7** | Settings, Agent/CLI Providers, Skills, Tools, Automation & User Guide | `preferences.jsx`, `skill-settings.jsx`, `research-tools.jsx`, `automation-settings.jsx`, `user-guide.jsx`, `user-guide.css`, `guide-demo.jsx`, `guide-demo.css`, `styles.css` (preferences) | `PENDING` | — | + Full End-to-End Acceptance |
+
+---
+
+## Completed Module Handoff Logs
+
+### M0 — Global Design System, Color Tokens & App Shell (`DONE`)
+- **Visual & Color Architecture**:
+  - Replaced glaring neon purple (`#5548e5`) & electric royal blue (`#2563eb`) defaults with calm WCAG AA mineral palettes across all 4 themes (`light` Daylight Alabaster, `paper` Warm Archival Xuan, `graphite` Obsidian Slate, `black` Deep Midnight Ink) and 4 desaturated accents (`iris`, `blue`, `jade`, `amber`).
+  - Separated `--font-ui` (Geist / Noto Sans SC for crisp chrome/buttons/tabs/badges) from `--typeface` (user-selectable serif/studio/system for reading & prose).
+  - Stripped multi-color `--ambient-aura` background blobs, cursor-following neon spotlights, click-ripple rings, `-2px/-3px` card hover jumps, and the 7-color rainbow Activity Dock.
+  - Eliminated conflicting `!important` wars in `visual-refinement.css` and unified `.segmented-pills`, `.filter-pill`, `.status-pill`, and `.search-input-box`.
+- **Shell & UX Fixes**:
+  - Widened left Activity Dock to `64px` with readable `0.72rem` labels and calm monochrome active state; fixed critical collapsed-dock CSS Grid bug (`data-nav-collapsed="true"` now expands `.workspace-stage` cleanly via `grid-column: 1 / -1`).
+  - Balanced 42px Top Command Bar with Quick Capture (`快记`) and 1-click theme cycle (`清透/纸张/石墨/纯黑`).
+  - Removed duplicate primary filled `新建` CTA from `SessionRail` (demoted to quiet accent button) and optically aligned session status dots to line 1 of wrapped titles.
+  - Added `overscroll-behavior: contain` and concentric radii (`5/7/10/14px`) to `CommandPalette`, `SessionRail`, and dialogs.
+- **Verification**: `npm run build` OK; `npm test` **238/238 passed**; live browser QA verified Light/Paper/Graphite palettes, Command Palette, dock collapse/restore, and zero console errors.
+- **Contract for M1**: Reuse `--surface-subtle`, `--paper`, `--canvas`, `--ink-secondary`, `--ok/warn/info/error` + `-bg/-edge`, `--radius-sm/md/lg`, `--shadow-xs/sm/md/lg`, and `--typeface` on reading prose. Keep max 1 primary filled CTA per viewport and zero `!important` wars.

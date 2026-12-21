@@ -1229,6 +1229,13 @@ function ResearchWorkspace({ appearance }) {
       </button>
 
       <div className="topbar-right">
+        <button type="button" className="quiet topbar-pill icon-label"
+          title="快速记录灵感 (Ctrl+Shift+Space)"
+          aria-label="快速记录灵感"
+          onClick={() => openQuickCapture(false)}>
+          <Icon name="bolt" />
+          <span>快记</span>
+        </button>
         <button type="button" className="quiet topbar-theme-btn icon-label"
           title="点击切换外观主题（清透浅色 / 温润纸张 / 深空石墨 / 极夜纯黑）"
           aria-label="切换外观主题"
