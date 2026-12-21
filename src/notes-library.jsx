@@ -192,7 +192,7 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
         return <ul key={idx} className="ob-list">
           {block.items.map((item, ii) => (
             <li key={ii} className={item.task ? 'ob-task-item' : undefined} data-checked={item.checked || undefined}>
-              {item.task && <input type="checkbox" checked={item.checked} onChange={() => onToggleTask(item.line)} />}
+              {item.task && <input type="checkbox" aria-label={item.text || "待办"} checked={item.checked} onChange={() => onToggleTask(item.line)} />}
               <span>{renderInline(item.text, `ul-${idx}-${ii}`)}</span>
             </li>
           ))}
@@ -213,8 +213,12 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
 }
 
 export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
+  const shellRef = useRef(null);
+  const [compact, setCompact] = useState(false);
+  const [panel, setPanel] = useState('');
+  const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState([]);
-  const [selectedId, setSelectedId] = useState(initialNoteId || '');
+  const [selectedId, setSelectedId] = useState(initialNoteId || null);
   const [openTabs, setOpenTabs] = useState(() => initialNoteId ? [initialNoteId] : []);
   const [source, setSource] = useState('all');
   const [tag, setTag] = useState('');
@@ -223,9 +227,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [viewMode, setViewMode] = useState(() => {
     try { return localStorage.getItem('sparkseed:notes-view-mode') || 'split'; } catch { return 'split'; }
   });
-  const [sideCollapsed, setSideCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:notes-side-collapsed') === 'true'; } catch { return false; }
-  });
+  const templateMenuRef = useRef(null);
   const [listCollapsed, setListCollapsed] = useState(() => {
     try { return localStorage.getItem('sparkseed:notes-list-collapsed') === 'true'; } catch { return false; }
   });
@@ -242,29 +244,46 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [choice, setChoice] = useState(0);
   const [wikiSuggest, setWikiSuggest] = useState(null); // { query, start, end }
   const [slashMenu, setSlashMenu] = useState(null); // { query, start, end }
 
   const editorRef = useRef(null);
+  const allowTabExit = useRef(false);
   const previewRef = useRef(null);
   const loadedId = useRef('');
   const savingVersion = useRef(0);
   const pending = usePendingSave(260, selectedId);
 
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 1080));
+    observer.observe(shellRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const showList = !focusMode && (compact ? panel === 'list' : !listCollapsed);
+  const showInspector = !focusMode && (compact ? panel === 'inspector' : !inspectorCollapsed);
+
+  function revealList() {
+    setFocusMode(false);
+    if (compact) setPanel('list');
+    else if (listCollapsed) toggleListCollapsed();
+  }
+
+  function togglePanel(name) {
+    setFocusMode(false);
+    setPanel(current => current === name ? '' : name);
+  }
+
   function setViewModePersisted(next) {
+    setWikiSuggest(null);
+    setSlashMenu(null);
     setViewMode(next);
     try { localStorage.setItem('sparkseed:notes-view-mode', next); } catch {}
   }
 
-  function toggleSideCollapsed() {
-    setSideCollapsed(prev => {
-      const next = !prev;
-      try { localStorage.setItem('sparkseed:notes-side-collapsed', String(next)); } catch {}
-      return next;
-    });
-  }
-
   function toggleListCollapsed() {
+    if (compact) return togglePanel('list');
     if (focusMode) {
       setFocusMode(false);
       setListCollapsed(false);
@@ -279,6 +298,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   function toggleInspectorCollapsed() {
+    if (compact) return togglePanel('inspector');
     setInspectorCollapsed(prev => {
       const next = !prev;
       try { localStorage.setItem('sparkseed:notes-inspector-collapsed', String(next)); } catch {}
@@ -287,7 +307,18 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   useEffect(() => {
+    function dismiss(event) {
+      const menu = templateMenuRef.current;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
+      if (compact && panel && !event.target.closest('.notes-rail, .ob-inspector, .ob-tabbar-controls, .ob-tabbar-right')) setPanel('');
+    }
+
     function onKeyDown(event) {
+      if (event.key === 'Escape' && templateMenuRef.current?.open) {
+        templateMenuRef.current.open = false;
+        templateMenuRef.current.querySelector('summary').focus();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
         event.preventDefault();
         toggleListCollapsed();
@@ -296,16 +327,25 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         const order = ['edit', 'split', 'preview'];
         setViewModePersisted(order[(order.indexOf(viewMode) + 1) % order.length]);
       } else if (event.key === 'Escape') {
-        if (wikiSuggest) setWikiSuggest(null);
-        if (slashMenu) setSlashMenu(null);
+        if (wikiSuggest || slashMenu) {
+          setWikiSuggest(null);
+          setSlashMenu(null);
+        } else if (confirmDelete) setConfirmDelete(false);
+        else if (compact && panel) setPanel('');
+        else setFocusMode(false);
       }
     }
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusMode, viewMode, wikiSuggest, slashMenu]);
+    document.addEventListener('pointerdown', dismiss);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', dismiss);
+    };
+  }, [compact, panel, confirmDelete, focusMode, viewMode, wikiSuggest, slashMenu]);
 
   function openNote(id) {
     if (!id) return;
+    setPanel('');
     setSelectedId(id);
     setOpenTabs(prev => prev.includes(id) ? prev : [...prev, id].slice(-8));
     setConfirmDelete(false);
@@ -315,14 +355,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   function closeTab(id, event) {
     event?.stopPropagation();
-    setOpenTabs(prev => {
-      const next = prev.filter(item => item !== id);
-      if (selectedId === id) {
-        const fallback = next.at(-1) || notes.find(n => n.id !== id)?.id || '';
-        setSelectedId(fallback);
-      }
-      return next;
-    });
+    const next = openTabs.filter(item => item !== id);
+    setOpenTabs(next);
+    if (selectedId === id) {
+      setSelectedId(next.at(-1) || '');
+      setConfirmDelete(false);
+    }
   }
 
   async function reload(selectNext) {
@@ -331,17 +369,15 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       setNotes(rows);
       setError('');
       setSelectedId(current => {
+        const keepClosed = !selectNext && current === '';
+        if (keepClosed) return '';
         const wanted = selectNext || current;
         if (wanted && rows.some(row => row.id === wanted)) return wanted;
-        return rows[0]?.id || '';
+        return rows[0]?.id || null;
       });
-      setOpenTabs(prev => {
-        const valid = prev.filter(id => rows.some(r => r.id === id));
-        const target = selectNext || valid[0] || rows[0]?.id;
-        if (target && !valid.includes(target)) return [...valid, target].slice(-8);
-        return valid;
-      });
+      setOpenTabs(prev => prev.filter(id => rows.some(row => row.id === id)));
     } catch (err) { setError(errorText(err)); }
+    finally { setLoading(false); }
   }
 
   useEffect(() => {
@@ -370,6 +406,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         if (!combined.has(tag)) return false;
       }
       if (!q) return true;
+      if (q.startsWith('#')) return [...(note.tags || []), ...extractInlineTags(note.text || '')].some(t => t.toLowerCase().includes(q.slice(1)));
       return (note.title + '\n' + note.text + '\n' + (note.tags || []).join(' ')).toLowerCase().includes(q);
     });
     if (sortBy === 'title') {
@@ -378,7 +415,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     if (sortBy === 'length') {
       return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.text?.length || 0) - (a.text?.length || 0));
     }
-    return list;
+    return list.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || new Date(b.updated) - new Date(a.updated));
   }, [notes, source, tag, query, sortBy]);
 
   const selected = notes.find(note => note.id === selectedId) || null;
@@ -394,6 +431,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     }
     if (loadedId.current === selected.id) return;
     loadedId.current = selected.id;
+    setOpenTabs(prev => prev.includes(selected.id) ? prev : [...prev, selected.id].slice(-8));
+    editorRef.current?.scrollTo(0, 0);
+    previewRef.current?.scrollTo(0, 0);
+    requestAnimationFrame(() => shellRef.current?.querySelector('.ob-tab[data-active]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
     savingVersion.current += 1;
     setTitle(selected.title || '');
     setTags((selected.tags || []).join(', '));
@@ -430,7 +471,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           sourceType: selected.sourceType,
           sourceId: selected.sourceId,
         });
-        if (version === savingVersion.current) setStatus('已自动保存');
+        if (version === savingVersion.current) { setStatus('已自动保存'); setError(''); }
       } catch (err) {
         if (version === savingVersion.current) {
           setError(errorText(err));
@@ -454,6 +495,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       loadedId.current = '';
       await reload(created.id);
       openNote(created.id);
+      if (viewMode === 'preview') setViewModePersisted('edit');
       requestAnimationFrame(() => editorRef.current?.focus());
     } catch (err) { setError(errorText(err)); }
   }
@@ -472,6 +514,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     if (!selected) return;
     try {
       const removedId = selected.id;
+      await pending.flush();
       await api.removeNote(removedId);
       setConfirmDelete(false);
       loadedId.current = '';
@@ -526,6 +569,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     setMarkdown(val);
     queueSave(title, tags, val);
 
+    setChoice(0);
     const beforeCaret = val.slice(0, caret);
     const wikiMatch = beforeCaret.match(/\[\[([^\]\n]{0,60})$/);
     if (wikiMatch) {
@@ -544,13 +588,31 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   function handleEditorKeyDown(event) {
-    if (event.key === 'Tab') {
+    if (event.nativeEvent.isComposing) return;
+    const exit = allowTabExit.current;
+    allowTabExit.current = event.key === 'Escape';
+    if (event.key === 'Tab' && !exit && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      const el = event.currentTarget;
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      const next = markdown.slice(0, start) + '  ' + markdown.slice(end);
-      applyMarkdownChange(next, start + 2);
+      const { selectionStart, selectionEnd } = event.currentTarget;
+      setWikiSuggest(null);
+      setSlashMenu(null);
+      applyMarkdownChange(markdown.slice(0, selectionStart) + '  ' + markdown.slice(selectionEnd), selectionStart + 2);
+      return;
+    }
+    const options = shellRef.current.querySelectorAll('.ob-suggest-item');
+    if (options.length && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === 'Enter') options[choice]?.click();
+      else {
+        const next = (choice + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+        setChoice(next);
+        options[next].scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      setWikiSuggest(null);
+      setSlashMenu(null);
     }
   }
 
@@ -572,7 +634,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   function jumpToHeading(heading) {
     if (viewMode !== 'edit') {
-      previewRef.current?.querySelector(`#${heading.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      previewRef.current?.querySelector(`#${heading.id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     }
     if (viewMode !== 'preview' && editorRef.current) {
       const lines = markdown.split(/\r?\n/);
@@ -589,7 +651,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       await navigator.clipboard.writeText(`# ${title}\n\n${markdown}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch { /* ignore */ }
+    } catch { setError('复制失败，请检查剪贴板权限。'); }
   }
 
   function exportMarkdown() {
@@ -618,71 +680,41 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }, [slashMenu]);
 
   const linkedIdea = selected?.sourceType === 'idea' ? ideaMap.get(selected.sourceId) : null;
+  const manualCount = notes.filter(note => note.sourceType === 'manual').length;
+  const ideaCount = notes.filter(note => note.sourceType === 'idea').length;
   const pinnedCount = notes.filter(n => n.pinned).length;
 
-  return <section className="notes-library-shell ob-vault-shell" aria-label="笔记库"
+  return <section ref={shellRef} className="notes-library-shell ob-vault-shell" data-compact={compact || undefined} aria-label="笔记库"
     data-focus={focusMode || undefined}
-    data-side-collapsed={sideCollapsed || undefined}
-    data-list-collapsed={listCollapsed || undefined}
-    data-inspector-collapsed={inspectorCollapsed || undefined}>
+    data-panel={compact && !focusMode ? panel : undefined}>
 
-    {/* Column 1: Vault Sources & Tag Tree */}
-    {!focusMode && !sideCollapsed && <aside className="notes-side ob-vault-rail">
-      <div className="notes-side-head">
-        <div>
-          <h2>知识库</h2>
-          <p className="muted">{notes.length} 篇 · {allTags.length} 标签</p>
-        </div>
+    {showList && <aside className="notes-rail" aria-label="笔记索引">
+      <header className="notes-rail-head">
+        <div className="notes-rail-title"><h2>笔记库</h2><span className="pill-counter">{notes.length}</span></div>
         <div className="inline-actions">
-          <button type="button" className="primary icon-label" onClick={() => void createNote()}>
-            <Icon name="plus" />新建
-          </button>
-          <button type="button" className="quiet icon-only-btn" title="收起知识库导航" aria-label="收起知识库导航"
-            onClick={toggleSideCollapsed}>
-            <Icon name="back" />
-          </button>
-        </div>
-      </div>
-
-      <nav className="notes-filters" aria-label="笔记来源">
-        <button type="button" aria-current={source === 'all' && !tag ? 'true' : undefined}
-          onClick={() => { setSource('all'); setTag(''); }}>
-          <span>全部笔记</span><small>{notes.length}</small>
-        </button>
-        <button type="button" aria-current={source === 'manual' && !tag ? 'true' : undefined}
-          onClick={() => { setSource('manual'); setTag(''); }}>
-          <span>独立笔记</span><small>{notes.filter(n => n.sourceType === 'manual').length}</small>
-        </button>
-        <button type="button" aria-current={source === 'idea' && !tag ? 'true' : undefined}
-          onClick={() => { setSource('idea'); setTag(''); }}>
-          <span>讨论归档</span><small>{notes.filter(n => n.sourceType === 'idea').length}</small>
-        </button>
-      </nav>
-
-      <div className="notes-tags-section">
-        <div className="notes-section-label">
-          <span>标签索引</span>
-          {tag && <button type="button" className="quiet" onClick={() => setTag('')}>清除</button>}
-        </div>
-        {allTags.length > 0
-          ? <div className="notes-tags ob-tag-tree">
-              {allTags.map(([name, count]) => <button key={name} type="button" className="note-tag-pill"
-                aria-pressed={tag === name} onClick={() => setTag(tag === name ? '' : name)}>
-                <span>#{name}</span><small>{count}</small>
+          <details ref={templateMenuRef} className="notes-template-menu">
+            <summary className="notes-template-trigger" title="从学术模板新建">模板</summary>
+            <div className="notes-template-popover">
+              {noteTemplates.map(tpl => <button key={tpl.id} type="button" onClick={() => {
+                templateMenuRef.current.open = false;
+                void createNote(tpl);
+              }}>
+                <strong>{tpl.label}</strong><small>{tpl.title}</small>
               </button>)}
             </div>
-          : <p className="muted ob-empty-hint">在正文输入 #标签 即可自动归类。</p>}
-      </div>
-    </aside>}
-
-    {/* Column 2: Note List & Templates */}
-    {!focusMode && !listCollapsed && <div className="notes-list-pane ob-list-pane">
-      <div className="notes-list-head">
+          </details>
+          <button type="button" className={selected ? 'primary icon-label notes-new-btn' : 'quiet icon-label notes-new-btn'}
+            onClick={() => void createNote()}><Icon name="plus" />新建</button>
+        </div>
+      </header>
+      <div className="notes-rail-controls">
         <div className="notes-list-head-row">
           <label className="search-input-box">
             <Icon name="search" />
-            <input type="search" value={query} maxLength={100} placeholder="搜索标题、正文、[[链接]] 或 #标签…"
+            <input type="search" value={query} maxLength={100} placeholder="搜索笔记或 #标签…"
               aria-label="搜索笔记" onChange={event => setQuery(event.target.value)} />
+            {query && <button type="button" className="quiet icon-only-btn notes-search-clear" aria-label="清空搜索"
+              onClick={() => setQuery('')}><Icon name="close" /></button>}
           </label>
           <select className="session-sort-select" aria-label="笔记排序" value={sortBy} onChange={e => setSortBy(e.target.value)}>
             <option value="updated">最近更新</option>
@@ -690,11 +722,16 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             <option value="length">按篇幅</option>
           </select>
         </div>
-        <div className="notes-template-strip" aria-label="快捷学术模板">
-          <span className="muted">模板</span>
-          {noteTemplates.map(tpl => <button key={tpl.id} type="button" className="quiet template-pill"
-            onClick={() => void createNote(tpl)}>+ {tpl.label}</button>)}
+        <div className="chip-filter-bar notes-source-bar" role="group" aria-label="笔记来源">
+          {[['all', '全部', notes.length], ['manual', '独立', manualCount], ['idea', '归档', ideaCount]].map(([id, label, count]) =>
+            <button type="button" className="filter-pill" key={id} aria-pressed={source === id}
+              onClick={() => { setSource(id); setTag(''); }}>{label} <small>{count}</small></button>)}
         </div>
+        {allTags.length > 0 && <div className="notes-tags-bar">
+          {allTags.map(([name]) => <button key={name} type="button" className="note-tag-pill"
+            aria-pressed={tag === name} onClick={() => setTag(tag === name ? '' : name)}>#{name}</button>)}
+          {tag && <button type="button" className="quiet" onClick={() => setTag('')}>清除</button>}
+        </div>}
       </div>
 
       {visible.length
@@ -702,13 +739,14 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             {visible.map(note => {
               const linkCount = extractWikiLinks(note.text || '').length;
               return <button key={note.id} type="button" className="note-list-item"
+                aria-current={note.id === selected?.id || undefined}
                 data-selected={note.id === selected?.id || undefined}
                 onClick={() => openNote(note.id)}>
                 <div className="note-list-item-head">
-                  <strong>{note.pinned ? '📌 ' : ''}{note.title}</strong>
+                  <strong>{Boolean(note.pinned) && <Icon name="pin" />}{note.title}</strong>
                   <span className="note-source-badge" data-source={note.sourceType}>{sourceLabels[note.sourceType] || '笔记'}</span>
                 </div>
-                <p>{(note.text || '').replace(/[#>*`\[\]]/g, '').trim().slice(0, 88) || '空白笔记'}</p>
+                <p>{(note.text || '').replace(/\[!\w+\]\s*/g, '').replace(/[#>*`\[\]]/g, '').trim().slice(0, 88) || '空白笔记'}</p>
                 <span className="note-list-meta">
                   <span>{dateFormat.format(new Date(note.updated))}</span>
                   <span>{(note.text || '').replace(/\s+/g, '').length} 字{linkCount > 0 ? ` · ${linkCount} 链` : ''}</span>
@@ -719,34 +757,31 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         : <div className="notes-empty">
             <Icon name="document" />
             <p>{notes.length ? '没有匹配的笔记' : '知识库还是空的'}</p>
-            <button type="button" className="primary" onClick={() => void createNote()}>新建第一篇 Markdown 笔记</button>
+            {notes.length > 0 && <button type="button" onClick={() => { setSource('all'); setTag(''); setQuery(''); }}>清除筛选</button>}
           </div>}
-    </div>}
+    </aside>}
 
-    {/* Column 3: Obsidian Center Multi-Tab Editor Canvas */}
     <div className="notes-editor-pane ob-editor-pane">
       {/* Multi-Tab Strip */}
       <div className="ob-tabbar">
         <div className="ob-tabbar-controls">
-          {!focusMode && sideCollapsed && <button type="button" className="quiet icon-only-btn" title="展开知识库导航"
-            aria-label="展开知识库导航" onClick={toggleSideCollapsed}><Icon name="sidebar" /></button>}
-          <button type="button" className="quiet icon-only-btn" aria-pressed={!listCollapsed && !focusMode}
-            title={listCollapsed ? '展开笔记列表 (Ctrl+\\)' : '收起笔记列表 (Ctrl+\\)'}
-            aria-label={listCollapsed ? '展开笔记列表' : '收起笔记列表'}
-            onClick={toggleListCollapsed}>
-            <Icon name="list" />
+          <button type="button" className="quiet icon-only-btn" aria-pressed={showList}
+            title={showList ? '收起笔记栏 (Ctrl+\\)' : '展开笔记栏 (Ctrl+\\)'}
+            aria-label={showList ? '收起笔记栏' : '展开笔记栏'} onClick={toggleListCollapsed}>
+            <Icon name="sidebar" />
           </button>
         </div>
 
-        <div className="ob-tabs" role="tablist" aria-label="已打开的笔记标签">
+        <div className="ob-tabs" role="group" aria-label="已打开的笔记">
           {openTabs.map(tabId => {
             const tabNote = notes.find(n => n.id === tabId);
             if (!tabNote) return null;
-            return <div key={tabId} role="tab" aria-selected={selected?.id === tabId}
-              className="ob-tab" data-active={selected?.id === tabId || undefined}
-              onClick={() => openNote(tabId)}>
-              <Icon name="document" />
-              <span className="ob-tab-title">{tabNote.title}</span>
+            return <div key={tabId}
+              className="ob-tab" data-active={selected?.id === tabId || undefined}>
+              <button type="button" className="quiet ob-tab-open" aria-pressed={selected?.id === tabId} title={tabNote.title} onClick={() => openNote(tabId)}>
+                <Icon name="document" />
+                <span className="ob-tab-title">{tabNote.title}</span>
+              </button>
               <button type="button" className="ob-tab-close" aria-label={'关闭 ' + tabNote.title}
                 onClick={event => closeTab(tabId, event)}>×</button>
             </div>;
@@ -765,13 +800,19 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           <button type="button" className="quiet icon-only-btn" aria-pressed={focusMode}
             title={focusMode ? '退出专注写作' : '专注写作（隐藏全部侧栏）'}
             onClick={() => setFocusMode(v => !v)}><Icon name="focus" /></button>
-          {!focusMode && <button type="button" className="quiet icon-only-btn" aria-pressed={!inspectorCollapsed}
-            title={inspectorCollapsed ? '展开右侧大纲与反向链接' : '收起右侧大纲与反向链接'}
+          {selected && !focusMode && <button type="button" className="quiet icon-only-btn" aria-pressed={showInspector}
+            title={!showInspector ? '展开右侧大纲与反向链接' : '收起右侧大纲与反向链接'}
             onClick={toggleInspectorCollapsed}><Icon name="split" /></button>}
         </div>
       </div>
 
-      {selected ? <>
+      {error && <div className="ob-error-banner" role="alert">
+        {error}
+        {!notes.length ? <button type="button" onClick={() => void reload()}>重新加载</button>
+          : status === '保存失败' ? <button type="button" onClick={() => queueSave()}>重试保存</button>
+          : <button type="button" onClick={() => setError('')}>关闭</button>}
+      </div>}
+      {loading ? <p className="notes-empty" role="status">正在加载笔记…</p> : selected ? <>
         <header className="ob-note-header">
           <div className="ob-title-row">
             <input className="notes-title-input ob-title-input" value={title} maxLength={120} placeholder="无标题笔记"
@@ -781,24 +822,23 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 queueSave(event.target.value, tags, markdown);
               }} />
             <div className="inline-actions">
-              <button type="button" className="quiet icon-label" onClick={() => void copyMarkdown()}>
-                <Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制' : '复制'}
+              <button type="button" className="quiet icon-only-btn" title={copied ? '已复制' : '复制 Markdown'}
+                aria-label={copied ? '已复制' : '复制 Markdown'} onClick={() => void copyMarkdown()}>
+                <Icon name={copied ? 'check' : 'copy'} />
               </button>
-              <button type="button" className="quiet icon-label" onClick={exportMarkdown}>
-                <Icon name="import" />导出 .md
-              </button>
-              <button type="button" className="quiet icon-label" aria-pressed={Boolean(selected.pinned)} onClick={() => void togglePin()}>
-                <Icon name="pin" />{selected.pinned ? '已置顶' : '置顶'}
-              </button>
-              <button type="button" className="quiet icon-label" onClick={() => setConfirmDelete(v => !v)}>
-                <Icon name="trash" />删除
-              </button>
+              <button type="button" className="quiet icon-only-btn" title="导出 .md" aria-label="导出 .md"
+                onClick={exportMarkdown}><Icon name="import" /></button>
+              <button type="button" className="quiet icon-only-btn" aria-pressed={Boolean(selected.pinned)}
+                title={selected.pinned ? '取消置顶' : '置顶'} aria-label={selected.pinned ? '取消置顶' : '置顶'}
+                onClick={() => void togglePin()}><Icon name="pin" /></button>
+              <button type="button" className="quiet icon-only-btn ob-delete-btn" title="删除笔记" aria-label="删除笔记"
+                onClick={() => setConfirmDelete(v => !v)}><Icon name="trash" /></button>
             </div>
           </div>
 
           <div className="ob-meta-strip">
-            {linkedIdea && <button type="button" className="quiet icon-label ob-idea-chip" onClick={() => openIdea(linkedIdea.id)}>
-              <Icon name="discussion" />关联对话：{ideaTitle(linkedIdea)}
+            {linkedIdea && <button type="button" className="quiet icon-label ob-idea-chip" title={ideaTitle(linkedIdea)} onClick={() => openIdea(linkedIdea.id)}>
+              <Icon name="discussion" /><span>关联对话：{ideaTitle(linkedIdea)}</span>
             </button>}
             <label className="ob-tags-inline">
               <Icon name="tag" />
@@ -811,7 +851,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             </label>
           </div>
 
-          {confirmDelete && <div className="evidence-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
+          {confirmDelete && <div className="ob-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
             <p>确认删除笔记「{selected.title}」？此操作不可撤销。</p>
             <div className="inline-actions">
               <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
@@ -833,7 +873,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </div>}
         </header>
 
-        {error && <p className="error ob-error-banner" role="alert">{error}</p>}
+
 
         {/* Main Writing / Preview Workspace */}
         <div className="ob-workspace-body" data-mode={viewMode}>
@@ -843,16 +883,17 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               className="ob-markdown-input"
               value={markdown}
               placeholder="在此撰写 Markdown 笔记… 输入 / 插入结构块，输入 [[ 链接其他笔记，输入 #标签 分类…"
-              aria-label="Markdown 笔记正文"
+              aria-label="Markdown 笔记正文" aria-description="Tab 缩进，按 Esc 后再按 Tab 移出编辑器"
               onChange={handleEditorInput}
               onKeyDown={handleEditorKeyDown}
-              onBlur={() => { void pending.flush(); }}
+              onBlur={() => { setWikiSuggest(null); setSlashMenu(null); void pending.flush(); }}
+              onClick={() => { setWikiSuggest(null); setSlashMenu(null); }}
             />
             {wikiSuggest && (
               <div className="ob-float-suggest" role="listbox" aria-label="双向链接补全">
-                <div className="ob-suggest-head">链接到已有笔记</div>
-                {wikiCandidates.map(item => (
-                  <button key={item.id} type="button" className="ob-suggest-item"
+                <div className="ob-suggest-head">{wikiCandidates.length ? '链接到已有笔记' : '输入目标笔记标题'}</div>
+                {wikiCandidates.map((item, index) => (
+                  <button key={item.id} type="button" role="option" aria-selected={choice === index} className="ob-suggest-item"
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => insertWikiCompletion(item.title)}>
                     <Icon name="document" />
@@ -860,7 +901,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                   </button>
                 ))}
                 {wikiSuggest.query.trim() && !wikiCandidates.some(n => n.title.toLowerCase() === wikiSuggest.query.trim().toLowerCase()) && (
-                  <button type="button" className="ob-suggest-item ob-suggest-create"
+                  <button type="button" role="option" aria-selected={choice === wikiCandidates.length} className="ob-suggest-item ob-suggest-create"
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => insertWikiCompletion(wikiSuggest.query.trim())}>
                     <Icon name="plus" />
@@ -872,8 +913,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             {slashMenu && filteredSlash.length > 0 && (
               <div className="ob-float-suggest" role="listbox" aria-label="斜杠命令">
                 <div className="ob-suggest-head">插入块（斜杠命令）</div>
-                {filteredSlash.map(cmd => (
-                  <button key={cmd.id} type="button" className="ob-suggest-item"
+                {filteredSlash.map((cmd, index) => (
+                  <button key={cmd.id} type="button" role="option" aria-selected={choice === index} className="ob-suggest-item"
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => applySlashCommand(cmd)}>
                     <strong>{cmd.label}</strong>
@@ -889,13 +930,13 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               markdown={markdown}
               notesByTitle={notesByTitle}
               onWikiLink={target => void handleWikiLinkClick(target)}
-              onTagClick={t => setTag(t)}
+              onTagClick={t => { setSource('all'); setQuery(''); setTag(t); revealList(); }}
               onToggleTask={lineIdx => applyMarkdownChange(toggleCheckboxAtLine(markdown, lineIdx))}
             />
           </div>}
         </div>
 
-        {/* Obsidian Status Bar */}
+        {/* Status Bar */}
         <footer className="ob-statusbar">
           <div className="ob-status-left">
             <span>{charCount} 字</span>
@@ -905,37 +946,35 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </div>
           <div className="ob-status-right">
             {inlineTags.length > 0 && <span>{inlineTags.length} 个正文标签</span>}
+            <span className="save-dot" data-state={status === '保存失败' ? 'error' : status === '正在保存…' ? 'saving' : 'saved'} aria-hidden="true" />
             <span className="note-save-status" role="status">{status || '已同步'}</span>
           </div>
         </footer>
       </> : <div className="notes-empty-editor ob-empty-canvas">
         <Icon name="document" />
-        <h3>Obsidian 风格科研知识库</h3>
-        <p className="muted">支持 Markdown 分屏实时预览、[[双向链接]]、反向链接追踪、大纲目录跳转、#标签索引与斜杠命令。</p>
+        <h3>{notes.length ? '选择一篇笔记' : '写下第一篇研究笔记'}</h3>
+        <p className="muted">输入 / 插入内容块，用 [[笔记标题]] 连接相关研究。</p>
         <div className="inline-actions">
           <button type="button" className="primary icon-label" onClick={() => void createNote()}>
             <Icon name="plus" />新建空白笔记
           </button>
           <button type="button" className="quiet" onClick={() => void createNote(noteTemplates[0])}>
-            使用「文献精读」模板
+            使用文献精读模板
           </button>
         </div>
       </div>}
     </div>
 
-    {/* Column 4: Right Collapsible Obsidian Inspector (Outline / Backlinks / Properties) */}
-    {!focusMode && !inspectorCollapsed && selected && <aside className="ob-inspector" aria-label="大纲与双向链接面板">
-      <div className="ob-inspector-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={inspectorTab === 'outline'} onClick={() => setInspectorTab('outline')}>
-          大纲 ({headings.length})
-        </button>
-        <button type="button" role="tab" aria-selected={inspectorTab === 'links'} onClick={() => setInspectorTab('links')}>
-          双链 ({backlinks.length + outlinks.length})
-        </button>
-        <button type="button" role="tab" aria-selected={inspectorTab === 'info'} onClick={() => setInspectorTab('info')}>
-          属性
-        </button>
-      </div>
+    {/* Document inspector */}
+    {showInspector && selected && <aside className="ob-inspector" aria-label="大纲与双向链接面板">
+      <header className="ob-inspector-head">
+        <div className="segmented-pills ob-inspector-tabs" role="group" aria-label="笔记信息">
+          {[['outline', '大纲', headings.length], ['links', '双链', backlinks.length + outlinks.length], ['info', '属性', 0]].map(([id, label, count]) =>
+            <button key={id} type="button" aria-pressed={inspectorTab === id} onClick={() => setInspectorTab(id)}>
+              {label}{count > 0 && <small>{count}</small>}
+            </button>)}
+        </div>
+      </header>
 
       <div className="ob-inspector-body">
         {inspectorTab === 'outline' && (
