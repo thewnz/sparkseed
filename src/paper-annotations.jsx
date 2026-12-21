@@ -107,6 +107,8 @@ export function PaperAnnotations({
         <label className="search-input-box annotation-search">
           <Icon name="search" />
           <input value={query} maxLength={80} onChange={event => setQuery(event.target.value)} placeholder="搜索原文摘录或批注…" />
+          {query && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
+            onClick={() => setQuery('')}><Icon name="close" /></button>}
         </label>
         <button type="button" className="quiet annotation-bookmark icon-label" disabled={!currentPage}
           onClick={() => onBookmark(currentPage)}>
@@ -125,7 +127,7 @@ export function PaperAnnotations({
         <header className="annotation-card-head">
           <button type="button" className="annotation-jump" onClick={() => onGo(annotation.page, annotation.id)}>
             <span className="annotation-kind">{labels[annotation.kind] || annotation.kind}</span>
-            <span>第 {annotation.page} 页</span>
+            <span className="tabular-val">第 {annotation.page} 页</span>
           </button>
           <span className="annotation-actions">
             {(annotation.quote || annotation.note) && <button type="button" title="复制摘录"

@@ -26,7 +26,7 @@ function descendantIds(categories, rootId) {
   return ids;
 }
 
-const presetColors = ['#635bff', '#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed'];
+const presetColors = ['#4a558c', '#2f5f91', '#236954', '#8c5623', '#a64b4b', '#6c568c'];
 
 export function PaperSidebar({
   papers,
@@ -205,7 +205,7 @@ export function PaperSidebar({
             onChange={event => setEditing({ ...editing, color: event.target.value })} />
         </div>
         <div className="inline-actions">
-          <button className="primary" disabled={!editing.name.trim()}>保存</button>
+          <button type="submit" className="primary" disabled={!editing.name.trim()}>保存</button>
           <button type="button" className="quiet" onClick={() => { setEditing(null); setError(''); }}>取消</button>
         </div>
       </form>}

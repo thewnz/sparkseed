@@ -288,8 +288,8 @@ export function PaperDetailPanel({
             {paper.doi && <div>
               <dt>DOI</dt>
               <dd className="meta-copy-row">
-                <span>{paper.doi}</span>
-                <button type="button" className="quiet" onClick={async () => {
+                <span className="meta-mono-value">{paper.doi}</span>
+                <button type="button" className="quiet doi-copy-btn" onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(paper.doi);
                     setCopiedDoi(true);
@@ -298,10 +298,10 @@ export function PaperDetailPanel({
                 }}>{copiedDoi ? '已复制' : '复制'}</button>
               </dd>
             </div>}
-            {paper.arxiv_id && <div><dt>arXiv</dt><dd>{paper.arxiv_id}</dd></div>}
+            {paper.arxiv_id && <div><dt>arXiv</dt><dd className="meta-mono-value">{paper.arxiv_id}</dd></div>}
             {paper.venue && <div><dt>发表</dt><dd>{paper.venue}</dd></div>}
-            {paper.page_count > 0 && <div><dt>页数</dt><dd>{paper.page_count} 页</dd></div>}
-            <div><dt>收录</dt><dd>{paper.imported ? dateFormat.format(new Date(paper.imported)) : '—'}</dd></div>
+            {paper.page_count > 0 && <div><dt>页数</dt><dd className="tabular-val">{paper.page_count} 页</dd></div>}
+            <div><dt>收录</dt><dd className="tabular-val">{paper.imported ? dateFormat.format(new Date(paper.imported)) : '—'}</dd></div>
           </dl>
         </section>
 
@@ -354,7 +354,7 @@ export function PaperDetailPanel({
 
       {inspectorTab === 'network' && <section className="paper-detail-section paper-network">
         <div className="network-panel">
-          <div className="network-tabs" role="tablist" aria-label="引文方向">
+          <div className="network-tabs segmented-pills" role="tablist" aria-label="引文方向">
             <button type="button" role="tab" aria-selected={networkTab === 'references'}
               onClick={() => setNetworkTab('references')}>参考文献 · {network?.references.length || 0}</button>
             <button type="button" role="tab" aria-selected={networkTab === 'citations'}

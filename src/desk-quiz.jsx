@@ -81,7 +81,7 @@ export function DeskQuiz({ paperId, onGo }) {
     <div className="desk-section-head">
       <div>
         <h3>间隔回忆题卡</h3>
-        <p className="muted">待复习 {dueCount} 张 · 共 {cards.length} 张。主动检索记忆远胜重复阅读</p>
+        <p className="muted tabular-val">待复习 {dueCount} 张 · 共 {cards.length} 张。主动检索记忆远胜重复阅读</p>
       </div>
       <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void generate()}>
         <Icon name="refresh" />{busy === 'generate' ? '生成中…' : cards.length ? '增补新题' : '生成题卡'}
@@ -108,7 +108,7 @@ export function DeskQuiz({ paperId, onGo }) {
 
     {card && <article className="desk-quiz-card" ref={cardRef} tabIndex={0}>
       <header>
-        <span className="desk-quiz-count">题卡 {index + 1} / {queue.length}</span>
+        <span className="desk-quiz-count tabular-val">题卡 {index + 1} / {queue.length}</span>
         <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
           定位第 {card.source_page} 页 →
         </button>

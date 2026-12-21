@@ -951,8 +951,10 @@ kbd {
   transition: background-color 0.15s ease;
 }
 
-.desk-resizer:hover {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+@media (hover: hover) {
+  .desk-resizer:hover {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+  }
 }
 
 
@@ -1501,9 +1503,9 @@ kbd {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: color-mix(in srgb, var(--canvas) 54%, transparent);
-  backdrop-filter: blur(12px) saturate(145%);
-  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  background: color-mix(in srgb, var(--canvas) 58%, transparent);
+  backdrop-filter: blur(10px) saturate(112%);
+  -webkit-backdrop-filter: blur(10px) saturate(112%);
   pointer-events: none;
 }
 
@@ -1512,10 +1514,10 @@ kbd {
   justify-items: center;
   gap: 8px;
   padding: 28px 36px;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   border: 1.5px dashed var(--accent);
   background: var(--glass-modal);
-  box-shadow: var(--glass-inner-ring), var(--glass-depth);
+  box-shadow: var(--shadow-lg);
   text-align: center;
 }
 
@@ -1525,16 +1527,15 @@ kbd {
 }
 
 .paper-drop-hint-strip {
-  margin-top: 14px;
+  margin-top: 12px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 28%, var(--glass-edge));
-  background: var(--glass-chrome);
-  box-shadow: var(--glass-inner-ring);
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--edge);
+  background: var(--surface-subtle);
   font-size: 0.8rem;
   color: var(--muted);
 }

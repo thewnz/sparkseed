@@ -102,7 +102,7 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   }, [glossary, termQuery]);
 
   return <section className="desk-understand" aria-label="理解">
-    <div className="desk-subtabs" role="group" aria-label="理解方式">
+    <div className="desk-subtabs segmented-pills" role="group" aria-label="理解方式">
       {[
         ['plain', '本页白话'],
         ['translation', '译文摘引'],
@@ -180,6 +180,8 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
       {glossary.length > 2 && <label className="search-input-box">
         <Icon name="search" />
         <input type="search" value={termQuery} onChange={e => setTermQuery(e.target.value)} placeholder="筛选已收录术语…" />
+        {termQuery && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
+          onClick={() => setTermQuery('')}><Icon name="close" /></button>}
       </label>}
       {filteredGlossary.length ? <div className="desk-term-list">
         {filteredGlossary.map(item => <article key={item.id}>

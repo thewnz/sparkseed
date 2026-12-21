@@ -13,7 +13,7 @@ import './desk.css';
 
 const api = window.recorder;
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
-const colors = { highlight: '#f2c94c', underline: '#4a90d9', note: '#7bbf8a', question: '#b07bd9', bookmark: '#c9a227' };
+const colors = { highlight: '#e6b93d', underline: '#5a96d6', note: '#4ea87b', question: '#a57bc9', bookmark: '#c4962c' };
 const deckTabs = [
   ['triage', '速读', 'history'],
   ['understand', '理解', 'soul'],
@@ -550,6 +550,16 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   useEffect(() => {
+    function onPointerDown(event) {
+      if (moreMenuRef.current?.open && !moreMenuRef.current.contains(event.target)) {
+        moreMenuRef.current.open = false;
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, []);
+
+  useEffect(() => {
     function onKeyDown(event) {
       const tag = event.target?.tagName;
       const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
@@ -656,7 +666,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     data-outline-pinned={!leftCollapsed && outlineOpen && outlinePinned ? 'true' : undefined}
     style={{ '--desk-deck-width': deckWidth + 'px', '--desk-trans-font': translationFont + 'px' }}>
     <header className="desk-bar">
-      <button className="desk-back icon-label" type="button" onClick={back}><Icon name="back" />{backLabel}</button>
+      <button className="quiet desk-back icon-label" type="button" onClick={back}><Icon name="back" /><span>{backLabel}</span></button>
 
       <div className="desk-title">
         <h1 title={paper.title}>{paper.title}</h1>
@@ -665,29 +675,34 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
 
       <div className="desk-reading-views segmented-pills" role="group" aria-label="阅读显示模式">
         {[['original', '原文'], ['parallel', '双语对照'], ['reflow', '逐段重排'], ['translated', '纯译文']].map(([id, label]) =>
-          <button key={id} type="button" className="quiet" aria-pressed={readingView === id} onClick={() => switchReadingView(id)}>{label}</button>)}
+          <button key={id} type="button" aria-pressed={readingView === id} onClick={() => switchReadingView(id)}>{label}</button>)}
       </div>
 
-      <div className="desk-zoom">
-        <button type="button" className="quiet" aria-label="缩小" disabled={zoom <= .5} onClick={() => setZoom(Math.max(.5, +(zoom - .25).toFixed(2)))}><Icon name="minus" /></button>
-        <button type="button" className="quiet" title="适应宽度 (Ctrl+0)" onClick={() => setZoom(1)}>{zoom === 1 ? '适宽' : Math.round(zoom * 100) + '%'}</button>
-        <button type="button" className="quiet" aria-label="放大" disabled={zoom >= 3} onClick={() => setZoom(Math.min(3, +(zoom + .25).toFixed(2)))}><Icon name="plus" /></button>
+      <div className="desk-metrics-group">
+        {total > 0 && <span className="desk-page-pill" title="当前页码">P.{page}/{total}</span>}
+        <div className="desk-zoom" role="group" aria-label="缩放控制">
+          <button type="button" className="quiet" aria-label="缩小" disabled={zoom <= .5} onClick={() => setZoom(Math.max(.5, +(zoom - .25).toFixed(2)))}><Icon name="minus" /></button>
+          <button type="button" className="quiet desk-zoom-readout" title="适应宽度 (Ctrl+0)" onClick={() => setZoom(1)}>{zoom === 1 ? '适宽' : Math.round(zoom * 100) + '%'}</button>
+          <button type="button" className="quiet" aria-label="放大" disabled={zoom >= 3} onClick={() => setZoom(Math.min(3, +(zoom + .25).toFixed(2)))}><Icon name="plus" /></button>
+        </div>
       </div>
 
       <div className="desk-bar-actions">
-        <button type="button" className="quiet icon-label" aria-pressed={!leftCollapsed}
+        <button type="button" className="quiet icon-only-btn" aria-pressed={!leftCollapsed}
           title={leftCollapsed ? '展开左侧目录栏 ([)' : '收起左侧目录栏 ([)'}
+          aria-label={leftCollapsed ? '展开左侧目录栏' : '收起左侧目录栏'}
           onClick={toggleLeftCollapsed}>
-          <Icon name="sidebar" /><span>{leftCollapsed ? '展开左栏' : '左侧栏'}</span>
+          <Icon name="sidebar" />
         </button>
-        <button type="button" className="quiet icon-label" aria-pressed={deckOpen}
-          title={deckOpen ? '收起右侧研读台 (])' : '展开右侧研读台 (])'} onClick={() => setDeckOpenPersisted(v => !v)}>
-          <Icon name="split" /><span>{deckOpen ? '研读台' : '展开研读台'}</span>
-        </button>
-        <button type="button" className="quiet icon-label" aria-pressed={leftCollapsed && !deckOpen}
-          title={leftCollapsed && !deckOpen ? '恢复左右侧栏' : '一键收起左右侧栏进入宽屏沉浸阅读'}
+        <button type="button" className="quiet icon-only-btn" aria-pressed={leftCollapsed && !deckOpen}
+          title={leftCollapsed && !deckOpen ? '退出沉浸阅读' : '收起两侧栏进入沉浸阅读'}
+          aria-label={leftCollapsed && !deckOpen ? '退出沉浸阅读' : '沉浸阅读'}
           onClick={toggleImmersiveReading}>
-          <Icon name="focus" /><span>{leftCollapsed && !deckOpen ? '退出沉浸' : '沉浸'}</span>
+          <Icon name="focus" />
+        </button>
+        <button type="button" className="quiet icon-label desk-panel-toggle" aria-pressed={deckOpen}
+          title={deckOpen ? '收起右侧研读台 (])' : '展开右侧研读台 (])'} onClick={() => setDeckOpenPersisted(v => !v)}>
+          <Icon name="split" /><span>研读台</span>
         </button>
         {use && <button type="button" className="primary desk-attach icon-label" disabled={!pdf}
           onClick={() => attach(selection?.quote || currentPage?.text, readingView !== 'original' ? (pickedTranslation?.text || pageTranslation) : '')}>
@@ -709,7 +724,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               <span>护眼纸色</span>
               <div className="segmented-pills" role="group" aria-label="PDF 纸色">
                 {[['original', '原纸'], ['warm', '暖纸'], ['dark', '暗夜']].map(([id, label]) =>
-                  <button key={id} type="button" className="quiet" aria-pressed={paperTone === id}
+                  <button key={id} type="button" aria-pressed={paperTone === id}
                     onClick={() => changePaperTone(id)}>{label}</button>)}
               </div>
             </div>
@@ -765,7 +780,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
 
         {!leftCollapsed && outlineOpen && <aside className="desk-outline" data-pinned={outlinePinned || undefined} aria-label="文档导航">
           <div className="desk-outline-head">
-            <div className="desk-subtabs" role="group">
+            <div className="desk-subtabs segmented-pills" role="group">
               <button type="button" aria-pressed={outlineTab === 'outline'} onClick={() => setOutlineTab('outline')}>目录</button>
               <button type="button" aria-pressed={outlineTab === 'marks'} onClick={() => setOutlineTab('marks')}>标注</button>
               <button type="button" aria-pressed={outlineTab === 'search'} onClick={() => setOutlineTab('search')}>搜索</button>
@@ -982,7 +997,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onGo={go} glossaryVersion={glossaryVersion} focusGlossary={glossaryFocus} onClear={() => setResult(null)} />
           </div>
           <div className="desk-annotations" hidden={deckTab !== 'annotations'}>
-            <div className="desk-subtabs" role="group">
+            <div className="desk-subtabs segmented-pills" role="group">
               <button type="button" aria-pressed={annotationTab === 'annotations'} onClick={() => setAnnotationTab('annotations')}>
                 划线与批注 ({annotations.length})
               </button>

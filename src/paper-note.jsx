@@ -141,7 +141,7 @@ export function PaperNote({ paperId, annotations }) {
         {[['2', 13], ['3', 16], ['4', 18], ['5', 24]].map(([id, size]) =>
           <option key={id} value={id}>{size}</option>)}
       </select>
-      <input type="color" aria-label="字体颜色" defaultValue="#5451b0" onInput={event => format('foreColor', event.target.value)} />
+      <input type="color" aria-label="字体颜色" defaultValue="#4a558c" onInput={event => format('foreColor', event.target.value)} />
       <button type="button" className="quiet icon-label" disabled={!loaded} onClick={excerpt} title="一键将全篇划线批注汇总到笔记">
         <Icon name="excerpt" />汇总批注
       </button>
@@ -158,7 +158,7 @@ export function PaperNote({ paperId, annotations }) {
       onPaste={event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); }} />
 
     <footer className="paper-note-status" role="status">
-      <span className="muted">{charCount} 字</span>
+      <span className="muted tabular-val">{charCount} 字</span>
       <span>{copied ? '已复制到剪贴板' : saveState}</span>
     </footer>
     {error && <p className="error" role="alert">{error}</p>}

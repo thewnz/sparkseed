@@ -379,59 +379,73 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         <p className="muted">自动去重归档并提取页码全文，随时进入三栏 5C 研读台</p>
       </div>
     </div>}
-    <header className="library-shell-header academic-command-bar">
-      <div className="page-heading">
-        <div>
-          <div className="academic-heading-row">
-            <h1>文献库</h1>
-            {papers.length > 0 && <span className="academic-progress-pill">
-              已读 {progressStats.done} · 在读 {progressStats.reading} · PDF {progressStats.pdf}
-            </span>}
-          </div>
-          <p>{evidenceClaim ? '请打开一篇本地 PDF，划选原文后绑定证据' : '多源检索、层级归档、矩阵对比与原译对照精读'}</p>
-          {evidenceClaim && <p className="evidence-target"><Icon name="shield" />待证结论 · {evidenceClaim.text}</p>}
-        </div>
+    <header className="paper-command-bar">
+      <div className="paper-command-leading">
+        {close && <button type="button" className="quiet icon-label paper-picker-back" onClick={close}>
+          <Icon name="back" /><span>返回</span>
+        </button>}
+        {tab === 'mine' && <>
+          <button type="button" className="quiet icon-only-btn desktop-side-toggle"
+            aria-pressed={!sidebarCollapsed}
+            title={sidebarCollapsed ? '展开分类栏 ([)' : '收起分类栏 ([)'}
+            aria-label={sidebarCollapsed ? '展开分类栏' : '收起分类栏'}
+            onClick={toggleLibrarySidebar}>
+            <Icon name="sidebar" />
+          </button>
+          <button type="button" className="quiet icon-only-btn compact-paper-filter"
+            aria-expanded={filtersOpen}
+            title={filtersOpen ? '收起分类栏' : '展开分类栏'}
+            aria-label={filtersOpen ? '收起分类栏' : '展开分类栏'}
+            onClick={() => setFiltersOpen(value => !value)}>
+            <Icon name="filter" />
+          </button>
+        </>}
+        <h1>文献库</h1>
+        <span className="paper-count-pill">{papers.length} 篇</span>
+        {papers.length > 0 && <span className="paper-progress-meta">
+          已读 {progressStats.done} · 在读 {progressStats.reading} · PDF {progressStats.pdf}
+        </span>}
       </div>
 
       <div className="library-tabs segmented-pills" role="tablist" aria-label="论文库视图">
         <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>
-          <Icon name="library" />馆藏{papers.length > 0 && <em className="mini-badge">{papers.length}</em>}
+          <Icon name="library" /><span>本地文献</span>
         </button>
         <button type="button" role="tab" aria-selected={tab === 'search'} onClick={() => setTab('search')}>
-          <Icon name="search" />多源检索
+          <Icon name="search" /><span>在线检索</span>
         </button>
         <button type="button" role="tab" aria-selected={tab === 'compare'} onClick={() => setTab('compare')}>
-          <Icon name="split" />跨篇对比{compareIds.length > 0 && <em className="mini-badge">{compareIds.length}</em>}
+          <Icon name="split" /><span>跨篇对比</span>{compareIds.length > 0 && <em className="mini-badge">{compareIds.length}</em>}
         </button>
       </div>
 
-      <div className="inline-actions">
-        {close && <button className="quiet icon-label" onClick={close}><Icon name="back" />返回对话</button>}
+      <div className="inline-actions paper-command-actions">
         {tab === 'mine' && <>
           <div className="view-switch" role="group" aria-label="论文视图">
-            <button type="button" className="quiet" aria-pressed={view === 'list'} aria-label="列表视图" title="卡片列表视图"
+            <button type="button" className="quiet" aria-pressed={view === 'list'} aria-label="列表视图" title="列表视图"
               onClick={() => setView('list')}><Icon name="list" /></button>
-            <button type="button" className="quiet" aria-pressed={view === 'shelf'} aria-label="书架视图" title="双栏书架视图"
+            <button type="button" className="quiet" aria-pressed={view === 'shelf'} aria-label="书架视图" title="书架视图"
               onClick={() => setView('shelf')}><Icon name="grid" /></button>
-            <button type="button" className="quiet" aria-pressed={view === 'table'} aria-label="表格视图" title="紧凑表格视图"
+            <button type="button" className="quiet" aria-pressed={view === 'table'} aria-label="表格视图" title="表格视图"
               onClick={() => setView('table')}><Icon name="library" /></button>
           </div>
-          {paper && <button type="button" className="quiet icon-label"
-            aria-pressed={!detailCollapsed}
-            title={detailCollapsed ? '展开右侧文献详情 (])' : '收起右侧文献详情 (])'}
-            onClick={toggleDetailPanel}>
-            <Icon name="split" /><span>{detailCollapsed ? '展开详情' : '收起详情'}</span>
-          </button>}
-          {visible.length > 0 && <button type="button" className="quiet icon-label" title="导出当前列表为 BibTeX (.bib)"
+          {visible.length > 0 && <button type="button" className="quiet icon-label paper-bibtex-btn" title="导出当前列表为 BibTeX (.bib)"
             onClick={exportVisibleBibtex}>
-            <Icon name="bibtex" />导出 BibTeX
+            <Icon name="bibtex" /><span>导出 BibTeX</span>
           </button>}
-          <button className="primary icon-label" disabled={importing} onClick={() => void importFiles()}>
-            <Icon name="import" />{importing ? '正在导入…' : '导入 PDF'}
+          <button type="button" className="primary icon-label" disabled={importing} onClick={() => void importFiles()}>
+            <Icon name="import" /><span>{importing ? '导入中…' : '导入 PDF'}</span>
           </button>
         </>}
       </div>
     </header>
+
+    {evidenceClaim && <div className="paper-evidence-banner" role="status">
+      <Icon name="shield" />
+      <span className="paper-evidence-label">待证结论</span>
+      <p className="paper-evidence-claim">{evidenceClaim.text}</p>
+      <span className="paper-evidence-hint">打开本地 PDF 并划选原文即可绑定证据</span>
+    </div>}
 
     <div className="paper-search-page" hidden={tab !== 'search'}>
       <PaperSearch openPaper={openFromSearch} existingPapers={papers} />
@@ -447,22 +461,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
 
           <section className="paper-library-center">
             <div className="paper-library-toolbar">
-              <button type="button" className="quiet desktop-side-toggle icon-label"
-                aria-pressed={sidebarCollapsed}
-                title={sidebarCollapsed ? '展开左侧分类栏 ([)' : '收起左侧分类栏 ([)'}
-                aria-label={sidebarCollapsed ? '展开左侧分类栏' : '收起左侧分类栏'}
-                onClick={toggleLibrarySidebar}>
-                <Icon name="sidebar" /><span>{sidebarCollapsed ? '展开分类' : '收起分类'}</span>
-              </button>
-              <button type="button" className="quiet compact-paper-filter icon-label" aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen(value => !value)}>
-                <Icon name="filter" />{filtersOpen ? '收起分类' : '分类'}
-              </button>
-
               <label className="paper-filter search-input-box">
                 <span className="visually-hidden">筛选论文</span><Icon name="search" />
                 <input value={query} onChange={event => setQuery(event.target.value)}
                   placeholder="按题名、作者、期刊/会议、摘要或 DOI 筛选…" />
+                {query && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
+                  onClick={() => setQuery('')}><Icon name="close" /></button>}
               </label>
 
               <div className="chip-filter-bar paper-quick-chips" role="group" aria-label="馆藏类型快筛">
@@ -486,6 +490,13 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
               </label>
 
               <span className="pill-counter">{visible.length} / {papers.length}</span>
+
+              {paper && <button type="button" className="quiet icon-label paper-detail-toggle"
+                aria-pressed={!detailCollapsed}
+                title={detailCollapsed ? '展开右侧文献详情 (])' : '收起右侧文献详情 (])'}
+                onClick={toggleDetailPanel}>
+                <Icon name="split" /><span>{detailCollapsed ? '展开详情' : '收起详情'}</span>
+              </button>}
             </div>
 
             {visible.length ? <>
@@ -522,7 +533,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
 
           {showDetail && <PaperDetailPanel paper={paper} categories={categories} use={use}
             hasEasyScholar={ratingConfig.hasEasyScholar} inCompare={compareIds.includes(paper.id)}
-            onToggleCompare={() => toggleCompare(paper.id)} onClose={() => toggleDetailPanel()}
+            onToggleCompare={() => toggleCompare(paper.id)} onClose={() => setSelectedId('')}
             onRead={openReading} onRate={rate} onFavorite={favorite} onReadStatus={readStatus}
             onAssign={assign} onApplySuggestions={applySuggestions} onJournal={journal}
             onReload={async () => setPapers(await api.listPapers())} />}
@@ -545,14 +556,62 @@ function CategoryChips({ paper, categories }) {
 
 function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus }) {
   const readKey = paper.read_status || 'unread';
-  return <div className={shelf ? 'paper-row paper-folio-card' : 'paper-row'} data-active={active || undefined} draggable
+  const favoriteBtn = <button type="button" className="row-favorite" aria-pressed={Boolean(paper.favorite)}
+    aria-label={paper.favorite ? '取消星标' : '加星标'}
+    onClick={event => { event.stopPropagation(); onFavorite(paper.id, !paper.favorite); }}>
+    <Icon name="star" />
+  </button>;
+  const statusCluster = <div className="row-status-cluster">
+    <button type="button" className="read-cycle-pill" data-read={readKey}
+      title="点击切换阅读状态（未读 → 在读 → 已读）"
+      onClick={event => { event.stopPropagation(); onReadStatus(paper.id, nextReadState[readKey] || 'reading'); }}>
+      {readLabels[readKey] || '未读'}
+    </button>
+    <span className="row-status" data-status={paper.status}>{labels[paper.status]}</span>
+  </div>;
+  const actionsCluster = <div className="row-actions-cluster">
+    <PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} />
+    <button type="button" className="quiet row-compare-cta" aria-pressed={inCompare}
+      title={inCompare ? '移出跨篇对比' : '加入跨篇对比'}
+      onClick={event => { event.stopPropagation(); onToggleCompare?.(); }}>
+      {inCompare ? '已入对比' : '对比'}
+    </button>
+    <button type="button" className="quiet row-read-cta icon-label" title="打开沉浸研读台"
+      onClick={event => { event.stopPropagation(); onOpen(); }}>
+      <Icon name="book" />研读
+    </button>
+  </div>;
+
+  if (shelf) {
+    return <article className="paper-row paper-folio-card" data-active={active || undefined} draggable
+      onDragStart={event => event.dataTransfer.setData('text/paper-id', paper.id)}
+      onClick={onSelect} onDoubleClick={onOpen}>
+      <div className="paper-folio-top">
+        {favoriteBtn}
+        {statusCluster}
+      </div>
+      <div className="row-main">
+        <div className="row-title-line">
+          <button type="button" className="row-title" onClick={event => { event.stopPropagation(); onSelect(); }}>
+            {paper.title}
+          </button>
+        </div>
+        <p className="row-byline">{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || paper.filename || '未填写作者与出处'}</p>
+        {paper.abstract && <p className="row-abstract-snippet">{paper.abstract}</p>}
+        <div className="row-badges-line">
+          <CategoryChips paper={paper} categories={categories} />
+          {paper.page_count > 0 && <span className="mini-tag">{paper.page_count} 页</span>}
+          {paper.arxiv_id && <span className="mini-tag">arXiv</span>}
+        </div>
+      </div>
+      <div className="row-right">{actionsCluster}</div>
+    </article>;
+  }
+
+  return <div className="paper-row" data-active={active || undefined} draggable
     onDragStart={event => event.dataTransfer.setData('text/paper-id', paper.id)}
     onClick={onSelect} onDoubleClick={onOpen}>
-    <button type="button" className="row-favorite" aria-pressed={Boolean(paper.favorite)}
-      aria-label={paper.favorite ? '取消星标' : '加星标'}
-      onClick={event => { event.stopPropagation(); onFavorite(paper.id, !paper.favorite); }}>
-      <Icon name="star" />
-    </button>
+    {favoriteBtn}
 
     <div className="row-main">
       <div className="row-title-line">
@@ -561,7 +620,6 @@ function PaperRow({ paper, categories, shelf = false, active, inCompare = false,
         </button>
       </div>
       <p className="row-byline">{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || paper.filename || '未填写作者与出处'}</p>
-      {shelf && paper.abstract && <p className="row-abstract-snippet">{paper.abstract}</p>}
       <div className="row-badges-line">
         <CategoryChips paper={paper} categories={categories} />
         {paper.page_count > 0 && <span className="mini-tag">{paper.page_count} 页</span>}
@@ -570,26 +628,8 @@ function PaperRow({ paper, categories, shelf = false, active, inCompare = false,
     </div>
 
     <div className="row-right">
-      <div className="row-status-cluster">
-        <button type="button" className="read-cycle-pill" data-read={readKey}
-          title="点击切换阅读状态（未读 → 在读 → 已读）"
-          onClick={event => { event.stopPropagation(); onReadStatus(paper.id, nextReadState[readKey] || 'reading'); }}>
-          {readLabels[readKey] || '未读'}
-        </button>
-        <span className="row-status" data-status={paper.status}>{labels[paper.status]}</span>
-      </div>
-      <div className="row-actions-cluster">
-        <PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} />
-        <button type="button" className="quiet row-compare-cta" aria-pressed={inCompare}
-          title={inCompare ? '移出跨篇对比' : '加入跨篇对比'}
-          onClick={event => { event.stopPropagation(); onToggleCompare?.(); }}>
-          {inCompare ? '已入对比' : '对比'}
-        </button>
-        <button type="button" className="quiet row-read-cta icon-label" title="打开沉浸研读台"
-          onClick={event => { event.stopPropagation(); onOpen(); }}>
-          <Icon name="book" />研读
-        </button>
-      </div>
+      {statusCluster}
+      {actionsCluster}
     </div>
   </div>;
 }
@@ -617,7 +657,7 @@ function PaperTable({ rows, categories, sort, changeSort, active, onSelect, onOp
           aria-pressed={Boolean(paper.favorite)} onClick={event => { event.stopPropagation(); onFavorite(paper.id, !paper.favorite); }}>
           <Icon name="star" /></button></td>
         <td><span className="table-title">{paper.title}</span><CategoryChips paper={paper} categories={categories} /></td>
-        <td>{paper.year || '—'}</td>
+        <td className="table-year">{paper.year || '—'}</td>
         <td className="table-venue">{paper.venue || '—'}</td>
         <td>
           <button type="button" className="read-cycle-pill" data-read={readKey}

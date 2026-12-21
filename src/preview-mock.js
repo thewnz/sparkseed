@@ -414,6 +414,20 @@ window.recorder = {
   },
   readPdfAsset: async () => new Uint8Array(0),
   getPaperPage: async (id, page) => ({ page, text: 'We study small sample estimation for time series. The estimator is consistent under mild assumptions.\n\nWe compare stratified and simple random sampling. Koopman operators provide a linear representation.' }),
+  listPaperTranslations: async () => ({
+    translations: {
+      1: '本文系统研究了时间序列场景下的小样本估计问题。在温和正则假设下，所提出的估计量具有一致性与有限样本稳定性。\n\n我们进一步对比了分层抽样与简单随机抽样在不同样本规模下的方差特性，并利用 Koopman 算子构造了非线性动力系统的线性表示框架。',
+    },
+    blocks: {},
+  }),
+  translatePaperBlock: async input => {
+    await wait();
+    const src = String(input?.source || '');
+    if (/stratified|koopman/i.test(src)) {
+      return '我们系统对比了分层抽样与简单随机抽样在类别不平衡与小样本条件下的方差差异；借助 Koopman 算子，可将非线性动力演化映射为线性算子表示以辅助谱分析。';
+    }
+    return '本文聚焦小样本时间序列估计问题，在温和条件下证明了估计量的一致性，并给出了具有明确覆盖率的置信区间刻画。';
+  },
   translatePaper: async input => {
     const key = `${input?.id || 'p'}:${input?.page || 1}`;
     if (input?.lookup) return translatedPages.get(key) || null;

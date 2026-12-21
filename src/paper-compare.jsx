@@ -108,7 +108,10 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   return <div className="paper-compare-page">
     <aside className="compare-picker" aria-label="选择对比论文">
       <div className="compare-picker-head">
-        <h2>挑选 2–4 篇文献 ({selected.length}/4)</h2>
+        <div className="compare-picker-title">
+          <h2>挑选文献</h2>
+          <span className="pill-counter">{selected.length} / 4</span>
+        </div>
         <div className="inline-actions">
           {selected.length === 0 && papers.length >= 2 && <button type="button" className="quiet"
             onClick={() => setSelected(papers.slice(0, Math.min(3, papers.length)).map(p => p.id))}>选前 {Math.min(3, papers.length)} 篇</button>}
@@ -119,6 +122,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
       <label className="paper-filter search-input-box">
         <span className="visually-hidden">筛选论文</span><Icon name="search" />
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder="筛选馆藏文献…" />
+        {query && <button type="button" className="quiet search-clear-btn" aria-label="清除筛选"
+          onClick={() => setQuery('')}><Icon name="close" /></button>}
       </label>
 
       <div className="compare-picks">
@@ -193,7 +198,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
                   <button type="button" className="compare-paper-title" onClick={() => onOpen?.(paper.id)}>
                     {paper.title}
                   </button>
-                  <span>{paper.year || '—'}</span>
+                  <span className="compare-paper-year">{paper.year || '—'}</span>
                 </th>)}
               </tr></thead>
               <tbody>

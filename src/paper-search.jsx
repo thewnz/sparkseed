@@ -43,8 +43,8 @@ function Result({ item, existing, open, importing, toggle, collect, openExisting
         </p>
         <div className="search-result-tags">
           {(item.sources || [item.source]).map(name => <span className="source-chip" key={name}>{name}</span>)}
-          {item.openAccess && <span className="source-chip" data-open="true">开放获取 PDF</span>}
-          {existing && <span className="source-chip" data-open="true">已在库中</span>}
+          {item.openAccess && <span className="source-chip" data-badge="oa">开放获取 PDF</span>}
+          {existing && <span className="source-chip" data-badge="saved">已收录</span>}
           {item.citationCount > 0 && <span className="search-cites">被引 {item.citationCount}</span>}
         </div>
       </div>
@@ -53,17 +53,17 @@ function Result({ item, existing, open, importing, toggle, collect, openExisting
           onClick={() => openLink(item.url)}><Icon name="external" />原文</button>}
         {existing ? <button className="quiet icon-label" type="button" onClick={() => openExisting(existing)}>
           <Icon name="book" />打开研读
-        </button> : <button className="primary icon-label" type="button" disabled={Boolean(importing)} onClick={() => collect(item)}>
-          <Icon name="import" />{importing === item.id ? '正在收录…' : item.pdfUrl ? '收录 PDF' : '收入题录'}
+        </button> : <button className="search-collect-btn icon-label" type="button" disabled={Boolean(importing)} onClick={() => collect(item)}>
+          <Icon name="import" />{importing === item.id ? '正在收录…' : item.pdfUrl ? '收录 PDF' : '收入文献库'}
         </button>}
       </div>
     </div>
 
     {open && <div className="search-result-detail">
-      {item.abstract ? <p>{item.abstract}</p> : <p className="muted">这个来源没有提供摘要预览。</p>}
+      {item.abstract ? <p className="search-result-abstract">{item.abstract}</p> : <p className="muted">这个来源没有提供摘要预览。</p>}
       <dl>
-        {item.doi && <div><dt>DOI</dt><dd>{item.doi}</dd></div>}
-        {item.arxiv && <div><dt>arXiv</dt><dd>{item.arxiv}</dd></div>}
+        {item.doi && <div><dt>DOI</dt><dd className="meta-mono-value">{item.doi}</dd></div>}
+        {item.arxiv && <div><dt>arXiv</dt><dd className="meta-mono-value">{item.arxiv}</dd></div>}
         {item.venue && <div><dt>出处</dt><dd>{item.venue}</dd></div>}
       </dl>
       <div className="inline-actions">
@@ -215,6 +215,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           <label className="visually-hidden" htmlFor="paper-search-query">检索词</label>
           <input id="paper-search-query" ref={input} value={query} maxLength={300}
             placeholder="输入英文/中文研究主题、论文题名、作者或 DOI…" onChange={event => setQuery(event.target.value)} />
+          {query && <button type="button" className="quiet search-clear-btn" aria-label="清除检索词"
+            onClick={() => { setQuery(''); input.current?.focus(); }}><Icon name="close" /></button>}
         </div>
         {busy ? <button type="button" onClick={cancel}>停止检索</button>
           : <button className="primary icon-label" type="submit" disabled={!query.trim()}>
@@ -226,6 +228,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         <span className="muted">近期：</span>
         {history.map(term => <button key={term} type="button" className="filter-pill"
           onClick={() => void search(null, term)}>{term}</button>)}
+        <button type="button" className="quiet search-history-clear" onClick={() => {
+          setHistory([]);
+          try { localStorage.removeItem(HISTORY_KEY); } catch { /* ignore */ }
+        }}>清空</button>
       </div>}
 
       <div className="source-toggles-row">
@@ -267,7 +273,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     </p>}
 
     {results.length > 0 && <div className="search-results-toolbar">
-      <span className="muted">共去重合并 {displayedResults.length} / {results.length} 条文献</span>
+      <span className="muted tabular-val">共去重合并 {displayedResults.length} / {results.length} 条文献</span>
       <div className="inline-actions">
         <button type="button" className="filter-pill" aria-pressed={onlyOa} onClick={() => setOnlyOa(v => !v)}>
           仅看开放 PDF

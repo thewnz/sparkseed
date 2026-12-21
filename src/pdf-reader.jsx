@@ -6,10 +6,10 @@ import './pdf-text-layer.css';
 
 const api = window.recorder;
 const highlightSwatches = [
-  { color: '#facc15', label: '明黄高亮' },
-  { color: '#4ade80', label: '青绿高亮' },
-  { color: '#60a5fa', label: '天蓝高亮' },
-  { color: '#f472b6', label: '柔粉高亮' },
+  { color: '#e6b93d', label: '明黄高亮' },
+  { color: '#4ea87b', label: '青绿高亮' },
+  { color: '#5a96d6', label: '天蓝高亮' },
+  { color: '#cf78a4', label: '柔粉高亮' },
 ];
 
 class LocalPdfResources {
@@ -232,7 +232,7 @@ export function PdfPage({
   const programmaticScroll = useRef(false);
   const scrollReportTimer = useRef(null);
   const totalPages = pdf?.numPages || 0;
-  const renderWidth = Math.max(220, width - 32);
+  const renderWidth = Math.max(200, width - 48);
   const evidenceLocated = Boolean(evidenceLink?.sameSource && evidenceLink.rects?.length);
 
   useEffect(() => {

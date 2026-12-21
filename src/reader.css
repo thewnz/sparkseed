@@ -13,6 +13,7 @@
   width: 100%;
   height: 100%;
   overflow: auto;
+  overscroll-behavior: contain;
   display: block;
 }
 
@@ -20,11 +21,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   min-width: 100%;
   width: fit-content;
   margin-inline: auto;
-  padding: 12px 14px 76px;
+  padding: 14px 16px 80px;
 }
 
 .pdf-page-stack[data-fit="true"] {
@@ -35,15 +36,15 @@
   position: relative;
   margin-inline: auto;
   background: #ffffff;
-  border-radius: 6px;
-  box-shadow: 0 8px 28px rgba(15, 20, 38, 0.11), 0 0 0 1px rgba(15, 20, 38, 0.08);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--line);
 }
 
 .pdf-sheet canvas {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .pdf-annotation-layer {
@@ -57,23 +58,23 @@
   position: absolute;
   border-radius: 2px;
   pointer-events: none;
-  background: color-mix(in srgb, var(--annotation-color, #f2c94c) 42%, transparent);
+  background: color-mix(in srgb, var(--annotation-color, #e6b93d) 36%, transparent);
 }
 
 .pdf-annotation-mark[data-kind="underline"] {
   background: transparent;
   border-radius: 0;
-  border-bottom: 2px solid var(--annotation-color, #4a90d9);
+  border-bottom: 2px solid var(--annotation-color, #5a96d6);
 }
 
 .pdf-annotation-mark[data-kind="note"] {
-  background: color-mix(in srgb, var(--annotation-color, #7bbf8a) 26%, transparent);
-  border-bottom: 2px dashed var(--annotation-color, #7bbf8a);
+  background: color-mix(in srgb, var(--annotation-color, #4ea87b) 24%, transparent);
+  border-bottom: 2px dashed var(--annotation-color, #4ea87b);
 }
 
 .pdf-annotation-mark[data-kind="question"] {
-  background: color-mix(in srgb, var(--annotation-color, #b07bd9) 24%, transparent);
-  border-bottom: 2px dotted var(--annotation-color, #b07bd9);
+  background: color-mix(in srgb, var(--annotation-color, #a57bc9) 24%, transparent);
+  border-bottom: 2px dotted var(--annotation-color, #a57bc9);
 }
 
 .pdf-annotation-mark[data-active="true"] {
@@ -88,30 +89,37 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 2px;
-  max-width: 360px;
+  max-width: 392px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--edge);
-  background: var(--paper);
-  box-shadow: 0 12px 32px #0d11222e;
+  background: var(--glass-modal);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  box-shadow: var(--shadow-md);
 }
 
 .pdf-selection-tools button {
   min-height: 27px;
   padding: 3px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
+  color: var(--ink);
   font-size: 0.76rem;
-  font-weight: 550;
+  font-weight: 540;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.pdf-selection-tools button:hover:not(:disabled) {
-  background: var(--wash);
-  color: var(--accent);
+@media (hover: hover) {
+  .pdf-selection-tools button:hover:not(:disabled) {
+    background: var(--wash);
+    color: var(--accent);
+  }
 }
 
-.pdf-loading, .pdf-loading-inline {
+.pdf-loading,
+.pdf-loading-inline {
   padding: 18px;
   font-size: 0.84rem;
   text-align: center;
@@ -136,7 +144,7 @@
   padding: 4px 7px;
   text-align: left;
   font-size: 0.8rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 /* Annotations Panel */
@@ -149,7 +157,7 @@
 .annotation-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .annotation-subbar {
@@ -168,6 +176,7 @@
   padding: 3px 8px;
   font-size: 0.75rem;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .annotation-list {
@@ -178,22 +187,24 @@
 
 .annotation-card {
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 10px;
-  padding: 9px 11px;
+  border-left: 2.5px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
   background: var(--paper);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.annotation-card[data-kind="highlight"] { border-left-color: #eab308; }
-.annotation-card[data-kind="underline"] { border-left-color: #3b82f6; }
-.annotation-card[data-kind="note"] { border-left-color: #22a06b; }
-.annotation-card[data-kind="question"] { border-left-color: #9333ea; }
+.annotation-card[data-kind="highlight"] { border-left-color: var(--warn); }
+.annotation-card[data-kind="underline"] { border-left-color: var(--info); }
+.annotation-card[data-kind="note"] { border-left-color: var(--ok); }
+.annotation-card[data-kind="question"] { border-left-color: var(--accent); }
 
 .annotation-card[data-active] {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .annotation-card-head {
@@ -211,17 +222,17 @@
   min-height: 0;
   border: 0;
   background: transparent;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
 .annotation-kind {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   background: var(--wash);
   color: var(--accent);
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 0.72rem;
+  font-weight: 580;
 }
 
 .annotation-actions {
@@ -235,16 +246,18 @@
   min-height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted);
   display: grid;
   place-items: center;
 }
 
-.annotation-actions button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .annotation-actions button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 
 .annotation-actions svg {
@@ -254,30 +267,36 @@
 
 .annotation-card blockquote {
   margin: 0;
-  padding: 6px 9px;
-  border-radius: 6px;
-  background: var(--canvas);
-  font-size: 0.81rem;
-  line-height: 1.6;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-family: var(--typeface);
+  font-size: 0.83rem;
+  line-height: 1.64;
+  color: var(--ink-secondary);
   cursor: pointer;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .annotation-note {
-  font-size: 0.84rem;
-  line-height: 1.7;
+  font-family: var(--typeface);
+  font-size: 0.85rem;
+  line-height: 1.68;
+  color: var(--ink);
   cursor: pointer;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .annotation-add-note {
   align-self: flex-start;
   min-height: 24px;
-  padding: 1px 7px;
+  padding: 2px 7px;
   border: 0;
   background: transparent;
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: var(--accent);
 }
 
@@ -297,19 +316,23 @@
 
 .paper-note-panel .rich-toolbar {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
   padding: 5px 8px;
 }
 
 .paper-note-editor {
-  min-height: 240px;
+  min-height: 260px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
   background: var(--paper);
+  font-family: var(--typeface);
   font-size: 0.92rem;
-  line-height: 1.85;
+  line-height: 1.78;
+  color: var(--ink);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .paper-note-editor:focus {
