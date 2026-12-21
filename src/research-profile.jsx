@@ -318,20 +318,36 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   const draft = drafts[section];
   const limit = researchLimits[section];
 
-  const [memorySummary, setMemorySummary] = useState({ active: 0, total: 0 });
+  const [memoryTab, setMemoryTab] = useState('doc');
+  const [memorySummary, setMemorySummary] = useState({ active: 0, total: 0, pending: 0 });
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      api.getResearchProfile(),
-      api.listMemoryEntries?.().catch(() => []) || Promise.resolve([]),
-    ]).then(([value, rows]) => {
-      if (!active) return;
-      setProfile(value);
-      const list = Array.isArray(rows) ? rows : [];
-      setMemorySummary({ active: list.filter(item => item.status === 'active').length, total: list.length });
-    }, error => { if (active) setError(errorText(error)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    let live = true;
+    let version = 0;
+    async function reload() {
+      const request = ++version;
+      try {
+        const [value, rows, suggestions] = await Promise.all([
+          api.getResearchProfile(),
+          api.listMemoryEntries?.().catch(() => []) ?? [],
+          api.listMemorySummaries?.().catch(() => []) ?? [],
+        ]);
+        if (!live || request !== version) return;
+        setProfile(value);
+        setMemorySummary({
+          active: rows.filter(item => item.status === 'active').length,
+          total: rows.length,
+          pending: suggestions.filter(item => item.status === 'pending').length,
+        });
+      } catch (error) {
+        if (live && request === version) setError(errorText(error));
+      } finally {
+        if (live && request === version) setLoading(false);
+      }
+    }
+    const stopMemory = api.onMemoryChanged?.(reload);
+    const stopWork = api.onResearchWorkChanged?.(reload);
+    void reload();
+    return () => { live = false; stopMemory?.(); stopWork?.(); };
   }, []);
 
   useEffect(() => {
@@ -366,6 +382,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   }
 
   function openModule(id) {
+    setMemoryTab('doc');
     setSection(id);
     setError('');
     setNotice('');
@@ -385,6 +402,11 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
       <h2>研究记忆库</h2>
       <p className="muted">集中管理 Agent 行为准则（Soul）与长期研究背景（Memory），支持按条目溯源、置顶与撤回。</p>
     </div>
+    <div className="research-profile-pulse">
+      <span>生效记忆 <strong>{memorySummary.active}</strong> / {memorySummary.total} 条</span>
+      <span data-pending={memorySummary.pending > 0}>待审建议 <strong>{memorySummary.pending}</strong> 条</span>
+      <span>准则版本 <strong>{profile?.soul?.history?.length ? `v${profile.soul.history.length + 1}` : '默认准则'}</strong></span>
+    </div>
     <nav className="research-modules" aria-label="研究记忆模块">
       {Object.entries(modules).map(([id, item]) => {
         const doc = profile?.[id];
@@ -394,41 +416,54 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
           : (doc?.history?.length ? `已修订 ${doc.history.length} 版` : '默认准则生效中');
         return <button key={id} className="research-module research-module-rich" data-module={id}
           ref={element => { cards.current[id] = element; }} type="button" disabled={loading || !profile} onClick={() => openModule(id)}>
-          <div className="research-module-top">
+          <span className="research-module-top">
             <span className="research-symbol"><Icon name={item.icon} /></span>
             <span className="research-module-title"><strong>{item.title}</strong><span>{item.label}</span></span>
-            <span className="academic-progress-pill">{badge}</span>
-            <span className="research-open"><Icon name="forward" /></span>
-          </div>
-          <p className="research-module-desc">{preview ? (preview + ((doc?.text || '').trim().length > 76 ? '…' : '')) : item.description}</p>
+            <span className="research-module-badge">{badge}</span>
+          </span>
+          <span className="research-module-desc">{preview ? (preview + ((doc?.text || '').trim().length > 76 ? '…' : '')) : item.description}</span>
           <span className="research-module-foot">
             <span>{formatDate(doc?.savedAt)}</span>
-            <span>点击进入管理 →</span>
+            <span>{id === 'soul' ? '管理准则 →' : '管理记忆 →'}</span>
           </span>
         </button>;
       })}
     </nav>
+    <p className="research-profile-note"><Icon name="notice" />仅在相关任务中按需注入已启用的记忆条目，未确认的 AI 推断不会自动生效。</p>
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 
   return <section className="research-settings research-editor-screen" aria-label={meta.title + ' 编辑页'} key={section}>
-    <header className="research-editor-title">
+    <header className="research-editor-title" data-module={section}>
       <span className="research-symbol"><Icon name={meta.icon} /></span>
-      <h2>{meta.title}</h2>
+      <div><h2>{meta.title}</h2><span className="muted">{meta.label}</span></div>
       <button className="quiet icon-label" disabled={saving} onClick={() => {
         returnFocus.current = section;
         setSection('');
         setError('');
       }}><Icon name="back" />返回研究记忆</button>
     </header>
-    {section === 'memory' && <><AgentSummaries openIdea={openIdea} /><LearnedProfile openIdea={openIdea} /><MemoryEntries openIdea={openIdea} /></>}
-    {section === 'memory' && (direction
+    {section === 'memory' && <div className="segmented-pills memory-subtabs" role="group" aria-label="研究记忆内容">
+      <button type="button" aria-pressed={memoryTab === 'doc'} onClick={() => setMemoryTab('doc')}>核心背景文档</button>
+      <button type="button" aria-pressed={memoryTab === 'entries'} onClick={() => setMemoryTab('entries')}>
+        记忆条目<span className="task-count">{memorySummary.active}</span>
+      </button>
+      <button type="button" aria-pressed={memoryTab === 'suggestions'} onClick={() => setMemoryTab('suggestions')}>
+        Agent 建议与画像{memorySummary.pending > 0 && <span className="task-count">{memorySummary.pending}</span>}
+      </button>
+    </div>}
+    {section === 'memory' && memoryTab === 'entries' && <MemoryEntries openIdea={openIdea} />}
+    {section === 'memory' && memoryTab === 'suggestions' && <>
+      <AgentSummaries openIdea={openIdea} />
+      <LearnedProfile openIdea={openIdea} />
+    </>}
+    {section === 'memory' && memoryTab === 'doc' && (direction
       ? <DirectionBuilder close={() => setDirection(false)} apply={text => {
         edit([draft?.text.trim() || document?.text.trim(), text].filter(Boolean).join('\n\n').slice(0, limit));
         setDirection(false);
       }} />
       : <button className="quiet icon-label" type="button" onClick={() => setDirection(true)}><Icon name="compose" />用选项补充研究方向</button>)}
-    {document && <form className="research-document" onSubmit={save}>
+    {memoryTab === 'doc' && document && <form className="research-document" onSubmit={save}>
       <header className="research-document-header">
         <div><h3>{meta.label}</h3><p>{meta.description}</p></div>
         {!draft && <button className="icon-label" type="button" onClick={() => requestEdit()}><Icon name="compose" />编辑</button>}
@@ -467,7 +502,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
       setPendingSection('');
       edit(nextText);
     }} />}
-    {document?.history?.length > 0 && <details className="research-history">
+    {memoryTab === 'doc' && document?.history?.length > 0 && <details className="research-history">
       <summary><Icon name="history" />版本历史 <span>{document.history.length}</span></summary>
       {document.history.map(version => <div className="research-version" key={version.revision}>
         <div><span>{formatDate(version.savedAt)}{version.origin && ' · 来自已确认的讨论建议'}</span><p>{version.text || '空白内容'}</p>

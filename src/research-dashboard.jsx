@@ -3,8 +3,13 @@ import { ideaDates, ideaTitle } from './idea-text.mjs';
 import { workKinds, workStages, workStates } from './research-work.jsx';
 import { workStageGroup, workStageLabel } from '../desktop/work-stage.mjs';
 import { mandateLabel, policyNoticeText } from './work-labels.mjs';
-import { Icon } from './icons.jsx';
+import { Icon as SharedIcon } from './icons.jsx';
 import { ResearchTaskDelete } from './research-task-delete.jsx';
+
+function Icon({ name }) {
+  const glyph = name === 'tasks' ? 'queue' : name === 'papers' ? 'document' : name;
+  return <SharedIcon name={glyph} />;
+}
 
 const groups = [
   { id: 'attention', label: '待你处理', empty: '当前没有需要你拍板或确认的研究任务。' },
@@ -45,12 +50,6 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
   const [notice, setNotice] = useState('');
   const [health, setHealth] = useState(null);
   const filters = useRef(null);
-
-  useEffect(() => {
-    let live = true;
-    void window.recorder.workHealth?.().then(value => { if (live) setHealth(value); }, () => {});
-    return () => { live = false; };
-  }, []);
 
   const problems = health?.effects?.filter(row => row.state === 'error') || [];
 
@@ -111,43 +110,38 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
     });
   }, [available, filter, kindFilter, query, byId]);
 
-  return <section className="library-page research-dashboard mission-control-page">
-    <header className="library-toolbar">
-      <div className="page-heading">
-        <div>
-          <div className="academic-heading-row">
-            <h1>多角色后台任务</h1>
-            <span className="academic-progress-pill">
-              待确认 {counts.attention} · 运行中 {counts.active} · 已完成 {counts.ready}
-            </span>
-            <span className={`academic-progress-pill ${problems.length ? 'error' : ''}`}>
-              {problems.length ? `队列异常 (${problems.length})` : '守护正常'}
-            </span>
-          </div>
-          <p>智能路由分配文献初查、深度查证与跨轮整理，关键节点暂停等待你拍板</p>
-        </div>
-      </div>
-    </header>
+  const initialCount = available?.filter(row => row.kind === 'initial').length || 0;
+  const deepCount = available?.filter(row => row.kind === 'deep').length || 0;
+  const synthesisCount = available?.filter(row => row.kind === 'synthesis').length || 0;
+  const isActive = kind => available?.some(row => row.kind === kind && groupOf(row) === 'active');
+  const initialActive = isActive('initial');
+  const deepActive = isActive('deep');
+  const workers = [
+    { id: 'router', tone: 'cobalt', icon: 'radar', title: '调度总览', count: counts.all,
+      meta: counts.attention ? `${counts.attention} 项待拍板` : '自动路由中', active: counts.active > 0 || counts.attention > 0 },
+    { id: 'initial', tone: 'teal', icon: 'search', title: '文献初查', count: initialCount,
+      meta: initialActive ? '检索进行中' : '快速摸底', active: initialActive },
+    { id: 'deep', tone: 'indigo', icon: 'papers', title: '深度查证', count: deepCount,
+      meta: deepActive ? '核验进行中' : '正文精读', active: deepActive },
+    { id: 'synthesis', tone: 'emerald', icon: 'stars', title: '跨轮整理', count: synthesisCount,
+      meta: problems.length ? `异常 ${problems.length}` : '关联与记忆', active: isActive('synthesis') },
+  ];
+  function resetFilters() {
+    setFilter('all');
+    setKindFilter('all');
+    setQuery('');
+  }
 
-    <div className="superagent-workers-strip" aria-label="多角色协同任务状态">
-      {[
-        { id: 'router', tone: 'cobalt', title: '调度路由 · 规划', meta: counts.attention ? `${counts.attention} 项待拍板` : '自动路由中', active: counts.active > 0 || counts.attention > 0 },
-        { id: 'initial', tone: 'teal', title: '文献初查 · 检索', meta: `${available?.filter(r => r.kind === 'initial').length || 0} 项任务`, active: available?.some(r => r.kind === 'initial' && groupOf(r) === 'active') },
-        { id: 'deep', tone: 'indigo', title: '深度查证 · 核验', meta: `${available?.filter(r => r.kind === 'deep').length || 0} 项任务`, active: available?.some(r => r.kind === 'deep' && groupOf(r) === 'active') },
-        { id: 'synthesis', tone: 'emerald', title: '跨轮守护 · 整理', meta: problems.length ? `异常 ${problems.length}` : `${available?.filter(r => r.kind === 'synthesis').length || 0} 项整理`, active: !problems.length },
-      ].map(worker => <button key={worker.id} type="button" className="superagent-worker-card"
-        data-tone={worker.tone} data-active={worker.active || undefined}
-        aria-pressed={worker.id === 'router' ? kindFilter === 'all' : kindFilter === worker.id}
-        onClick={() => setKindFilter(worker.id === 'router' ? 'all' : (kindFilter === worker.id ? 'all' : worker.id))}>
-        <span className="worker-card-head">
-          <i className="worker-dot" aria-hidden="true" />
-          <strong>{worker.title}</strong>
+  return <section className="research-dashboard mission-control-page">
+    <header className="dashboard-command-bar">
+      <div className="dashboard-brand">
+        <span className="dashboard-brand-icon"><Icon name="tasks" /></span>
+        <h1>后台任务</h1>
+        <span className="dashboard-health-pill" data-state={problems.length ? 'error' : 'ok'}>
+          <i className="health-dot" aria-hidden="true" />
+          {problems.length ? `队列异常 (${problems.length})` : '守护正常'}
         </span>
-        <small>{worker.meta}</small>
-      </button>)}
-    </div>
-
-    <div className="dashboard-control-bar">
+      </div>
       <div className="library-views segmented-pills" role="group" aria-label="研究任务状态" ref={filters}>
         {groups.map(item => <button type="button" className="quiet" key={item.id} aria-pressed={filter === item.id}
           onClick={() => { setFilter(item.id); setNotice(''); }}>
@@ -155,92 +149,105 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
           {available && <span className="task-count">{counts[item.id]}</span>}
         </button>)}
       </div>
+    </header>
 
-      <div className="chip-filter-bar" role="group" aria-label="按任务类型筛选">
-        {[
-          ['all', '全部类型'],
-          ['initial', '文献初查'],
-          ['deep', '文献深查'],
-          ['synthesis', '研究整理'],
-        ].map(([id, label]) => <button key={id} type="button" className="filter-pill"
-          aria-pressed={kindFilter === id} onClick={() => setKindFilter(id)}>{label}</button>)}
+    <div className="dashboard-body">
+      <div className="superagent-workers-strip" role="group" aria-label="按任务类型筛选">
+        {workers.map(worker => <button key={worker.id} type="button" className="superagent-worker-card"
+          data-tone={worker.tone} data-active={worker.active || undefined}
+          aria-pressed={worker.id === 'router' ? kindFilter === 'all' : kindFilter === worker.id}
+          onClick={() => setKindFilter(worker.id === 'router' || kindFilter === worker.id ? 'all' : worker.id)}>
+          <span className="worker-icon-well"><Icon name={worker.icon} /></span>
+          <span>
+            <span className="worker-card-head"><strong>{worker.title}</strong><i className="worker-dot" aria-hidden="true" /></span>
+            <span className="worker-card-stats"><strong>{worker.count}</strong><small>{worker.meta}</small></span>
+          </span>
+        </button>)}
       </div>
 
-      <label className="search-input-box dashboard-search">
-        <Icon name="search" />
-        <input type="search" value={query} maxLength={120} placeholder="搜索关联想法或查证问题…"
-          aria-label="搜索研究任务" onChange={event => setQuery(event.target.value)} />
-      </label>
-    </div>
+      <div className="dashboard-findbar">
+        <div className="search-input-box dashboard-search">
+          <Icon name="search" />
+          <input type="search" value={query} maxLength={120} placeholder="搜索关联想法或查证问题…"
+            aria-label="搜索研究任务" onChange={event => setQuery(event.target.value)} />
+          {query && <button type="button" className="quiet" aria-label="清空任务搜索"
+            onClick={event => { event.currentTarget.previousElementSibling.focus(); setQuery(''); }}>×</button>}
+        </div>
+        <span className="library-result-count" role="status">显示 {visible?.length ?? 0} / {counts.all} 项任务</span>
+        {(filter !== 'all' || kindFilter !== 'all' || query.trim()) &&
+          <button type="button" className="quiet" onClick={resetFilters}>重置筛选</button>}
+      </div>
 
-    {error && <p className="error" role="alert">{error}</p>}
-    {problems.length > 0 && <p className="error" role="alert">
-      后台队列异常：{problems.map(row => row.kind + '（' + (row.error || '等待重试') + '）').join('；')}
-    </p>}
-    {notice && <p className="muted" role="status">{notice}</p>}
-    {rows === null && !error && <p role="status" className="muted">正在扫描任务雷达…</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {problems.length > 0 && <p className="error" role="alert">
+        后台队列异常：{problems.map(row => row.kind + '（' + (row.error || '等待重试') + '）').join('；')}
+      </p>}
+      {notice && <p className="muted" role="status">{notice}</p>}
+      {rows === null && !error && <p role="status" className="muted">正在扫描任务雷达…</p>}
 
-    {visible?.length === 0 && <div className="page-empty-state">
-      <Icon name="radar" />
-      <h2>{filter === 'attention' ? '当前没有待处理事项' : filter === 'active' ? '当前没有运行中的任务' : '暂无匹配的研究任务'}</h2>
-      <p className="muted">{group.empty}</p>
-    </div>}
+      {visible?.length === 0 && <div className="page-empty-state">
+        <Icon name="radar" />
+        <h2>{kindFilter !== 'all' || query.trim() ? '暂无匹配的研究任务' : filter === 'attention' ? '当前没有待处理事项' : filter === 'active' ? '当前没有运行中的任务' : '暂无匹配的研究任务'}</h2>
+        <p className="muted">{counts.all && (kindFilter !== 'all' || query.trim()) ? '请尝试其他关键词或任务类型。' : group.empty}</p>
+        {counts.all > 0 && <button type="button" className="quiet" onClick={resetFilters}>查看全部 {counts.all} 项任务</button>}
+      </div>}
 
-    <div className="dashboard-jobs-grid">
-      {visible?.map(row => <article className="work-job dashboard-job" key={row.id} data-stage-group={groupOf(row)}>
-        <header className="dashboard-job-head">
-          <div className="dashboard-job-title-wrap">
-            <span className="mini-tag accent">{workKinds[row.kind]}</span>
-            <h3>{ideaTitle(byId.get(row.idea_id))}</h3>
-          </div>
-          <div className="dashboard-job-badges">
-            {row.mandate && <span className="mini-tag">{mandateLabel(row.mandate)}</span>}
-            <span className="status-pill" data-status={row.status}>{stageText(row)}</span>
-          </div>
-        </header>
+      <div className="dashboard-jobs-grid" data-count={visible?.length || 0}>
+        {visible?.map(row => <article className="work-job dashboard-job" key={row.id} data-stage-group={groupOf(row)}>
+          <header className="dashboard-job-head">
+            <div className="dashboard-job-title-wrap">
+              <span className="mini-tag accent">{workKinds[row.kind]}</span>
+              <h3>{ideaTitle(byId.get(row.idea_id))}</h3>
+            </div>
+            <div className="dashboard-job-badges">
+              {row.mandate && <span className="mini-tag">{mandateLabel(row.mandate)}</span>}
+              <span className="status-pill" data-status={row.status}>{stageText(row)}</span>
+            </div>
+          </header>
 
-        <JobPipelineTrack job={row} />
+          <JobPipelineTrack job={row} />
 
-        {row.attention?.question && row.status === 'waiting' && <div className="job-attention-callout">
-          <Icon name="notice" />
-          <span>待你确认：{row.attention.question}</span>
-        </div>}
+          {row.attention?.question && row.status === 'waiting' && <div className="job-attention-callout">
+            <Icon name="notice" />
+            <span>待你确认：{row.attention.question}</span>
+          </div>}
 
-        {row.policyNotice && <p className="muted work-policy-notice" role="status">{policyNoticeText(row.policyNotice)}</p>}
-        {row.question && <p className="job-question-line"><strong>查证焦点：</strong>{row.question}</p>}
+          {row.policyNotice && <p className="muted work-policy-notice" role="status">{policyNoticeText(row.policyNotice)}</p>}
+          {row.question && <p className="job-question-line"><strong>查证焦点：</strong>{row.question}</p>}
 
-        {(row.summary || row.findings?.length > 0) && <details className="job-inline-preview">
-          <summary>展开结果摘要</summary>
-          {row.summary && <p>{row.summary}</p>}
-          {row.findings?.length > 0 && <ul>
-            {row.findings.slice(0, 4).map((item, idx) => <li key={idx}>{typeof item === 'string' ? item : item.claim || item.summary || item.title}</li>)}
-          </ul>}
-        </details>}
+          {(row.summary || row.findings?.length > 0) && <details className="job-inline-preview">
+            <summary>展开结果摘要</summary>
+            {row.summary && <p>{row.summary}</p>}
+            {row.findings?.length > 0 && <ul>
+              {row.findings.slice(0, 4).map((item, idx) => <li key={idx}>{typeof item === 'string' ? item : item.claim || item.summary || item.title}</li>)}
+            </ul>}
+          </details>}
 
-        <p className="muted dashboard-job-meta">
-          {[
-            entries.find(item => item.id === row.provider)?.label || row.provider || '未指定模型',
-            row.paper_count !== null && row.paper_count !== undefined && `已检索 ${row.paper_count} 篇文献`,
-          ].filter(Boolean).join(' · ')}
-          {' · '}
-          <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>
-        </p>
+          <p className="muted dashboard-job-meta">
+            {[
+              entries.find(item => item.id === row.provider)?.label || row.provider || '未指定模型',
+              row.paper_count !== null && row.paper_count !== undefined && `已检索 ${row.paper_count} 篇文献`,
+            ].filter(Boolean).join(' · ')}
+            {' · '}
+            <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>
+          </p>
 
-        {row.error && <p className="error">{row.error}</p>}
+          {row.error && <p className="error">{row.error}</p>}
 
-        <footer className="inline-actions dashboard-job-actions">
-          <button type="button" className={row.status === 'waiting' ? 'primary icon-label' : 'quiet icon-label'}
-            onClick={() => openJob({ ideaId: row.idea_id, jobId: row.id })}>
-            {row.status === 'waiting' ? '前往确认查证问题' : row.status === 'ready' ? '查看查证报告' : '打开对应思辨'}
-            <Icon name="forward" />
-          </button>
-          <ResearchTaskDelete job={row} title={workKinds[row.kind] + ' · ' + (row.question || ideaTitle(byId.get(row.idea_id)))}
-            onDeleted={() => {
-              setNotice('研究任务已删除。');
-              filters.current?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
-            }} />
-        </footer>
-      </article>)}
+          <footer className="inline-actions dashboard-job-actions">
+            <button type="button" className={row.status === 'waiting' ? 'primary icon-label' : 'quiet icon-label'}
+              onClick={() => openJob({ ideaId: row.idea_id, jobId: row.id })}>
+              {row.status === 'waiting' ? '前往确认查证问题' : row.status === 'ready' ? '查看查证报告' : '打开对应思辨'}
+              <Icon name="forward" />
+            </button>
+            <ResearchTaskDelete job={row} title={workKinds[row.kind] + ' · ' + (row.question || ideaTitle(byId.get(row.idea_id)))}
+              onDeleted={() => {
+                setNotice('研究任务已删除。');
+                filters.current?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+              }} />
+          </footer>
+        </article>)}
+      </div>
     </div>
   </section>;
 }

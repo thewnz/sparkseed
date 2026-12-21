@@ -1107,65 +1107,6 @@ kbd {
   color: var(--accent);
 }
 
-/* SuperAgent Workers Strip in Tasks Dashboard (Calibrated semantic dots) */
-.superagent-workers-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.superagent-worker-card {
-  display: grid;
-  gap: 3px;
-  padding: 10px 12px;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--paper);
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-
-@media (hover: hover) {
-  .superagent-worker-card:hover {
-    border-color: var(--edge-strong);
-    background: var(--surface-subtle);
-  }
-}
-
-.superagent-worker-card[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
-  background: var(--wash);
-}
-
-.superagent-worker-card .worker-card-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.79rem;
-  color: var(--ink);
-}
-
-.superagent-worker-card .worker-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--muted);
-}
-
-.superagent-worker-card[data-tone="cobalt"] .worker-dot { background: var(--info); }
-.superagent-worker-card[data-tone="teal"] .worker-dot { background: var(--ok); }
-.superagent-worker-card[data-tone="indigo"] .worker-dot { background: var(--accent); }
-.superagent-worker-card[data-tone="emerald"] .worker-dot { background: var(--warn); }
-
-.superagent-worker-card small {
-  font-size: 0.74rem;
-  color: var(--muted);
-  padding-left: 13px;
-}
-
 /* Refined observatory segmented pills inside dark Star Map view */
 :is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) {
   height: 36px;
@@ -1197,12 +1138,6 @@ kbd {
   color: #ffffff;
   border-color: var(--star-active-edge, rgba(172, 184, 242, 0.42));
   box-shadow: none;
-}
-
-@media (max-width: 820px) {
-  .superagent-workers-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Consistent subtle framing for toolbar quiet controls */
@@ -1701,61 +1636,3 @@ kbd {
   line-height: 1.45;
 }
 
-/* Research Memory Hub: Rich Summary Cards */
-.research-module-rich {
-  display: flex !important;
-  flex-direction: column;
-  align-items: stretch !important;
-  gap: 10px;
-  padding: 16px 18px !important;
-  border-radius: 14px !important;
-  background: var(--glass-chrome) !important;
-  text-align: left;
-}
-
-.research-module-top {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-}
-
-.research-module-title {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  margin-right: auto;
-}
-
-.research-module-title strong {
-  font-size: 0.98rem;
-  color: var(--ink);
-}
-
-.research-module-title span {
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.research-module-desc {
-  font-size: 0.82rem;
-  color: var(--muted);
-  line-height: 1.6;
-  margin: 0;
-}
-
-.research-module-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-
-.research-module-foot > span:last-child {
-  color: var(--accent);
-  font-weight: 560;
-}
