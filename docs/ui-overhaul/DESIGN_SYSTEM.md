@@ -1,8 +1,15 @@
-# Sparkseed Design System & UX Overhaul Constitution (v2.0)
+# Sparkseed Design System & UX Overhaul Constitution (v3.0 — Luminous Atelier)
 
-> Synthesized from `interface-design`, `impeccable` (Operate / Quieter / Distill), `better-interface`, `better-colors`, `better-layout`, `better-typography`, `better-ui`, `better-accessibility`, and `better-motion`.
+> Synthesized from `high-end-visual-design`, `better-motion`, `taste-design`, `interface-design`, `impeccable`, `better-interface`, `better-colors`, `better-layout`, `better-typography`, `better-ui`, and `better-accessibility`.
 
-## 1. Aesthetic Direction: "Scholarly Atelier · Quiet Instrument"
+## 0. v3.0 Luminous Atelier Elevation (Applied App-Wide)
+
+Building on v2.0's strict layout discipline, `54px` header architecture, zero `!important` hygiene, and WCAG AA legibility, **v3.0 ("Luminous Atelier · Satin Glass & Jewel Harmony")** addresses overly muted gray expanses and static transitions:
+- **Rich, Luminous Dual-Accent Jewel Harmony**: Crisp, vibrant yet eye-comfortable jewel accents (`--accent`, `--accent-2`, `--ok`, `--warn`, `--info`, `--error` + `-bg`/`-edge`) across all 4 palettes (`清透`, `纸张`, `石墨`, `纯黑`) paired with soft studio top-light atmosphere (`workspace-material.css`).
+- **Machined Double-Bezel Satin Depth**: Interactive cards, KPI ribbons, and focal composers use specular top-rim `--card-rim` + layered elevation (`--shadow-xs/sm/md/lg`) with strong figure-ground contrast (`--canvas` ground vs elevated `--paper` cards) and zero hollow blank voids.
+- **Choreographed GPU-Safe Spring Motion**: Tactile `0.96` active press scale, `cubic-bezier(0.22, 1, 0.36, 1)` spring curves, staggered blur-to-sharp entrance reveals (`workspace-motion.css` / `workspace-motion.jsx`), subtle 6% satin-glass pointer sheen, and a 1-frame `data-theme-switching` transition guard (`main.jsx` + `styles.css`) eliminating dark/light switch flashes.
+
+## 1. Foundational Ergonomic Principles (v2.0 → v3.0)
 
 Sparkseed is a long-session desktop research workbench (idea dialogue, literature triage & bilingual reading, linked Markdown notes, scientific figure Studio, background research tasks). Researchers stare at this screen for hours at a time.
 
