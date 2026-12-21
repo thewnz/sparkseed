@@ -218,11 +218,18 @@ export function PaperDetailPanel({
           <Icon name="split" />{inCompare ? '已在对比' : '加入对比'}
         </button>}
         <button className="quiet icon-label" type="button" title="复制 BibTeX 引文" onClick={() => void copyCitation('bibtex')}>
-          <Icon name={copiedCite === 'bibtex' ? 'check' : 'bibtex'} />{copiedCite === 'bibtex' ? '已复制 BibTeX' : 'BibTeX'}
+          <Icon name={copiedCite === 'bibtex' ? 'check' : 'bibtex'} />{copiedCite === 'bibtex' ? '已复制' : 'BibTeX'}
         </button>
         <button className="quiet icon-label" type="button" title="复制标准引文" onClick={() => void copyCitation('text')}>
-          <Icon name={copiedCite === 'text' ? 'check' : 'copy'} />{copiedCite === 'text' ? '已复制引文' : '引文'}
+          <Icon name={copiedCite === 'text' ? 'check' : 'copy'} />{copiedCite === 'text' ? '已复制' : '引文'}
         </button>
+        {use && <button className="quiet icon-label" type="button" onClick={() => use({
+          title: paper.title, page: 1, excerpt: paper.abstract || paper.title,
+        })}>
+          <Icon name="excerpt" />带入讨论
+        </button>}
+      </div>
+      {(paper.source_url || (paper.pdf_url && paper.status === 'linked')) && <div className="paper-detail-links">
         {paper.source_url && <button className="quiet icon-label" type="button"
           onClick={() => void api.openSourceLink(paper.source_url).catch(err => setError(errorText(err)))}>
           <Icon name="external" />原文
@@ -231,12 +238,7 @@ export function PaperDetailPanel({
           disabled={Boolean(busy)} onClick={() => void retryDownload()}>
           <Icon name="refresh" />{busy === 'retry' ? '下载中…' : '下载 PDF'}
         </button>}
-        {use && <button className="quiet icon-label" type="button" onClick={() => use({
-          title: paper.title, page: 1, excerpt: paper.abstract || paper.title,
-        })}>
-          <Icon name="excerpt" />带入讨论
-        </button>}
-      </div>
+      </div>}
 
       <div className="paper-detail-ratings">
         <PaperRating value={paper.rating || 0} onChange={value => onRate(paper.id, value)} />

@@ -21,6 +21,22 @@
   overflow: hidden;
 }
 
+.evidence-panel .evidence-add-claim {
+  align-self: flex-start;
+  min-height: 30px;
+  padding: 4px 8px;
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .evidence-composer-card {
+    animation: evidence-open 160ms ease-out;
+  }
+  @keyframes evidence-open {
+    from { opacity: 0; transform: translateY(-4px); }
+  }
+}
+
 .evidence-composer-card {
   flex: 0 0 auto;
   padding: 12px;
@@ -46,7 +62,7 @@
   width: 100%;
   min-height: 54px;
   padding: 8px 10px;
-  resize: vertical;
+  resize: none;
   background: var(--paper);
   border-color: var(--edge);
   border-radius: var(--radius-sm);
@@ -180,8 +196,7 @@
   gap: 7px;
   padding: 11px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  border-left-width: 3px;
+  border-left: 3px solid var(--line);
   background: var(--paper);
 }
 
@@ -248,6 +263,12 @@
   background: var(--warn-bg);
   border-color: var(--warn-edge);
   color: var(--warn);
+}
+
+.evidence-claim .evidence-link blockquote {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .evidence-link blockquote,

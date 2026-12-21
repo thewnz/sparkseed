@@ -771,10 +771,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             onClick={() => { setOutlineTab('search'); setOutlineOpen(!(outlineOpen && outlineTab === 'search')); }}>
             <Icon name="search" /><span>搜索</span>
           </button>
-          <span className="desk-ribbon-page">{progressPct}%</span>
-          <button type="button" className="desk-ribbon-collapse" title="收起左侧导航栏 ([)" aria-label="收起左侧导航栏"
+          <button type="button" className="desk-ribbon-collapse" title="收起导航" aria-label="收起导航"
             onClick={toggleLeftCollapsed}>
-            <Icon name="back" /><span>收起</span>
+            <Icon name="back" />
           </button>
         </aside>}
 
@@ -787,7 +786,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             </div>
             <div className="inline-actions">
               <button type="button" className="quiet icon-only-btn" aria-pressed={outlinePinned}
-                title={outlinePinned ? '取消固定侧栏' : '固定在左侧（不遮挡正文）'} aria-label="固定侧栏"
+                title={outlinePinned ? '取消固定侧栏' : '固定侧栏，按 Esc 时保持展开'} aria-label="固定侧栏"
                 onClick={toggleOutlinePin}>
                 <Icon name="pin" />
               </button>

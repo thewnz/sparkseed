@@ -39,6 +39,17 @@ import { useWorkspaceMotion } from './workspace-motion.jsx';
 import './workspace-motion.css';
 
 const api = window.recorder;
+function recentIdeaSnippet(row) {
+  const normalize = value => (value || '').trim().replace(/\s+/g, ' ');
+  const heading = normalize(title(row));
+  for (const value of [row.paper, row.summary, row.body]) {
+    const text = normalize(value);
+    const snippet = text.slice(0, 56).trim();
+    if (snippet && text !== heading && snippet !== heading) return snippet;
+  }
+  return row.discussion?.length ? row.discussion.length + ' 轮思辨' : '等待开启追问';
+}
+
 function recentIdeaDate(row) {
   for (const value of [row.updated, row.created]) {
     if (value && Number.isFinite(Date.parse(value))) return dates.format(new Date(value));
@@ -447,13 +458,13 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
           title="结束当前追问并切换为自主记录模式">暂停追问</button>}
         {waiting && <button type="button" className="quiet reply-secondary-action" onClick={() => void submit('skip')} disabled={pending || sending || listening}
           title="跳过本轮追问">跳过</button>}
-        <button className={listening && voiceSends ? 'quiet icon-label voice-action' : 'quiet icon-only-btn voice-action'}
+        <button className="quiet icon-label voice-action"
           type="button" disabled={pending || sending || (listening && !voiceSends)}
           aria-pressed={listening && voiceSends}
           aria-label={listening && voiceSends ? '取消语音发送' : '说完即发送'}
-          title={listening && voiceSends ? '取消语音发送' : '语音听写完成后自动发送'}
+          title={listening && voiceSends ? '取消语音发送' : '说完即发送'}
           onClick={() => void replyByVoice(true)}>
-          <Icon name="microphone" />{listening && voiceSends && <span>取消发送</span>}
+          <span>{listening && voiceSends ? '取消发送' : '语音发送'}</span>
         </button>
         <button type="submit" className="primary send-icon icon-label" disabled={!canSend || pending || sending || listening}
           aria-label={provider && autoFollowup ? '发送' : '保存'} title={provider && autoFollowup ? '发送并继续 · Ctrl+Enter' : '仅保存到本机 · Ctrl+Enter'}>
@@ -1406,18 +1417,21 @@ function ResearchWorkspace({ appearance }) {
                     <button type="button" className="quiet" onClick={() => openWorkspacePage('library')}>查看全部 {ideas.length} 条 →</button>
                   </div>
                   <div className="launchpad-recent-grid">
-                    {ideas.slice(0, 4).map(row => <button key={row.id} type="button" className="recent-spark-card"
-                      onClick={() => openDiscussion(row.id)}>
-                      <span className="recent-spark-head">
-                        <Icon name={row.pinned_at ? 'pin' : 'discussion'} />
-                        <strong>{title(row)}</strong>
-                        <span className="recent-spark-status" data-status={ideaDisplayStatus(row)}>{labels[ideaDisplayStatus(row)] || '思辨中'}</span>
-                      </span>
-                      <span className="recent-spark-meta">
-                        <span>{row.paper || (row.summary || row.body || '').replace(/\s+/g, ' ').slice(0, 56)}</span>
-                        <span className="recent-spark-date">{recentIdeaDate(row)}</span>
-                      </span>
-                    </button>)}
+                    {ideas.slice(0, 4).map(row => {
+                      const status = ideaDisplayStatus(row);
+                      return <button key={row.id} type="button" className="recent-spark-card"
+                        onClick={() => openDiscussion(row.id)}>
+                        <span className="recent-spark-head">
+                          <Icon name={row.pinned_at ? 'pin' : 'discussion'} />
+                          <strong>{title(row)}</strong>
+                          <span className="recent-spark-status" data-status={status.key}>{status.label}</span>
+                        </span>
+                        <span className="recent-spark-meta">
+                          <span>{recentIdeaSnippet(row)}</span>
+                          <span className="recent-spark-date">{recentIdeaDate(row)}</span>
+                        </span>
+                      </button>;
+                    })}
                   </div>
                 </div>}
               </div>

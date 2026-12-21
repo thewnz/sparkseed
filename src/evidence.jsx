@@ -54,6 +54,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const [text, setText] = useState(seedText);
   const [claimQuery, setClaimQuery] = useState('');
   const [editing, setEditing] = useState('');
+  const [composing, setComposing] = useState(Boolean(seedText));
   const [editLink, setEditLink] = useState('');
   const [remove, setRemove] = useState('');
   const [confirmUnlink, setConfirmUnlink] = useState('');
@@ -63,8 +64,18 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
+
+  const formOpen = composing || Boolean(editing) || (!loading && !rows.length);
+
+  function closeComposer() {
+    setComposing(false);
+    setEditing('');
+    setText('');
+  }
+
   useEffect(() => {
     if (seedText) {
+      setComposing(true);
       setText(seedText);
       setEditing('');
     }
@@ -149,7 +160,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
     if (editLink) { event.stopPropagation(); setEditLink(''); return; }
     if (confirmUnlink) { event.stopPropagation(); setConfirmUnlink(''); return; }
     if (remove) { event.stopPropagation(); setRemove(''); return; }
-    if (editing) { event.stopPropagation(); setEditing(''); setText(''); return; }
+    if (editing || (composing && rows.length)) { event.stopPropagation(); closeComposer(); return; }
     onClose();
   }}>
     <header className="workbench-pane-header">
@@ -177,25 +188,27 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
     </header>
 
     <div className="evidence-panel-body">
-      <div className="evidence-composer-card">
+      {!formOpen && rows.length > 0 && <button type="button" className="quiet icon-label evidence-add-claim"
+        onClick={() => setComposing(true)}><Icon name="plus" />登记待核对结论</button>}
+      {formOpen && <div className="evidence-composer-card">
         <form className="evidence-form" onSubmit={event => {
           event.preventDefault();
-          void change({ action: editing ? 'rename' : 'create', claimId: editing, text }, () => { setText(''); setEditing(''); });
+          void change({ action: editing ? 'rename' : 'create', claimId: editing, text }, closeComposer);
         }}>
           <label>
             <span>{editing ? '编辑待核对结论' : '登记待核对结论'}</span>
-            <textarea rows={2} maxLength={2000} value={text}
+            <textarea key={editing} autoFocus={Boolean(editing || composing)} rows={2} maxLength={2000} value={text}
               onChange={event => setText(event.target.value)}
               placeholder="在左侧划选讨论文字自动带入，或在此手写一条结论…" />
           </label>
           <div className="inline-actions">
-            {editing && <button type="button" className="quiet" onClick={() => { setEditing(''); setText(''); }}>取消编辑</button>}
+            {rows.length > 0 && <button type="button" className="quiet" disabled={busy} onClick={closeComposer}>{editing ? "取消编辑" : "取消"}</button>}
             <button className="dock-accent-btn icon-label" disabled={busy || !text.trim()}>
               <Icon name="plus" />{editing ? '更新结论' : '保存结论'}
             </button>
           </div>
         </form>
-      </div>
+      </div>}
 
       {rows.length > 0 && <div className="evidence-filter-stack">
         <label className="search-input-box">
@@ -236,7 +249,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
             <button type="button" className="quiet icon-label evidence-bind-trigger" onClick={event => onBind(claim, event.currentTarget)}>
               <Icon name="plus" />添加论文证据
             </button>
-            <button type="button" className="quiet" onClick={() => { setEditing(claim.id); setText(claim.text); }}>编辑</button>
+            <button type="button" className="quiet" disabled={busy} onClick={() => { setEditing(claim.id); setText(claim.text); }}>编辑结论</button>
             <button type="button" className="quiet evidence-remove-trigger" disabled={busy} onClick={() => setRemove(claim.id)}>删除</button>
           </div>
 
@@ -246,7 +259,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
               <button type="button" className="quiet" onClick={() => setRemove('')}>取消</button>
               <button type="button" className="delete-confirm" disabled={busy} onClick={() => void change({ action: 'delete', claimId: claim.id }, () => {
                 setRemove('');
-                if (editing === claim.id) { setEditing(''); setText(''); }
+                if (editing === claim.id) closeComposer();
               })}>确认删除</button>
             </div>
           </div>}
@@ -269,7 +282,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
                       onClick={() => onOpen(link.paper_id, link.page, link)}>
                       <Icon name="eye" />查看原文
                     </button>
-                    <button type="button" className="quiet" onClick={() => setEditLink(link.id)}>编辑</button>
+                    <button type="button" className="quiet" onClick={() => setEditLink(link.id)}>编辑摘录</button>
                     {confirmUnlink === link.id ? <>
                       <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
                       <button type="button" className="delete-confirm" disabled={busy}

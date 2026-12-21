@@ -112,7 +112,7 @@ export function DeskTriage({ paperId, onDecision }) {
           <h3>五分钟 5C 速读筛查</h3>
           <span className="mini-tag tabular-val">{filledCount} / 5 已填</span>
         </div>
-        <p>用 5 分钟快速抓准骨架，再决定是否投入精读时间。内容实时自动保存。</p>
+        <p>判断是否值得精读。内容自动保存。</p>
       </div>
       <div className="desk-timer">
         <strong>{seconds >= 300 ? '00:00' : clock}</strong>

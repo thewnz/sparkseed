@@ -313,7 +313,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     {!busy && !results.length && !error && <div className="page-empty-state" role="status">
       <Icon name="search" />
       <h2>跨六大学术源一键检索</h2>
-      <p className="muted">免登录聚合 Crossref、arXiv、OpenAlex、Semantic Scholar 与 Europe PMC，支持直接下载开放 PDF 进入对照研读台。</p>
+      <p className="muted">免登录聚合 Crossref、arXiv、OpenAlex、Semantic Scholar、Europe PMC 与公开网页，支持直接下载开放 PDF 进入对照研读台。</p>
     </div>}
 
     <footer className="search-external">

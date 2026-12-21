@@ -63,7 +63,6 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const columns = result?.papers || [];
   const metaRows = result?.metadata || [];
   const agentRows = result?.rows || [];
-  const titles = new Map(papers.map(paper => [paper.id, paper]));
 
   function buildMarkdownLines() {
     if (!result || !columns.length) return [];
@@ -161,17 +160,6 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
         </div>
       </header>
 
-      {selected.length > 0 && <div className="compare-selected">
-        {selected.map((id, idx) => {
-          const item = titles.get(id);
-          return item ? <button type="button" key={item.id} className="compare-chip" title="移出对比" onClick={() => toggle(item.id)}>
-            <span className="compare-slot-num">{idx + 1}</span>
-            <span>{item.title.slice(0, 24)}{item.title.length > 24 ? '…' : ''}</span>
-            <Icon name="close" />
-          </button> : null;
-        })}
-      </div>}
-
       {error && <p className="error" role="alert">{error}</p>}
 
       {selected.length < 2
@@ -198,13 +186,14 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
                   <button type="button" className="compare-paper-title" onClick={() => onOpen?.(paper.id)}>
                     {paper.title}
                   </button>
-                  <span className="compare-paper-year">{paper.year || '—'}</span>
                 </th>)}
               </tr></thead>
               <tbody>
                 {metaRows.map(row => <tr key={row.label} className="compare-meta-row">
                   <th scope="row">{row.label}</th>
-                  {row.values.map((value, index) => <td key={index}>{value}</td>)}
+                  {row.values.map((value, index) => <td key={index}>
+                    {/^★+$/.test(value) ? <span className="compare-rating">{value}</span> : value}
+                  </td>)}
                 </tr>)}
                 {agentRows.length > 0 && <>
                   <tr className="compare-divider"><th colSpan={columns.length + 1}>Agent 深度归纳维度</th></tr>

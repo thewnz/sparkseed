@@ -41,7 +41,6 @@ function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
     </button>
 
     <footer className="library-card-footer">
-      <RatingField idea={idea} field="usability" label="可用度" value={usability} compact />
       <div className="library-card-actions">
         <button type="button" className="quiet" title="打开完整档案" onClick={() => openDossier(idea.id)}>
           档案
@@ -71,11 +70,9 @@ function CardInspector({ idea, ideas, choose, close, open, openDiscussion }) {
     confirmed={confirmed} choose={choose} close={close} open={open} openDiscussion={openDiscussion} />;
 }
 
-function RatingField({ idea, field, label, value, compact = false }) {
+function RatingField({ idea, field, label, value }) {
   const [error, setError] = useState('');
   const [optimistic, setOptimistic] = useState(null);
-  const control = useRef(null);
-  const restoreFocus = useRef(false);
   const latest = useRef(0);
   const saved = String(value ?? '');
   const activeValue = optimistic ?? saved;
@@ -83,51 +80,36 @@ function RatingField({ idea, field, label, value, compact = false }) {
 
   useLayoutEffect(() => {
     if (optimistic === null || optimistic !== saved) return;
-    if (restoreFocus.current && document.activeElement === document.body) control.current?.focus();
-    restoreFocus.current = false;
     setOptimistic(null);
   }, [optimistic, saved]);
 
   async function rate(input) {
     const request = ++latest.current;
-    restoreFocus.current = document.activeElement === control.current;
     setOptimistic(input);
     setError('');
     try { await window.recorder.rateIdea(idea.id, field, input ? Number(input) : null); }
     catch (err) {
       if (request !== latest.current) return;
-      restoreFocus.current = false;
       setOptimistic(null);
       setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
     }
   }
 
-  return <div className={compact ? 'idea-score-field compact' : 'idea-score-field studio-score-card'}>
-    {!compact && <div className="rating-field-head">
+  return <div className="idea-score-field studio-score-card">
+    <div className="rating-field-head">
       <span className="score-field-label">{label}</span>
-      <ScorePips value={activeNumber} showValue />
-    </div>}
-    {!compact && <div className="score-quick-bar" role="group" aria-label={label + '快速点选'}>
+      <span className="score-axis-value" aria-live="polite">
+        {activeNumber ? activeNumber + ' 分' + (field === 'usability' ? ' · ' + usabilityLabels[activeNumber - 1] : '') : '未评分'}
+      </span>
+    </div>
+    <div className="score-quick-bar" role="group" aria-label={label + '快速点选'}>
       {[1, 2, 3, 4, 5].map(score => <button key={score} type="button" className="score-step-btn"
         data-active={activeNumber >= score || undefined}
         aria-pressed={activeNumber === score}
         onClick={() => void rate(activeNumber === score ? '' : String(score))}>
         {score}
       </button>)}
-    </div>}
-    <label>
-      {compact
-        ? <span className="score-field-label">{label}</span>
-        : <span className="visually-hidden">{label}</span>}
-      <select ref={control} aria-label={label + ' · ' + ideaTitle(idea)} value={activeValue}
-        onBlur={event => { if (event.relatedTarget) restoreFocus.current = false; }}
-        onChange={event => void rate(event.target.value)}>
-        <option value="">未评分</option>
-        {[1, 2, 3, 4, 5].map(score => <option key={score} value={score}>
-          {score} 分{field === 'usability' ? ' · ' + usabilityLabels[score - 1] : ''}
-        </option>)}
-      </select>
-    </label>
+    </div>
     {error && <p role="alert" className="error">{error}</p>}
   </div>;
 }
@@ -259,6 +241,12 @@ export function IdeaLibrary({
   if (idea) {
     const state = ideaDisplayStatus(idea);
     const title = ideaTitle(idea);
+    const body = idea.body?.trim();
+    const excerpt = idea.excerpt?.trim();
+    const paper = idea.paper?.trim();
+    const showPaper = paper && paper !== title.trim() && paper !== body && paper !== excerpt;
+    const showBody = body && body !== title.trim();
+    const showExcerpt = excerpt && excerpt !== title.trim() && excerpt !== body;
     const hasSkillMaterial = idea.discussion.some(turn => turn.message || (turn.answer && !turn.answer.skipped));
     return <article className="library-page library-detail dossier-shell" key={idea.id}>
       <header className="dossier-topbar">
@@ -288,19 +276,18 @@ export function IdeaLibrary({
       </header>
 
       <div className="dossier-body">
-        <header className="dossier-hero">
-          <div className="dossier-hero-meta">
-            <span className="status-pill" data-status={state.key}>{state.label}</span>
-            <time dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
-            {idea.pinned_at && <span className="mini-tag"><Icon name="pin" />已置顶</span>}
-            {!idea.analysis?.title && <span className="muted provisional-title">原始标题</span>}
-            {idea.paper && <span className="mini-tag"><Icon name="book" />{idea.paper}</span>}
-          </div>
-          <h1 className="dossier-hero-title">{title}</h1>
-        </header>
-
         <div className="dossier-split-grid">
           <div className="dossier-left-col">
+            <header className="dossier-hero">
+              <div className="dossier-hero-meta">
+                <span className="status-pill" data-status={state.key}>{state.label}</span>
+                <time dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+                {idea.pinned_at && <span className="mini-tag"><Icon name="pin" />已置顶</span>}
+                {!idea.analysis?.title && <span className="muted provisional-title">原始标题</span>}
+                {idea.paper && <span className="mini-tag"><Icon name="book" />{idea.paper}</span>}
+              </div>
+              <h1 className="dossier-hero-title">{title}</h1>
+            </header>
             <DiscussionSummary idea={idea} connected={connected} />
             <IdeaRatings key={idea.id} idea={idea} />
             {idea.discussion?.length > 0 && <details className="dossier-section detail-original">
@@ -333,20 +320,20 @@ export function IdeaLibrary({
                     </div>)}
               </div>
             </details>}
-            <details className="dossier-section detail-original" open={!idea.analysis}>
+            {(showBody || showExcerpt || showPaper || idea.page) && <details className="dossier-section detail-original" open={!idea.analysis}>
               <summary>
                 <Icon name="chevronRight" className="dossier-disclosure-chevron" />
                 <Icon name="quote" />
                 <span>原始记录与引文</span>
               </summary>
               <div className="detail-original-body">
-                {idea.body && <p className="body-text">{idea.body}</p>}
-                {(idea.paper || idea.page) && <p className="source">
-                  {[idea.paper, idea.page && '第 ' + idea.page + ' 页'].filter(Boolean).join(' · ')}
+                {showBody && <p className="body-text">{idea.body}</p>}
+                {(showPaper || idea.page) && <p className="source">
+                  {[showPaper && paper, idea.page && '第 ' + idea.page + ' 页'].filter(Boolean).join(' · ')}
                 </p>}
-                {idea.excerpt && <blockquote>{idea.excerpt}</blockquote>}
+                {showExcerpt && <blockquote>{idea.excerpt}</blockquote>}
               </div>
-            </details>
+            </details>}
           </div>
 
           <aside className="dossier-right-col" aria-label="研究工作与关联">

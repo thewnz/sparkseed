@@ -261,40 +261,57 @@ export function BilingualReader({
       }}>
       <header className="translated-pane-head neo-trans-head">
         <div className="neo-trans-title">
-          <h2>{pickedTranslation ? '划选片段译文' : isReflow ? '逐段重排（英中交错）' : '双语精排译文'}</h2>
-          <span>第 {page} / {total || '–'} 页 · 已译 {translatedPageCount} 页</span>
+          {pickedTranslation
+            ? <button type="button" className="quiet" onClick={clearPickedTranslation}>返回连续译文</button>
+            : <h2>双语译文</h2>}
         </div>
         <div className="neo-trans-tools">
-          {readingView === 'parallel' && (
-            <button type="button" className="quiet" aria-pressed={syncScroll}
-              title={syncScroll ? '稳态对齐已开启：滚动停稳后自动对齐同段' : '自由独立滑动：点击开启稳态对齐'}
-              onClick={() => setSyncScroll(!syncScroll)}>
-              {syncScroll ? '对齐' : '自由'}
-            </button>
-          )}
-          {readingView === 'parallel' && (
-            <>
-              <button type="button" className="quiet" title={translationLayout === 'side' ? '切换为上下分栏' : '切换为左右分栏'} onClick={() => {
-                const value = translationLayout === 'side' ? 'stacked' : 'side';
-                setTranslationLayout(value);
-                localStorage.setItem('sparkseed:paper-translation-layout', value);
-              }}>{translationLayout === 'side' ? '上下' : '左右'}</button>
-              <button type="button" className="quiet" title="交换原文与译文栏位" onClick={() => {
-                setTranslationFirst(!translationFirst);
-                localStorage.setItem('sparkseed:paper-translation-first', String(!translationFirst));
-              }}>换序</button>
-            </>
-          )}
-          <div className="desk-font-stepper" role="group" aria-label="译文字号">
-            <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 13}>A-</button>
-            <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 20}>A+</button>
-          </div>
           <button type="button" className="neo-translate-cta" title="逐段翻译当前页" disabled={Boolean(progress) || !canTranslate}
             onClick={() => { clearPickedTranslation(); onTranslatePageBlocks(page); }}>译本页</button>
-          <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={Boolean(progress) || !total}
-            onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>
-          {progress && <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>}
-          {pickedTranslation && <button type="button" className="quiet" onClick={clearPickedTranslation}>返回连续译文</button>}
+          {progress
+            ? <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>
+            : <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total}
+                onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>}
+          <details className="neo-trans-options"
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && event.currentTarget.open) {
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary').focus();
+              }
+            }}>
+            <summary className="quiet">排版</summary>
+            <div className="neo-trans-popover">
+              <span>第 {page} / {total || '–'} 页 · 已译 {translatedPageCount} 页</span>
+              {readingView === 'parallel' && (
+                <button type="button" className="quiet" aria-pressed={syncScroll}
+                  title={syncScroll ? '稳态对齐已开启：滚动停稳后自动对齐同段' : '自由独立滑动：点击开启稳态对齐'}
+                  onClick={() => setSyncScroll(!syncScroll)}>
+                  {syncScroll ? '对齐' : '自由'}
+                </button>
+              )}
+              {readingView === 'parallel' && (
+                <>
+                  <button type="button" className="quiet" title={translationLayout === 'side' ? '切换为上下分栏' : '切换为左右分栏'} onClick={() => {
+                    const value = translationLayout === 'side' ? 'stacked' : 'side';
+                    setTranslationLayout(value);
+                    localStorage.setItem('sparkseed:paper-translation-layout', value);
+                  }}>{translationLayout === 'side' ? '上下' : '左右'}</button>
+                  <button type="button" className="quiet" title="交换原文与译文栏位" onClick={() => {
+                    setTranslationFirst(!translationFirst);
+                    localStorage.setItem('sparkseed:paper-translation-first', String(!translationFirst));
+                  }}>换序</button>
+                </>
+              )}
+              <div className="desk-font-stepper" role="group" aria-label="译文字号">
+                <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 13}>A-</button>
+                <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 20}>A+</button>
+              </div>
+            </div>
+          </details>
         </div>
       </header>
 

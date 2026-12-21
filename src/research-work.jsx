@@ -312,13 +312,17 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
 
     return <article className="work-job" key={job.id} data-job-id={job.id} tabIndex={-1}>
       <header className="work-job-head">
-        <h3>{kinds[job.kind]}</h3>
-        <span className="status-pill" data-status={job.status}>{jobStage(job)}</span>
-        <span className="muted">{entries.find(entry => entry.id === job.provider)?.label || job.provider}</span>
-        {job.mandate && <span className="mini-tag">{mandateLabel(job.mandate)}</span>}
-        {running && <button className="quiet" disabled={busy} onClick={() => void run(() => api.setResearchWorkState(job.id, 'pause'))}>暂停</button>}
-        <ResearchTaskDelete job={job} title={kinds[job.kind] + ' · ' + (job.question || ideaTitle(idea))} disabled={busy}
-          onDeleted={() => panel.current?.querySelector('.library-actions button')?.focus({ preventScroll: true })} />
+        <div className="work-job-meta">
+          <h3>{kinds[job.kind]}</h3>
+          <span className="status-pill" data-status={job.status}>{jobStage(job)}</span>
+          <span className="muted">{entries.find(entry => entry.id === job.provider)?.label || job.provider}</span>
+          {job.mandate && <span className="mini-tag">{mandateLabel(job.mandate)}</span>}
+        </div>
+        <div className="work-job-actions">
+          {running && <button className="quiet" disabled={busy} onClick={() => void run(() => api.setResearchWorkState(job.id, 'pause'))}>暂停</button>}
+          <ResearchTaskDelete job={job} title={kinds[job.kind] + ' · ' + (job.question || ideaTitle(idea))} disabled={busy}
+            onDeleted={() => panel.current?.querySelector('.library-actions button')?.focus({ preventScroll: true })} />
+        </div>
       </header>
       {job.policyNotice && <p className="muted work-policy-notice" role="status">{policyNoticeText(job.policyNotice)}</p>}
       {job.canRetry && <RetryAgent entries={entries} provider={job.provider} disabled={busy}

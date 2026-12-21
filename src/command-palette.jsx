@@ -163,7 +163,7 @@ export function CommandPalette({
         subtitle: ideaPreview(item) || item.paper || '点击进入对话',
         badge: state.label,
         previewTitle: ideaTitle(item),
-        previewMeta: [ideaDates.format(new Date(item.created)), item.paper, `${item.discussion?.length || 0} 轮`].filter(Boolean).join(' · '),
+        previewMeta: [ideaDates.format(new Date(item.created)), item.paper, `${item.discussion?.length || 0} 轮`].filter(Boolean),
         previewBody: item.analysis?.abstract || item.body || ideaPreview(item) || '暂无详细正文',
         run: () => onOpenIdea(item.id),
         secondary: () => onOpenLibraryIdea(item.id),
@@ -179,7 +179,7 @@ export function CommandPalette({
       subtitle: [paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || '打开文献详情',
       badge: paper.status === 'linked' ? '题录' : 'PDF',
       previewTitle: paper.title,
-      previewMeta: [paper.author, paper.year, paper.venue, paper.doi].filter(Boolean).join(' · '),
+      previewMeta: [paper.author, paper.year, paper.venue, paper.doi].filter(Boolean),
       previewBody: paper.abstract || '该文献暂未收录摘要，点击即可进入文献详情或研读台。',
       run: () => onNavigate('papers', paper.id),
     }));
@@ -193,7 +193,7 @@ export function CommandPalette({
       subtitle: (note.text || '').slice(0, 72) || '空白笔记',
       badge: note.sourceType === 'idea' ? '讨论归档' : '笔记',
       previewTitle: note.title || '未命名笔记',
-      previewMeta: (note.tags || []).map(t => `#${t}`).join(' ') || '无标签',
+      previewMeta: (note.tags || []).map(t => `#${t}`),
       previewBody: (note.text || '').slice(0, 420) || '空白笔记',
       run: () => onNavigate('notes', note.id),
     }));
@@ -207,7 +207,7 @@ export function CommandPalette({
 
     if (!term) return scopedPool.slice(0, 28);
     return scopedPool.filter(item =>
-      (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta || '')).toLowerCase().includes(term)
+      (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta?.join(' · ') || '')).toLowerCase().includes(term)
     ).slice(0, 32);
   }, [query, scope, ideas, papers, notes, shortcut, onNavigate, onQuickCapture, onVoiceCapture, onCycleTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea]);
 
@@ -321,12 +321,15 @@ export function CommandPalette({
         <aside className="command-palette-preview" aria-label="条目预览">
           {activeItem ? <>
             <div className="command-preview-head">
-              <span className="command-preview-group">{activeItem.group}</span>
+              <span className="command-preview-group command-item-badge">{activeItem.group}</span>
               {activeItem.badge && <span className="command-item-badge">{activeItem.badge}</span>}
             </div>
             <h3>{activeItem.previewTitle || activeItem.title}</h3>
-            {activeItem.previewMeta && <p className="command-preview-meta">{activeItem.previewMeta}</p>}
+            {activeItem.previewMeta?.length > 0 && <div className="command-preview-meta">
+              {activeItem.previewMeta.map((value, index) => <span className="command-item-badge" key={index}>{value}</span>)}
+            </div>}
             <p className="command-preview-body">{activeItem.previewBody || activeItem.subtitle}</p>
+            <div className="command-preview-hint"><kbd>Enter</kbd> 打开 · <kbd>Tab</kbd> 切分类</div>
             <div className="command-preview-actions">
               <button type="button" className="primary icon-label" onClick={() => execute(activeItem)}>
                 打开 <Icon name="forward" />

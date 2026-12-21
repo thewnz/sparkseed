@@ -357,7 +357,10 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }
 
   if (reading) {
-    if (readingPaper) return <Suspense fallback={<p className="paper-page muted" role="status">正在打开沉浸研读台…</p>}>
+    if (readingPaper) return <Suspense fallback={<div className="desk-loading-state" role="status">
+      <span className="desk-loading-spinner" aria-hidden="true" />
+      <p>正在打开沉浸研读台…</p>
+    </div>}>
       <PaperDetails key={readingPaper.id} paper={readingPaper} initialPage={reading.page}
         back={() => { setReading(null); if (target && close) close(); }}
         backLabel={target && close ? target.link ? '返回证据台' : '返回研究工作' : '文献库'} use={use}
@@ -491,11 +494,10 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
 
               <span className="pill-counter">{visible.length} / {papers.length}</span>
 
-              {paper && <button type="button" className="quiet icon-label paper-detail-toggle"
-                aria-pressed={!detailCollapsed}
-                title={detailCollapsed ? '展开右侧文献详情 (])' : '收起右侧文献详情 (])'}
+              {paper && detailCollapsed && <button type="button" className="quiet icon-label paper-detail-toggle"
+                aria-expanded="false" title="展开右侧文献详情 (])"
                 onClick={toggleDetailPanel}>
-                <Icon name="split" /><span>{detailCollapsed ? '展开详情' : '收起详情'}</span>
+                <Icon name="split" /><span>展开详情</span>
               </button>}
             </div>
 
@@ -533,7 +535,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
 
           {showDetail && <PaperDetailPanel paper={paper} categories={categories} use={use}
             hasEasyScholar={ratingConfig.hasEasyScholar} inCompare={compareIds.includes(paper.id)}
-            onToggleCompare={() => toggleCompare(paper.id)} onClose={() => setSelectedId('')}
+            onToggleCompare={() => toggleCompare(paper.id)} onClose={toggleDetailPanel}
             onRead={openReading} onRate={rate} onFavorite={favorite} onReadStatus={readStatus}
             onAssign={assign} onApplySuggestions={applySuggestions} onJournal={journal}
             onReload={async () => setPapers(await api.listPapers())} />}
@@ -556,6 +558,7 @@ function CategoryChips({ paper, categories }) {
 
 function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus }) {
   const readKey = paper.read_status || 'unread';
+  const hasPdf = paper.status !== 'linked' && Boolean(paper.pdfPath || (paper.hasPdf ?? paper.status));
   const favoriteBtn = <button type="button" className="row-favorite" aria-pressed={Boolean(paper.favorite)}
     aria-label={paper.favorite ? '取消星标' : '加星标'}
     onClick={event => { event.stopPropagation(); onFavorite(paper.id, !paper.favorite); }}>
@@ -576,9 +579,9 @@ function PaperRow({ paper, categories, shelf = false, active, inCompare = false,
       onClick={event => { event.stopPropagation(); onToggleCompare?.(); }}>
       {inCompare ? '已入对比' : '对比'}
     </button>
-    <button type="button" className="quiet row-read-cta icon-label" title="打开沉浸研读台"
+    <button type="button" className="quiet row-read-cta icon-label" title={hasPdf ? '打开沉浸研读台' : '查看题录详情'}
       onClick={event => { event.stopPropagation(); onOpen(); }}>
-      <Icon name="book" />研读
+      <Icon name="book" />{hasPdf ? '研读' : '详情'}
     </button>
   </div>;
 
@@ -640,14 +643,14 @@ function PaperTable({ rows, categories, sort, changeSort, active, onSelect, onOp
   </button>;
   return <div className="paper-table-wrap"><table className="paper-table">
     <thead><tr>
-      <th aria-label="星标" />
+      <th className="table-favorite"><span className="visually-hidden">收藏</span></th>
       <th>{header('title', '论文题名')}</th>
-      <th>{header('year', '年份')}</th>
-      <th>{header('venue', '期刊 / 会议')}</th>
+      <th className="table-year">{header('year', '年份')}</th>
+      <th className="table-venue">{header('venue', '期刊 / 会议')}</th>
       <th>进度</th>
       <th>{header('rating', '评分')}</th>
       <th>状态</th>
-      <th />
+      <th className="table-action">操作</th>
     </tr></thead>
     <tbody>{rows.map(paper => {
       const readKey = paper.read_status || 'unread';
