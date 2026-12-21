@@ -69,12 +69,26 @@ export function useResearchJobs(id) {
 export function ResearchActivity({ jobs, open }) {
   const pending = currentJobs(jobs).filter(job => ['queued', 'running', 'paused', 'failed'].includes(job.status));
   if (!pending.length) return null;
+  const activeCount = pending.filter(job => ['queued', 'running'].includes(job.status)).length;
   return <details className="agent-activity research-activity" open>
-    <summary><Icon name="radar" />后台研究任务状态 · {pending.length}</summary>
-    <ul aria-live="polite">{pending.map(job => <li key={job.id}>
-      {kinds[job.kind]} · {jobStage(job)}{job.progress.stage && ' · ' + stages[job.progress.stage]}{job.error && ' · ' + job.error}
+    <summary>
+      <span className="research-activity-lead">
+        {activeCount > 0 ? <span className="pulse-dot" aria-hidden="true" /> : <Icon name="radar" />}
+        <span>后台研究任务</span>
+        <span className="pill-counter">{pending.length}</span>
+      </span>
+      <button type="button" className="quiet icon-label research-activity-open" onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        open();
+      }}><Icon name="search" />打开研究面板</button>
+    </summary>
+    <ul aria-live="polite">{pending.map(job => <li key={job.id} data-status={job.status}>
+      <strong>{kinds[job.kind]}</strong>
+      <span className="status-pill" data-status={job.status}>{jobStage(job)}</span>
+      {job.progress.stage && <span className="muted">{stages[job.progress.stage]}</span>}
+      {job.error && <span className="error">{job.error}</span>}
     </li>)}</ul>
-    <button className="quiet icon-label" onClick={open}><Icon name="search" />打开研究工作面板</button>
   </details>;
 }
 
@@ -197,7 +211,7 @@ function Connection({ job, connection, decision, idea, openIdea, run }) {
         try { setDraft(await api.draftCombination(job.id, idea.id)); } finally { setGenerating(false); }
       })}><Icon name="stars" />{generating ? '正在生成组合草稿…' : '生成组合草稿'}</button>}
       {draft && <label>组合草稿<textarea value={draft} maxLength={2400} rows={4} onChange={event => setDraft(event.target.value)} /></label>}
-      {draft && <button className="primary icon-label" disabled={!draft.trim() || generating}
+      {draft && <button className="dock-accent-btn icon-label" disabled={!draft.trim() || generating}
         onClick={() => void run(() => api.combineResearchIdeas(job.id, idea.id, draft))}>
         <Icon name="compose" />保存为新 Idea
       </button>}
@@ -245,13 +259,13 @@ function Synthesis({ job, ideas, relations, openIdea, run }) {
       <p className="muted">{memory.reason}</p>
       {memory.decision ? <small className="mini-tag">{memory.decision === 'accept' ? '已写入 Memory' : '已略过'}</small> : <div className="inline-actions">
         <button className="quiet" onClick={() => void run(() => api.decideResearchMemory(job.id, 'reject'))}>略过</button>
-        <button className="primary" onClick={() => void run(() => api.decideResearchMemory(job.id, 'accept'))}>加入 Memory</button>
+        <button className="dock-accent-btn" onClick={() => void run(() => api.decideResearchMemory(job.id, 'accept'))}>加入 Memory</button>
       </div>}
     </div>}
   </>;
 }
 
-export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, entries = [], targetJob = '' }) {
+export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, entries = [], targetJob = '', docked = false }) {
   const { jobs, error: loadError } = useResearchJobs(idea.id);
   const relations = useIdeaRelations();
   const [error, setError] = useState('');
@@ -331,16 +345,16 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           <label className="visually-hidden" htmlFor={'work-focus-' + job.id}>自定义查证问题</label>
           <input id={'work-focus-' + job.id} maxLength={300} placeholder="或输入自定义查证问题…" value={focusJob === job.id ? focus : ''}
             onChange={event => selectedFor(job, event.target.value)} />
-          <button className="primary" disabled={busy || focusJob !== job.id || !focus.trim()}>开始深查</button>
+          <button className="dock-accent-btn" disabled={busy || focusJob !== job.id || !focus.trim()}>开始深查</button>
         </div>
       </form>}
     </article>;
   };
 
-  return <section className="library-section research-work" ref={panel}>
+  return <section className={docked ? 'library-section research-work research-work-docked' : 'library-section research-work'} ref={panel}>
     <header className="library-actions research-work-toolbar">
-      <h2>研究工作</h2>
-      <div className="inline-actions">
+      {!docked && <h2>研究工作</h2>}
+      <div className="inline-actions research-action-strip">
         <button className="quiet icon-label" disabled={busy || ['queued', 'running'].includes(currentInitial?.status)}
           onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'initial')))}>
           <Icon name="search" />查论文
@@ -351,13 +365,13 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
         </button>
         <button className="quiet icon-label" disabled={busy || current.some(job => job.kind === 'synthesis' && ['running', 'queued'].includes(job.status))}
           onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'synthesis')))}>
-          <Icon name="stars" />整理与关联
+          <Icon name="stars" />整理关联
         </button>
-        <button className="quiet icon-label" disabled={busy} onClick={() => void run(async () => {
+        <button className="quiet icon-label" disabled={busy} title="导出 Markdown 与 BibTeX 备忘录" onClick={() => void run(async () => {
           const result = await api.exportMemo(idea.id);
           if (result) setFiles(result);
         })}>
-          <Icon name="import" />导出备忘录
+          <Icon name="import" />导出
         </button>
       </div>
     </header>
@@ -374,7 +388,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
       <div className="followup-custom">
         <input id="direct-hypothesis-input" value={hypothesis} maxLength={300}
           onChange={event => setHypothesis(event.target.value)} placeholder="写出假设或待核实命题…" />
-        <button className="primary" disabled={busy || !hypothesis.trim()}>启动深查</button>
+        <button className="dock-accent-btn" disabled={busy || !hypothesis.trim()}>启动深查</button>
       </div>
     </form>}
 

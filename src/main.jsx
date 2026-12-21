@@ -230,21 +230,22 @@ function IdeaComposer({
 
       <div className="composer-bottom-bar">
         <div className="attachment-actions composer-tools" role="group" aria-label="输入和引用">
-          <button className="quiet" type="button" title="带入剪贴板原文" onClick={() => void attach()}>
-            <Icon name="excerpt" />{draft.excerpt ? '替换引文' : '粘贴引文'}
+          <button className="quiet" type="button" title={draft.excerpt ? '替换剪贴板引文' : '带入剪贴板原文'} aria-label={draft.excerpt ? '替换引文' : '粘贴引文'} onClick={() => void attach()}>
+            <Icon name="excerpt" />{draft.excerpt ? '替换引文' : '引文'}
           </button>
           <button className="quiet" type="button" aria-expanded={showSources} aria-controls={sourceId}
+            title={draft.paper || draft.page ? '编辑论文出处与页码' : '记录灵感出处的论文与页码'}
             onClick={() => setShowSources(!showSources)}>
-            <Icon name="location" />{draft.paper || draft.page ? '编辑位置' : '论文位置'}
+            <Icon name="location" />{draft.paper || draft.page ? '已填出处' : '出处'}
           </button>
-          <button className="quiet" type="button" onClick={onPickPaper}>
-            <Icon name="book" />引用论文
+          <button className="quiet" type="button" title="从文献库选择并引用论文片段" onClick={onPickPaper}>
+            <Icon name="book" />论文
           </button>
-          <button className="quiet" type="button" aria-pressed={listening && !voiceSaving} title="使用 Windows 本地听写"
+          <button className="quiet" type="button" aria-pressed={listening && !voiceSaving} title="使用 Windows 本地听写到草稿"
             disabled={busy || (listening && voiceSaving)} onClick={() => void dictate(false)}>
-            <Icon name="microphone" />{listening && !voiceSaving ? '取消听写' : '听写到草稿'}
+            <Icon name="microphone" />{listening && !voiceSaving ? '停止听写' : '听写'}
           </button>
-          {!quick && onNotebook && <button type="button" className="quiet" aria-pressed={notebookOpen} onClick={onNotebook}>
+          {!quick && onNotebook && <button type="button" className="quiet" aria-pressed={notebookOpen} title="展开侧边随手记" onClick={onNotebook}>
             <Icon name="document" />随手记
           </button>}
         </div>
@@ -260,11 +261,12 @@ function IdeaComposer({
             </button>
           </> : <>
             <button type="button" className="quiet icon-label voice-action" disabled={busy || (listening && !voiceSaving)}
+              title={listening && voiceSaving ? '取消语音保存' : '语音说完后自动保存灵感'}
               onClick={() => void dictate(true)}>
-              <Icon name="microphone" />{listening && voiceSaving ? '取消语音保存' : '说完即保存'}
+              <Icon name="microphone" />{listening && voiceSaving ? '取消语音保存' : '说完即存'}
             </button>
             <div className="capture-submit">
-              <button type="submit" className="quiet" disabled={!ready || busy || listening}>仅保存灵感</button>
+              <button type="submit" className="quiet" disabled={!ready || busy || listening}>仅保存</button>
               <button type="button" className="primary icon-label" disabled={!ready || busy || listening}
                 onClick={() => void save(true)}>
                 保存并讨论 <Icon name="forward" />
@@ -280,31 +282,33 @@ function IdeaComposer({
 function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
   const [copied, setCopied] = useState(false);
   const isAgent = type === 'agent-message';
+  const tools = (copyText || onQuoteEvidence) && <span className="message-hover-tools">
+    {onQuoteEvidence && copyText && <button type="button" className="quiet" title="将此条内容作为结论带入证据台"
+      onClick={() => onQuoteEvidence(copyText)}>
+      <Icon name="shield" />送入证据台
+    </button>}
+    {copyText && <button type="button" className="quiet" title="复制内容" onClick={async () => {
+      try {
+        await navigator.clipboard.writeText(copyText);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1400);
+      } catch { /* ignore */ }
+    }}>
+      <Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制' : '复制'}
+    </button>}
+  </span>;
+
   return <div className={'message ' + type} role="group" aria-label={isAgent ? 'Agent 回复' : '用户消息'}>
     <div className="message-card">
-      <div className="message-meta-row">
-        <span className="message-role-badge" data-agent={isAgent || undefined}>
-          <Icon name={isAgent ? 'soul' : 'compose'} />
-          {roleLabel || (isAgent ? 'Sparkseed 追问' : '研究者')}
+      {isAgent && <div className="message-meta-row">
+        <span className="message-role-badge" data-agent="true">
+          {roleLabel || 'Sparkseed 追问'}
         </span>
-        {(copyText || onQuoteEvidence) && <span className="message-hover-tools">
-          {onQuoteEvidence && copyText && <button type="button" className="quiet" title="将此条内容作为结论带入证据台"
-            onClick={() => onQuoteEvidence(copyText)}>
-            <Icon name="shield" />送入证据台
-          </button>}
-          {copyText && <button type="button" className="quiet" title="复制内容" onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(copyText);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1400);
-            } catch { /* ignore */ }
-          }}>
-            <Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制' : '复制'}
-          </button>}
-        </span>}
-      </div>
+        {tools}
+      </div>}
       <div className="message-body">{children}</div>
     </div>
+    {!isAgent && tools && <div className="message-user-actions">{tools}</div>}
   </div>;
 }
 
@@ -422,25 +426,31 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
           onClick={() => setAutoFollowup(v => !v)}>
           <Icon name={autoFollowup ? 'socratic' : 'pause'} />{autoFollowup ? '自动追问' : '仅记录'}
         </button>}
-        <button className="quiet" type="button" onClick={onPickPaper}><Icon name="book" />引用论文</button>
+        <button className="quiet" type="button" title="引用本地文献片段" onClick={onPickPaper}><Icon name="book" />论文</button>
         <button className="quiet" type="button" disabled={pending || sending || (listening && voiceSends)}
+          title={listening && !voiceSends ? '取消听写' : '使用 Windows 本地听写到草稿'}
           aria-pressed={listening && !voiceSends} onClick={() => void replyByVoice(false)}>
-          <Icon name="microphone" />{listening && !voiceSends ? '取消听写' : '听写到草稿'}
+          <Icon name="microphone" />{listening && !voiceSends ? '停止听写' : '听写'}
         </button>
       </div>
       <footer className="capture-actions">
         {count > 0 && <span className="selected-count">已选 {count} 项</span>}
-        {waiting && <button type="button" className="quiet" onClick={() => void submit('pause')} disabled={pending || sending || listening}
+        {waiting && <button type="button" className="quiet reply-secondary-action" onClick={() => void submit('pause')} disabled={pending || sending || listening}
           title="结束当前追问并切换为自主记录模式">暂停追问</button>}
-        {waiting && <button type="button" className="quiet" onClick={() => void submit('skip')} disabled={pending || sending || listening}>跳过此问</button>}
-        <button className="quiet icon-label voice-action" type="button" disabled={pending || sending || (listening && !voiceSends)}
-          aria-pressed={listening && voiceSends} onClick={() => void replyByVoice(true)}>
-          <Icon name="microphone" />{listening && voiceSends ? '取消语音发送' : '说完即发送'}
+        {waiting && <button type="button" className="quiet reply-secondary-action" onClick={() => void submit('skip')} disabled={pending || sending || listening}
+          title="跳过本轮追问">跳过</button>}
+        <button className={listening && voiceSends ? 'quiet icon-label voice-action' : 'quiet icon-only-btn voice-action'}
+          type="button" disabled={pending || sending || (listening && !voiceSends)}
+          aria-pressed={listening && voiceSends}
+          aria-label={listening && voiceSends ? '取消语音发送' : '说完即发送'}
+          title={listening && voiceSends ? '取消语音发送' : '语音听写完成后自动发送'}
+          onClick={() => void replyByVoice(true)}>
+          <Icon name="microphone" />{listening && voiceSends && <span>取消发送</span>}
         </button>
         <button type="submit" className="primary send-icon icon-label" disabled={!canSend || pending || sending || listening}
           aria-label={provider && autoFollowup ? '发送' : '保存'} title={provider && autoFollowup ? '发送并继续 · Ctrl+Enter' : '仅保存到本机 · Ctrl+Enter'}>
-          <Icon name="send" />
           <span>{provider && autoFollowup ? '发送' : '记录'}</span>
+          <Icon name="send" />
         </button>
       </footer>
     </div>
@@ -544,10 +554,11 @@ function IdeaConversation({
     const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
     if (!rect.width && !rect.height) { setSelectionBar(null); return; }
+    const aboveTop = rect.top - 44;
     setSelectionBar({
       text: text.slice(0, 2000),
-      top: Math.max(54, rect.top - 42),
-      left: Math.min(window.innerWidth - 220, Math.max(16, rect.left + rect.width / 2 - 96)),
+      top: aboveTop < 54 ? Math.min(window.innerHeight - 48, rect.bottom + 8) : aboveTop,
+      left: Math.min(window.innerWidth - 216, Math.max(16, rect.left + rect.width / 2 - 96)),
     });
   }
 
@@ -621,8 +632,11 @@ function IdeaConversation({
     previousPaper.current = paper;
   }, [paper, workbenchFull]);
 
+  const prevDiscussionCount = useRef(idea.discussion.length);
   useEffect(() => {
-    if (idea.discussion.length) latest.current?.scrollIntoView({ block: 'nearest' });
+    const grew = idea.discussion.length > prevDiscussionCount.current;
+    prevDiscussionCount.current = idea.discussion.length;
+    if (grew || idea.discussion.length > 1) latest.current?.scrollIntoView({ block: 'nearest' });
   }, [idea.discussion.length, idea.status]);
 
   async function ask(response, selectedProvider) {
@@ -642,32 +656,38 @@ function IdeaConversation({
       <header className="chat-header research-chat-header">
         <div className="chat-title-block">
           <div className="chat-title-row">
-            <h1>{title(idea)}</h1>
+            <h1 title={title(idea)}>{title(idea)}</h1>
             <span className="status-pill" data-status={displayState.key}>{displayState.label}</span>
           </div>
           <div className="chat-subtitle-meta">
             <time dateTime={idea.created}>{dates.format(new Date(idea.created))}</time>
-            <span>· 共 {idea.discussion.length + 1} 条记录</span>
-            {idea.paper && <span>· <Icon name="book" />{idea.paper}</span>}
+            <span>· {idea.discussion.length + 1} 条记录</span>
+            {idea.paper && <span className="chat-subtitle-paper" title={idea.paper}>· <Icon name="book" /><span>{idea.paper}</span></span>}
           </div>
         </div>
 
-        <div className="inline-actions chat-workbench-toggles">
-          {waitingForAnswer && window.speechSynthesis && <button type="button" className="quiet icon-label" onClick={readQuestion}>
-            <Icon name="play" />朗读
-          </button>}
-          <button type="button" className="quiet icon-label" title="复制整段讨论为 Markdown"
-            onClick={() => void copyThreadMarkdown()}>
-            <Icon name={copiedThread ? 'check' : 'copy'} />{copiedThread ? '已复制' : '复制纪要'}
-          </button>
-          <button type="button" className="quiet icon-only-btn" title="导出讨论纪要为 Markdown (.md)"
-            aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
-            <Icon name="import" />
-          </button>
+        <div className="chat-workbench-toggles">
+          <div className="chat-utility-actions">
+            {waitingForAnswer && window.speechSynthesis && <button type="button" className="quiet icon-only-btn"
+              title="朗读当前追问与选项" aria-label="朗读当前追问" onClick={readQuestion}>
+              <Icon name="play" />
+            </button>}
+            <button type="button" className="quiet icon-only-btn"
+              title={copiedThread ? '已复制 Markdown 纪要' : '复制整段讨论为 Markdown'}
+              aria-label={copiedThread ? '已复制 Markdown 纪要' : '复制整段讨论为 Markdown'}
+              onClick={() => void copyThreadMarkdown()}>
+              <Icon name={copiedThread ? 'check' : 'copy'} />
+            </button>
+            <button type="button" className="quiet icon-only-btn" title="导出讨论纪要为 Markdown (.md)"
+              aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
+              <Icon name="import" />
+            </button>
+          </div>
+          <span className="chat-header-divider" aria-hidden="true" />
           <div className="segmented-pills" role="group" aria-label="右侧协同面板">
             <button type="button" className="quiet icon-label" aria-pressed={inspector === 'research'}
               onClick={() => selectInspector('research')}>
-              <Icon name="search" />查证{activeJobsCount > 0 && <em className="mini-badge">{activeJobsCount}</em>}
+              <Icon name="search" /><span>研究</span>{activeJobsCount > 0 && <em className="mini-badge">{activeJobsCount}</em>}
             </button>
             <button ref={evidenceButton} type="button" className="quiet icon-label" aria-expanded={inspector === 'evidence'}
               aria-pressed={inspector === 'evidence'}
@@ -690,18 +710,18 @@ function IdeaConversation({
                   requestAnimationFrame(() => document.querySelector('.evidence-panel textarea')?.focus({ preventScroll: true }));
                 }
               }}>
-              <Icon name="shield" />证据台
+              <Icon name="shield" /><span>证据</span>
             </button>
             <button type="button" className="quiet icon-label" aria-pressed={inspector === 'notebook'}
               onClick={() => selectInspector('notebook')}>
-              <Icon name="document" />记录本
+              <Icon name="document" /><span>随手记</span>
             </button>
           </div>
         </div>
       </header>
 
       <div className="chat-feed" ref={feed} onMouseUp={handleFeedSelection} onKeyUp={handleFeedSelection}>
-        {selectionBar && <div className="feed-selection-popover" style={{ top: selectionBar.top, left: selectionBar.left }}>
+        {selectionBar && <div className="feed-selection-popover" role="toolbar" aria-label="划词操作" style={{ top: selectionBar.top, left: selectionBar.left }}>
           <button type="button" className="quiet icon-label" onMouseDown={e => e.preventDefault()} onClick={() => {
             const text = selectionBar.text;
             window.getSelection()?.removeAllRanges();
@@ -710,6 +730,7 @@ function IdeaConversation({
           }}>
             <Icon name="shield" />送入证据台
           </button>
+          <span className="popover-divider" aria-hidden="true" />
           <button type="button" className="quiet icon-label" onMouseDown={e => e.preventDefault()} onClick={async () => {
             try { await navigator.clipboard.writeText(selectionBar.text); } catch { /* ignore */ }
             window.getSelection()?.removeAllRanges();
@@ -719,7 +740,6 @@ function IdeaConversation({
           </button>
         </div>}
         <div className="seed-origin-banner">
-          <div className="seed-origin-label"><Icon name="compose" />初始记录</div>
           <Message type="user-message" roleLabel="初始想法" copyText={idea.body || idea.excerpt} onQuoteEvidence={sendToEvidence}>
             {idea.body && <p className="body-text">{idea.body}</p>}
             {(idea.paper || idea.page) && <p className="source seed-source-pill">
@@ -742,6 +762,7 @@ function IdeaConversation({
                 {item.answer
                   ? <p className="resolved-question-text">{item.question}</p>
                   : <Question round={item} selected={selected} onSelect={setSelected} custom={custom}
+                      hint={item.options?.length ? `可多选 · 按 1–${item.options.length} 键勾选` : '可多选 · 可直接补充'}
                       onCustom={checked => {
                         setCustom(checked);
                         if (checked) requestAnimationFrame(() => document.getElementById('reply')?.focus());
@@ -770,7 +791,10 @@ function IdeaConversation({
 
       <div className="chat-end">
         {pending && <div className="status-line active-thinking-bar" role="status">
-          <span>{labels[idea.status]}…</span>
+          <span className="thinking-lead">
+            <span className="pulse-dot" aria-hidden="true" />
+            <span>{labels[idea.status]}…</span>
+          </span>
           <button className="quiet" onClick={() => void api.cancel(idea.id)}>停止</button>
         </div>}
         {!pending && !waitingForAnswer && (idea.status === 'failed' || idea.error) && <div className="status-line error-retry-bar">
@@ -778,7 +802,7 @@ function IdeaConversation({
           <RetryAgent entries={entries} provider={idea.provider || provider} label="重试" run={agent => ask(undefined, agent)} />
         </div>}
         {!pending && !waitingForAnswer && provider && idea.status !== 'failed' && !idea.error &&
-          <div className="status-line">
+          <div className="status-line chat-idle-bar">
             <span className="muted">
               {autoFollowup ? '已暂停自动追问，可自由记录或手动触发下一问' : '当前为「仅记录」模式'}
             </span>
@@ -800,12 +824,15 @@ function IdeaConversation({
         <header className="workbench-pane-header">
           <div className="workbench-pane-title">
             <span className="workbench-pane-icon"><Icon name="search" /></span>
-            <div>
-              <h2>文献查证与关联</h2>
-              <p>{title(idea)}</p>
+            <div className="workbench-pane-copy">
+              <div className="workbench-pane-title-row">
+                <h2>文献研究</h2>
+                {activeJobsCount > 0 && <span className="pill-counter">{activeJobsCount}</span>}
+              </div>
+              <p title={title(idea)}>{title(idea)}</p>
             </div>
           </div>
-          <div className="inline-actions">
+          <div className="inline-actions workbench-pane-actions">
             <button type="button" className="quiet icon-only-btn" title={workbenchFull ? '恢复分栏视图' : '展开全宽查看'}
               aria-label={workbenchFull ? '恢复分栏视图' : '展开全宽查看'} onClick={() => setWorkbenchFull(v => !v)}>
               <Icon name={workbenchFull ? 'minimize' : 'maximize'} />
@@ -817,7 +844,7 @@ function IdeaConversation({
           </div>
         </header>
         <div className="research-dock-scroll">
-          <ResearchPanel idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
+          <ResearchPanel docked idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
             targetJob={targetJob} useRevision={revision => {
               setReplyDraft(previous => [previous, '根据论文查证，想进一步修改 Idea。\n' + revision].filter(Boolean).join('\n\n')
                 .slice(0, waitingForAnswer ? 1500 : 8000));
@@ -1316,9 +1343,9 @@ function ResearchWorkspace({ appearance }) {
               <div className="empty launchpad-stage">
                 <div className="launchpad-hero">
                   <div className="launchpad-eyebrow">
-                    <span className="launchpad-spark-badge">新建研究对话</span>
+                    <span className="launchpad-kicker">新建研究对话</span>
                     {openings.length > 1 && <button type="button" className="quiet launchpad-shuffle"
-                      title="换一句提示" onClick={() => setOpening(current => chooseOpening(openings, current))}>
+                      title="换一句开场提示" onClick={() => setOpening(current => chooseOpening(openings, current))}>
                       <Icon name="refresh" />换一句
                     </button>}
                   </div>
@@ -1379,19 +1406,20 @@ function ResearchWorkspace({ appearance }) {
             <span className="workbench-pane-icon"><Icon name="bolt" /></span>
             <div>
               <h1 id="quick-capture-title">快速记录</h1>
-              <p>随时捕捉一闪而过的念头，当前工作区进度已为你保留</p>
+              <p>捕捉瞬时研究念头，当前工作区进度保持不变</p>
             </div>
           </div>
-          <button type="button" className="quiet icon-label" onClick={() => closeQuickCapture()}>
-            <Icon name="close" />收起并保留草稿
+          <button type="button" className="quiet icon-only-btn" aria-label="收起并保留草稿" title="收起并保留草稿 (Esc)"
+            onClick={() => closeQuickCapture()}>
+            <Icon name="close" />
           </button>
         </header>
         <IdeaComposer quick enabled={!paperPicker} voiceRequest={voiceRequest} draft={quickDraft} setDraft={setQuickDraft}
           onClose={closeQuickCapture} onPickPaper={() => setPaperPicker({ type: 'quick' })} />
         <footer className="quick-capture-tips">
           <span><kbd>Ctrl+Enter</kbd> 保存灵感</span>
-          <span><kbd>Ctrl+Shift+Enter</kbd> 保存并立即讨论</span>
-          <span><kbd>Esc</kbd> 返回原页面</span>
+          <span><kbd>Ctrl+Shift+Enter</kbd> 保存并讨论</span>
+          <span><kbd>Esc</kbd> 收起并保留草稿</span>
         </footer>
       </section>
     </div>}

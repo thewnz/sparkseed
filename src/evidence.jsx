@@ -154,15 +154,21 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   }}>
     <header className="workbench-pane-header">
       <div className="workbench-pane-title">
-        <div>
-          <h2>证据核验台</h2>
-          <p>{rows.length} 条结论 · {stats.total} 处绑定 · 覆盖率 {coveragePct}%</p>
+        <span className="workbench-pane-icon"><Icon name="shield" /></span>
+        <div className="workbench-pane-copy">
+          <div className="workbench-pane-title-row">
+            <h2>证据核验</h2>
+            <span className="pill-counter">{rows.length}</span>
+          </div>
+          {rows.length > 0 && <p>{stats.total} 处绑定 · 覆盖率 {coveragePct}%</p>}
         </div>
       </div>
-      <div className="inline-actions">
-        {rows.length > 0 && <button type="button" className="quiet icon-label" title="复制为 Markdown 证据表"
+      <div className="inline-actions workbench-pane-actions">
+        {rows.length > 0 && <button type="button" className="quiet icon-only-btn"
+          aria-label={copiedTable ? '已复制 Markdown 证据表' : '复制为 Markdown 证据表'}
+          title={copiedTable ? '已复制 Markdown 证据表' : '复制为 Markdown 证据表'}
           onClick={() => void copyEvidenceMarkdown()}>
-          <Icon name={copiedTable ? 'check' : 'copy'} />{copiedTable ? '已复制' : '导出表'}
+          <Icon name={copiedTable ? 'check' : 'copy'} />
         </button>}
         <button type="button" className="quiet icon-only-btn" aria-label="关闭证据台" title="关闭证据台" onClick={onClose}>
           <Icon name="close" />
@@ -170,107 +176,111 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
       </div>
     </header>
 
-    <div className="evidence-composer-card">
-      <form className="evidence-form" onSubmit={event => {
-        event.preventDefault();
-        void change({ action: editing ? 'rename' : 'create', claimId: editing, text }, () => { setText(''); setEditing(''); });
-      }}>
-        <label>
-          <span>{editing ? '编辑待核对结论' : '登记待核对结论'}</span>
-          <textarea rows={2} maxLength={2000} value={text}
-            onChange={event => setText(event.target.value)}
-            placeholder="在左侧划选讨论文字自动带入，或在此手写一条结论…" />
-        </label>
-        <div className="inline-actions">
-          {editing && <button type="button" className="quiet" onClick={() => { setEditing(''); setText(''); }}>取消编辑</button>}
-          <button className="primary icon-label" disabled={busy || !text.trim()}>
-            <Icon name="plus" />{editing ? '更新结论' : '保存结论'}
-          </button>
-        </div>
-      </form>
-    </div>
-
-    {rows.length > 0 && <div className="evidence-filter-stack">
-      <label className="search-input-box">
-        <Icon name="search" />
-        <input type="search" value={claimQuery} maxLength={100} placeholder="筛选结论或引文…"
-          aria-label="筛选结论或引文" onChange={e => setClaimQuery(e.target.value)} />
-      </label>
-      <div className="chip-filter-bar" role="group" aria-label="按证据关系筛选">
-        {[
-          ['all', `全部 ${rows.length}`],
-          ['support', `支持 ${stats.support}`],
-          ['counter', `反例 ${stats.counter}`],
-          ['pending', `待核实 ${stats.pending}`],
-          ['unlinked', `未绑 ${stats.unlinked}`],
-        ].map(([id, label]) => <button key={id} type="button" className="filter-pill"
-          aria-pressed={relationFilter === id} onClick={() => setRelationFilter(id)}>{label}</button>)}
-      </div>
-    </div>}
-
-    {error && <p className="error" role="alert">{error}</p>}
-
-    <div className="evidence-claims-scroll">
-      {loading ? <p className="muted" role="status">正在读取证据链…</p> :
-        !rows.length ? <div className="workbench-empty-card">
-          <Icon name="shield" />
-          <strong>用原文锚定判断</strong>
-          <p>保存一条结论后，点击「添加论文证据」即可在本地 PDF 中划选支持或反驳的原句。</p>
-        </div> : !filteredClaims.length ? <p className="muted">当前筛选下没有匹配的结论。</p> : null}
-
-      {filteredClaims.map(claim => <section className="evidence-claim" key={claim.id}>
-        <div className="evidence-claim-head">
-          <h3>{claim.text}</h3>
-          <span className="pill-counter">{claim.links.length} 证</span>
-        </div>
-        <div className="inline-actions evidence-claim-tools">
-          <button type="button" className="quiet icon-label accent-text" onClick={event => onBind(claim, event.currentTarget)}>
-            <Icon name="plus" />添加论文证据
-          </button>
-          <button type="button" className="quiet" onClick={() => { setEditing(claim.id); setText(claim.text); }}>编辑结论</button>
-          <button type="button" className="quiet" disabled={busy} onClick={() => setRemove(claim.id)}>删除</button>
-        </div>
-
-        {remove === claim.id && <div className="evidence-delete-confirm">
-          <span>确认删除此结论及其 {claim.links.length} 条绑定？</span>
+    <div className="evidence-panel-body">
+      <div className="evidence-composer-card">
+        <form className="evidence-form" onSubmit={event => {
+          event.preventDefault();
+          void change({ action: editing ? 'rename' : 'create', claimId: editing, text }, () => { setText(''); setEditing(''); });
+        }}>
+          <label>
+            <span>{editing ? '编辑待核对结论' : '登记待核对结论'}</span>
+            <textarea rows={2} maxLength={2000} value={text}
+              onChange={event => setText(event.target.value)}
+              placeholder="在左侧划选讨论文字自动带入，或在此手写一条结论…" />
+          </label>
           <div className="inline-actions">
-            <button type="button" className="quiet" onClick={() => setRemove('')}>取消</button>
-            <button type="button" className="delete-confirm" disabled={busy} onClick={() => void change({ action: 'delete', claimId: claim.id }, () => {
-              setRemove('');
-              if (editing === claim.id) { setEditing(''); setText(''); }
-            })}>确认删除</button>
+            {editing && <button type="button" className="quiet" onClick={() => { setEditing(''); setText(''); }}>取消编辑</button>}
+            <button className="dock-accent-btn icon-label" disabled={busy || !text.trim()}>
+              <Icon name="plus" />{editing ? '更新结论' : '保存结论'}
+            </button>
           </div>
-        </div>}
+        </form>
+      </div>
 
-        {claim.links.length > 0 && <div className="evidence-links-stack">
-          {claim.links
-            .filter(link => ['all', 'unlinked'].includes(relationFilter) || link.relation === relationFilter)
-            .map(link => <article className="evidence-link" key={link.id} data-relation={link.relation}>
-              <div className="evidence-source">
-                <span className="evidence-badge" data-relation={link.relation}>{relations[link.relation]}</span>
-                <small>{link.title} · 第 {link.page} 页</small>
-              </div>
-              <blockquote>{link.quote}</blockquote>
-              {link.note && <p className="evidence-link-note">{link.note}</p>}
-              {!link.available && <p className="muted evidence-missing-tag">原 PDF 已移出本地库，已保留引文快照</p>}
-              {editLink === link.id ? <LinkForm link={link} busy={busy} cancel={() => setEditLink('')}
-                submit={fields => void change({ action: 'edit', claimId: claim.id, linkId: link.id, ...fields }, () => setEditLink(''))} />
-                : <div className="inline-actions evidence-link-actions">
-                  <button type="button" className="quiet icon-label" disabled={!link.available}
-                    onClick={() => onOpen(link.paper_id, link.page, link)}>
-                    <Icon name="eye" />查看原文
-                  </button>
-                  <button type="button" className="quiet" onClick={() => setEditLink(link.id)}>编辑</button>
-                  {confirmUnlink === link.id ? <>
-                    <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
-                    <button type="button" className="delete-confirm" disabled={busy}
-                      onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id }, () => setConfirmUnlink(''))}>确认解绑</button>
-                  </> : <button type="button" className="quiet" disabled={busy}
-                    onClick={() => setConfirmUnlink(link.id)}>解绑</button>}
-                </div>}
-            </article>)}
-        </div>}
-      </section>)}
+      {rows.length > 0 && <div className="evidence-filter-stack">
+        <label className="search-input-box">
+          <Icon name="search" />
+          <input type="search" value={claimQuery} maxLength={100} placeholder="筛选结论或引文…"
+            aria-label="筛选结论或引文" onChange={e => setClaimQuery(e.target.value)} />
+        </label>
+        <div className="chip-filter-bar" role="group" aria-label="按证据关系筛选">
+          {[
+            ['all', '全部', rows.length],
+            ['support', '支持', stats.support],
+            ['counter', '反例', stats.counter],
+            ['pending', '待核实', stats.pending],
+            ['unlinked', '未绑', stats.unlinked],
+          ].map(([id, label, count]) => <button key={id} type="button" className="filter-pill"
+            aria-pressed={relationFilter === id} onClick={() => setRelationFilter(id)}>
+            <span>{label}</span><small>{count}</small>
+          </button>)}
+        </div>
+      </div>}
+
+      {error && <p className="error evidence-error-banner" role="alert">{error}</p>}
+
+      <div className="evidence-claims-scroll">
+        {loading ? <p className="muted evidence-status-note" role="status">正在读取证据链…</p> :
+          !rows.length ? <div className="workbench-empty-card">
+            <Icon name="shield" />
+            <strong>用原文锚定判断</strong>
+            <p>保存一条结论后，点击「添加论文证据」即可在本地 PDF 中划选支持或反驳的原句。</p>
+          </div> : !filteredClaims.length ? <p className="muted evidence-status-note">当前筛选下没有匹配的结论。</p> : null}
+
+        {filteredClaims.map(claim => <section className="evidence-claim" key={claim.id}>
+          <div className="evidence-claim-head">
+            <h3>{claim.text}</h3>
+            <span className="pill-counter">{claim.links.length} 证</span>
+          </div>
+          <div className="inline-actions evidence-claim-tools">
+            <button type="button" className="quiet icon-label evidence-bind-trigger" onClick={event => onBind(claim, event.currentTarget)}>
+              <Icon name="plus" />添加论文证据
+            </button>
+            <button type="button" className="quiet" onClick={() => { setEditing(claim.id); setText(claim.text); }}>编辑</button>
+            <button type="button" className="quiet evidence-remove-trigger" disabled={busy} onClick={() => setRemove(claim.id)}>删除</button>
+          </div>
+
+          {remove === claim.id && <div className="evidence-delete-confirm">
+            <span>确认删除此结论及其 {claim.links.length} 条绑定？</span>
+            <div className="inline-actions">
+              <button type="button" className="quiet" onClick={() => setRemove('')}>取消</button>
+              <button type="button" className="delete-confirm" disabled={busy} onClick={() => void change({ action: 'delete', claimId: claim.id }, () => {
+                setRemove('');
+                if (editing === claim.id) { setEditing(''); setText(''); }
+              })}>确认删除</button>
+            </div>
+          </div>}
+
+          {claim.links.length > 0 && <div className="evidence-links-stack">
+            {claim.links
+              .filter(link => ['all', 'unlinked'].includes(relationFilter) || link.relation === relationFilter)
+              .map(link => <article className="evidence-link" key={link.id} data-relation={link.relation}>
+                <div className="evidence-source">
+                  <span className="evidence-badge" data-relation={link.relation}>{relations[link.relation]}</span>
+                  <small title={`${link.title} · 第 ${link.page} 页`}>{link.title} · 第 {link.page} 页</small>
+                </div>
+                <blockquote>{link.quote}</blockquote>
+                {link.note && <p className="evidence-link-note">{link.note}</p>}
+                {!link.available && <p className="muted evidence-missing-tag">原 PDF 已移出本地库，已保留引文快照</p>}
+                {editLink === link.id ? <LinkForm link={link} busy={busy} cancel={() => setEditLink('')}
+                  submit={fields => void change({ action: 'edit', claimId: claim.id, linkId: link.id, ...fields }, () => setEditLink(''))} />
+                  : <div className="inline-actions evidence-link-actions">
+                    <button type="button" className="quiet icon-label" disabled={!link.available}
+                      onClick={() => onOpen(link.paper_id, link.page, link)}>
+                      <Icon name="eye" />查看原文
+                    </button>
+                    <button type="button" className="quiet" onClick={() => setEditLink(link.id)}>编辑</button>
+                    {confirmUnlink === link.id ? <>
+                      <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
+                      <button type="button" className="delete-confirm" disabled={busy}
+                        onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id }, () => setConfirmUnlink(''))}>确认解绑</button>
+                    </> : <button type="button" className="quiet evidence-remove-trigger" disabled={busy}
+                      onClick={() => setConfirmUnlink(link.id)}>解绑</button>}
+                  </div>}
+              </article>)}
+          </div>}
+        </section>)}
+      </div>
     </div>
   </aside>;
 }

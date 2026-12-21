@@ -33,10 +33,12 @@ function DeleteIdeaDialog({ title, deleting, deleteError, onCancel, onConfirm })
         if (!deleting) onCancel();
       }}
       onClick={handleBackdropClick}>
-      <span className="research-symbol"><Icon name="trash" /></span>
-      <h2 id={id}>删除这条 Idea？</h2>
+      <div className="dialog-head-row">
+        <span className="research-symbol danger"><Icon name="trash" /></span>
+        <h2 id={id}>删除这条 Idea？</h2>
+      </div>
       <p className="delete-idea-title">{title}</p>
-      <p>这条 Idea 的讨论、评分和研究结果将被删除。已导入论文和已确认的 Memory 条目会保留。</p>
+      <p className="dialog-copy">这条 Idea 的讨论、评分和研究结果将被删除。已导入论文和已确认的 Memory 条目会保留。</p>
       {deleteError && <p className="error" role="alert">{deleteError}</p>}
       <div className="actions">
         <button type="button" autoFocus disabled={deleting} onClick={onCancel}>取消</button>
