@@ -4744,7 +4744,13 @@ button.score-step-btn[aria-pressed="true"] {
   flex-wrap: wrap;
   gap: 10px;
 }
-.dashboard-search { flex: 1 1 240px; min-width: 0; max-width: 380px; }
+.dashboard-search { flex: 1 1 280px; min-width: 0; max-width: 480px; }
+.dashboard-findbar > button.quiet {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+}
 .dashboard-search input[type="search"] { min-width: 0; padding: 4px 0; background: transparent; border: 0; }
 .dashboard-search input::-webkit-search-cancel-button { display: none; }
 .dashboard-search > button.quiet {
@@ -4776,13 +4782,14 @@ button.score-step-btn[aria-pressed="true"] {
 
 .dashboard-jobs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 14px;
   align-items: stretch;
 }
-.dashboard-jobs-grid[data-count="1"] { grid-template-columns: minmax(0, 760px); }
+.dashboard-jobs-grid[data-count="1"] { grid-template-columns: minmax(0, 820px); }
 
 .dashboard-jobs-grid .work-job.dashboard-job {
+  height: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
   background: var(--paper);
@@ -4828,19 +4835,19 @@ button.score-step-btn[aria-pressed="true"] {
 .job-pipeline-mini {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .pipeline-step {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 9px;
+  padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: max(12px, 0.76rem);
+  font-size: max(12px, 0.72rem);
   white-space: nowrap;
 }
 .pipeline-step::before {
@@ -4913,6 +4920,11 @@ button.score-step-btn[aria-pressed="true"] {
   padding-top: 6px;
   border-top: 1px solid var(--line);
   justify-content: space-between;
+}
+.dashboard-job-actions button.quiet:not(.record-remove) {
+  border: 1px solid var(--edge);
+  background: var(--surface-subtle);
+  border-radius: 999px;
 }
 
 .task-count {
@@ -5106,6 +5118,16 @@ button.score-step-btn[aria-pressed="true"] {
   display: flex;
   flex-direction: column;
   gap: 11px;
+}
+
+.preference-group > button,
+.tools-panel > button {
+  align-self: flex-start;
+  width: auto;
+}
+
+.notification-actions {
+  justify-content: flex-end;
 }
 
 .preference-group > legend {
@@ -5312,6 +5334,7 @@ button.score-step-btn[aria-pressed="true"] {
 }
 
 .connection-card {
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -5385,6 +5408,11 @@ button.score-step-btn[aria-pressed="true"] {
 .connection-status[data-status="running"] { color: var(--accent); }
 .connection-status:is([data-status="ready"], [data-status="failed"], [data-status="running"]) > span {
   background: currentColor;
+}
+
+.connection-message {
+  font-size: max(12px, 0.76rem);
+  color: var(--muted);
 }
 
 .connection-model {
@@ -5625,6 +5653,8 @@ button.score-step-btn[aria-pressed="true"] {
 
 /* Research Memory, Tools, Skills & Automation */
 .research-settings {
+  width: 100%;
+  max-width: 860px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -5788,7 +5818,7 @@ button.score-step-btn[aria-pressed="true"] {
   line-height: 1.78;
 }
 .memory-entry {
-  padding: 12px 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -5806,6 +5836,10 @@ button.score-step-btn[aria-pressed="true"] {
 .direction-builder {
   border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
   box-shadow: var(--card-rim), var(--shadow-sm);
+}
+.direction-builder > button {
+  align-self: flex-end;
+  width: auto;
 }
 .direction-builder header {
   display: flex;
@@ -5922,7 +5956,18 @@ button.score-step-btn[aria-pressed="true"] {
 .skill-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.skill-scope {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: max(12px, 0.76rem);
 }
 
 .skill-item[data-enabled="true"] {

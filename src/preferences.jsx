@@ -434,6 +434,7 @@ function ConnectionCard({ entry, primary, local, pending, onTest, onStop, onDefa
     </dl>}
     {entry.test?.message && !testing && <p role="status" className="connection-message">{entry.test.message}</p>}
     <footer>
+      {local && !entry.installed && <span className="connection-message">未检测到可执行文件 · 安装后点击扫描</span>}
       {!local && <button className="quiet" disabled={testing} onClick={onEdit}>{available ? '编辑' : '配置'}</button>}
       {!local && available && <button className="quiet" disabled={testing} onClick={onModel}>模型</button>}
       {local && available && <button className="quiet" disabled={testing} onClick={onEdit}>模型</button>}
@@ -686,7 +687,7 @@ function GeneralSettings({ data, reload }) {
           finally { setBusy(false); }
         }} />
       </label>
-      <div className="inline-actions">
+      <div className="inline-actions notification-actions">
         <button type="button" className="quiet" disabled={busy} onClick={async () => {
           setBusy(true);
           setError('');

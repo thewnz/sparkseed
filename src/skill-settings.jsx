@@ -49,11 +49,11 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
         <h2>{scope === 'studio' ? '制图技能' : '科研技能'}</h2>
         <p className="muted">{scope === 'studio' ? '为图文生成选择绘图与排版技能。' : '为科研讨论选择检索与分析技能。'}</p>
       </div>
-      <div className="library-views segmented-pills" role="group" aria-label="技能用途">
+      {!onScopeChange && <div className="library-views segmented-pills" role="group" aria-label="技能用途">
         {[['research','科研讨论'], ['studio','图文生成']].map(([id,label]) => <button key={id} type="button" className="quiet"
           disabled={Boolean(draft) || Boolean(busy)} aria-pressed={scope === id}
-          onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); onScopeChange?.(id); }}>{label}</button>)}
-      </div>
+          onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); }}>{label}</button>)}
+      </div>}
     </div>
     {!draft && <div className="inline-actions">
       <button className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void perform('import', async () => {
@@ -146,6 +146,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
       {scoped.map(skill => <article key={skill.id} className="skill-item" data-enabled={skill.enabled || undefined}>
         <span className="connection-icon"><Icon name="skill" /></span>
         <div><h3>{skill.name}</h3><p className="muted">{skill.description || (skill.origin ? '来自已保存的讨论' : skill.source ? '来自 GitHub' : '自定义技能')}</p></div>
+        <span className="skill-scope">{scope === 'studio' ? '图文生成' : '科研讨论'}</span>
         <div className="inline-actions">
           {removing === skill.id ? <>
             <button className="quiet" disabled={Boolean(busy)} onClick={() => setRemoving('')}>取消</button>

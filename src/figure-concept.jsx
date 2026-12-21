@@ -43,7 +43,7 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
       rows={5} maxLength={3000} placeholder={overview ? '先写横向总流程，再说明各阶段要展开的分支、模块和数据形状。' :
         '写明要出现的元素、确切术语、连接方向和你最想突出的关系。不要粘贴实验数据。'} /></label>
     {overview && <p className="muted">上方展示总流程，下方将关键阶段展开，并用对应的颜色和连线标明归属。</p>}
-    <div className="inline-actions">
+    <div className="inline-actions studio-composer-footer">
       {enabled ? <button className="primary icon-label" disabled={locked || !draft.trim()}><Icon name="layers" />
         {active ? '正在生成…' : '生成示意图'}</button> :
         <button className="quiet" type="button" onClick={openSettings}>{engine === 'gpt' ? '配置图片或绘图服务' : '选择绘图 Agent'}</button>}

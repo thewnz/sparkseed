@@ -22,6 +22,15 @@ const timeFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeSt
 const sourceLabels = { manual: '独立笔记', idea: '讨论归档' };
 const parseTags = value => [...new Set(value.split(/[,，\s]+/).map(t => t.replace(/^#/, '').trim()).filter(Boolean))].slice(0, 20);
 
+function noteExcerpt(text) {
+  return (text || '')
+    .replace(/^[ \t]*(?:>[ \t]*)*(?:#{1,6}|\d+\.|[-*][ \t]+\[[ xX]\])[ \t]+/gm, '')
+    .replace(/\[![^\]\r\n]+\]/g, '')
+    .replace(/\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]+))?\]\]/g, (_, target, label) => label || target)
+    .replace(/[#>*\x60\[\]]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 88);
+}
+
 const noteTemplates = [
   {
     id: 'paper-reading',
@@ -682,7 +691,6 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const linkedIdea = selected?.sourceType === 'idea' ? ideaMap.get(selected.sourceId) : null;
   const manualCount = notes.filter(note => note.sourceType === 'manual').length;
   const ideaCount = notes.filter(note => note.sourceType === 'idea').length;
-  const pinnedCount = notes.filter(n => n.pinned).length;
 
   return <section ref={shellRef} className="notes-library-shell ob-vault-shell" data-compact={compact || undefined} aria-label="笔记库"
     data-focus={focusMode || undefined}
@@ -716,16 +724,18 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             {query && <button type="button" className="quiet icon-only-btn notes-search-clear" aria-label="清空搜索"
               onClick={() => setQuery('')}><Icon name="close" /></button>}
           </label>
+        </div>
+        <div className="notes-filter-row">
+          <div className="chip-filter-bar notes-source-bar" role="group" aria-label="笔记来源">
+            {[['all', '全部', notes.length], ['manual', '独立', manualCount], ['idea', '归档', ideaCount]].map(([id, label, count]) =>
+              <button type="button" className="filter-pill" key={id} aria-pressed={source === id}
+                onClick={() => { setSource(id); setTag(''); }}>{label} <small>{count}</small></button>)}
+          </div>
           <select className="session-sort-select" aria-label="笔记排序" value={sortBy} onChange={e => setSortBy(e.target.value)}>
             <option value="updated">最近更新</option>
             <option value="title">按标题</option>
             <option value="length">按篇幅</option>
           </select>
-        </div>
-        <div className="chip-filter-bar notes-source-bar" role="group" aria-label="笔记来源">
-          {[['all', '全部', notes.length], ['manual', '独立', manualCount], ['idea', '归档', ideaCount]].map(([id, label, count]) =>
-            <button type="button" className="filter-pill" key={id} aria-pressed={source === id}
-              onClick={() => { setSource(id); setTag(''); }}>{label} <small>{count}</small></button>)}
         </div>
         {allTags.length > 0 && <div className="notes-tags-bar">
           {allTags.map(([name]) => <button key={name} type="button" className="note-tag-pill"
@@ -746,7 +756,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                   <strong>{Boolean(note.pinned) && <Icon name="pin" />}{note.title}</strong>
                   <span className="note-source-badge" data-source={note.sourceType}>{sourceLabels[note.sourceType] || '笔记'}</span>
                 </div>
-                <p>{(note.text || '').replace(/\[!\w+\]\s*/g, '').replace(/[#>*`\[\]]/g, '').trim().slice(0, 88) || '空白笔记'}</p>
+                <p>{noteExcerpt(note.text) || '空白笔记'}</p>
                 <span className="note-list-meta">
                   <span>{dateFormat.format(new Date(note.updated))}</span>
                   <span>{(note.text || '').replace(/\s+/g, '').length} 字{linkCount > 0 ? ` · ${linkCount} 链` : ''}</span>
@@ -786,9 +796,9 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 onClick={event => closeTab(tabId, event)}>×</button>
             </div>;
           })}
-          <button type="button" className="quiet icon-only-btn ob-tab-new" title="新建笔记" aria-label="新建笔记"
-            onClick={() => void createNote()}><Icon name="plus" /></button>
         </div>
+        <button type="button" className="quiet icon-label ob-tab-new" title="新建笔记" aria-label="新建笔记"
+          onClick={() => void createNote()}><Icon name="plus" /><span>新建笔记</span></button>
 
         <div className="ob-tabbar-right">
           <div className="segmented-pills ob-view-switch" role="group" aria-label="编辑与阅读视图">
@@ -1000,7 +1010,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                     <p>{link.snippet}</p>
                   </button>
                 ))
-              : <p className="muted ob-empty-hint">暂无其他笔记通过 [[{selected.title}]] 指向本篇。</p>}
+              : <p className="muted ob-empty-hint ob-backlinks-empty">在笔记中输入 [[笔记名]] 即可建立双向链接。</p>}
           </section>
           <section>
             <h4>出链（本篇提及 · {outlinks.length}）</h4>
@@ -1022,7 +1032,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           <div><dt>来源类型</dt><dd>{sourceLabels[selected.sourceType] || '独立笔记'}</dd></div>
           <div><dt>创建时间</dt><dd>{selected.created ? timeFormat.format(new Date(selected.created)) : '—'}</dd></div>
           <div><dt>最近更新</dt><dd>{selected.updated ? timeFormat.format(new Date(selected.updated)) : '—'}</dd></div>
-          <div><dt>知识库置顶</dt><dd>{pinnedCount} 篇置顶中</dd></div>
+          <div><dt>置顶状态</dt><dd className="ob-pin-status">
+            {selected.pinned ? '已置顶' : '未置顶'}
+            <button type="button" className="quiet" onClick={() => void togglePin()}>
+              {selected.pinned ? '取消置顶' : '置顶'}
+            </button>
+          </dd></div>
           <div><dt>字数 / 行数</dt><dd>{charCount} 字 · {lineCount} 行</dd></div>
         </dl>}
       </div>

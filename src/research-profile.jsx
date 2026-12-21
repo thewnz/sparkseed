@@ -260,7 +260,7 @@ function AgentSummaries({ openIdea }) {
           {busy === item.id ? '正在处理…' : '采纳'}</button>
         <button className="quiet" disabled={Boolean(busy)} onClick={() => void decide(item.id, 'ignore')}>忽略</button>
         {item.idea_id && <button className="quiet" onClick={() => openIdea(item.idea_id)}>查看来源讨论</button>}
-      </div> : <p className="muted">
+      </div> : <p className="muted inline-actions">
         {item.status === 'accepted' ? '已采纳到研究记忆' : '已忽略'}
         {item.idea_id && <button className="quiet" onClick={() => openIdea(item.idea_id)}>查看来源讨论</button>}
       </p>}
@@ -289,12 +289,14 @@ function LearnedProfile({ openIdea }) {
     {rows.map(item => <article className="memory-entry" key={item.ideaId + item.kind + item.text}>
       <strong>{{ style: '研究习惯', familiar: '已熟悉的方法', learning: '正在探索的方法' }[item.kind]}</strong>
       <p>{item.text}</p>
-      <button className="quiet" disabled={busy || item.approved} onClick={async () => {
-        setBusy(true); setError('');
-        try { await api.approveObservation(item.ideaId, item.text); }
-        catch (error) { setError(errorText(error)); }
-        finally { setBusy(false); }
-      }}>{item.approved ? '已确认并启用' : '确认加入研究记忆'}</button>
+      <div className="inline-actions">
+        <button className="quiet" disabled={busy || item.approved} onClick={async () => {
+          setBusy(true); setError('');
+          try { await api.approveObservation(item.ideaId, item.text); }
+          catch (error) { setError(errorText(error)); }
+          finally { setBusy(false); }
+        }}>{item.approved ? '已确认并启用' : '确认加入研究记忆'}</button>
+      </div>
       <details><summary>查看依据</summary><blockquote>{item.evidence}</blockquote>
         <button className="quiet" onClick={() => openIdea(item.ideaId)}>查看来源讨论</button>
       </details>

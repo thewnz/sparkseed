@@ -266,6 +266,9 @@ export function UserGuide({ onNavigate }) {
   const [replay, setReplay] = useState(0);
   const guideLayoutRef = useRef(null);
   useEffect(() => {
+    guideLayoutRef.current?.querySelector('.guide-lessons [aria-current]')?.scrollIntoView({
+      block: 'nearest', inline: 'nearest',
+    });
     guideLayoutRef.current?.scrollTo({ top: 0 });
   }, [topicId, index, view]);
   const topic = orderedTopics.find(item => item.id === topicId) || orderedTopics[0];

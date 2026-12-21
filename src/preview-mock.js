@@ -495,7 +495,7 @@ const previewStubs = {
   clearReleaseSource: async () => {},
   getSettings: async () => ({
     appVersion: '0.1.0-beta',
-    provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\预览',
+    provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
     entries: [

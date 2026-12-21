@@ -203,7 +203,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
     </div>
     <p className="flow-assembly-current" role="status">{activeStage === 1 ? '先描述研究流程并确认阶段与连线，再进入素材审核。' :
       activeStage === 2 ? `正在审核第 ${index + 1} / ${flow.blocks.length} 块；通过后自动跳到下一块。` : flow.layout?.saved ? '整图已验收。可从右侧预览导出，或重新排版生成新版本。' : '素材已齐全。确认整图预览后，点击验收并保存。'}</p>
-    <div className="flow-assembly-progress" aria-label="绘图进度"><span style={{ width: `${progress}%` }} /></div>
+    {progress > 0 && <div className="flow-assembly-progress" aria-label="绘图进度"><span style={{ width: `${progress}%` }} /></div>}
     {loading && <p role="status" className="muted">正在读取流程图草稿…</p>}
     {(working || activity.length > 0) && <div className="flow-assembly-activity">
       <div className="flow-assembly-actions" role="status">
@@ -280,7 +280,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
           onChange={event => edit({ flowPrompt: event.target.value })} /></label>
         {material?.data && <label>已录入的步骤<textarea rows={3} maxLength={3000} value={material.data}
           onChange={event => edit({ data: event.target.value })} /></label>}
-        <div className="flow-assembly-actions">
+        <div className="flow-assembly-actions studio-composer-footer">
           <button type="button" className="primary" disabled={!hasInputs || !model}
             onClick={() => void perform('framework', { replace, description: draft.flowPrompt, steps: material?.data })}>{replace ? '根据新描述重建' : flow ? '重新分析框架' : '生成流程框架'}</button>
           {replace && <button type="button" className="quiet" onClick={() => setReplace(false)}>取消重建</button>}

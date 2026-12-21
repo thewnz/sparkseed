@@ -19,6 +19,7 @@ const groups = [
 ];
 
 const stageOrder = ['plan', 'search', 'read', 'review'];
+const pipelineLabels = { plan: '定范围', search: '检索', read: '读正文', review: '核对证据' };
 const groupOf = row => workStageGroup(row.workStage);
 const stageText = row => workStageLabel(row.workStage) || workStates[row.status] || row.status;
 
@@ -36,7 +37,10 @@ function JobPipelineTrack({ job }) {
   return <div className="job-pipeline-mini" aria-label="任务阶段管线">
     {stageOrder.map((key, idx) => {
       const state = doneAll || (currentIdx > idx) ? 'done' : currentIdx === idx ? 'active' : '';
-      return <span key={key} className="pipeline-step" data-state={state}>{workStages[key]}</span>;
+      return <span key={key} className="pipeline-step" data-state={state} title={workStages[key]}>
+        <span aria-hidden="true">{pipelineLabels[key]}</span>
+        <span className="visually-hidden">{workStages[key]}</span>
+      </span>;
     })}
   </div>;
 }

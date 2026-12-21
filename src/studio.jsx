@@ -388,7 +388,7 @@ function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, 
     { id: 'router', title: 'Router · 规划', agent: leader, tone: 'cobalt' },
     { id: 'researcher', title: 'Researcher · 核验', agent: isLocalData ? '数据约束' : '文献/规则', tone: 'teal' },
     { id: 'drawer', title: 'Drawer · 出图', agent: drawer, tone: 'indigo' },
-    { id: 'critic', title: 'Vision Critic', agent: visionRefine && !visionDisabled ? `${critic} · 闭环精修` : critic, tone: visionDisabled ? 'muted' : 'emerald' },
+    { id: 'critic', title: 'Vision Critic · 质检', agent: critic, tone: visionDisabled ? 'muted' : 'emerald' },
   ];
 
   return <div className="superagent-panel" data-compact={!open || undefined} data-active={active || undefined} aria-label="多角色协同编排">
@@ -474,6 +474,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const current = project?.id === activeId ? { ...project, draft: saveState?.draft || project.draft } : null;
   const mode = current && (current.draft.type === 'slides' ? 'slides' : 'figure');
   const pictureType = pictureTypeOf(current?.draft);
+  const activeCreationType = mode === 'slides' ? 'slides' : pictureType;
   const pictureWorkflow = pictureWorkflowOf(current?.draft.pictureWorkflow) ||
     (pictureType === 'data' || pictureType === 'flow' ||
       current?.draft.type === 'image' && pictureType === 'illustration' && settings?.imageMode === 'minimax' ? 'hybrid' : 'agent');
@@ -487,12 +488,13 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const prompt = current?.draft[promptKey] ?? current?.draft.prompt ?? '';
   const versions = (current?.versions || []).filter(item => mode === 'figure' ? item.type !== 'slides' : item.type === mode);
   const versionId = versions.find(item => item.id === version)?.id || versions[0]?.id;
-  const draftPreview = mode === 'figure' && flow && workflowPreview?.projectId === activeId ? workflowPreview : null;
+  const flowWorkspace = mode === 'figure' && flow && !current?.archived;
+  const viewingHistory = flowWorkspace && historyVisible;
+  const draftPreview = !viewingHistory && mode === 'figure' && flow && workflowPreview?.projectId === activeId ? workflowPreview : null;
   const showDraftPreview = Boolean(draftPreview && draftPreviewProject === activeId);
   const showLiveData = Boolean(pictureType === 'data' && mode === 'figure' && liveDataPreview && (preferLiveData || !versionId));
   const selectedArtifact = !showDraftPreview && !showLiveData && versionId && artifact?.id === versionId ? artifact : null;
   const revision = current?.draft.revisions?.[versionId] || '';
-  const flowWorkspace = mode === 'figure' && flow && !current?.archived;
   const showResults = true;
   const saveLabel = saveState?.status === 'saving' ? '正在保存…' : saveState?.status === 'error' ? '保存失败 · 输入已保留' : '草稿已保存';
   const destinationAvailable = !destination || ideas.some(item => item.id === destination);
@@ -681,7 +683,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     const result = await api.flowAssembly(activeId, input);
     if (!result || activeProject.current !== activeId) return result;
     if (!result.artifact) {
-      if (result.flow) setDraftPreviewProject(activeId);
+      if (result.flow) {
+        setHistoryVisible(false);
+        setDraftPreviewProject(activeId);
+      }
       return result;
     }
     setDraftPreviewProject(null);
@@ -798,11 +803,11 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         </>}
       </div>
 
-      {current && !current.archived && !expanded && !(flowWorkspace && historyVisible) && (
+      {current && !current.archived && !expanded && (
         <div className="studio-mode-tabs segmented-pills" role="group" aria-label="作品类型">
           {Object.entries(creationTypes).map(([id, label]) => <button type="button" className="quiet icon-label" key={id}
-            aria-pressed={(mode === 'slides' ? 'slides' : pictureType) === id} disabled={generationLocked}
-            onClick={() => { if ((mode === 'slides' ? 'slides' : pictureType) !== id) choosePicture(id); }}>
+            aria-pressed={activeCreationType === id} disabled={generationLocked}
+            onClick={() => { if (activeCreationType !== id) choosePicture(id); }}>
             <Icon name={creationIcons[id]} />{label}
           </button>)}
         </div>
@@ -819,6 +824,8 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         </button>}
         {flowWorkspace && <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
           setHistoryVisible(!historyVisible);
+          setCanvasTab('preview');
+          if (historyVisible) setDraftPreviewProject(activeId);
           if (!historyVisible) requestAnimationFrame(() => canvas.current?.scrollIntoView({ block: 'start' }));
         }}>
           <Icon name="history" />{historyVisible ? '返回分块审核' : `版本 · ${versions.length}`}
@@ -872,7 +879,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
             <button type="button" className="quiet" onClick={() => draftStore.update(activeId, current.draft)}>重试保存</button>
           </div>}
 
-          <div className="studio-editor-column" hidden={current.archived || expanded || (flowWorkspace && historyVisible)}>
+          <div className="studio-editor-column" hidden={current.archived || expanded}>
             {!expanded && !current.archived && mode === 'figure' && !(pictureType === 'data' && pictureWorkflow === 'hybrid') && (
               <SuperAgentBar
                 settings={settings}
@@ -1064,7 +1071,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
               <header className="studio-canvas-heading">
                 <div className="studio-canvas-tabs segmented-pills" role="tablist" aria-label="画布视图">
                   <button type="button" role="tab" aria-selected={canvasTab === 'preview'} onClick={() => setCanvasTab('preview')}>
-                    {isLiveOnly ? '实时预览' : !selectedArtifact && draftPreview ? draftPreview.title : copy.preview}
+                    {viewingHistory ? '已保存版本' : isLiveOnly ? '实时预览' : !selectedArtifact && draftPreview ? draftPreview.title : copy.preview}
                   </button>
                   {canReviewTab && (
                     <button type="button" role="tab" aria-selected={canvasTab === 'review'} onClick={() => setCanvasTab('review')}>
@@ -1123,7 +1130,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 </div>}
 
                 {canvasTab === 'preview' && <div className="studio-stage" data-mat={canvasMat} aria-busy={generatingHere}>
-                  {displayArtifact
+                  {viewingHistory && versions.length === 0
+                    ? <div className="studio-stage-empty" role="status">
+                        <span className="studio-stage-symbol"><Icon name="history" /></span>
+                        <p>暂无已保存版本。生成并保存后可在此对比与回溯。</p>
+                      </div>
+                    : displayArtifact
                     ? <div className="studio-stage-zoom" style={{ '--studio-zoom': canvasZoom }}>
                         <ArtifactPreview key={displayArtifact.id} artifact={displayArtifact} filmstrip={mode === 'slides'} allowZoom />
                       </div>

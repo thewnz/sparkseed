@@ -270,9 +270,9 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
             <table onPaste={handleTablePaste}>
               <thead>
                 <tr>
-                  {grid.rows[0]?.map((cell, cIdx) => <th key={cIdx}>
+                  {grid.rows[0]?.map((cell, cIdx) => <th key={cIdx} scope="col">
                     <div className="grid-col-head">
-                      <input value={cell} aria-label={`第 ${cIdx + 1} 列标题`}
+                      <input value={cell} title={cell} aria-label={`第 ${cIdx + 1} 列标题`}
                         onChange={e => updateCell(0, cIdx, e.target.value)} />
                       {grid.rows[0].length > 2 && <button type="button" className="quiet grid-del-col" title="删除此列"
                         aria-label={`删除第 ${cIdx + 1} 列`} onClick={() => removeCol(cIdx)}>×</button>}
