@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildIdeaMap, ideaUsability, mapSize } from './idea-map.mjs';
-import { ideaDates, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { Icon } from './icons.jsx';
 import { useIdeaRelations } from './research-work.jsx';
 
@@ -23,51 +23,101 @@ function shortTitle(idea) {
   return letters.length > 17 ? letters.slice(0, 17).join('') + '…' : letters.join('');
 }
 
-export function IdeaInspector({ idea, related = [], confirmed = [], choose, close, open, openDiscussion, id }) {
-  const score = ideaUsability(idea);
-  return <section className="map-inspector" id={id} aria-label="选中的 Idea">
-    <div className="map-inspector-head">
-      <div>
+export function ScorePips({ label, value, showValue = false }) {
+  const numeric = Number(value) || 0;
+  return <span className="score-pip-group" title={`${label}：${numeric ? numeric + ' / 5' : '未评分'}`}>
+    {label && <small>{label}</small>}
+    <span className="score-pips" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map(step => <i key={step} data-lit={step <= numeric || undefined} />)}
+    </span>
+    {showValue && <span className="score-pip-num">{numeric ? `${numeric}/5` : '—'}</span>}
+  </span>;
+}
+
+export function IdeaInspector({
+  idea,
+  related = [],
+  confirmed = [],
+  choose,
+  close,
+  open,
+  openDiscussion,
+  id,
+  variant = 'floating',
+  headerActions = null,
+}) {
+  const usability = ideaUsability(idea);
+  const state = ideaDisplayStatus(idea);
+  const preview = ideaPreview(idea);
+  const scoreItems = [
+    ['可用度', usability],
+    ['重要性', idea.importance],
+    ['研究价值', idea.research_value],
+  ];
+
+  return <section className="map-inspector" data-variant={variant} id={id} aria-label="选中的 Idea">
+    <header className="map-inspector-head">
+      <div className="map-inspector-head-copy">
+        <div className="map-inspector-meta-row">
+          <span className="status-pill" data-status={state.key}>{state.label}</span>
+          <time className="map-detail-meta" dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+        </div>
         <h2>{ideaTitle(idea)}</h2>
-        <p className="map-detail-meta">
-          <time dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
-          {idea.paper && <span>· {idea.paper}</span>}
-        </p>
+        {idea.paper && <p className="map-inspector-paper">
+          <Icon name="book" />
+          <span>{idea.paper}</span>
+        </p>}
       </div>
-      <button type="button" className="quiet map-inspector-close icon-only-btn"
-        aria-label="关闭 Idea 预览" title="关闭预览" onClick={close}>
-        <Icon name="close" />
-      </button>
+      <div className="map-inspector-head-controls">
+        {headerActions}
+        <button type="button" className="quiet map-inspector-close icon-only-btn"
+          aria-label="关闭 Idea 预览" title="关闭预览 (Esc)" onClick={close}>
+          <Icon name="close" />
+        </button>
+      </div>
+    </header>
+
+    <div className="map-inspector-body">
+      {preview && <p className="map-preview">{preview}</p>}
+
+      <div className="map-inspector-scores" aria-label="三维评分">
+        {scoreItems.map(([label, val]) => {
+          const num = Number(val) || 0;
+          return <div key={label} className="inspector-score-row">
+            <span className="inspector-score-label">{label}</span>
+            <ScorePips value={num} showValue />
+          </div>;
+        })}
+      </div>
+
+      {confirmed.length > 0 && <div className="map-nearby map-relations">
+        <span className="map-nearby-label">已确认关联</span>
+        <div className="map-nearby-list">
+          {confirmed.map(({ idea: other, kind, reason }) => <button type="button" className="quiet" key={other.id + kind}
+            title={reason} onClick={() => choose(other.id)}>
+            <span className="map-relation-kind">{kind}</span>
+            <span>{shortTitle(other)}</span>
+          </button>)}
+        </div>
+      </div>}
+
+      {related.length > 0 && <div className="map-nearby">
+        <span className="map-nearby-label">邻近灵感</span>
+        <div className="map-nearby-list">
+          {related.map(other => <button type="button" className="quiet" key={other.id}
+            onClick={() => choose(other.id)}>{shortTitle(other)}</button>)}
+        </div>
+      </div>}
     </div>
 
-    {ideaPreview(idea) && <p className="map-preview">{ideaPreview(idea)}</p>}
-
-    <div className="map-inspector-scores">
-      <span className="mini-tag accent">可用度 {score === null ? '未评' : score + '/5'}</span>
-      {idea.importance && <span className="mini-tag">重要 {idea.importance}/5</span>}
-      {idea.research_value && <span className="mini-tag">价值 {idea.research_value}/5</span>}
-    </div>
-
-    {confirmed.length > 0 && <div className="map-nearby map-relations">
-      <span>已确认关联</span>
-      {confirmed.map(({ idea: other, kind, reason }) => <button type="button" className="quiet" key={other.id + kind}
-        title={reason} onClick={() => choose(other.id)}>{kind} · {shortTitle(other)}</button>)}
-    </div>}
-
-    {related.length > 0 && <div className="map-nearby">
-      <span>邻近灵感</span>
-      {related.map(other => <button type="button" className="quiet" key={other.id}
-        onClick={() => choose(other.id)}>{shortTitle(other)}</button>)}
-    </div>}
-
-    <div className="map-inspector-actions">
-      <button type="button" className="primary icon-label" onClick={() => open(idea.id)}>
-        查看完整档案 <Icon name="forward" />
-      </button>
-      {openDiscussion && <button type="button" className="quiet icon-label" onClick={() => openDiscussion(idea.id)}>
-        <Icon name="discussion" />继续思辨
+    <footer className="map-inspector-actions">
+      {openDiscussion && <button type="button" className="primary icon-label" onClick={() => openDiscussion(idea.id)}>
+        <Icon name="discussion" />继续对话
       </button>}
-    </div>
+      <button type="button" className={openDiscussion ? 'icon-label' : 'primary icon-label'} onClick={() => open(idea.id)}>
+        完整档案 <Icon name="forward" />
+      </button>
+    </footer>
   </section>;
 }
 
@@ -296,12 +346,19 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
         })}
       </div>
 
-      {!hasIdeas && <p className="map-empty">保存第一个 Idea 后，它会在深空中点亮。</p>}
+      {!hasIdeas && <div className="map-empty" role="status">
+        <span>保存第一个灵感后，它会在深空中点亮。</span>
+      </div>}
+
+      {hasIdeas && visibleIdeas.length === 0 && <div className="map-empty" role="status">
+        <span>当前评分筛选下暂无可见节点</span>
+        <button type="button" className="quiet" onClick={() => setMinScore(0)}>显示全部</button>
+      </div>}
 
       {hasIdeas && <div className="map-hud-bottom-left">
         <div className="map-status">
-          <span>{visibleIdeas.length} / {ideas.length} 个节点</span>
-          <span>拖拽漫游 · 滚轮缩放 · 亮度=评分</span>
+          <span className="map-status-count"><strong>{visibleIdeas.length}</strong> / {ideas.length} 节点</span>
+          <span className="map-status-hint">拖拽漫游 · 滚轮缩放 · 亮度映射评分</span>
         </div>
         <div className="map-score-filter" role="group" aria-label="按可用度过滤">
           {[[0, '全部'], [3, '≥3分'], [4, '≥4分']].map(([score, label]) =>
@@ -314,7 +371,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
             if (event.target.value) flyToStar(event.target.value);
             else setSelectedId('');
           }}>
-            <option value="">定位到指定节点…</option>
+            <option value="">定位节点…</option>
             {visibleIdeas.map(item => <option key={item.id} value={item.id}>{shortTitle(item)}</option>)}
           </select>
         </label>}
@@ -328,6 +385,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
           <button type="button" aria-label="重置视野" title="重置视野 (0)" onClick={reset}><Icon name="center" /></button>
           <button type="button" aria-label="放大" title="放大 (+)" disabled={camera.scale >= maxZoom}
             onClick={() => zoom(1.2)}><Icon name="plus" /></button>
+          <span className="map-controls-sep" aria-hidden="true" />
         </>}
         <button type="button" className="map-motion" disabled={reducedMotion}
           aria-label={reducedMotion ? '系统已开启减弱动态效果' : preferences.motion ? '暂停星空动画' : '播放星空动画'}
@@ -338,7 +396,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
       </div>
     </div>
 
-    {selected && <IdeaInspector idea={selected}
+    {selected && <IdeaInspector idea={selected} variant="floating"
       related={nearby.map(item => positions.get(item.id)?.idea).filter(Boolean)}
       confirmed={selectedRelations.map(row => ({ ...row, idea: positions.get(row.first_id === selectedId ? row.second_id : row.first_id)?.idea })).filter(item => item.idea)}
       choose={flyToStar} close={closeInspector} open={openIdea} openDiscussion={openDiscussion} />}

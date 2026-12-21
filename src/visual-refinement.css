@@ -536,19 +536,22 @@
   gap: 5px;
   font-size: 0.72rem;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .score-pip-group small {
-  font-size: 0.7rem;
+  font-size: 0.71rem;
+  color: var(--muted);
 }
 
 .score-pips {
   display: inline-flex;
-  gap: 2px;
+  align-items: center;
+  gap: 2.5px;
 }
 
 .score-pips i {
-  width: 9px;
+  width: 8px;
   height: 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--muted) 22%, var(--line));
@@ -556,6 +559,14 @@
 
 .score-pips i[data-lit] {
   background: var(--accent);
+}
+
+.score-pip-num {
+  min-width: 24px;
+  text-align: right;
+  font-size: 0.73rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Live Pulse & Thinking Bar */
@@ -715,53 +726,95 @@ kbd {
   gap: 7px;
 }
 
-/* Dossier Thread Replay */
+/* Dossier Thread Replay (Structured Timeline — zero nested boxes) */
 .dossier-thread-replay {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
 }
 
 .dossier-turn-row {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 
-.dossier-turn-row strong {
+.dossier-turn-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.dossier-turn-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dossier-turn-index {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dossier-turn-question {
   display: block;
-  font-size: 0.82rem;
-  margin-bottom: 3px;
+  font-size: 0.86rem;
+  font-weight: calc(580 + var(--type-emphasis));
+  line-height: 1.45;
+  color: var(--ink);
 }
 
-.dossier-turn-row p {
-  font-size: 0.8rem;
-  line-height: 1.5;
+.dossier-turn-copy {
+  font-family: var(--typeface);
+  font-size: 0.87rem;
+  line-height: 1.66;
+  color: var(--ink-secondary);
+  text-wrap: pretty;
+  margin: 0;
 }
 
-/* Star Map Score Filter */
+/* Star Map Score Filter (Unified 34px Observatory Instrument) */
 .map-score-filter {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: 7px;
-  border: 1px solid var(--star-edge, #9da8f03d);
-  background: var(--star-glass, #15192fd1);
+  height: 34px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--star-edge, rgba(176, 188, 228, 0.20));
+  background: var(--star-glass, rgba(15, 19, 34, 0.84));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .map-score-filter button {
-  min-height: 24px;
-  padding: 2px 8px;
-  font-size: 0.72rem;
-  border-radius: 5px;
-  color: #c9cbe0;
+  min-height: 26px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--muted, #9da6c2);
+}
+
+@media (hover: hover) {
+  .map-score-filter button:hover:not(:disabled) {
+    color: var(--ink, #eef0fa);
+    background: var(--hover, rgba(186, 198, 240, 0.12));
+  }
 }
 
 .map-score-filter button[aria-pressed="true"] {
-  background: #a4a8f036;
+  background: var(--star-active-bg, rgba(130, 145, 218, 0.26));
+  border-color: var(--star-active-edge, rgba(172, 184, 242, 0.42));
   color: #ffffff;
+  font-weight: 560;
 }
 
 /* Search History Chips */
@@ -1135,29 +1188,37 @@ kbd {
   padding-left: 13px;
 }
 
-/* High-contrast segmented pills inside dark Star Map view */
+/* Refined observatory segmented pills inside dark Star Map view */
 :is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) {
-  background: rgba(15, 20, 36, 0.80);
-  border: 1px solid rgba(156, 170, 210, 0.24);
+  height: 36px;
+  background: var(--star-glass, rgba(15, 19, 34, 0.84));
+  border: 1px solid var(--star-edge, rgba(176, 188, 228, 0.20));
   border-radius: var(--radius-md);
   padding: 3px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 :is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) > button {
-  color: #c5cde0;
+  min-height: 28px;
+  height: 28px;
+  color: #aeb7d2;
   border-radius: var(--radius-sm);
   border-color: transparent;
 }
 
-:is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) > button:hover:not(:disabled) {
-  color: #f4f6fc;
-  background: rgba(255, 255, 255, 0.10);
+@media (hover: hover) {
+  :is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) > button:hover:not(:disabled) {
+    color: #eef0fa;
+    background: rgba(186, 198, 240, 0.12);
+  }
 }
 
 :is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) > button:is([aria-pressed="true"], [aria-selected="true"]) {
-  background: rgba(138, 152, 224, 0.28);
+  background: var(--star-active-bg, rgba(130, 145, 218, 0.26));
   color: #ffffff;
-  border-color: rgba(168, 180, 236, 0.36);
+  border-color: var(--star-active-edge, rgba(172, 184, 242, 0.42));
+  box-shadow: none;
 }
 
 @media (max-width: 820px) {
@@ -1383,7 +1444,6 @@ kbd {
 }
 
 /* Calm hairline elevation on content cards (no jarring vertical jumps or specular borders) */
-.bento-idea-card,
 .work-job,
 .connection-card,
 .paper-row,
@@ -1395,7 +1455,6 @@ kbd {
 }
 
 @media (hover: hover) {
-  .bento-idea-card:hover,
   .work-job:hover,
   .connection-card:hover,
   .paper-row:hover,
