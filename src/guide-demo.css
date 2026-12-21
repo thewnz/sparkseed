@@ -1,8 +1,16 @@
 .guide-demo { display: grid; gap: 12px; padding: clamp(10px, 2.5cqw, 22px); }
 .guide-demo-window { overflow: hidden; border-radius: 12px; border: 1px solid var(--line);
   background: var(--paper); box-shadow: var(--card-rim), var(--shadow-md); }
-.guide-demo-window > header { display: flex; align-items: center; gap: 8px; padding: 10px 13px;
-  border-bottom: 1px solid var(--glass-edge); background: var(--canvas); font-size: .9rem; }
+.guide-demo-window > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 65%, var(--canvas)), var(--canvas));
+  box-shadow: var(--card-rim);
+  font-size: .9rem;
+}
 .guide-demo-window > header span { margin-left: auto; color: var(--muted); font-size: .76rem; }
 .guide-demo svg { width: 15px; height: 15px; flex: none; color: var(--accent); vertical-align: middle; }
 .guide-demo-screen { position: relative; display: grid; align-content: start; gap: 9px;

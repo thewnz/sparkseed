@@ -412,10 +412,34 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   padding: 0 max(14px, var(--caption-buttons)) 0 12px;
   min-width: 0;
   border-bottom: 1px solid var(--line);
-  background: var(--sidebar);
-  box-shadow: var(--glass-inner-ring);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 64%, var(--sidebar)), var(--sidebar));
+  box-shadow: var(--glass-inner-ring), 0 1px 0 color-mix(in srgb, var(--ink) 3%, transparent);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+/* Precision thin translucent scrollbars (Linear / Raycast desktop polish) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 16%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 .workspace-topbar button,
@@ -748,11 +772,12 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   content: '';
   position: absolute;
   left: -6px;
-  top: 12px;
-  bottom: 12px;
-  width: 2.5px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
   border-radius: 0 3px 3px 0;
   background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
 .dock-icon-frame {
@@ -1184,7 +1209,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 
 .launchpad-pulse-pill {
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 5px 13px;
   min-height: 32px;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -1194,6 +1219,17 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   align-items: center;
   gap: 6px;
   color: var(--muted);
+  transition: transform 0.18s var(--ease-spring, ease), border-color 0.16s ease, box-shadow 0.18s ease, background-color 0.16s ease;
+}
+
+@media (hover: hover) {
+  .launchpad-pulse-pill:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--tone, var(--accent)) 42%, var(--line));
+    background: color-mix(in srgb, var(--tone-bg, var(--wash)) 58%, var(--paper));
+    box-shadow: var(--card-rim), 0 6px 14px -8px color-mix(in srgb, var(--tone, var(--accent)) 36%, transparent);
+    color: var(--ink);
+  }
 }
 
 .launchpad-pulse-pill strong { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 650; }
@@ -1229,11 +1265,20 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .launchpad-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 0.76rem;
-  font-weight: calc(520 + var(--type-emphasis));
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  font-weight: calc(560 + var(--type-emphasis));
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.launchpad-kicker::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .launchpad-shuffle {

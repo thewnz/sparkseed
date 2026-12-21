@@ -169,7 +169,11 @@
 .ob-tabs { min-width: 0; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
 .ob-tabs::-webkit-scrollbar { display: none; }
 .ob-tab { min-width: 88px; max-width: 180px; flex: 0 1 auto; border-radius: var(--radius-sm); gap: 0; }
-.ob-tab[data-active] { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow-xs); }
+.ob-tab[data-active] {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--card-rim), inset 0 2px 0 var(--accent), var(--shadow-xs);
+}
 .ob-tab button.ob-tab-open { min-width: 0; flex: 1 1 auto; border: 0; padding: 4px 8px; font-size: var(--note-small); }
 .ob-tab[data-active] .ob-tab-open { color: var(--ink); font-weight: 600; }
 .ob-tab button.ob-tab-close { flex: none; width: 26px; padding: 0; border: 0; background: transparent; color: var(--muted); }
