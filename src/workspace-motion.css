@@ -1,37 +1,110 @@
-/* Purposeful, restrained motion language (zero cursor glow / click ripple noise) */
 :root {
   --motion-orbit: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-swift: cubic-bezier(0.2, 0, 0, 1);
   --motion-fast: 140ms;
   --motion-base: 200ms;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .preferences,
-  .paper-library-shell,
-  .notes-library-shell,
-  .research-dashboard,
-  .studio-page:not([data-expanded="true"]) {
-    animation: calm-view-arrive 200ms var(--motion-orbit) both;
+  .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
+  .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell {
+    animation: atelier-view-in 280ms var(--motion-orbit) both;
   }
 
-  .preferences-content {
-    animation: calm-view-arrive 160ms var(--motion-orbit) both;
+  .preferences-content, .chat .message {
+    animation: atelier-view-in 180ms var(--motion-orbit) backwards;
   }
 
-  :is(.studio-dialog, .star-preferences, .research-warning, .command-palette-dialog)[open] {
-    animation: calm-dialog-arrive 180ms var(--motion-orbit) both;
+  @keyframes atelier-view-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.995); }
+    to { opacity: 1; transform: none; }
   }
 
-  .chat .message {
-    animation: calm-view-arrive 180ms var(--motion-orbit) backwards;
+  /* Release transform and filter after arrival so hover can take over. */
+  .launchpad-hero { animation: atelier-launch 360ms var(--motion-orbit) backwards; }
+  .launchpad-pulse-strip { animation: atelier-launch 340ms var(--motion-orbit) 50ms backwards; }
+  .launchpad-stage .capture { animation: atelier-launch 380ms var(--motion-orbit) 90ms backwards; }
+  .launchpad-starters-grid > .starter-bento-card {
+    animation: atelier-launch 340ms var(--motion-orbit) 130ms backwards;
+    &:nth-child(2) { animation-delay: 170ms; }
+    &:nth-child(3) { animation-delay: 210ms; }
+    &:nth-child(4) { animation-delay: 250ms; }
+    &:nth-child(5) { animation-delay: 290ms; }
+    &:nth-child(6) { animation-delay: 330ms; }
+  }
+  .launchpad-recent-strip { animation: atelier-launch 360ms var(--motion-orbit) 240ms backwards; }
+
+  @keyframes atelier-launch {
+    from { opacity: 0; filter: blur(4px); transform: translateY(10px); }
+    to { opacity: 1; filter: blur(0); transform: none; }
   }
 
-  button.primary:not(.send-icon) {
-    transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform 120ms ease;
+  .library-grid > .bento-idea-card,
+  .paper-rows > .paper-row,
+  .studio-bento-grid > .studio-start-option,
+  .work-list > .work-job,
+  .connection-grid > .connection-card,
+  .notes-list > .note-list-item {
+    animation: atelier-view-in 320ms var(--motion-orbit) backwards;
+    &:nth-child(2) { animation-delay: 36ms; }
+    &:nth-child(3) { animation-delay: 72ms; }
+    &:nth-child(4) { animation-delay: 108ms; }
+    &:nth-child(5) { animation-delay: 144ms; }
+    &:nth-child(6) { animation-delay: 180ms; }
   }
 
-  button.primary:active:not(:disabled) {
-    transform: scale(0.985);
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector {
+    animation: atelier-drawer-in 260ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-drawer-in {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
+  .quick-capture-sheet {
+    animation: atelier-reveal 260ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-reveal {
+    from { opacity: 0; transform: translateY(10px) scale(0.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes atelier-silk {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
+
+  .dock-item .dock-icon-frame svg {
+    transition: transform 180ms var(--motion-orbit);
+  }
+
+  @media (hover: hover) {
+    .dock-item:hover:not(:disabled) .dock-icon-frame svg {
+      transform: translateY(-1.5px);
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.bento-idea-card, .starter-bento-card, .studio-start-option, .work-job, .connection-card, .research-module-rich, .library-kpi-tile) {
+      position: relative;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: radial-gradient(280px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+          color-mix(in srgb, var(--accent) 7%, transparent), transparent 100%);
+        opacity: 0;
+        transition: opacity 220ms ease;
+      }
+
+      &[data-pointer-lit]::before { opacity: 0.06; }
+    }
   }
 
   .studio-composer-box {
@@ -56,18 +129,31 @@
     animation: orbit-working 1.8s linear infinite;
   }
 
-  @keyframes calm-view-arrive {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
-  }
-
-  @keyframes calm-dialog-arrive {
-    from { opacity: 0; transform: translateY(6px) scale(0.985); }
-    to { opacity: 1; transform: none; }
-  }
-
   @keyframes orbit-working {
     from { transform: translate(-50%, -50%) rotate(0); }
     to { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
+  .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector,
+  :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
+  .quick-capture-sheet,
+  .launchpad-hero, .launchpad-pulse-strip, .launchpad-stage .capture,
+  .launchpad-starters-grid > .starter-bento-card, .launchpad-recent-strip,
+  .library-grid > .bento-idea-card,
+  .paper-rows > .paper-row,
+  .studio-bento-grid > .studio-start-option,
+  .work-list > .work-job,
+  .connection-grid > .connection-card,
+  .notes-list > .note-list-item {
+    animation: atelier-fade 140ms ease-out backwards;
+  }
+
+  @keyframes atelier-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 }

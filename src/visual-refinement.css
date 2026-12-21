@@ -888,16 +888,6 @@ kbd {
   box-shadow: 0 1px 2px #00000014;
 }
 
-.studio-stage[data-mat="paper"] {
-  background: #ffffff !important;
-  background-image: none !important;
-}
-
-.studio-stage[data-mat="dark"] {
-  background: #141518 !important;
-  background-image: none !important;
-}
-
 /* Notes Focus Mode, Sort & Templates */
 .notes-library-body[data-focus="true"] {
   grid-template-columns: minmax(0, 1fr) !important;
@@ -970,20 +960,6 @@ kbd {
 }
 
 /* Studio Spec Bar, Concept Scaffolds & Canvas Inspector Tabs */
-.studio-spec-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.studio-spec-bar .figure-shared-title {
-  flex: 1 1 200px;
-  min-width: 160px;
-}
-
 .studio-compact-select {
   width: auto !important;
   min-width: 112px;
@@ -1230,7 +1206,7 @@ kbd {
 }
 
 /* Consistent subtle framing for toolbar quiet controls */
-:is(.preferences, .studio-heading-actions, .studio-output-actions, .studio-composer-footer, .figure-proof, .flow-actionbar) button.quiet:not(.segmented-pills > button):not(.studio-toast-close) {
+:is(.preferences, .figure-proof, .flow-actionbar) button.quiet:not(.segmented-pills > button):not(.studio-toast-close) {
   border: 1px solid var(--line);
   background: var(--paper);
   border-radius: var(--radius-sm);
@@ -1240,7 +1216,7 @@ kbd {
 }
 
 @media (hover: hover) {
-  :is(.preferences, .studio-heading-actions, .studio-output-actions, .studio-composer-footer, .figure-proof, .flow-actionbar) button.quiet:not(.segmented-pills > button):not(.studio-toast-close):hover:not(:disabled) {
+  :is(.preferences, .figure-proof, .flow-actionbar) button.quiet:not(.segmented-pills > button):not(.studio-toast-close):hover:not(:disabled) {
     background: var(--hover);
     border-color: var(--edge);
     color: var(--ink);
@@ -1369,10 +1345,10 @@ kbd {
   overflow: auto;
 }
 
-/* Clean calm ground behind chrome (no ambient gradient blobs) */
+/* Broad top light behind the frosted chrome. */
 .workspace:not([data-surface="stars"]) {
   background-color: var(--canvas);
-  background-image: none;
+  background-image: var(--ambient-aura);
 }
 
 /* Whisper-Translucent Topbar & Dock when paper-glass is enabled */
@@ -1399,8 +1375,7 @@ kbd {
 
 /* Sticky Module Command Bars */
 .academic-command-bar,
-.studio-command-bar,
-.studio-output-actions {
+.studio-command-bar {
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1445,24 +1420,42 @@ kbd {
   border-color: var(--line);
 }
 
-/* Calm hairline elevation on content cards (no jarring vertical jumps or specular borders) */
-.work-job,
-.connection-card,
-.paper-row,
-.search-hero-box,
-.research-module-rich {
+.search-hero-box {
   border-color: var(--line);
   box-shadow: var(--glass-card-shadow);
   transition: border-color 0.16s ease, box-shadow 0.18s ease, background-color 0.16s ease;
 }
 
-@media (hover: hover) {
-  .work-job:hover,
-  .connection-card:hover,
-  .paper-row:hover,
-  .research-module-rich:hover:not(:disabled) {
-    border-color: var(--edge-strong);
-    box-shadow: var(--glass-card-hover);
+.workspace :is(.bento-idea-card, .starter-bento-card, .paper-row, .studio-start-option, .work-job, .connection-card, .research-module-rich) {
+  box-shadow: var(--card-rim), var(--shadow-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace :is(.bento-idea-card, .starter-bento-card, .paper-row, .studio-start-option, .work-job, .connection-card, .research-module-rich) {
+    transition: transform 220ms var(--motion-orbit), border-color 180ms ease,
+      box-shadow 220ms var(--motion-orbit), background-color 160ms ease;
+  }
+
+  .active-thinking-bar, .neo-progress-bar {
+    position: relative;
+    overflow: hidden;
+  }
+
+  :is(.active-thinking-bar, .neo-progress-bar)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 14%, transparent), transparent);
+    animation: atelier-silk 2s linear infinite;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .workspace :is(.bento-idea-card, .starter-bento-card, .paper-row, .studio-start-option, .work-job, .connection-card, .research-module-rich):hover:not(:disabled, :active) {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--edge));
+    box-shadow: var(--card-rim), var(--shadow-md);
   }
 }
 

@@ -38,7 +38,7 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
         </button>)}
       </div>
     </div>
-    <p className="muted">生成时，描述和绘图需求会发送给{providerLabel || '所选绘图模型'}，可能产生 API 费用。</p>
+    <p className="muted">生成时，描述和绘图需求会发送给 {providerLabel || '所选绘图模型'}，可能产生 API 费用。</p>
     <label><span>画面内容与关系</span><textarea value={draft} onChange={event => change(event.target.value)} disabled={locked}
       rows={5} maxLength={3000} placeholder={overview ? '先写横向总流程，再说明各阶段要展开的分支、模块和数据形状。' :
         '写明要出现的元素、确切术语、连接方向和你最想突出的关系。不要粘贴实验数据。'} /></label>

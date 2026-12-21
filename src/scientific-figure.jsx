@@ -77,9 +77,10 @@ export function figureExample(kind = 'line') {
   return normalizeFigureDraft({ kind, data: FIGURE_EXAMPLES[kind], title: '示例：' + FIGURE_TYPES[kind] });
 }
 
-export function FigureReview({ result }) {
+export function FigureReview({ result, hideSummary = false }) {
+  if ((hideSummary || !result.summary) && !result.recommendation && !result.warnings?.length) return null;
   return <div className="figure-review">
-    {result.summary && <p>{result.summary}</p>}
+    {!hideSummary && result.summary && <p>{result.summary}</p>}
     {result.recommendation && <p className="muted">{result.recommendation}</p>}
     {result.warnings?.length > 0 && <ul>{result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
   </div>;
@@ -318,10 +319,12 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
               aria-pressed={draft.theme === preset.theme && Number(draft.width) === preset.width}
               onClick={() => update({ theme: preset.theme, width: preset.width })}>{preset.label}</button>)}
           </div>
-          <div className="figure-style-group" role="group" aria-label="配色与幅宽">
+          <div className="figure-style-group" role="group" aria-label="图面配色">
             <span className="muted">配色</span>
             {Object.entries(FIGURE_THEMES).map(([id, label]) => <button key={id} type="button" className="filter-pill"
               aria-pressed={draft.theme === id} onClick={() => update({ theme: id })}>{label}</button>)}
+          </div>
+          <div className="figure-style-group" role="group" aria-label="图面幅宽">
             <span className="muted">幅宽</span>
             {Object.entries(FIGURE_WIDTHS).map(([width, label]) => <button key={width} type="button" className="filter-pill"
               aria-pressed={Number(draft.width) === Number(width)} onClick={() => update({ width: Number(width) })}>{label}</button>)}
@@ -344,7 +347,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
         </details>
       </fieldset>
       <div className="figure-proof">
-        {plan?.error ? <p className="error" role="alert">{plan.error}</p> : plan && <FigureReview result={plan} />}
+        {plan?.error ? <p className="error" role="alert">{plan.error}</p> : plan && <FigureReview result={plan} hideSummary={Boolean(plan.summary)} />}
         <p className="muted">{workflow === 'agent' ? '绘图材料和需求会发送给 Agent，由它生成 SVG。' :
           '表格数据可以直接在本机实时渲染并导出，模型建议为选填。'}</p>
         <div className="inline-actions">

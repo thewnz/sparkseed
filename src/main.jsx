@@ -39,6 +39,13 @@ import { useWorkspaceMotion } from './workspace-motion.jsx';
 import './workspace-motion.css';
 
 const api = window.recorder;
+function recentIdeaDate(row) {
+  for (const value of [row.updated, row.created]) {
+    if (value && Number.isFinite(Date.parse(value))) return dates.format(new Date(value));
+  }
+  return '';
+}
+
 const blank = { body: '', excerpt: '', paper: '', page: '' };
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 
@@ -302,6 +309,7 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
     <div className="message-card">
       {isAgent && <div className="message-meta-row">
         <span className="message-role-badge" data-agent="true">
+          <span className="agent-crest" aria-hidden="true"><Icon name="stars" /></span>
           {roleLabel || 'Sparkseed 追问'}
         </span>
         {tools}
@@ -1352,6 +1360,23 @@ function ResearchWorkspace({ appearance }) {
                   {opening && <h1 key={opening}>{opening}</h1>}
                 </div>
 
+                <div className="launchpad-pulse-strip">
+                  <button type="button" className="launchpad-pulse-pill" data-tone="iris" onClick={() => openWorkspacePage('library')}>
+                    <Icon name="library" />灵感<strong>{ideas.length}</strong>
+                  </button>
+                  <button type="button" className="launchpad-pulse-pill" data-tone="sky" onClick={() => openWorkspacePage('papers')}>
+                    <Icon name="papers" />文献<strong>{counts.papers || 0}</strong>
+                  </button>
+                  <button type="button" className="launchpad-pulse-pill" data-tone="jade" onClick={() => openWorkspacePage('notes')}>
+                    <Icon name="notes" />笔记<strong>{counts.notes || 0}</strong>
+                  </button>
+                  <button type="button" className="launchpad-pulse-pill" data-tone={counts.attention > 0 ? 'amber' : 'iris'}
+                    onClick={() => openWorkspacePage('tasks')}>
+                    <Icon name="tasks" />{counts.attention > 0 ? '待确认任务' : '后台任务'}
+                    <strong>{counts.attention > 0 ? counts.attention : (counts.tasks || 0)}</strong>
+                  </button>
+                </div>
+
                 <IdeaComposer enabled={!quickOpen && !paperPicker} provider={settings?.provider}
                   entries={settings?.entries || []} onSettings={() => openSettings('agents')}
                   draft={draft} setDraft={setDraft}
@@ -1360,7 +1385,8 @@ function ResearchWorkspace({ appearance }) {
                   onPickPaper={() => setPaperPicker({ type: 'new' })} />
 
                 <div className="launchpad-starters-grid" aria-label="从一个方向开始">
-                  {starters.map(({ label, desc, opening: promptSeed, icon }) => <button key={label}
+                  {starters.map(({ label, desc, opening: promptSeed, icon }, idx) => <button key={label}
+                    data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}
                     className="starter-bento-card" type="button" onClick={() => {
                       setDraft(previous => ({ ...previous, body: previous.body ? previous.body + '\n' + promptSeed : promptSeed }));
                       document.getElementById('draft')?.focus();
@@ -1379,11 +1405,18 @@ function ResearchWorkspace({ appearance }) {
                     <span>继续近期思辨</span>
                     <button type="button" className="quiet" onClick={() => openWorkspacePage('library')}>查看全部 {ideas.length} 条 →</button>
                   </div>
-                  <div className="launchpad-recent-pills">
-                    {ideas.slice(0, 4).map(row => <button key={row.id} type="button" className="recent-spark-pill"
+                  <div className="launchpad-recent-grid">
+                    {ideas.slice(0, 4).map(row => <button key={row.id} type="button" className="recent-spark-card"
                       onClick={() => openDiscussion(row.id)}>
-                      <Icon name={row.pinned_at ? 'pin' : 'discussion'} />
-                      <span>{title(row)}</span>
+                      <span className="recent-spark-head">
+                        <Icon name={row.pinned_at ? 'pin' : 'discussion'} />
+                        <strong>{title(row)}</strong>
+                        <span className="recent-spark-status" data-status={ideaDisplayStatus(row)}>{labels[ideaDisplayStatus(row)] || '思辨中'}</span>
+                      </span>
+                      <span className="recent-spark-meta">
+                        <span>{row.paper || (row.summary || row.body || '').replace(/\s+/g, ' ').slice(0, 56)}</span>
+                        <span className="recent-spark-date">{recentIdeaDate(row)}</span>
+                      </span>
                     </button>)}
                   </div>
                 </div>}
@@ -1494,12 +1527,19 @@ function App() {
         first = false;
         setStartup(!matchMedia('(prefers-reduced-motion: reduce)').matches);
       }
+      const prevPalette = document.documentElement.dataset.palette;
+      const switching = prevPalette && prevPalette !== next.palette;
+      if (switching) document.documentElement.dataset.themeSwitching = 'true';
       document.documentElement.dataset.palette = next.palette;
       document.documentElement.dataset.accent = next.accent;
       document.documentElement.dataset.typeface = next.typeface;
       document.documentElement.dataset.fontSize = next.fontSize;
       document.documentElement.dataset.bold = next.bold;
       document.documentElement.dataset.glass = next.glass === false ? 'off' : 'on';
+      if (switching) {
+        void document.documentElement.offsetHeight;
+        requestAnimationFrame(() => { delete document.documentElement.dataset.themeSwitching; });
+      }
       setAppearance(next);
     }
     const off = api.onAppearance(next => { changed = true; apply(next); });

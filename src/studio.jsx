@@ -756,7 +756,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   return <section className="studio-page" data-mode={mode} data-expanded={expanded} aria-label="图文工作台" onKeyDown={event => {
     if (event.key === 'Escape' && expanded) showPreview(false);
   }}>
-    <header className="studio-command-bar academic-command-bar">
+    <header className="studio-command-bar">
       <div className="studio-command-left">
         {!current && <div className="studio-brand-compact">
           <div>
@@ -872,7 +872,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
             <button type="button" className="quiet" onClick={() => draftStore.update(activeId, current.draft)}>重试保存</button>
           </div>}
 
-          <div className="studio-editor-column" hidden={expanded || (flowWorkspace && historyVisible)}>
+          <div className="studio-editor-column" hidden={current.archived || expanded || (flowWorkspace && historyVisible)}>
             {!expanded && !current.archived && mode === 'figure' && !(pictureType === 'data' && pictureWorkflow === 'hybrid') && (
               <SuperAgentBar
                 settings={settings}
@@ -1081,7 +1081,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   {canvasTab === 'preview' && displayArtifact && <div className="studio-zoom-bar" role="group" aria-label="画布缩放">
                     <button type="button" className="quiet" aria-label="缩小画布" disabled={canvasZoom <= 0.5}
                       onClick={() => setCanvasZoom(z => Math.max(0.5, +(z - 0.25).toFixed(2)))}>−</button>
-                    <button type="button" className="quiet" title="重置缩放" onClick={() => setCanvasZoom(1)}>
+                    <button type="button" className="quiet" title="重置缩放" aria-label={`当前缩放 ${Math.round(canvasZoom * 100)}%，重置为 100%`} onClick={() => setCanvasZoom(1)}>
                       {Math.round(canvasZoom * 100)}%
                     </button>
                     <button type="button" className="quiet" aria-label="放大画布" disabled={canvasZoom >= 2}
@@ -1141,7 +1141,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 {canvasTab === 'review' && selectedArtifact?.figure && <div className="studio-canvas-subpanel figure-saved-review">
                   {suggestedFixes.length > 0 && canReviseTab && <div className="studio-review-actionbar">
                     <span>检测到 {suggestedFixes.length} 条可应用的修订建议</span>
-                    <button type="button" className="primary" onClick={() => {
+                    <button type="button" onClick={() => {
                       setRevision(suggestedFixes.slice(0, 6).join('；'));
                       setCanvasTab('revise');
                     }}>一键填入修订意见</button>
@@ -1327,7 +1327,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   <button type="button" className="quiet icon-label" onClick={() => downloadLiveSvg(displayArtifact)}>
                     <Icon name="import" />下载 SVG
                   </button>
-                  <button type="button" className="primary icon-label" disabled={generationLocked}
+                  <button type="button" className="icon-label" disabled={generationLocked}
                     onClick={() => void generate(undefined, false, 'local')}>
                     <Icon name="check" />保存为正式版本
                   </button>
@@ -1357,7 +1357,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     onClick={() => void copySvgText(selectedArtifact.data)}>
                     <Icon name={copiedSvg ? 'check' : 'copy'} />{copiedSvg ? '已复制 SVG' : '复制 SVG'}
                   </button>}
-                  <button type="button" className="primary icon-label" disabled={Boolean(busy)} onClick={() => void run('export', async () => {
+                  <button type="button" className="icon-label" disabled={Boolean(busy)} onClick={() => void run('export', async () => {
                     if (await api.exportStudio(selectedArtifact.id, selectedArtifact.figure ? effectiveFormat : undefined)) setNotice('文件已导出保存。');
                   })}>
                     <Icon name="import" />导出{selectedArtifact.figure ? '' : selectedArtifact.type === 'slides' ? ' PPTX' : '图片'}

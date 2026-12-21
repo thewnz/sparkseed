@@ -463,6 +463,20 @@ export function IdeaLibrary({
           preferences={starOptions} changePreferences={changeStarOptions} reducedMotion={reducedStarMotion} />
       : ideas.length ? <div className="library-master-detail" data-inspector={Boolean(previewIdea) || undefined}>
           <div className="library-main-stage">
+            <div className="library-kpi-ribbon" role="group" aria-label="灵感库概览指标">
+              {[
+                ['all', 'accent', 'library', '全部灵感', ideas.length],
+                ['high', 'ok', 'stars', '高潜突破 (≥4分)', stats.highPotential],
+                ['waiting', 'warn', 'discussion', '待推进追问', stats.waiting],
+                ['synthesized', 'info', 'check', '已沉淀综述', stats.synthesized],
+              ].map(([id, tone, icon, label, value]) => (
+                <button key={id} type="button" className="library-kpi-tile" data-tone={tone}
+                  aria-pressed={quickFilter === id} onClick={() => setQuickFilter(quickFilter === id ? 'all' : id)}>
+                  <span className="library-kpi-icon"><Icon name={icon} /></span>
+                  <span><strong>{value}</strong><small>{label}</small></span>
+                </button>
+              ))}
+            </div>
             {cardIdeas.length ? (layoutMode === 'grid'
               ? <div className="library-grid">
                   {cardIdeas.map(item => <IdeaCard key={item.id} idea={item}
