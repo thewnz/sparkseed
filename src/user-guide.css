@@ -155,9 +155,9 @@
   flex: none;
   white-space: nowrap;
   min-height: 28px;
-  padding: 3px 9px;
+  padding: 3px 7px;
   border-radius: 7px;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
 }
 
 .guide-lessons button[aria-current] {
@@ -203,9 +203,9 @@
 
 @media (max-height: 800px) {
   .guide-view { gap: 8px; }
-  .guide-view .guide-stage { max-height: 38vh; overflow: auto; }
-  .guide-view .guide-demo { padding: 10px; }
-  .guide-view .guide-demo-screen { min-height: 210px; }
+  .guide-view .guide-stage { max-height: none; overflow: visible; }
+  .guide-view .guide-demo { padding: 10px 12px; gap: 8px; }
+  .guide-view .guide-demo-screen { min-height: 220px; }
 }
 
 .guide-actions-row, .guide-footer {
