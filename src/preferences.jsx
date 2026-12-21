@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ResearchProfileSettings } from './research-profile.jsx';
 import { ResearchTools } from './research-tools.jsx';
@@ -735,47 +735,47 @@ export function Preferences({
   setSkillDraft,
 }) {
   const activeAgentLabel = data.entries.find(e => e.id === data.provider)?.label || '纯本地模式';
+  const scrollRef = useRef(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [section]);
 
   return <div className="preferences control-center-shell">
-    <header className="preferences-header academic-command-bar">
-      <div className="page-heading">
-        <div>
-          <div className="academic-heading-row">
-            <h1>偏好设置</h1>
-            <span className="academic-progress-pill">
-              v{data.appVersion || '0.1.0-beta'} · 引擎：{activeAgentLabel}
-            </span>
-          </div>
-          <p>管理视觉外观、Agent 连接、研究记忆、科研技能与后台任务规则</p>
-        </div>
+    <header className="preferences-command-bar">
+      <div className="preferences-brand">
+        <span className="preferences-brand-icon"><Icon name="appearance" /></span>
+        <h1>偏好设置</h1>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.4.0'} · {activeAgentLabel}</span>
       </div>
-      <button className="quiet icon-label" onClick={close}><Icon name="back" />返回</button>
+      <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>
 
-    <div className="preferences-layout">
-      <nav aria-label="设置分类" className="preferences-nav">
-        {navGroups.map(group => <div className="preferences-nav-group" key={group.label}>
-          <span className="paper-side-section-label">{group.label}</span>
-          {group.items.map(([id, label, icon]) => <button key={id} type="button" className="quiet icon-label"
-            aria-current={section === id ? 'page' : undefined}
-            onClick={() => onSection(id)}>
-            <Icon name={icon} />{label}
-          </button>)}
-        </div>)}
-      </nav>
+    <div className="preferences-scroll" ref={scrollRef}>
+      <div className="preferences-layout">
+        <nav aria-label="设置分类" className="preferences-nav">
+          {navGroups.map(group => <div className="preferences-nav-group" key={group.label}>
+            <span className="paper-side-section-label">{group.label}</span>
+            {group.items.map(([id, label, icon]) => <button key={id} type="button" className="quiet icon-label"
+              aria-current={section === id ? 'page' : undefined}
+              onClick={() => onSection(id)}>
+              <Icon name={icon} />{label}
+            </button>)}
+          </div>)}
+        </nav>
 
-      <div className="preferences-content" key={section}>
-        {section === 'appearance' ? <AppearanceSettings appearance={appearance} />
-          : section === 'general' ? <GeneralSettings data={data} reload={reload} />
-          : section === 'research' ? <ResearchProfileSettings drafts={researchDrafts} setDrafts={setResearchDrafts} openIdea={openIdea} />
-          : section === 'tools' ? <ResearchTools onUse={onUseSource} />
-          : section === 'skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft} provider={data.provider}
-              onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
-          : section === 'studio-skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft}
-              provider={data.provider} initialScope="studio"
-              onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
-          : section === 'automation' ? <AutomationSettings />
-          : <AgentSettings data={data} reload={reload} />}
+        <div className="preferences-content" key={section}>
+          {section === 'appearance' ? <AppearanceSettings appearance={appearance} />
+            : section === 'general' ? <GeneralSettings data={data} reload={reload} />
+            : section === 'research' ? <ResearchProfileSettings drafts={researchDrafts} setDrafts={setResearchDrafts} openIdea={openIdea} />
+            : section === 'tools' ? <ResearchTools onUse={onUseSource} />
+            : section === 'skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft} provider={data.provider}
+                onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
+            : section === 'studio-skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft}
+                provider={data.provider} initialScope="studio"
+                onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
+            : section === 'automation' ? <AutomationSettings />
+            : <AgentSettings data={data} reload={reload} />}
+        </div>
       </div>
     </div>
   </div>;

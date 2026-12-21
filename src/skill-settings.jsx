@@ -44,20 +44,24 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
     } };
   }
   return <section className="skill-settings">
-    <div className="library-views segmented-pills" role="group" aria-label="技能用途">
-      {[['research','科研讨论'], ['studio','图文生成']].map(([id,label]) => <button key={id} type="button" className="quiet"
-        disabled={Boolean(draft) || Boolean(busy)} aria-pressed={scope === id}
-        onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); onScopeChange?.(id); }}>{label}</button>)}
+    <div className="preference-title">
+      <div className="preference-section-intro">
+        <h2>{scope === 'studio' ? '制图技能' : '科研技能'}</h2>
+        <p className="muted">{scope === 'studio' ? '为图文生成选择绘图与排版技能。' : '为科研讨论选择检索与分析技能。'}</p>
+      </div>
+      <div className="library-views segmented-pills" role="group" aria-label="技能用途">
+        {[['research','科研讨论'], ['studio','图文生成']].map(([id,label]) => <button key={id} type="button" className="quiet"
+          disabled={Boolean(draft) || Boolean(busy)} aria-pressed={scope === id}
+          onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); onScopeChange?.(id); }}>{label}</button>)}
+      </div>
     </div>
-    <div className="preference-title"><h2>技能管理</h2>
-      {!draft && <div className="inline-actions">
-        <button className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void perform('import', async () => {
-          const value = await api.importSkill();
-          if (value) setDraft(previous => previous || { ...value, scope });
-        })}><Icon name="import" />导入 SKILL.md</button>
-        <button className="icon-label" disabled={Boolean(busy)} onClick={() => setDraft({ ...blankSkill, scope })}><Icon name="compose" />新建技能</button>
-      </div>}
-    </div>
+    {!draft && <div className="inline-actions">
+      <button className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void perform('import', async () => {
+        const value = await api.importSkill();
+        if (value) setDraft(previous => previous || { ...value, scope });
+      })}><Icon name="import" />导入 SKILL.md</button>
+      <button className="icon-label" disabled={Boolean(busy)} onClick={() => setDraft({ ...blankSkill, scope })}><Icon name="compose" />新建技能</button>
+    </div>}
     {!draft && <form className="inline-actions skill-search" onSubmit={event => {
       event.preventDefault();
       void perform('search', async () => { setFound(null); setFound(await api.findSkills(scope, query)); });
@@ -139,7 +143,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
           </button>
         </div>
       </div>}
-      {scoped.map(skill => <article key={skill.id} className="skill-item">
+      {scoped.map(skill => <article key={skill.id} className="skill-item" data-enabled={skill.enabled || undefined}>
         <span className="connection-icon"><Icon name="skill" /></span>
         <div><h3>{skill.name}</h3><p className="muted">{skill.description || (skill.origin ? '来自已保存的讨论' : skill.source ? '来自 GitHub' : '自定义技能')}</p></div>
         <div className="inline-actions">

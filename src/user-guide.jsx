@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { GuideDemo } from './guide-demo.jsx';
 import './user-guide.css';
@@ -26,7 +26,7 @@ const topics = [
     id: 'discussion', title: '对话、节奏与笔记', icon: 'socratic',
     steps: [
       { title: '自主掌控追问节奏与可行性提醒', scene: 'discussion', action: ['new', '新建对话'],
-        body: '对话内置可行性直觉核查：若想法违背常识或缺乏实现可能，Agent 会减少防御性套话并直接提醒关键硬伤；每轮支持数字键 1–5 快捷勾选，也可随时「暂停追问」或切到「仅记录」模式。' },
+        body: '对话内置可行性直觉核查：若想法违背常识或缺乏实现可能，Agent 会减少防御性套话并直接提醒关键硬伤；每轮支持数字键 1–4 快捷勾选，也可随时「暂停追问」或切到「仅记录」模式。' },
       { title: '记录本与专注笔记库', scene: 'notes', action: ['notes', '打开笔记库'],
         body: '对话右侧「记录本」自动归档至「笔记库」并保留来源链接；笔记库支持「专注写作」居中模式、排序切换及 4 套学术模板（文献精读 / 实验记录 / 组会提纲 / 审稿回复）。' },
     ],
@@ -93,7 +93,7 @@ const topics = [
     id: 'agent', title: 'Agent、技能与自动化', icon: 'agent',
     steps: [
       { title: '连接本机 CLI 或兼容 API', scene: 'agent', action: ['agents', '前往 Agent 接入'],
-        body: '支持复用本机已登录的 Codex / Claude Code / Kimi Code，也可在兼容 API 预设中填入 Key 一键接入并测试连接。' },
+        body: '支持复用本机已登录的 Antigravity CLI / Codex / Claude Code / Kimi Code，也可在兼容 API 预设中填入 Key 一键接入并测试连接。' },
       { title: 'API 预设与模型切换', scene: 'api-preset', action: ['agents', '前往 Agent 接入'],
         body: '选择服务商预设后自动填入官方地址与推荐模型，密钥由系统加密存储在本地，随时可刷新模型列表或切换默认引擎。' },
       { title: '科研技能与制图技能', scene: 'skills', action: ['skills', '打开技能管理'],
@@ -129,13 +129,13 @@ const shortcutsList = [
   { keys: 'Ctrl + /', desc: '展开或收起对话记录侧栏' },
   { keys: 'Ctrl + Shift + Space', desc: '全局唤起快速记录窗（保留当前页面）' },
   { keys: 'Ctrl + Enter', desc: '发送当前回复或保存记录' },
-  { keys: '1 – 5', desc: '在待回答追问中快速勾选对应选项' },
+  { keys: '1–4', desc: '在待回答追问中快速勾选对应选项' },
 ];
 
 const productFeatures = [
   { icon: 'socratic', title: '可控节奏的研究对话', target: 'new', action: '新建对话',
     body: '从半句话或论文引文出发，通过结构化追问推进思考，随时可暂停追问切入「仅记录」模式。',
-    points: ['支持「暂停追问」与「自动追问 / 仅记录」自由切换，不再被连环提问打断', '支持数字键 1–5 选答、划词浮动送入证据台与一键复制 Markdown 纪要', '右侧协同集成「查证」「证据台」「记录本」，讨论与求证同屏完成'],
+    points: ['支持「暂停追问」与「自动追问 / 仅记录」自由切换，不再被连环提问打断', '支持数字键 1–4 选答、划词浮动送入证据台与一键复制 Markdown 纪要', '右侧协同集成「查证」「证据台」「记录本」，讨论与求证同屏完成'],
     proof: '输入：想法、引文或语音 · 产出：可追溯讨论纪要与归档笔记' },
   { icon: 'book', title: '多源检索、引文与研读台', target: 'papers', action: '打开文献库',
     body: '聚合公开学术源检索与本地 PDF 馆藏，在同一工作台完成查重、对照翻译、批注与跨篇对比。',
@@ -203,7 +203,7 @@ function ProductIntro({ onNavigate }) {
       <div className="guide-product-block-heading"><h3 id="guide-journey-title">交互式流程预览</h3>
         <span>点击任意阶段查看对应操作</span></div>
       <ol className="guide-product-journey" aria-label="研究流程">
-        {researchJourney.map(([icon, title, detail, id]) => <li key={id}>
+        {researchJourney.map(([icon, title, detail, id], idx) => <li key={id} data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}>
           <button type="button" className="quiet" aria-pressed={scene === id} aria-controls="guide-intro-demo" onClick={() => setScene(id)}>
             <span className="guide-journey-icon"><Icon name={icon} /></span>
             <span><strong>{title}</strong><small>{detail}</small></span>
@@ -219,7 +219,8 @@ function ProductIntro({ onNavigate }) {
       <div className="guide-product-block-heading"><div><p>模块全景</p><h3 id="guide-features-title">六大核心能力</h3></div>
         <span>每张卡片均可一键直达对应模块</span></div>
       <div className="guide-feature-grid">
-        {productFeatures.map(feature => <article className="guide-feature-card" key={feature.title}>
+        {productFeatures.map((feature, idx) => <article className="guide-feature-card" key={feature.title}
+          data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}>
           <header><span><Icon name={feature.icon} /></span></header>
           <h4>{feature.title}</h4><p>{feature.body}</p>
           <ul>{feature.points.map(point => <li key={point}>{point}</li>)}</ul>
@@ -263,6 +264,10 @@ export function UserGuide({ onNavigate }) {
   const [topicId, setTopicId] = useState(orderedTopics[0].id);
   const [index, setIndex] = useState(0);
   const [replay, setReplay] = useState(0);
+  const guideLayoutRef = useRef(null);
+  useEffect(() => {
+    guideLayoutRef.current?.scrollTo({ top: 0 });
+  }, [topicId, index, view]);
   const topic = orderedTopics.find(item => item.id === topicId) || orderedTopics[0];
   const step = topic.steps[Math.min(index, topic.steps.length - 1)];
   const position = orderedTopics.indexOf(topic);
@@ -285,19 +290,18 @@ export function UserGuide({ onNavigate }) {
     if (event.key === 'ArrowLeft') { event.preventDefault(); back(); }
     if (event.key === 'ArrowRight') { event.preventDefault(); next(); }
   }}>
-    <header className="guide-page-head academic-command-bar">
-      <div className="page-heading">
-        <div>
-          <h1>使用指南</h1>
-          <p>新版工作台操作演示、快捷键速查与科研制图规范</p>
-        </div>
+    <header className="guide-command-bar">
+      <div className="guide-brand">
+        <span className="guide-brand-icon"><Icon name="guide" /></span>
+        <h1>使用指南</h1>
+        <span className="guide-subtitle-pill">{view === 'guide' ? `第 ${page} / ${pages} 节 · ${topic.title}` : '工作流全景与快捷键'}</span>
       </div>
       <nav className="guide-sections library-views segmented-pills" aria-label="指南视图">
         <button type="button" className="quiet" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>分步演示</button>
         <button type="button" className="quiet" aria-pressed={view === 'product'} onClick={() => setView('product')}>功能与快捷键</button>
       </nav>
     </header>
-    {view === 'product' ? <ProductIntro onNavigate={onNavigate} /> : <div className="guide-layout">
+    {view === 'product' ? <ProductIntro onNavigate={onNavigate} /> : <div className="guide-layout" ref={guideLayoutRef}>
       <nav className="guide-topics" aria-label="指南目录">
         {guideGroups.map(group => <div className="guide-topic-group" key={group.label} role="group" aria-label={group.label}>
           <span>{group.label}</span>

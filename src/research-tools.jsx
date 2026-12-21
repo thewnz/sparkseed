@@ -73,9 +73,12 @@ export function ResearchTools({ onUse }) {
   }
 
   return <section className="tools-settings">
-    <h2>研究工具</h2>
+    <div className="preference-section-intro">
+      <h2>外部学术检索源</h2>
+      <p className="muted">免费公开检索 GitHub、学术索引与网页资料，也支持绑定自定义 MCP 检索工具。</p>
+    </div>
     <div className="connection-grid">
-      {list.map(item => <button key={item.id} type="button" className="connection-card source-card" data-primary={item.id === selected}
+      {list.map(item => <button key={item.id} type="button" className="connection-card source-card" data-source={item.id} data-primary={item.id === selected}
         disabled={Boolean(busy)} aria-pressed={item.id === selected} onClick={() => {
           setSelected(item.id); setMode('public'); setEditing(false); setResult(null); setError(''); setNotice('');
         }}>

@@ -55,11 +55,14 @@ export function AutomationSettings() {
     ? <p className="error" role="alert">无法读取自动化设置：{error}</p>
     : <p role="status">正在读取自动化设置…</p>;
   return <section className="automation-settings">
-    <div className="preference-title"><h2>自动化</h2>
+    <div className="preference-title">
+      <div className="preference-section-intro">
+        <h2>自动化</h2>
+        <p className="muted">自动任务只在规则允许时执行；仅需判断、确认或失败时出现提醒。</p>
+      </div>
       <button className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void scan()}>
         <Icon name="refresh" />{busy === 'scan' ? '正在扫描…' : '扫描论文'}</button>
     </div>
-    <p className="muted">自动任务只在规则允许时执行；只有需要你判断、确认或失败时才出现提醒。</p>
     {data.attention > 0 && <p className="automation-attention" role="status">
       {data.attention} 项需要你处理。处理前不会继续消耗额度。</p>}
     <fieldset className="preference-group automation-modes">
@@ -94,11 +97,11 @@ export function AutomationSettings() {
         {job.result?.ok && <p className="muted">已完成，结果可在对应论文中查看。</p>}
         <footer>
           <span className="muted">{dateFormat.format(new Date(job.created))}</span>
-          {(job.status === 'waiting' || job.status === 'failed') && <>
+          {(job.status === 'waiting' || job.status === 'failed') && <div className="inline-actions">
             <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void act(job.status === 'waiting' ? 'approve' : 'retry', job.id)}>
               {job.status === 'waiting' ? '批准执行' : '重试'}</button>
             <button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => void act('dismiss', job.id)}>忽略</button>
-          </>}
+          </div>}
         </footer>
       </article>)}
     </section>
