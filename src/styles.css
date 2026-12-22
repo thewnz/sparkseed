@@ -442,8 +442,10 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ink) 28%, transparent);
+@media (hover: hover) {
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--ink) 28%, transparent);
+  }
 }
 
 .workspace-topbar button,
@@ -1004,9 +1006,11 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   text-align: left;
 }
 
-.session-card:hover:not(:disabled) {
-  background: transparent;
-  border-color: transparent;
+@media (hover: hover) {
+  .session-card:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+  }
 }
 
 .session-card-top {
@@ -3313,9 +3317,11 @@ button.library-search-clear {
   min-width: 0;
 }
 
-.library-card-open:hover:not(:disabled) {
-  background: transparent;
-  border-color: transparent;
+@media (hover: hover) {
+  .library-card-open:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+  }
 }
 
 .library-card-open:focus-visible {
@@ -3583,9 +3589,11 @@ button.library-search-clear {
   text-align: left;
 }
 
-.compact-idea-main:hover:not(:disabled) {
-  background: transparent;
-  border-color: transparent;
+@media (hover: hover) {
+  .compact-idea-main:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+  }
 }
 
 .compact-idea-main .session-status-dot {
@@ -5579,9 +5587,11 @@ button.score-step-btn[aria-pressed="true"] {
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.api-chip:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
-  background: var(--canvas);
+@media (hover: hover) {
+  .api-chip:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+    background: var(--canvas);
+  }
 }
 
 .api-chip[data-active] {
@@ -5810,9 +5820,11 @@ button.score-step-btn[aria-pressed="true"] {
 }
 .research-settings [data-module="soul"] { --module-color: var(--accent); --module-bg: var(--wash); }
 .research-settings [data-module="memory"] { --module-color: var(--ok); --module-bg: var(--ok-bg); }
-.research-settings .research-module:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--module-color) 44%, var(--edge));
-  background: var(--paper);
+@media (hover: hover) {
+  .research-settings .research-module:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--module-color) 44%, var(--edge));
+    background: var(--paper);
+  }
 }
 
 .research-symbol {

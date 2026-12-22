@@ -83,9 +83,11 @@
   transition: background 140ms ease, border-color 140ms ease;
 }
 
-.awb-provider-pill:hover {
-  background: var(--surface-elevated);
-  border-color: var(--edge-strong);
+@media (hover: hover) {
+  .awb-provider-pill:hover {
+    background: var(--surface-elevated);
+    border-color: var(--edge-strong);
+  }
 }
 
 .awb-dot {
@@ -221,9 +223,11 @@
   cursor: pointer;
 }
 
-.awb-rail-fold-btn:hover {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .awb-rail-fold-btn:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 
 .awb-rail-fold-btn svg {
@@ -446,8 +450,10 @@
   transition: background 140ms ease, border-color 140ms ease;
 }
 
-.awb-session-item:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .awb-session-item:hover {
+    background: var(--hover);
+  }
 }
 
 .awb-session-item.is-active {
@@ -523,9 +529,11 @@
   opacity: 0.78;
 }
 
-.awb-session-del:hover {
-  color: var(--error);
-  opacity: 1;
+@media (hover: hover) {
+  .awb-session-del:hover {
+    color: var(--error);
+    opacity: 1;
+  }
 }
 
 .awb-cwd-box {
@@ -688,8 +696,10 @@
   transition: background 120ms ease;
 }
 
-.awb-skill-row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .awb-skill-row:hover {
+    background: var(--hover);
+  }
 }
 
 .awb-stream-pane {
@@ -867,11 +877,13 @@
   transition: transform 180ms var(--ease-spring, ease), border-color 140ms ease, background 140ms ease, box-shadow 180ms ease;
 }
 
-.awb-starter-btn:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--edge));
-  background: var(--surface-elevated);
-  box-shadow: var(--card-rim), var(--shadow-sm);
+@media (hover: hover) {
+  .awb-starter-btn:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--edge));
+    background: var(--surface-elevated);
+    box-shadow: var(--card-rim), var(--shadow-sm);
+  }
 }
 
 .awb-starter-badge {
@@ -905,9 +917,11 @@
   transition: transform 160ms var(--ease-spring, ease), color 140ms ease;
 }
 
-.awb-starter-btn:hover .awb-starter-arrow {
-  transform: translateX(2px);
-  color: var(--accent);
+@media (hover: hover) {
+  .awb-starter-btn:hover .awb-starter-arrow {
+    transform: translateX(2px);
+    color: var(--accent);
+  }
 }
 
 .awb-messages {
@@ -1132,10 +1146,12 @@
   transition: background 120ms ease, color 120ms ease;
 }
 
-.awb-steps-collapse:hover,
-.awb-steps-toggle-head:hover {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .awb-steps-collapse:hover,
+  .awb-steps-toggle-head:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 
 .awb-steps-collapse svg,
@@ -1375,9 +1391,11 @@
   transition: transform 140ms var(--ease-spring, ease), filter 140ms ease, opacity 140ms ease;
 }
 
-.awb-send-btn:hover:not(:disabled) {
-  transform: translateY(-0.5px);
-  filter: brightness(1.04);
+@media (hover: hover) {
+  .awb-send-btn:hover:not(:disabled) {
+    transform: translateY(-0.5px);
+    filter: brightness(1.04);
+  }
 }
 
 .awb-send-btn:disabled {
@@ -1614,10 +1632,12 @@
   transition: border-color 120ms ease, background 120ms ease;
 }
 
-.awb-tpl-chip:hover {
-  border-color: var(--accent);
-  background: var(--wash);
-  color: var(--accent);
+@media (hover: hover) {
+  .awb-tpl-chip:hover {
+    border-color: var(--accent);
+    background: var(--wash);
+    color: var(--accent);
+  }
 }
 
 .awb-seg-row {
