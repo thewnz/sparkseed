@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld('recorder', {
   listQuiz: paperId => ipcRenderer.invoke('desk:quiz-list', paperId),
   generateQuiz: paperId => ipcRenderer.invoke('desk:quiz-generate', paperId),
   reviewQuiz: (id, rating) => ipcRenderer.invoke('desk:quiz-review', id, rating),
+  removeQuiz: id => ipcRenderer.invoke('desk:quiz-remove', id),
   readPaperPdf: id => ipcRenderer.invoke('papers:bytes', id),
   readPdfAsset: (kind, filename) => ipcRenderer.invoke('papers:asset', kind, filename),
   listPaperTranslations: id => ipcRenderer.invoke('papers:translations-all', id),

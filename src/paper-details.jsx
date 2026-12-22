@@ -214,7 +214,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [favorite, setFavorite] = useState(Boolean(paper.favorite));
   const [translationFont, setTranslationFont] = useState(() => {
     const savedSize = Number(safeGet('sparkseed:desk-trans-font'));
-    return Number.isFinite(savedSize) && savedSize >= 12 && savedSize <= 20 ? savedSize : 14;
+    return Number.isFinite(savedSize) && savedSize >= 12 && savedSize <= 22 ? savedSize : 14;
   });
   const [copiedPara, setCopiedPara] = useState('');
   const [annotations, setAnnotations] = useState([]);
@@ -414,9 +414,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     }
   }
 
-  function attach(source, translationText = '') {
+  function attach(source, translationText = '', targetPage = page) {
     const excerpt = (source || '').slice(0, 8000);
-    use?.({ title: paper.title, page, excerpt, ...(translationText ? { translation: translationText.slice(0, 8000) } : {}) });
+    const usePage = Number.isInteger(targetPage) && targetPage > 0 ? targetPage : page;
+    use?.({ title: paper.title, page: usePage, excerpt, ...(translationText ? { translation: translationText.slice(0, 8000) } : {}) });
   }
 
   function stop() {
@@ -476,9 +477,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       });
       await reloadAnnotations();
       setActiveAnnotation(row.id);
-      setDeckTab('annotations');
-      setDeckOpen(true);
-      if (kind === 'note' || kind === 'question') setEditingAnnotation(row.id);
+      if (kind !== 'bookmark') {
+        setDeckTab('annotations');
+        setDeckOpen(true);
+        if (kind === 'note' || kind === 'question') setEditingAnnotation(row.id);
+      }
     } catch (err) { setError(errorText(err)); }
   }
 
@@ -501,7 +504,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     go(annotation.page, annotation.id);
     if (annotation.target === 'translation') {
       setTimeout(() => {
-        translationPane.current?.querySelector(`.trans-annotation-mark[data-id="${annotation.id}"]`)
+        translationPane.current?.querySelector(`.trans-annotation-mark[data-id="${CSS.escape(annotation.id)}"]`)
           ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 150);
     }
@@ -871,7 +874,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onPageBlocks={handlePageBlocks}
               onBlockClick={blk => {
                 setActiveBlock(blk);
-                const target = translationPane.current?.querySelector(`.neo-block[data-block-id="${blk.id}"]`);
+                const target = translationPane.current?.querySelector(`.neo-block[data-block-id="${CSS.escape(blk.id)}"]`);
                 if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
               onPageChange={handleScrollPageChange}
@@ -976,7 +979,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onCopyParagraph={(text, key) => void copyParagraph(text, key)}
               copiedPara={copiedPara}
               onAppendToNote={(text, key, targetPage) => void appendToPaperNote(text, key, targetPage)}
-              onAttach={use ? (text, p) => attach(currentPage?.text || text, text) : undefined}
+              onAttach={use ? (text, p) => attach(text, text, p) : undefined}
               canTranslate={Boolean(currentPage?.text || ready)}
             />
           )}

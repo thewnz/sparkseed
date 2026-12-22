@@ -194,9 +194,16 @@ export function PaperNote({ paperId, annotations }) {
       onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
           event.preventDefault();
-          void pending.flush();
-          setNotice('已触发立即保存');
-          setTimeout(() => setNotice(''), 1500);
+          const result = pending.flush();
+          if (result?.then) {
+            result.then(() => {
+              setNotice('已保存');
+              setTimeout(() => setNotice(''), 1500);
+            }, () => { /* saveState/error already updated */ });
+          } else {
+            setNotice('已是最新内容');
+            setTimeout(() => setNotice(''), 1200);
+          }
         }
       }}
       onMouseUp={remember} onKeyUp={remember} onSelect={remember}

@@ -14,6 +14,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const [query, setQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
   const version = useRef(0);
 
   const paperIdSet = useMemo(() => new Set(papers.map(p => p.id)), [papers]);
@@ -95,8 +96,10 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   }
 
   async function saveToNotes() {
+    if (savingNote) return;
     const lines = buildMarkdownLines();
     if (!lines.length || !api.saveNote) return;
+    setSavingNote(true);
     const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const title = `文献对比：${columns.map(c => (c.title || '未命名').slice(0, 18)).join(' vs ')}`.slice(0, 100);
     const text = lines.join('\n');
@@ -109,6 +112,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
       setSavedNote(true);
       setTimeout(() => setSavedNote(false), 2000);
     } catch (reason) { setError(errorText(reason)); }
+    finally { setSavingNote(false); }
   }
 
   return <div className="paper-compare-page">
@@ -157,8 +161,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
           {result && <button type="button" className="quiet icon-label" onClick={() => void copyMarkdown()}>
             <Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制 Markdown' : '复制表格'}
           </button>}
-          {result && <button type="button" className="quiet icon-label" onClick={() => void saveToNotes()}>
-            <Icon name={savedNote ? 'check' : 'document'} />{savedNote ? '已存入笔记库' : '存入笔记库'}
+          {result && <button type="button" className="quiet icon-label" disabled={savingNote} onClick={() => void saveToNotes()}>
+            <Icon name={savedNote ? 'check' : 'document'} />{savingNote ? '正在保存…' : savedNote ? '已存入笔记库' : '存入笔记库'}
           </button>}
           <button type="button" className="primary icon-label" disabled={selected.length < 2 || Boolean(busy)}
             onClick={() => void generate()}>

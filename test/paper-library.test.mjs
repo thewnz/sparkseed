@@ -110,3 +110,15 @@ test('删除论文会级联清理关联数据与包含该论文的对比缓存�
     assert.throws(() => store.papers.remove('missing'), /论文不存在/);
   } finally { store.close(); }
 });
+
+test('自测题卡支持单独删除并校验不存在的 ID', () => {
+  const store = openStore(':memory:');
+  try {
+    store.papers.createLinked({ id: 'p1', title: 'Paper One' });
+    const card = store.papers.review.save({ paperId: 'p1', question: 'Q?', answer: 'A.' });
+    assert.equal(store.papers.review.list('p1').length, 1);
+    assert.equal(store.papers.review.remove(card.id), true);
+    assert.equal(store.papers.review.list('p1').length, 0);
+    assert.throws(() => store.papers.review.remove('missing'), /不存在/);
+  } finally { store.close(); }
+});

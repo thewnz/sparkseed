@@ -245,7 +245,8 @@ export function Sidebar({
       title: '思辨-灵感 · 追问式灵感获取联合工作',
       dot: waitingCount > 0,
       onClick: () => {
-        if (ideas.length && mode !== 'inbox') openDiscussion(active && ideas.some(row => row.id === active) ? active : ideas[0].id);
+        if (mode === 'inbox') return;
+        if (ideas.length) openDiscussion(active && ideas.some(row => row.id === active) ? active : ideas[0].id);
         else openNew();
       },
     },

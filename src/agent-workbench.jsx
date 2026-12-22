@@ -782,15 +782,19 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }
 
   async function handlePickCwd() {
-    const picked = await api.pickAgentCwd();
-    if (!picked) return;
-    if (activeSession) {
-      await api.updateAgentSession(activeSession.id, { cwd: picked });
-      setActiveSession(prev => prev ? { ...prev, cwd: picked } : prev);
-      setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, cwd: picked } : s));
-    } else {
-      const created = await api.createAgentSession({ mode: 'work', title: '', cwd: picked });
-      await refreshSessions('work', created.id);
+    try {
+      const picked = await api.pickAgentCwd();
+      if (!picked) return;
+      if (activeSession) {
+        await api.updateAgentSession(activeSession.id, { cwd: picked });
+        setActiveSession(prev => prev ? { ...prev, cwd: picked } : prev);
+        setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, cwd: picked } : s));
+      } else {
+        const created = await api.createAgentSession({ mode: 'work', title: '', cwd: picked });
+        await refreshSessions('work', created.id);
+      }
+    } catch (err) {
+      setError(err?.message || String(err));
     }
   }
 
@@ -842,7 +846,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
 
   async function handleStop() {
     if (!activeRunId) return;
-    await api.stopAgentRun(activeRunId);
+    try { await api.stopAgentRun(activeRunId); }
+    catch (err) { setError(err?.message || String(err)); }
   }
 
   async function handleDecideApproval(approvalId, approved) {
@@ -850,14 +855,20 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     try {
       await api.approveAgentAction(approvalId, approved);
       setPendingApprovals(prev => prev.filter(a => a.approvalId !== approvalId));
+    } catch (err) {
+      setError(err?.message || String(err));
     } finally {
       setApprovingId('');
     }
   }
 
   async function handleToggleMcp(server) {
-    const next = await api.toggleMcpServer(server.id, !server.enabled);
-    setMcpServers(prev => prev.map(item => item.id === server.id ? next : item));
+    try {
+      const next = await api.toggleMcpServer(server.id, !server.enabled);
+      setMcpServers(prev => prev.map(item => item.id === server.id ? next : item));
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function handleDeleteMcp(id) {
@@ -892,8 +903,12 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }
 
   async function handleToggleSkill(skill) {
-    await api.saveSkill({ ...skill, enabled: !skill.enabled });
-    await refreshExtras();
+    try {
+      await api.saveSkill({ ...skill, enabled: !skill.enabled });
+      await refreshExtras();
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function handleToggleComputer() {
@@ -1053,7 +1068,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     onClick={() => selectSession(s.id)}
                     onDoubleClick={() => { setRenamingId(s.id); setRenameDraft(s.title); }}
                     onKeyDown={e => {
-                      if (renamingId === s.id) return;
+                      if (e.target !== e.currentTarget || renamingId === s.id) return;
                       if (e.key === 'Enter' || e.key === ' ') selectSession(s.id);
                     }}>
                     {renamingId === s.id ? (
@@ -1207,10 +1222,15 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                   <div className="awb-skill-list">
                     {skills.slice(0, 8).map(skill => (
                       <label key={skill.id} className="awb-skill-row">
-                        <input type="checkbox" checked={Boolean(skill.enabled)} onChange={() => handleToggleSkill(skill)} />
+                        <input type="checkbox" checked={Boolean(skill.enabled)} onChange={() => void handleToggleSkill(skill)} />
                         <span>{skill.name}</span>
                       </label>
                     ))}
+                    {skills.length > 8 && (
+                      <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('skills')}>
+                        其余 {skills.length - 8} 项技能请在「管理」中查看 →
+                      </button>
+                    )}
                   </div>
                 </div>
               </>

@@ -480,6 +480,13 @@ export function createPaperStore(db) {
           .run(interval, ease, due, new Date().toISOString(), id);
         return db.prepare('SELECT * FROM review_cards WHERE id = ?').get(id);
       },
+      remove(id) {
+        if (typeof id !== 'string' || !id) throw new Error('自测卡片不存在。');
+        const row = db.prepare('SELECT id FROM review_cards WHERE id = ?').get(id);
+        if (!row) throw new Error('自测卡片不存在。');
+        db.prepare('DELETE FROM review_cards WHERE id = ?').run(id);
+        return true;
+      },
     },
     citation: {
       get(paperId) {

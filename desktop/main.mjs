@@ -2458,6 +2458,7 @@ function installHandlers() {
     return store.papers.review.list(paper.id);
   });
   handle('desk:quiz-review', workspace, (id, rating) => store.papers.review.review(clean(id, 80), rating));
+  handle('desk:quiz-remove', workspace, id => store.papers.review.remove(clean(id, 80)));
   handle('papers:save-arxiv', workspace, async (jobId, paperId) => {
     const job = store.work.get(clean(jobId, 80));
     const paper = job?.progress.result?.papers?.find(row => row.id === paperId);

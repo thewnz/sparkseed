@@ -962,6 +962,8 @@ function ResearchWorkspace({ appearance }) {
   const [settingsError, setSettingsError] = useState('');
   const [ideasError, setIdeasError] = useState('');
   const beforeSettings = useRef('inbox');
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const content = useRef(null);
   const scrollPositions = useRef({});
   const restoringScroll = useRef(false);
@@ -1065,7 +1067,7 @@ function ResearchWorkspace({ appearance }) {
   }, []);
 
   function openSettings(targetSection = 'appearance') {
-    if (mode !== 'settings') beforeSettings.current = mode;
+    if (modeRef.current !== 'settings') beforeSettings.current = modeRef.current;
     void loadSettings().catch(() => {});
     setQuickOpen(false);
     setPaperPicker(null);

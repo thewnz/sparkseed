@@ -122,6 +122,7 @@ export function BilingualReader({
   const [citePopover, setCitePopover] = useState(null);
   const [zoomFigure, setZoomFigure] = useState(null);
   const [savingPopover, setSavingPopover] = useState(false);
+  const [confirmPopoverDel, setConfirmPopoverDel] = useState(false);
   const [popoverError, setPopoverError] = useState('');
   const [transQuery, setTransQuery] = useState('');
   const [showTransSearch, setShowTransSearch] = useState(false);
@@ -149,7 +150,7 @@ export function BilingualReader({
     alignTimer.current = setTimeout(() => {
       if (!paneRef.current) return;
       const target = activeBlock?.id
-        ? paneRef.current.querySelector(`.neo-block[data-block-id="${activeBlock.id}"]`)
+        ? paneRef.current.querySelector(`.neo-block[data-block-id="${CSS.escape(activeBlock.id)}"]`)
         : paneRef.current.querySelector(`.neo-page-block[data-page="${page}"]`);
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 180);
@@ -231,6 +232,7 @@ export function BilingualReader({
     const left = Math.max(12, Math.min(elRect.left - paneRect.left, Math.max(12, paneRect.width - 320)));
     setSelectionBubble(null);
     setCitePopover(null);
+    setConfirmPopoverDel(false);
     setPopoverError('');
     setInlinePopover({ mark, top, left, note: mark.note || '', color: mark.color || '#e6b93d' });
   }
@@ -581,14 +583,16 @@ export function BilingualReader({
             </span>
             <div className="inline-actions">
               <button type="button" className="quiet" onClick={() => { onOpenAnnotation?.(inlinePopover.mark); setInlinePopover(null); }}>侧栏查看</button>
-              <button type="button" className="quiet" onClick={async () => {
+              <button type="button" className={confirmPopoverDel ? 'quiet error' : 'quiet'} onClick={async () => {
+                if (!confirmPopoverDel) { setConfirmPopoverDel(true); return; }
                 try {
                   await onRemoveAnnotation(inlinePopover.mark.id);
+                  setConfirmPopoverDel(false);
                   setInlinePopover(null);
                 } catch (err) {
                   setPopoverError(err?.message?.replace(/^Error invoking remote method '[^']+': Error: /, '') || '删除失败，请重试。');
                 }
-              }}>删除</button>
+              }}>{confirmPopoverDel ? '确认删除?' : '删除'}</button>
             </div>
           </div>
           <blockquote className="neo-popover-quote">{inlinePopover.mark.quote.slice(0, 120)}</blockquote>

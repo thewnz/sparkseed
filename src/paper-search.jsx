@@ -1119,7 +1119,6 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <button key={key} type="button" role="tab"
               aria-selected={resultSort === key || (key === 'ai' && showAiSortBar && resultSort !== 'ai')}
               className={`sort-pill ${key === 'ai' ? 'is-ai' : ''}`}
-              aria-pressed={resultSort === key}
               onClick={() => handleSelectSort(key)}>
               {key === 'ai' && <Icon name="spark" />}
               <span>{label}</span>

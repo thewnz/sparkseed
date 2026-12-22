@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const labels = { highlight: '划线', underline: '下划线', note: '批注', question: '问题', bookmark: '书签' };
@@ -30,7 +30,11 @@ export function PaperAnnotations({
   const [copiedAll, setCopiedAll] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [confirmRemoveId, setConfirmRemoveId] = useState('');
+  const confirmTimer = useRef(null);
   const editing = annotations.find(annotation => annotation.id === editingId);
+
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
   useEffect(() => {
     if (editing) setDraft(editing.note || '');
@@ -64,6 +68,13 @@ export function PaperAnnotations({
 
   async function remove(annotation) {
     if (busy) return;
+    if (confirmRemoveId !== annotation.id) {
+      setConfirmRemoveId(annotation.id);
+      clearTimeout(confirmTimer.current);
+      confirmTimer.current = setTimeout(() => setConfirmRemoveId(curr => curr === annotation.id ? '' : curr), 3200);
+      return;
+    }
+    setConfirmRemoveId('');
     setBusy(annotation.id);
     setError('');
     try { await onRemove(annotation.id); }
@@ -143,8 +154,11 @@ export function PaperAnnotations({
             <button type="button" title="编辑批注" onClick={() => setEditingId(annotation.id)}>
               <Icon name="compose" />
             </button>
-            <button type="button" title="删除" disabled={busy === annotation.id} onClick={() => void remove(annotation)}>
-              <Icon name="trash" />
+            <button type="button" className={confirmRemoveId === annotation.id ? 'quiet error' : undefined}
+              title={confirmRemoveId === annotation.id ? '再次点击确认删除批注' : '删除'}
+              aria-label={confirmRemoveId === annotation.id ? '确认删除批注' : '删除批注'}
+              disabled={busy === annotation.id} onClick={() => void remove(annotation)}>
+              {confirmRemoveId === annotation.id ? '删?' : <Icon name="trash" />}
             </button>
           </span>
         </header>

@@ -3,6 +3,7 @@ import { buildIdeaMap, ideaUsability, mapSize } from './idea-map.mjs';
 import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { Icon } from './icons.jsx';
 import { useIdeaRelations } from './research-work.jsx';
+import { IdeaRecordActions } from './idea-record-actions.jsx';
 
 const initial = { x: 0, y: 0, scale: 1 };
 export const initialStarView = { camera: initial, selectedId: '' };
@@ -397,6 +398,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     </div>
 
     {selected && <IdeaInspector idea={selected} variant="floating"
+      headerActions={<IdeaRecordActions idea={selected} />}
       related={nearby.map(item => positions.get(item.id)?.idea).filter(Boolean)}
       confirmed={selectedRelations.map(row => ({ ...row, idea: positions.get(row.first_id === selectedId ? row.second_id : row.first_id)?.idea })).filter(item => item.idea)}
       choose={flyToStar} close={closeInspector} open={openIdea} openDiscussion={openDiscussion} />}

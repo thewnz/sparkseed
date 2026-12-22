@@ -16,9 +16,15 @@ export function DeskQuiz({ paperId, onGo }) {
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState('');
+  const [confirmRemoveId, setConfirmRemoveId] = useState('');
+  const confirmTimer = useRef(null);
+  const paperIdRef = useRef(paperId);
+  paperIdRef.current = paperId;
   const [error, setError] = useState('');
   const cardRef = useRef(null);
   const card = queue[index];
+
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
   useEffect(() => {
     let live = true;
@@ -26,6 +32,7 @@ export function DeskQuiz({ paperId, onGo }) {
     setQueue([]);
     setIndex(0);
     setRevealed(false);
+    setConfirmRemoveId('');
     setError('');
     void api.listQuiz(paperId).then(rows => {
       if (!live) return;
@@ -40,25 +47,30 @@ export function DeskQuiz({ paperId, onGo }) {
 
   async function generate() {
     if (busy) return;
+    const reqPaperId = paperId;
     setBusy('generate');
     setError('');
     try {
-      const rows = await api.generateQuiz(paperId);
+      const rows = await api.generateQuiz(reqPaperId);
+      if (paperIdRef.current !== reqPaperId) return;
       setCards(rows);
       const due = rows.filter(row => Date.parse(row.due) <= Date.now());
       setQueue(due.length ? due : rows);
       setIndex(0);
       setRevealed(false);
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+      setConfirmRemoveId('');
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   async function review(rating) {
     if (busy || !card) return;
+    const reqPaperId = paperId;
     setBusy(rating);
     setError('');
     try {
       const updated = await api.reviewQuiz(card.id, rating);
+      if (paperIdRef.current !== reqPaperId) return;
       setCards(previous => previous.map(item => item.id === updated.id ? updated : item));
       setQueue(previous => {
         const next = previous.map((item, position) => position === index ? updated : item);
@@ -67,9 +79,32 @@ export function DeskQuiz({ paperId, onGo }) {
       });
       setIndex(previous => previous + 1);
       setRevealed(false);
+      setConfirmRemoveId('');
       requestAnimationFrame(() => cardRef.current?.focus({ preventScroll: true }));
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
+  }
+
+  async function removeCard(targetCard) {
+    if (busy || !targetCard) return;
+    if (confirmRemoveId !== targetCard.id) {
+      setConfirmRemoveId(targetCard.id);
+      clearTimeout(confirmTimer.current);
+      confirmTimer.current = setTimeout(() => setConfirmRemoveId(curr => curr === targetCard.id ? '' : curr), 3200);
+      return;
+    }
+    const reqPaperId = paperId;
+    setConfirmRemoveId('');
+    setBusy('remove');
+    setError('');
+    try {
+      await api.removeQuiz(targetCard.id);
+      if (paperIdRef.current !== reqPaperId) return;
+      setCards(previous => previous.filter(item => item.id !== targetCard.id));
+      setQueue(previous => previous.filter(item => item.id !== targetCard.id));
+      setRevealed(false);
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   const dueCount = cards.filter(item => Date.parse(item.due) <= Date.now()).length;
@@ -116,9 +151,18 @@ export function DeskQuiz({ paperId, onGo }) {
     {card && <article className="desk-quiz-card" ref={cardRef} tabIndex={0}>
       <header>
         <span className="desk-quiz-count tabular-val">题卡 {index + 1} / {queue.length}</span>
-        {card.source_page > 0 && <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
-          定位第 {card.source_page} 页 →
-        </button>}
+        <div className="inline-actions">
+          {card.source_page > 0 && <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
+            定位第 {card.source_page} 页 →
+          </button>}
+          <button type="button" className={confirmRemoveId === card.id ? 'quiet error' : 'quiet icon-only-btn'}
+            disabled={Boolean(busy)}
+            title={confirmRemoveId === card.id ? '再次点击确认删除该题卡' : '删除这道自测题'}
+            aria-label={confirmRemoveId === card.id ? '确认删除题卡' : '删除题卡'}
+            onClick={() => void removeCard(card)}>
+            {confirmRemoveId === card.id ? '删?' : <Icon name="trash" />}
+          </button>
+        </div>
       </header>
       <div className="triage-timer-track" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
       <h4>{card.question}</h4>
