@@ -1790,11 +1790,11 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 }
 
 .chat-title-block {
-  min-width: 0;
-  flex: 1 1 0;
+  min-width: 148px;
+  flex: 1 1 auto;
 }
 
-@container chat-col (max-width: 620px) {
+@container chat-col (max-width: 720px) {
   .research-chat-header {
     gap: 6px;
     padding: 0 12px;
@@ -1804,7 +1804,11 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   }
   .chat-workbench-toggles .segmented-pills > button {
     padding: 3px 8px;
-    font-size: 0.77rem;
+    font-size: 0.76rem;
+    gap: 4px;
+  }
+  .chat-utility-actions .icon-label > span {
+    display: none;
   }
 }
 
@@ -2069,9 +2073,9 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   gap: 12px;
   padding: 16px 18px;
   border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--wash) 38%, var(--paper)), var(--surface-subtle));
-  box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--wash) 34%, var(--paper)), color-mix(in srgb, var(--surface-subtle) 58%, var(--paper)));
+  box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--accent) 36%, transparent), var(--shadow-sm);
 }
 
 .question-eyebrow {

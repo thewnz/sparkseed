@@ -109,6 +109,29 @@ function renderInline(text, keyPrefix = 'i') {
   return parts;
 }
 
+function CodeBlock({ lang, code }) {
+  const [copied, setCopied] = useState(false);
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {}
+  }
+  return (
+    <div className="awb-md-pre-wrap">
+      <div className="awb-md-code-head">
+        <span className="awb-md-lang">{lang || 'code'}</span>
+        <button type="button" className="quiet awb-md-copy" onClick={handleCopy}>
+          <Icon name={copied ? 'check' : 'copy'} />
+          <span>{copied ? '已复制' : '复制'}</span>
+        </button>
+      </div>
+      <pre className="awb-md-pre"><code>{code}</code></pre>
+    </div>
+  );
+}
+
 function MarkdownText({ text = '' }) {
   const source = String(text ?? '');
   if (!source) return null;
@@ -120,13 +143,8 @@ function MarkdownText({ text = '' }) {
           const inner = seg.slice(3, -3);
           const nl = inner.indexOf('\n');
           const lang = nl >= 0 ? inner.slice(0, nl).trim() : '';
-          const code = nl >= 0 ? inner.slice(nl + 1) : inner;
-          return (
-            <div key={`code-${segIdx}`} className="awb-md-pre-wrap">
-              {lang && <span className="awb-md-lang">{lang}</span>}
-              <pre className="awb-md-pre"><code>{code.replace(/\n$/, '')}</code></pre>
-            </div>
-          );
+          const code = (nl >= 0 ? inner.slice(nl + 1) : inner).replace(/\n$/, '');
+          return <CodeBlock key={`code-${segIdx}`} lang={lang} code={code} />;
         }
         const lines = seg.split('\n');
         const blocks = [];
@@ -627,6 +645,14 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (el) el.scrollTop = el.scrollHeight;
   }, [activeSession?.messages?.length, liveSteps.length, pendingApprovals.length, running]);
 
+  // Smooth auto-growing composer textarea up to 180px
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(180, Math.max(46, el.scrollHeight))}px`;
+  }, [draft, wbMode]);
+
   async function selectSession(id) {
     if (running || renamingId === id) return;
     setError('');
@@ -1012,6 +1038,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     <button type="button" className={`awb-toggle-pill${computer.enabled ? ' is-on' : ''}`}
                       disabled={computerBusy || computer.supported === false}
                       onClick={handleToggleComputer}>
+                      <span className="awb-toggle-dot" aria-hidden="true" />
                       {computer.enabled ? '已开启' : '已关闭'}
                     </button>
                   </div>
@@ -1088,10 +1115,13 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                   </div>
                 )}
                 <div className="awb-starters">
-                  {starters.map(text => (
+                  {starters.map((text, idx) => (
                     <button key={text} type="button" className="awb-starter-btn" onClick={() => handleSend(text)}>
-                      <span>{text}</span>
-                      <Icon name="forward" />
+                      <span className="awb-starter-badge" aria-hidden="true">
+                        <Icon name={wbMode === 'work' ? ['layers', 'terminal', 'eye'][idx % 3] : ['appearance', 'sliders', 'skill'][idx % 3]} />
+                      </span>
+                      <span className="awb-starter-text">{text}</span>
+                      <Icon name="forward" className="awb-starter-arrow" />
                     </button>
                   ))}
                 </div>
@@ -1125,7 +1155,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                 ))}
 
                 {running && (
-                  <article className="awb-msg awb-msg-assistant is-live">
+                  <article className="awb-msg awb-msg-assistant is-live" aria-live="polite">
                     <div className="awb-msg-head">
                       <span className="awb-msg-role">
                         <span className="awb-pulse" aria-hidden="true" />
@@ -1184,7 +1214,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     停止
                   </button>
                 ) : (
-                  <button type="submit" className="primary awb-btn-sm" disabled={!draft.trim()}>
+                  <button type="submit" className="primary awb-btn-sm awb-send-btn" disabled={!draft.trim()}>
                     <Icon name="send" />
                     发送
                   </button>
