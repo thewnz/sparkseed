@@ -7,7 +7,7 @@ import { AutomationSettings } from './automation-settings.jsx';
 import { defaultOpenings, defaultTypeface, fontSizes, typefaces } from '../desktop/appearance.mjs';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const themes = [
   ['system', '跟随系统'],
   ['light', '清透浅色'],
@@ -231,7 +231,7 @@ function NewCustomApiForm({ save, close }) {
   </form>;
 }
 
-function ApiForm({ entry, save, close }) {
+function ApiForm({ entry, save, close, onRemoveCustom }) {
   const [form, setForm] = useState({
     label: entry.label,
     protocol: entry.protocol || 'openai',
@@ -241,6 +241,7 @@ function ApiForm({ entry, save, close }) {
     clearKey: false,
   });
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const templates = customTemplates[entry.id] || (entry.custom ? customTemplates.custom : []);
   function field(key) {
@@ -288,8 +289,20 @@ function ApiForm({ entry, save, close }) {
       onChange={event => setForm({ ...form, clearKey: event.target.checked, key: '' })} />移除已保存的 API Key</label>}
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions">
+      {entry.custom && onRemoveCustom && (
+        <button type="button" className={confirmDelete ? 'quiet error' : 'quiet'} disabled={busy}
+          onClick={async () => {
+            if (!confirmDelete) { setConfirmDelete(true); return; }
+            setBusy(true);
+            setError('');
+            try { await onRemoveCustom(entry.id); }
+            catch (err) { setError(errorText(err)); setConfirmDelete(false); setBusy(false); }
+          }}>
+          {confirmDelete ? '确认删除该服务?' : '删除服务'}
+        </button>
+      )}
       <button type="button" className="quiet" disabled={busy} onClick={close}>取消</button>
-      <button className="primary" disabled={busy}>{busy ? '正在保存…' : '保存连接'}</button>
+      <button className="primary" type="submit" disabled={busy}>{busy ? '正在保存…' : '保存连接'}</button>
     </div>
   </form>;
 }
@@ -453,6 +466,7 @@ function AgentSettings({ data, reload }) {
   const [refreshing, setRefreshing] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
+  const [removingId, setRemovingId] = useState('');
   const confirmRemoveTimer = useRef(null);
   useEffect(() => () => clearTimeout(confirmRemoveTimer.current), []);
   const entry = data.entries.find(item => item.id === editing);
@@ -541,7 +555,7 @@ function AgentSettings({ data, reload }) {
                   data-active={editing === item.id || undefined}
                   data-configured={Boolean(item.ready) || undefined}
                   title={item.hint || undefined}
-                  onClick={() => { setAddingCustom(false); setEditing(editing === item.id ? '' : item.id); }}>
+                  onClick={() => { setAddingCustom(false); setModelEditing(''); setConfirmRemoveId(''); setEditing(editing === item.id ? '' : item.id); }}>
                   {item.label}{item.campus && !item.ready && <em className="campus-slot-badge">预留位</em>}{Boolean(item.ready) && <i aria-hidden="true" />}
                 </button>
               ))}
@@ -560,6 +574,12 @@ function AgentSettings({ data, reload }) {
         save={async () => { await reload(); setAddingCustom(false); }} />}
 
       {entry && !isLocal(entry) && <ApiForm key={entry.id} entry={entry} close={() => setEditing('')}
+        onRemoveCustom={async id => {
+          await api.removeCustomApi(id);
+          if (editing === id) setEditing('');
+          if (modelEditing === id) setModelEditing('');
+          await reload();
+        }}
         save={async () => { await reload(); setEditing(''); }} />}
 
       {configuredApi.length > 0 && <div className="api-configured">
@@ -574,9 +594,10 @@ function AgentSettings({ data, reload }) {
                 ? <button className="quiet" onClick={() => void api.stopConnectionTest(item.id).catch(() => {})}>停止</button>
                 : <button className="quiet" onClick={() => void test(item.id)}>测试</button>}
               {data.provider !== item.id && <button className="quiet" disabled={switching} onClick={() => void choose(item.id)}>设为默认</button>}
-              <button className="quiet" onClick={() => setModelEditing(item.id)}>模型</button>
-              <button className="quiet" onClick={() => { setAddingCustom(false); setEditing(item.id); }}>编辑</button>
-              {item.custom && <button className="quiet"
+              <button type="button" className="quiet" onClick={() => { setAddingCustom(false); setEditing(''); setModelEditing(item.id); }}>模型</button>
+              <button type="button" className="quiet" onClick={() => { setAddingCustom(false); setModelEditing(''); setEditing(item.id); }}>编辑</button>
+              {item.custom && <button type="button" className={confirmRemoveId === item.id ? 'quiet error' : 'quiet'}
+                disabled={Boolean(removingId) || Boolean(pending[item.id]) || item.test?.status === 'running'}
                 title={confirmRemoveId === item.id ? '再次点击确认删除该自定义服务' : '删除自定义服务'}
                 onClick={async () => {
                   if (confirmRemoveId !== item.id) {
@@ -586,10 +607,12 @@ function AgentSettings({ data, reload }) {
                     return;
                   }
                   setConfirmRemoveId('');
+                  setRemovingId(item.id);
                   setError('');
                   try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); if (modelEditing === item.id) setModelEditing(''); await reload(); }
                   catch (err) { setError(errorText(err)); }
-                }}>{confirmRemoveId === item.id ? '确认删除?' : '删除'}</button>}
+                  finally { setRemovingId(''); }
+                }}>{removingId === item.id ? '删除中…' : confirmRemoveId === item.id ? '确认删除?' : '删除'}</button>}
             </span>
           </div>
         ))}

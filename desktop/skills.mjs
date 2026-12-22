@@ -92,6 +92,7 @@ export async function findGitHubSkills(query, signal, request = fetch) {
         entry.type === 'blob' && typeof entry.path === 'string' && /(^|\/)SKILL\.md$/i.test(entry.path)).slice(0, 4).map(entry => ({
           name: entry.path, url: item.url + '/blob/' + encodeURIComponent(branch) + '/' + entry.path.split('/').map(encodeURIComponent).join('/'),
         }));
+      else await tree.body?.cancel?.().catch(() => {});
     } catch { effectiveSignal.throwIfAborted(); }
     return { ...item, files };
   }));
@@ -127,7 +128,10 @@ export async function downloadGitHubSkill(value, signal, request = fetch) {
   let bytes = 0;
   for await (const chunk of response.body) {
     bytes += chunk.byteLength;
-    if (bytes > 64000) throw new Error('技能文件过大。');
+    if (bytes > 64000) {
+      await response.body?.cancel?.().catch(() => {});
+      throw new Error('技能文件过大。');
+    }
     markdown += decoder.decode(chunk, { stream: true });
   }
   markdown += decoder.decode();

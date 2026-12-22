@@ -266,7 +266,7 @@ export function PaperDetailPanel({
           <Icon name="excerpt" />带入讨论
         </button>}
         {onRemove && <button className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'} type="button"
-          disabled={busy === 'remove'}
+          disabled={Boolean(busy)}
           title={confirmRemove ? '再次点击确认永久移出本地库（含批注与译文）' : '从文献库删除这篇论文'}
           onClick={async () => {
             if (!confirmRemove) {

@@ -23,7 +23,9 @@ function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
           {idea.pinned_at && <span className="library-card-pin-mark" title="已置顶" aria-label="已置顶"><Icon name="pin" /></span>}
           {idea.analysis && <span className="mini-tag accent">已整理</span>}
         </span>
-        <time className="library-card-meta" dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+        {idea.created && Number.isFinite(Date.parse(idea.created)) && (
+          <time className="library-card-meta" dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+        )}
       </span>
 
       <strong className="library-card-heading">{ideaTitle(idea)}</strong>
@@ -91,7 +93,7 @@ function RatingField({ idea, field, label, value }) {
     catch (err) {
       if (request !== latest.current) return;
       setOptimistic(null);
-      setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+      setError(String(err?.message || err || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
     }
   }
 
@@ -197,6 +199,8 @@ export function IdeaLibrary({
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('usability');
   const [copiedDossier, setCopiedDossier] = useState(false);
+  const copiedTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   const stats = useMemo(() => ({
     total: ideas.length,
@@ -217,7 +221,7 @@ export function IdeaLibrary({
       return [ideaTitle(item), ideaPreview(item), item.body, item.paper]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(term);
     });
-    if (sort === 'recent') return [...matching].sort((a, b) => new Date(b.created) - new Date(a.created));
+    if (sort === 'recent') return [...matching].sort((a, b) => (Date.parse(b.created) || 0) - (Date.parse(a.created) || 0));
     if (sort === 'researchValue') return [...matching].sort((a, b) => (b.research_value || 0) - (a.research_value || 0));
     if (sort === 'importance') return [...matching].sort((a, b) => (b.importance || 0) - (a.importance || 0));
     return sortIdeasByUsability(matching);
@@ -261,7 +265,8 @@ export function IdeaLibrary({
             try {
               await navigator.clipboard.writeText(formatIdeaMarkdown(idea));
               setCopiedDossier(true);
-              setTimeout(() => setCopiedDossier(false), 1500);
+              clearTimeout(copiedTimer.current);
+              copiedTimer.current = setTimeout(() => setCopiedDossier(false), 1500);
             } catch { /* ignore */ }
           }}>
             <Icon name={copiedDossier ? 'check' : 'copy'} />{copiedDossier ? '已复制' : '复制档案'}
@@ -281,7 +286,9 @@ export function IdeaLibrary({
             <header className="dossier-hero">
               <div className="dossier-hero-meta">
                 <span className="status-pill" data-status={state.key}>{state.label}</span>
-                <time dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+                {idea.created && Number.isFinite(Date.parse(idea.created)) && (
+                  <time dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+                )}
                 {idea.pinned_at && <span className="mini-tag"><Icon name="pin" />已置顶</span>}
                 {!idea.analysis?.title && <span className="muted provisional-title">原始标题</span>}
                 {idea.paper && <span className="mini-tag"><Icon name="book" />{idea.paper}</span>}
@@ -510,7 +517,7 @@ export function IdeaLibrary({
                         <ScorePips value={ideaUsability(item)} showValue />
                       </span>
                       <time className="compact-col-date compact-idea-date" dateTime={item.created}>
-                        {ideaDates.format(new Date(item.created))}
+                        {item.created && Number.isFinite(Date.parse(item.created)) ? ideaDates.format(new Date(item.created)) : '—'}
                       </time>
                       <div className="compact-col-actions compact-row-actions inline-actions">
                         <button type="button" className="quiet" onClick={() => select(item.id)}>档案</button>

@@ -136,7 +136,9 @@ export function SessionRail({
         </span>
         {preview && <span className="session-card-snippet">{preview}</span>}
         <span className="session-card-meta">
-          <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>
+          {row.created && Number.isFinite(Date.parse(row.created)) && (
+            <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>
+          )}
           <span className="history-status" data-status={state.key}>{state.label}</span>
         </span>
       </button>

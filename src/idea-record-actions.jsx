@@ -4,7 +4,7 @@ import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 function DeleteIdeaDialog({ title, deleting, deleteError, onCancel, onConfirm }) {
   const id = useId();
@@ -30,8 +30,10 @@ function DeleteIdeaDialog({ title, deleting, deleteError, onCancel, onConfirm })
     <dialog ref={dialog} className="research-warning idea-delete" aria-labelledby={id}
       onCancel={event => {
         event.preventDefault();
+        event.stopPropagation();
         if (!deleting) onCancel();
       }}
+      onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
       onClick={handleBackdropClick}>
       <div className="dialog-head-row">
         <span className="research-symbol danger"><Icon name="trash" /></span>

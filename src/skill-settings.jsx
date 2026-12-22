@@ -3,7 +3,7 @@ import { Icon } from './icons.jsx';
 import { skillTextLimit, studioSkillTextLimit } from '../desktop/skill-limits.mjs';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const blankSkill = { name: '', description: '', text: '', enabled: false, origin: '' };
 
 export function SkillSettings({ draft, setDraft, provider, initialScope = 'research', onScopeChange }) {
@@ -19,7 +19,11 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
   const scoped = skills.filter(skill => (skill.scope || 'research') === scope);
   const limit = scope === 'studio' ? studioSkillTextLimit : skillTextLimit;
   const overLimit = draft?.text?.length > limit;
-  useEffect(() => { void api.listSkills().then(setSkills, error => setError(errorText(error))); }, []);
+  useEffect(() => {
+    let live = true;
+    void api.listSkills().then(rows => { if (live) setSkills(rows); }, error => { if (live) setError(errorText(error)); });
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     if (prevInitialScope.current === initialScope) return;
     prevInitialScope.current = initialScope;
@@ -57,11 +61,14 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
       </div>}
     </div>
     {!draft && <div className="inline-actions">
-      <button className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void perform('import', async () => {
-        const value = await api.importSkill();
-        if (value) setDraft(previous => previous || { ...value, scope });
-      })}><Icon name="import" />导入 SKILL.md</button>
-      <button className="icon-label" disabled={Boolean(busy)} onClick={() => setDraft({ ...blankSkill, scope })}><Icon name="compose" />新建技能</button>
+      <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => {
+        setRemoving('');
+        void perform('import', async () => {
+          const value = await api.importSkill();
+          if (value) setDraft(previous => previous || { ...value, scope });
+        });
+      }}><Icon name="import" />导入 SKILL.md</button>
+      <button type="button" className="icon-label" disabled={Boolean(busy)} onClick={() => { setRemoving(''); setDraft({ ...blankSkill, scope }); }}><Icon name="compose" />新建技能</button>
     </div>}
     {!draft && <form className="inline-actions skill-search" onSubmit={event => {
       event.preventDefault();
@@ -97,7 +104,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
         {draft.origin && !draft.id && provider && <button type="button" className="quiet icon-label" disabled={Boolean(busy)}
           onClick={() => void perform('draft', async () => {
             const result = await api.draftSkill(draft.origin);
-            setDraft(previous => previous === draft ? result : previous);
+            setDraft(previous => previous === draft ? { ...result, scope: result.scope || scope } : previous);
             setNotice('已生成草稿，请检查适用条件与步骤。');
           })}><Icon name="soul" />{busy === 'draft' ? '正在提炼…' : '交给 Agent 提炼'}</button>}
       </div>
@@ -115,7 +122,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
           setDraft(previous => previous ? { ...previous, enabled } : previous);
         }} />保存后启用</label>
       <div className="actions"><button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => setDraft(null)}>取消编辑</button>
-        <button className="primary" disabled={Boolean(busy) || overLimit}>{busy === 'save' ? '正在保存…' : '保存技能'}</button></div>
+        <button className="primary" type="submit" disabled={Boolean(busy) || overLimit || !draft.name?.trim() || !draft.text?.trim()}>{busy === 'save' ? '正在保存…' : '保存技能'}</button></div>
     </form> : <div className="skill-list">
       {!scoped.length && <div className="skill-empty-deck">
         <div className="skill-empty-lead">
@@ -153,16 +160,16 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
         <span className="skill-scope">{scope === 'studio' ? '图文生成' : '科研讨论'}</span>
         <div className="inline-actions">
           {removing === skill.id ? <>
-            <button className="quiet" disabled={Boolean(busy)} onClick={() => setRemoving('')}>取消</button>
-            <button className="quiet error" disabled={Boolean(busy)} onClick={() => void perform('remove', async () => {
-              setSkills(await api.removeSkill(skill.id)); setRemoving('');
+            <button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => setRemoving('')}>取消</button>
+            <button type="button" className="quiet error" disabled={Boolean(busy)} onClick={() => void perform('remove', async () => {
+              setSkills(await api.removeSkill(skill.id)); setRemoving(''); setNotice('技能已删除。');
             })}>确认删除</button>
           </> : <>
-            <button className="quiet" disabled={Boolean(busy)} aria-pressed={skill.enabled}
-              onClick={() => void perform('toggle', async () => setSkills(await api.saveSkill({ ...skill, enabled: !skill.enabled })))}>
+            <button type="button" className="quiet" disabled={Boolean(busy)} aria-pressed={skill.enabled}
+              onClick={() => { setRemoving(''); void perform('toggle', async () => setSkills(await api.saveSkill({ ...skill, enabled: !skill.enabled }))); }}>
               {skill.enabled ? '已启用' : '启用'}</button>
-            <button className="quiet" disabled={Boolean(busy)} onClick={() => setDraft(skill)}>编辑</button>
-            <button className="quiet" disabled={Boolean(busy)} onClick={() => setRemoving(skill.id)}>删除</button>
+            <button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => { setRemoving(''); setDraft(skill); }}>编辑</button>
+            <button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => setRemoving(skill.id)}>删除</button>
           </>}
         </div>
       </article>)}

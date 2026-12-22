@@ -4,7 +4,7 @@ import { workStageLabel } from '../desktop/work-stage.mjs';
 import { mandateLabel, policyNoticeText } from './work-labels.mjs';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const modes = [
   ['off', '关闭', '不创建任何自动任务。'],
   ['record', '只记录', '发现可自动处理的内容时，先建一条待确认任务，不消耗模型额度。'],
@@ -16,6 +16,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'nu
 export function AutomationSettings() {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
@@ -36,10 +37,11 @@ export function AutomationSettings() {
     if (busy) return;
     setBusy(id);
     setError('');
+    setNotice('');
     try {
-      if (action === 'approve') await api.approveAutomation(id);
-      else if (action === 'retry') await api.retryAutomation(id);
-      else await api.dismissAutomation(id);
+      if (action === 'approve') { await api.approveAutomation(id); setNotice('已批准该任务，等待执行。'); }
+      else if (action === 'retry') { await api.retryAutomation(id); setNotice('已重新加入执行队列。'); }
+      else { await api.dismissAutomation(id); setNotice('已忽略该任务票据。'); }
       setData(await api.getAutomation());
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(''); }
@@ -96,7 +98,7 @@ export function AutomationSettings() {
         {job.error && <p className="error">{job.error}</p>}
         {job.result?.ok && <p className="muted">已完成，结果可在对应论文中查看。</p>}
         <footer>
-          <span className="muted">{dateFormat.format(new Date(job.created))}</span>
+          <span className="muted">{job.created && Number.isFinite(Date.parse(job.created)) ? dateFormat.format(new Date(job.created)) : ''}</span>
           {(job.status === 'waiting' || job.status === 'failed') && <div className="inline-actions">
             <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void act(job.status === 'waiting' ? 'approve' : 'retry', job.id)}>
               {job.status === 'waiting' ? '批准执行' : '重试'}</button>
@@ -105,6 +107,7 @@ export function AutomationSettings() {
         </footer>
       </article>)}
     </section>
+    {notice && <p className="success" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }

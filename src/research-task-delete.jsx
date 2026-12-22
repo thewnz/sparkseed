@@ -26,8 +26,10 @@ function DeleteTaskDialog({ title, active, busy, error, onCancel, onConfirm }) {
     <dialog ref={dialog} className="research-warning idea-delete" aria-labelledby={labelId}
       onCancel={event => {
         event.preventDefault();
+        event.stopPropagation();
         if (!busy) onCancel();
       }}
+      onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
       onClick={handleBackdropClick}>
       <span className="research-symbol"><Icon name="trash" /></span>
       <h2 id={labelId}>删除这项研究任务？</h2>
@@ -47,6 +49,7 @@ function DeleteTaskDialog({ title, active, busy, error, onCancel, onConfirm }) {
 
 export function ResearchTaskDelete({ job, title, disabled = false, onDeleted }) {
   const mounted = useRef(true);
+  const triggerRef = useRef(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,14 +69,14 @@ export function ResearchTaskDelete({ job, title, disabled = false, onDeleted }) 
       if (mounted.current) setConfirmOpen(false);
       onDeleted?.();
     } catch (failure) {
-      if (mounted.current) setError(failure.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+      if (mounted.current) setError(String(failure?.message || failure || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
     } finally {
       if (mounted.current) setBusy(false);
     }
   }
 
   return <>
-    <button type="button" className="quiet icon-label record-remove" disabled={disabled || busy}
+    <button ref={triggerRef} type="button" className="quiet icon-label record-remove" disabled={disabled || busy}
       aria-label={'删除任务：' + title} onClick={() => { setError(''); setConfirmOpen(true); }}>
       <Icon name="trash" />删除
     </button>
@@ -82,7 +85,11 @@ export function ResearchTaskDelete({ job, title, disabled = false, onDeleted }) 
       active={active}
       busy={busy}
       error={error}
-      onCancel={() => { if (!busy) setConfirmOpen(false); }}
+      onCancel={() => {
+        if (busy) return;
+        setConfirmOpen(false);
+        requestAnimationFrame(() => { if (triggerRef.current?.isConnected) triggerRef.current.focus({ preventScroll: true }); });
+      }}
       onConfirm={() => void remove()}
     />}
   </>;

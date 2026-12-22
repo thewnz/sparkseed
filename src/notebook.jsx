@@ -14,7 +14,10 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
   const [saveState, setSaveState] = useState('正在读取…');
   const [charCount, setCharCount] = useState(0);
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef(null);
   const saveVersion = useRef(0);
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   useEffect(() => { if (!mode) void pending.flush(); }, [mode]);
 
@@ -54,7 +57,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         setSaveState(ideaId ? '已同步至笔记库' : '已保存');
       } catch (err) {
         if (version !== saveVersion.current) return;
-        setError(err.message);
+        setError(String(err?.message || err || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
         setSaveState('保存失败');
       }
     });
@@ -85,7 +88,8 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1600);
     } catch { /* ignore clipboard permission issues */ }
   }
 

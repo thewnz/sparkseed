@@ -21,8 +21,8 @@ const modules = {
   },
 };
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
-const formatDate = date => date ? dateTime.format(new Date(date)) : '初始内容';
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const formatDate = date => date && Number.isFinite(Date.parse(date)) ? dateTime.format(new Date(date)) : '初始内容';
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const directionQuestions = [
   ['目前的研究重点', ['模型与算法', '数据与采样', '评估与可靠性', '系统与效率']],
   ['当前最需要弄清楚的事', ['最相近的工作', '方法的适用条件', '已有反例与局限', '可复用的方法']],
@@ -124,10 +124,13 @@ function MemoryEntries({ openIdea }) {
     if (busy) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       setEntries(await api.changeMemoryEntry(id, action, value));
-      if (action === 'add') setText('');
-      if (action === 'edit') setEditing(null);
+      if (action === 'add') { setText(''); setNotice('已添加新记忆条目。'); }
+      if (action === 'edit') { setEditing(null); setNotice('已更新记忆条目。'); }
+      if (action === 'withdrawn') { setEditing(null); setNotice('已撤回该条记忆，可在「已撤回」中恢复。'); }
+      if (action === 'active') { setNotice('已恢复使用该条记忆。'); }
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -168,7 +171,7 @@ function MemoryEntries({ openIdea }) {
             ['withdrawn', `已撤回 ${entries.filter(e => e.status === 'withdrawn').length}`],
             ['all', `全部 ${entries.length}`],
           ].map(([id, label]) => <button key={id} type="button" className="filter-pill"
-            aria-pressed={statusFilter === id} onClick={() => setStatusFilter(id)}>{label}</button>)}
+            aria-pressed={statusFilter === id} onClick={() => { setEditing(null); setStatusFilter(id); }}>{label}</button>)}
         </div>
         <button className="quiet" disabled={busy || entries.filter(entry => entry.status === 'active').length < 3}
           onClick={() => void consolidatePreview()}>{busy ? '处理中…' : '整理记忆'}</button>
@@ -178,14 +181,18 @@ function MemoryEntries({ openIdea }) {
     <p className="muted">在讨论中输入“请记住：长期信息”可直接写入记忆（限 1000 字符）；AI 推断的变化仍需你确认。</p>
     {preview && <section className="memory-consolidation" aria-label="记忆整理预览">
       <h4>{preview.before} 条 → {preview.after} 条</h4>
-      {preview.groups.map((group, index) => <div key={index} className="memory-consolidation-row">
-        <p>{group.text}</p><span className="muted">合并 {group.ids.length} 条</span></div>)}
+      {preview.groups?.length ? preview.groups.map((group, index) => <div key={index} className="memory-consolidation-row">
+        <p>{group.text}</p><span className="muted">合并 {group.ids.length} 条</span></div>)
+        : <p className="muted">当前没有检测到需要合并的重复记忆。</p>}
       <div className="inline-actions">
-        <button className="primary" disabled={busy} onClick={() => void applyConsolidation()}>应用整理</button>
-        <button className="quiet" disabled={busy} onClick={() => setPreview(null)}>取消</button>
+        {preview.groups?.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => void applyConsolidation()}>应用整理</button>}
+        <button type="button" className="quiet" disabled={busy} onClick={() => setPreview(null)}>{preview.groups?.length ? '取消' : '关闭'}</button>
       </div>
     </section>}
     {notice && <p className="success" role="status">{notice}</p>}
+    {!entries.some(entry => statusFilter === 'all' || entry.status === statusFilter) && (
+      <p className="muted">当前筛选下暂无记忆条目。</p>
+    )}
     {entries.filter(entry => statusFilter === 'all' || entry.status === statusFilter).map(entry => <article key={entry.id} className="memory-entry">
       {editing?.id === entry.id ? <form onSubmit={event => { event.preventDefault(); void change(entry.id, 'edit', editing.text); }}>
         <label>修改记忆<textarea autoFocus rows={3} maxLength={1000} value={editing.text} onChange={event => setEditing({ ...editing, text: event.target.value })} /></label>

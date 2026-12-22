@@ -3295,13 +3295,21 @@ function installHandlers() {
     store.set(id, undefined);
     connectionResults.delete(id);
     const studioOptions = store.setting('studio:options');
-    if (studioOptions && typeof studioOptions === 'object' && studioOptions.provider === id) {
-      store.set('studio:options', { ...studioOptions, provider: '' });
+    if (studioOptions && typeof studioOptions === 'object' &&
+        (studioOptions.provider === id || studioOptions.vision === id || studioOptions.leader === id)) {
+      store.set('studio:options', {
+        ...studioOptions,
+        ...(studioOptions.provider === id ? { provider: '' } : {}),
+        ...(studioOptions.vision === id ? { vision: '' } : {}),
+        ...(studioOptions.leader === id ? { leader: '' } : {}),
+      });
     }
+    store.work.pauseProvider(id);
     if (store.setting('provider') === id) {
       store.set('provider', '');
       publish();
     }
+    publishResearch();
     return true;
   });
   handle('settings:cli-model', workspace, (provider, value) => {

@@ -2,15 +2,15 @@ export const ideaStatuses = { idle: '已保存', queued: '排队中', running: '
 export const ideaDates = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export function ideaTitle(idea) {
-  return idea.analysis?.title || idea.body.split('\n')[0] || idea.paper || idea.excerpt.split('\n')[0]
-    || idea.discussion.find(turn => turn.artifact)?.artifact.title || '未命名想法';
+  return idea?.analysis?.title || (idea?.body || '').split('\n')[0] || idea?.paper || (idea?.excerpt || '').split('\n')[0]
+    || (idea?.discussion || []).find(turn => turn.artifact)?.artifact?.title || '未命名想法';
 }
 
 export function ideaPreview(idea) {
-  if (idea.analysis?.abstract) return idea.analysis.abstract;
-  const context = idea.discussion.findLast(turn => turn.answer?.note || turn.message);
-  return idea.body.split('\n').slice(1).join(' ').trim() || context?.answer?.note || context?.message
-    || (idea.body ? idea.excerpt || idea.paper : '');
+  if (idea?.analysis?.abstract) return idea.analysis.abstract;
+  const context = (idea?.discussion || []).findLast(turn => turn.answer?.note || turn.message);
+  return (idea?.body || '').split('\n').slice(1).join(' ').trim() || context?.answer?.note || context?.message
+    || (idea?.body ? idea.excerpt || idea.paper : '');
 }
 
 // Accurate semantic state that distinguishes unanswered questions from answered turns.
@@ -72,7 +72,7 @@ export function summarizeDiscussion(discussion) {
   let skipped = 0;
   let open = '';
   const cite = paper => paper ? '引用《' + paper.title + '》第 ' + paper.page + ' 页' : '';
-  for (const turn of discussion) {
+  for (const turn of discussion || []) {
     if ('message' in turn) notes.push([turn.message, cite(turn.paper)].filter(Boolean).join('\n'));
     else if (turn.answer?.skipped) skipped++;
     else if (turn.answer) {

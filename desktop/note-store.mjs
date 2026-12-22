@@ -56,6 +56,7 @@ export function createNoteStore(db) {
       const html = cleanText(input.html, 100_000);
       const text = cleanText(input.text, 100_000);
       const tags = [...new Set((Array.isArray(input.tags) ? input.tags : [])
+        .filter(tag => typeof tag === 'string' || typeof tag === 'number')
         .map(tag => String(tag).trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
       const now = new Date().toISOString();
       if (input.id) {

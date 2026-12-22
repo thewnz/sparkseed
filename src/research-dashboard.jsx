@@ -73,7 +73,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
           setError('');
         }
       } catch (err) {
-        if (live && version === request) setError(err.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+        if (live && version === request) setError(String(err?.message || err || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
       }
     }
     const unsubscribe = window.recorder.onResearchWorkChanged(() => void reload());
@@ -223,7 +223,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
             <summary>展开结果摘要</summary>
             {row.summary && <p>{row.summary}</p>}
             {row.findings?.length > 0 && <ul>
-              {row.findings.slice(0, 4).map((item, idx) => <li key={idx}>{typeof item === 'string' ? item : item.claim || item.summary || item.title}</li>)}
+              {row.findings.slice(0, 4).map((item, idx) => <li key={idx}>{typeof item === 'string' ? item : item?.claim || item?.summary || item?.title || ''}</li>)}
             </ul>}
           </details>}
 
@@ -233,7 +233,9 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
               row.paper_count !== null && row.paper_count !== undefined && `已检索 ${row.paper_count} 篇文献`,
             ].filter(Boolean).join(' · ')}
             {' · '}
-            <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>
+            {row.created && Number.isFinite(Date.parse(row.created)) && (
+              <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>
+            )}
           </p>
 
           {row.error && <p className="error">{row.error}</p>}
@@ -244,7 +246,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
               {row.status === 'waiting' ? '前往确认查证问题' : row.status === 'ready' ? '查看查证报告' : '打开对应思辨'}
               <Icon name="forward" />
             </button>
-            <ResearchTaskDelete job={row} title={workKinds[row.kind] + ' · ' + (row.question || ideaTitle(byId.get(row.idea_id)))}
+            <ResearchTaskDelete job={row} title={(workKinds[row.kind] || row.kind) + ' · ' + (row.question || ideaTitle(byId.get(row.idea_id)))}
               onDeleted={() => {
                 setNotice('研究任务已删除。');
                 filters.current?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });

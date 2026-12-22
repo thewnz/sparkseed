@@ -4,7 +4,7 @@ import './evidence.css';
 
 const api = window.recorder;
 const relations = { pending: '待核实', support: '支持', counter: '反例' };
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 function LinkForm({ link, busy, submit, cancel }) {
   return <form className="evidence-form evidence-subform" onSubmit={event => {
@@ -60,11 +60,14 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const [confirmUnlink, setConfirmUnlink] = useState('');
   const [relationFilter, setRelationFilter] = useState('all');
   const [copiedTable, setCopiedTable] = useState(false);
+  const copiedTimer = useRef(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const ideaIdRef = useRef(ideaId);
   ideaIdRef.current = ideaId;
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
 
   const formOpen = composing || Boolean(editing) || (!loading && !rows.length);
@@ -82,6 +85,17 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
       setEditing('');
     }
   }, [seedText, seedSeq]);
+
+  useEffect(() => {
+    setEditing('');
+    setEditLink('');
+    setRemove('');
+    setConfirmUnlink('');
+    setComposing(Boolean(seedText));
+    setText(seedText);
+    setClaimQuery('');
+    setRelationFilter('all');
+  }, [ideaId]);
 
   useEffect(() => {
     if (!visible) return;
@@ -154,7 +168,8 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopiedTable(true);
-      setTimeout(() => setCopiedTable(false), 1600);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopiedTable(false), 1600);
     } catch { /* ignore */ }
   }
 
@@ -248,18 +263,18 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
         {filteredClaims.map(claim => <section className="evidence-claim" key={claim.id}>
           <div className="evidence-claim-head">
             <h3>{claim.text}</h3>
-            <span className="pill-counter">{claim.links.length} 证</span>
+            <span className="pill-counter">{(claim.links || []).length} 证</span>
           </div>
           <div className="inline-actions evidence-claim-tools">
             <button type="button" className="quiet icon-label evidence-bind-trigger" onClick={event => onBind(claim, event.currentTarget)}>
               <Icon name="plus" />添加论文证据
             </button>
-            <button type="button" className="quiet" disabled={busy} onClick={() => { setRemove(''); setEditing(claim.id); setText(claim.text); }}>编辑结论</button>
-            <button type="button" className="quiet evidence-remove-trigger" disabled={busy} onClick={() => { setEditing(''); setRemove(claim.id); }}>删除</button>
+            <button type="button" className="quiet" disabled={busy} onClick={() => { setRemove(''); setEditLink(''); setConfirmUnlink(''); setEditing(claim.id); setText(claim.text); }}>编辑结论</button>
+            <button type="button" className="quiet evidence-remove-trigger" disabled={busy} onClick={() => { setEditing(''); setEditLink(''); setConfirmUnlink(''); setRemove(claim.id); }}>删除</button>
           </div>
 
           {remove === claim.id && <div className="evidence-delete-confirm">
-            <span>确认删除此结论及其 {claim.links.length} 条绑定？</span>
+            <span>确认删除此结论及其 {(claim.links || []).length} 条绑定？</span>
             <div className="inline-actions">
               <button type="button" className="quiet" onClick={() => setRemove('')}>取消</button>
               <button type="button" className="delete-confirm" disabled={busy} onClick={() => void change({ action: 'delete', claimId: claim.id }, () => {
@@ -287,13 +302,13 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
                       onClick={() => onOpen(link.paper_id, link.page, link)}>
                       <Icon name="eye" />查看原文
                     </button>
-                    <button type="button" className="quiet" onClick={() => setEditLink(link.id)}>编辑摘录</button>
+                    <button type="button" className="quiet" disabled={busy} onClick={() => { setConfirmUnlink(''); setEditLink(link.id); }}>编辑摘录</button>
                     {confirmUnlink === link.id ? <>
                       <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
                       <button type="button" className="delete-confirm" disabled={busy}
                         onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id }, () => setConfirmUnlink(''))}>确认解绑</button>
                     </> : <button type="button" className="quiet evidence-remove-trigger" disabled={busy}
-                      onClick={() => setConfirmUnlink(link.id)}>解绑</button>}
+                      onClick={() => { setEditLink(''); setConfirmUnlink(link.id); }}>解绑</button>}
                   </div>}
               </article>)}
           </div>}

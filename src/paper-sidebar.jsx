@@ -89,6 +89,7 @@ export function PaperSidebar({
   }
 
   const [confirmCatId, setConfirmCatId] = useState('');
+  const [removingCatId, setRemovingCatId] = useState('');
   const [confirmClearKey, setConfirmClearKey] = useState(false);
   const confirmCatTimer = useRef(null);
   const confirmKeyTimer = useRef(null);
@@ -104,6 +105,7 @@ export function PaperSidebar({
   );
 
   async function remove(category) {
+    if (removingCatId) return;
     if (confirmCatId !== category.id) {
       setConfirmCatId(category.id);
       clearTimeout(confirmCatTimer.current);
@@ -111,13 +113,15 @@ export function PaperSidebar({
       return;
     }
     setConfirmCatId('');
+    setRemovingCatId(category.id);
     setError('');
     try {
       const removedIds = descendantIds(categories, category.id);
       await onRemoveCategory(category.id);
       if (editing && (removedIds.has(editing.id) || removedIds.has(editing.parentId))) setEditing(null);
     }
-    catch (err) { setError(err.message); }
+    catch (err) { setError(String(err?.message || err || '').replace(/^Error invoking remote method '[^']+': Error: /, '')); }
+    finally { setRemovingCatId(''); }
   }
 
   async function saveKey(event) {
@@ -177,7 +181,8 @@ export function PaperSidebar({
             }); }}>
               <Icon name="compose" />
             </button>
-            <button type="button" title={confirmCatId === category.id ? '再次点击确认删除（不删论文）' : '删除分类'}
+            <button type="button" disabled={Boolean(removingCatId)}
+              title={confirmCatId === category.id ? '再次点击确认删除（不删论文）' : '删除分类'}
               aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
               onClick={() => void remove(category)}>
               {confirmCatId === category.id ? <span>删?</span> : <Icon name="trash" />}

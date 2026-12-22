@@ -17,7 +17,7 @@ import {
 import './notes-library.css';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 const sourceLabels = { manual: '独立笔记', idea: '讨论归档' };
@@ -254,6 +254,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pinning, setPinning] = useState(false);
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [choice, setChoice] = useState(0);
@@ -534,22 +535,25 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     setDeleting(true);
     try {
       const removedId = selected.id;
+      const nextTab = openTabs.filter(id => id !== removedId).at(-1);
       try { await pending.flush(); } catch { /* never block deleting a note with failed save */ }
       await api.removeNote(removedId);
       setConfirmDelete(false);
       loadedId.current = '';
       setOpenTabs(prev => prev.filter(id => id !== removedId));
-      await reload();
+      await reload(nextTab);
     } catch (err) { setError(errorText(err)); }
     finally { setDeleting(false); }
   }
 
   async function togglePin() {
-    if (!selected) return;
+    if (!selected || pinning) return;
+    setPinning(true);
     try {
       await api.pinNote(selected.id, !selected.pinned);
       await reload(selected.id);
     } catch (err) { setError(errorText(err)); }
+    finally { setPinning(false); }
   }
 
   function applyMarkdownChange(nextMd, cursorPos = null) {
@@ -851,10 +855,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               </button>
               <button type="button" className="quiet icon-only-btn" title="导出 .md" aria-label="导出 .md"
                 onClick={exportMarkdown}><Icon name="import" /></button>
-              <button type="button" className="quiet icon-only-btn" aria-pressed={Boolean(selected.pinned)}
+              <button type="button" className="quiet icon-only-btn" disabled={pinning} aria-pressed={Boolean(selected.pinned)}
                 title={selected.pinned ? '取消置顶' : '置顶'} aria-label={selected.pinned ? '取消置顶' : '置顶'}
                 onClick={() => void togglePin()}><Icon name="pin" /></button>
-              <button type="button" className="quiet icon-only-btn ob-delete-btn" title="删除笔记" aria-label="删除笔记"
+              <button type="button" className="quiet icon-only-btn ob-delete-btn" disabled={deleting} title="删除笔记" aria-label="删除笔记"
                 onClick={() => setConfirmDelete(v => !v)}><Icon name="trash" /></button>
             </div>
           </div>
