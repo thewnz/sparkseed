@@ -77,6 +77,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur);
+  box-shadow: var(--card-rim), 0 1px 0 color-mix(in srgb, var(--ink) 3%, transparent);
 }
 
 .studio-command-left {
@@ -465,6 +466,7 @@
   scrollbar-width: thin;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
+  box-shadow: var(--card-rim);
 }
 
 .studio-canvas-heading > * { flex: none; }
@@ -625,17 +627,25 @@
 .studio-stage-empty {
   display: grid;
   justify-items: center;
-  gap: 8px;
+  gap: 10px;
   text-align: center;
+  padding: 28px 34px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--line) 90%, var(--edge));
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--card-rim), var(--shadow-md);
 }
 
 .studio-stage-symbol, .studio-start-icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-md);
-  background: var(--wash);
+  background: linear-gradient(135deg, var(--wash), color-mix(in srgb, var(--info-bg) 70%, var(--wash)));
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--accent);
 }
 
@@ -758,13 +768,14 @@
 
 .studio-start-option.starter-bento-card {
   background: var(--paper);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--card-rim), var(--shadow-xs);
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px;
+  padding: 18px;
   white-space: normal;
+  transition: transform 0.2s var(--ease-spring, ease), border-color 0.16s ease, box-shadow 0.2s ease, background-color 0.16s ease;
 }
 
 .studio-start-top {
@@ -1246,10 +1257,11 @@
   margin: 12px 16px 0;
   display: grid;
   gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--wash) 26%, var(--paper)), var(--surface-subtle));
+  box-shadow: var(--card-rim), var(--shadow-xs);
 }
 
 .superagent-panel-head {
@@ -1303,7 +1315,9 @@
 }
 
 .superagent-node[data-state="running"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
+  background: color-mix(in srgb, var(--wash) 44%, var(--paper));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .superagent-score-badge {
