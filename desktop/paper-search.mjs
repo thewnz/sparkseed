@@ -55,6 +55,25 @@ const urlOf = value => {
   return /^https?:\/\//i.test(text) ? text : '';
 };
 
+const BLOCKED_PIRATE_HOST_RE = /(^|\.)(sci-hub|libgen|library\.lol|annas-archive|z-lib|zlibrary|b-ok|pdfdrive|1lib)\./i;
+const TRUSTED_OA_HOST_RE = /(^|\.)(arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|proceedings\.neurips\.cc|openaccess\.thecvf\.com|hal\.science|zenodo\.org|osf\.io|plos\.org|frontiersin\.org|mdpi\.com|biomedcentral\.com|elifesciences\.org)$/i;
+
+export function isBlockedPirateUrl(value) {
+  try {
+    const host = new URL(normalizeText(value)).hostname.toLowerCase();
+    return BLOCKED_PIRATE_HOST_RE.test(host);
+  } catch { return false; }
+}
+
+export function isTrustedOaPdfUrl(value) {
+  try {
+    const url = new URL(normalizeText(value));
+    if (!['http:', 'https:'].includes(url.protocol)) return false;
+    if (BLOCKED_PIRATE_HOST_RE.test(url.hostname.toLowerCase())) return false;
+    return TRUSTED_OA_HOST_RE.test(url.hostname.toLowerCase());
+  } catch { return false; }
+}
+
 export function normalizeQuery(value) {
   const text = normalizeText(value);
   if (!text) throw new Error('请填写检索词。');
@@ -226,19 +245,21 @@ export async function searchSemantic(query, { request = fetch, signal, semanticK
   if (!response.ok) throw new Error('Semantic Scholar 返回 HTTP ' + response.status);
   const data = await response.json();
   return (data.data || []).flatMap(row => {
-    const title = plain(row.title);
+    const title = plain(row.title).replace(/\.$/, '');
     if (!title) return [];
-    const pdfUrl = urlOf(row.openAccessPdf?.url);
+    const rawPdf = urlOf(row.openAccessPdf?.url);
     const doi = doiOf(row.externalIds?.DOI);
     const arxiv = arxivOf(row.externalIds?.ArXiv);
+    const pdfUrl = rawPdf && !isBlockedPirateUrl(rawPdf) ? rawPdf : '';
+    const isVerifiedOa = Boolean(pdfUrl && (isTrustedOaPdfUrl(pdfUrl) || row.isOpenAccess === true || arxiv));
     return [{
       id: doi ? 'doi:' + doi : arxiv ? 'arxiv:' + arxiv.toLowerCase() : 's2:' + row.paperId,
       title, authors: (row.authors || []).map(author => plain(author.name)).filter(Boolean).slice(0, 20),
-      year: yearOf(row.year), venue: plain(row.venue), abstract: plain(row.abstract).slice(0, 2400),
+      year: yearOf(row.year), venue: plain(row.venue), abstract: isVerifiedOa ? plain(row.abstract).slice(0, 2400) : '',
       doi, arxiv, url: urlOf(row.url) || (row.paperId ? 'https://www.semanticscholar.org/paper/' + row.paperId : ''),
-      pdfUrl, source: 'Semantic Scholar',
+      pdfUrl: isVerifiedOa ? pdfUrl : '', source: 'Semantic Scholar',
       citationCount: Number.isFinite(row.citationCount) ? row.citationCount : null,
-      openAccess: Boolean(pdfUrl),
+      openAccess: isVerifiedOa,
     }];
   });
 }
@@ -257,7 +278,7 @@ export async function searchEuropePmc(query, { request = fetch, signal, limit = 
   if (!response.ok) throw new Error('Europe PMC 返回 HTTP ' + response.status);
   const data = await response.json();
   return (data.resultList?.result || []).flatMap(row => {
-    const title = plain(row.title);
+    const title = plain(row.title).replace(/\.$/, '');
     const pmcid = /^PMC\d+$/.test(row.pmcid || '') ? row.pmcid : '';
     if (!title || (!pmcid && !row.doi && !row.pmid)) return [];
     const doi = doiOf(row.doi);
@@ -304,7 +325,7 @@ export async function searchPubMed(query, { request = fetch, signal, pubmedKey =
   return idList.flatMap(pmid => {
     const row = records[pmid];
     if (!row || typeof row !== 'object') return [];
-    const title = plain(row.title);
+    const title = plain(row.title).replace(/\.$/, '');
     if (!title) return [];
     const articleIds = Array.isArray(row.articleids) ? row.articleids : [];
     const doi = doiOf(articleIds.find(a => a.idtype === 'doi')?.value || '');
@@ -352,7 +373,8 @@ export async function searchDblp(query, { request = fetch, signal, limit = 25, p
     const doi = doiOf(info?.doi);
     const ee = urlOf(typeof info?.ee === 'string' ? info.ee : Array.isArray(info?.ee) ? info.ee[0] : '');
     const arxiv = arxivOf(ee);
-    const pdfUrl = arxiv ? 'https://arxiv.org/pdf/' + arxiv : /\.pdf(?:$|\?)/i.test(ee) ? ee : '';
+    const rawPdf = arxiv ? 'https://arxiv.org/pdf/' + arxiv : /\.pdf(?:$|\?)/i.test(ee) ? ee : '';
+    const isOa = Boolean(rawPdf && isTrustedOaPdfUrl(rawPdf));
     return [{
       id: doi ? 'doi:' + doi : arxiv ? 'arxiv:' + arxiv.toLowerCase() : 'dblp:' + slug(info?.key || title),
       title,
@@ -363,10 +385,10 @@ export async function searchDblp(query, { request = fetch, signal, limit = 25, p
       doi,
       arxiv,
       url: doi ? 'https://doi.org/' + encodeURI(doi) : (ee || urlOf(info?.url)),
-      pdfUrl,
+      pdfUrl: isOa ? rawPdf : '',
       source: 'DBLP',
       citationCount: null,
-      openAccess: Boolean(pdfUrl),
+      openAccess: isOa,
     }];
   });
 }
@@ -487,11 +509,14 @@ function bingUrl(href) {
 
 function webRow(target, title, snippet) {
   const host = (() => { try { return new URL(target).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+  if (isBlockedPirateUrl(target)) return null;
+  // Unverified generic web results are NEVER assumed to be open-access PDFs for auto-download.
+  const isVerifiedOa = isTrustedOaPdfUrl(target) && /arxiv\.org\/abs\/|openreview\.net|aclanthology\.org/i.test(host);
   return {
     id: 'url:' + target, title, authors: [], year: null, venue: host,
-    abstract: plain(snippet).slice(0, 1200), doi: '', arxiv: '', url: target,
-    pdfUrl: /\.pdf(?:$|\?)/i.test(target) ? target : '', source: '网页',
-    citationCount: null, openAccess: /\.pdf(?:$|\?)/i.test(target),
+    abstract: plain(snippet).slice(0, 1200), doi: '', arxiv: arxivOf(target), url: target,
+    pdfUrl: '', source: '网页',
+    citationCount: null, openAccess: isVerifiedOa,
   };
 }
 
@@ -517,7 +542,8 @@ async function searchBing(query, { request = fetch, signal } = {}) {
     const title = plain(anchor[2]);
     if (!target || !title) continue;
     const snippet = /<div[^>]+class="[^"]*b_caption[^"]*"[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(block)?.[1] || '';
-    rows.push(webRow(target, title, snippet));
+    const row = webRow(target, title, snippet);
+    if (row) rows.push(row);
   }
   return rows.slice(0, 10);
 }
@@ -546,7 +572,8 @@ async function searchDuckDuckGo(query, { request = fetch, signal } = {}) {
     const tail = source.slice(match.index, match.index + 3200);
     const snippet = /<a\b[^>]*class\s*=\s*"[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/i.exec(tail)?.[1] ||
       /<div\b[^>]*class\s*=\s*"[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(tail)?.[1] || '';
-    rows.push(webRow(target, title, snippet));
+    const row = webRow(target, title, snippet);
+    if (row) rows.push(row);
   }
   return rows;
 }
@@ -933,6 +960,7 @@ export function validateDownloadUrl(value) {
   try { url = new URL(value); } catch { throw new Error('下载地址无效。'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('下载地址无效。');
   if (privateHost(url.hostname)) throw new Error('不能从本机或私网地址下载。');
+  if (BLOCKED_PIRATE_HOST_RE.test(url.hostname.toLowerCase())) throw new Error('出于版权合规要求，已拦截该非授权站点。');
   return url.href;
 }
 

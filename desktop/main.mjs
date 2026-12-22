@@ -25,7 +25,7 @@ import { checkRelease, updateUrl } from './release-check.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
 import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, searchOpenAlexFlagship, SOURCE_IDS, validateDownloadUrl } from './paper-search.mjs';
-import { buildAiRankPrompt, buildDomainParsePrompt, computeCitationRate, computeRelevanceScore, extractImpactFactorFromRank, normalizeAiRankings, normalizeDomainPlan, parseDomainQueryHeuristic, rankPapersByCriterionHeuristic } from './paper-domain-search.mjs';
+import { buildAiRankPrompt, buildDomainParsePrompt, computeCitationRate, computeRelevanceScore, extractImpactFactorFromRank, isCjkQuery, normalizeAiRankings, normalizeDomainPlan, parseDomainQueryHeuristic, rankPapersByCriterionHeuristic } from './paper-domain-search.mjs';
 import { buildSynthesisPrompt, classifyVenueTier, computeAuthorityScore, EXTRACT_BIBLIO_META_SCRIPT, normalizeSynthesis, synthesizePapersHeuristic } from './venue-tiers.mjs';
 import { fetchCitationGraph, workKey } from './citation-graph.mjs';
 import { comparisonCacheKey, comparisonInstructions, comparisonPayload, metadataRows, normalizeComparison } from './paper-compare.mjs';
@@ -1965,31 +1965,52 @@ function installHandlers() {
       const braveKey = unseal(store.setting('braveApiKey'));
       const combinedSignal = appSignal(0, controller.signal);
 
+      const expandedAll = Array.isArray(domainPlan?.expandedQueries)
+        ? domainPlan.expandedQueries.map(q => clean(q, 140)).filter(Boolean)
+        : [];
+      const hasCjk = isCjkQuery(queryText);
+      const englishQuery = hasCjk && expandedAll.find(q => !isCjkQuery(q))
+        ? expandedAll.find(q => !isCjkQuery(q))
+        : queryText;
+      const EN_ONLY_SOURCES = new Set(['arxiv', 'pubmed', 'dblp', 'europepmc', 'doaj', 'openaire']);
+      const primaryMultiSources = requested.filter(id => !hasCjk || !EN_ONLY_SOURCES.has(id));
+      const primaryEnSources = hasCjk ? requested.filter(id => EN_ONLY_SOURCES.has(id)) : [];
+
+      const flagshipQuery = englishQuery || queryText;
       const flagshipPromise = requested.includes('openalex')
-        ? searchOpenAlexFlagship(queryText, {
+        ? searchOpenAlexFlagship(flagshipQuery, {
           signal: combinedSignal, openalexKey,
           limit: depth === 'deep' ? 35 : 25, page: pageNum,
         }).catch(() => [])
         : Promise.resolve([]);
 
-      const [primary, flagshipRows] = await Promise.all([
-        searchAll(queryText, {
-          sources: requested, signal: combinedSignal,
-          semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
-          depth, page: pageNum,
-        }),
+      const [primary, primaryEn, flagshipRows] = await Promise.all([
+        primaryMultiSources.length
+          ? searchAll(queryText, {
+            sources: primaryMultiSources, signal: combinedSignal,
+            semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
+            depth, page: pageNum,
+          })
+          : Promise.resolve({ results: [], sources: [], rawCount: 0 }),
+        primaryEnSources.length
+          ? searchAll(englishQuery, {
+            sources: primaryEnSources, signal: combinedSignal,
+            semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
+            depth, page: pageNum,
+          })
+          : Promise.resolve({ results: [], sources: [], rawCount: 0 }),
         flagshipPromise,
       ]);
 
-      let allRows = flagshipRows.length
-        ? mergeResults([...primary.results, ...flagshipRows])
-        : primary.results;
-      let rawCount = (Number(primary.rawCount) || primary.results.length) + flagshipRows.length;
+      const combinedSources = [...primary.sources, ...primaryEn.sources];
+      let allRows = mergeResults([...primary.results, ...primaryEn.results, ...flagshipRows]);
+      let rawCount = (Number(primary.rawCount) || primary.results.length)
+        + (Number(primaryEn.rawCount) || primaryEn.results.length)
+        + flagshipRows.length;
       const maxExpanded = depth === 'deep' ? 3 : 2;
-      const expanded = pageNum === 1 && Array.isArray(domainPlan?.expandedQueries)
-        ? domainPlan.expandedQueries
-          .map(q => clean(q, 140))
-          .filter(q => q && q.toLowerCase() !== queryText.toLowerCase())
+      const expanded = pageNum === 1
+        ? expandedAll
+          .filter(q => q.toLowerCase() !== queryText.toLowerCase() && q.toLowerCase() !== englishQuery.toLowerCase())
           .slice(0, maxExpanded)
         : [];
       const expandSources = requested.filter(id =>
@@ -2013,8 +2034,12 @@ function installHandlers() {
         const tier = classifyVenueTier(row.venue);
         const citationRate = computeCitationRate(row.citationCount, row.year, currentYear);
         const authorityScore = computeAuthorityScore({ ...row, citationRate });
+        const isOa = row.openAccess === true;
         return {
           ...row,
+          // Strictly strip abstracts from non-OA rows before returning to renderer
+          abstract: isOa ? row.abstract : '',
+          pdfUrl: isOa ? row.pdfUrl : '',
           venueTier: row.venueTier || tier.tier,
           venueTierLabel: row.venueTierLabel || tier.label,
           relevanceScore: rel.score,
@@ -2028,7 +2053,7 @@ function installHandlers() {
 
       return {
         results: decorated,
-        sources: primary.sources,
+        sources: combinedSources,
         requestId,
         rawCount,
         flagshipCount: flagshipRows.length,
@@ -2071,7 +2096,7 @@ function installHandlers() {
   handle('papers:ai-rank', workspace, async input => {
     const query = clean(input?.query, 240);
     const criterion = clean(input?.criterion, 300);
-    const list = Array.isArray(input?.papers) ? input.papers.slice(0, 40) : [];
+    const list = Array.isArray(input?.papers) ? input.papers.slice(0, 50) : [];
     if (!criterion) throw new Error('请输入你希望 AI 遵循的排序依据。');
     if (!list.length) return { summary: '没有可排序的论文。', rankings: [], aiUsed: false };
     const provider = store.setting('provider');
@@ -2196,17 +2221,19 @@ function installHandlers() {
   handle('academic-browser:capture', workspace, async () => {
     if (!academicBrowser || academicBrowser.isDestroyed()) throw new Error('请先打开学术浏览器并浏览到具体论文页面。');
     const raw = await academicBrowser.webContents.executeJavaScript(EXTRACT_BIBLIO_META_SCRIPT, true);
+    if (raw?.isSearchPage) throw new Error('当前是检索列表页，请先点击进入某篇论文的详情页后再采集题录。');
     if (!raw || !clean(raw.title, 400)) throw new Error('当前页面没有检测到可用的标准题录信息（citation_* / title）。');
-    const tier = classifyVenueTier(raw.venue);
+    const { isSearchPage: _ignored, ...cleanItem } = raw;
+    const tier = classifyVenueTier(cleanItem.venue);
     return {
-      ...raw,
-      id: raw.doi ? 'doi:' + raw.doi : raw.arxiv ? 'arxiv:' + raw.arxiv.toLowerCase() : 'browser:' + randomUUID().slice(0, 12),
+      ...cleanItem,
+      id: cleanItem.doi ? 'doi:' + cleanItem.doi : cleanItem.arxiv ? 'arxiv:' + cleanItem.arxiv.toLowerCase() : 'browser:' + randomUUID().slice(0, 12),
       venueTier: tier.tier,
       venueTierLabel: tier.label,
       sources: ['学术浏览器采集'],
       citationCount: null,
       relevanceScore: 80,
-      authorityScore: computeAuthorityScore(raw),
+      authorityScore: computeAuthorityScore(cleanItem),
     };
   });
   handle('academic-browser:close', workspace, () => {

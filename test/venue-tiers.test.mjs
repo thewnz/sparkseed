@@ -8,7 +8,7 @@ import {
   normalizeSynthesis,
   synthesizePapersHeuristic,
 } from '../desktop/venue-tiers.mjs';
-import { searchBrave, searchOpenAlexFlagship, searchTavily } from '../desktop/paper-search.mjs';
+import { isBlockedPirateUrl, isTrustedOaPdfUrl, searchBrave, searchOpenAlexFlagship, searchSemantic, searchTavily, searchWeb, validateDownloadUrl } from '../desktop/paper-search.mjs';
 
 const json = value => ({ ok: true, status: 200, json: async () => value, text: async () => JSON.stringify(value) });
 
@@ -110,8 +110,58 @@ test('Tavily and Brave official APIs respect strict OA-only PDF labeling', async
   assert.equal(braveRows[0].pdfUrl, '');
 });
 
-test('browser capture script reads only standard meta tags, never body text', () => {
+test('browser capture script reads only standard meta tags, never body text, and detects search pages', () => {
   assert.ok(EXTRACT_BIBLIO_META_SCRIPT.includes('citation_title'));
   assert.ok(EXTRACT_BIBLIO_META_SCRIPT.includes('citation_doi'));
+  assert.ok(EXTRACT_BIBLIO_META_SCRIPT.includes('isSearchPage'));
   assert.ok(!/innerText|textContent|document\.body/.test(EXTRACT_BIBLIO_META_SCRIPT));
+});
+
+test('pirate/shadow-library hosts are blocked and unverified web PDFs are never marked OA', async () => {
+  assert.equal(isBlockedPirateUrl('https://sci-hub.se/10.1000/abc'), true);
+  assert.equal(isBlockedPirateUrl('https://libgen.is/book/123'), true);
+  assert.equal(isBlockedPirateUrl('https://arxiv.org/pdf/2401.00001'), false);
+  assert.throws(() => validateDownloadUrl('https://sci-hub.se/10.1000/abc'), /版权合规/);
+
+  assert.equal(isTrustedOaPdfUrl('https://arxiv.org/pdf/2401.00001'), true);
+  assert.equal(isTrustedOaPdfUrl('https://openreview.net/pdf?id=abc'), true);
+  assert.equal(isTrustedOaPdfUrl('https://random-blog.example/leaked.pdf'), false);
+
+  const webRows = await searchWeb('koopman', {
+    request: async () => ({
+      ok: true,
+      status: 200,
+      text: async () => `
+        <div class="result results_links">
+          <a class="result__a" href="https://random-blog.example/leaked.pdf">Leaked Paper</a>
+          <a class="result__snippet">Snippet</a>
+        </div>
+        <div class="result results_links">
+          <a class="result__a" href="https://sci-hub.se/10.1000/test">Blocked Link</a>
+          <a class="result__snippet">Should drop</a>
+        </div>`,
+    }),
+  });
+  assert.equal(webRows.length, 1);
+  assert.equal(webRows[0].openAccess, false);
+  assert.equal(webRows[0].pdfUrl, '');
+
+  const semRows = await searchSemantic('koopman', {
+    request: async () => json({
+      data: [{
+        paperId: 's2-1',
+        title: 'Closed Journal Paper',
+        abstract: 'Should be stripped when non-OA.',
+        year: 2024,
+        venue: 'IEEE TAC',
+        authors: [{ name: 'A' }],
+        externalIds: { DOI: '10.1000/CLOSED' },
+        openAccessPdf: { url: 'https://random-blog.example/mirror.pdf' },
+        citationCount: 15,
+      }],
+    }),
+  });
+  assert.equal(semRows[0].openAccess, false);
+  assert.equal(semRows[0].pdfUrl, '');
+  assert.equal(semRows[0].abstract, '');
 });

@@ -1073,6 +1073,23 @@
 }
 
 @container workspace (max-width: 700px) {
+  .paper-search-form,
+  .ai-rank-form,
+  .browser-nav-form {
+    flex-wrap: wrap;
+  }
+  .paper-search-form > button,
+  .ai-rank-form > button {
+    width: 100%;
+    justify-content: center;
+  }
+  .domain-row {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .domain-row-label {
+    flex: none;
+  }
   .search-result-main {
     flex-direction: column;
   }

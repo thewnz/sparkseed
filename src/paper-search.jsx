@@ -76,9 +76,24 @@ function blendedScore(item) {
   return rel * 0.62 + auth * 0.38;
 }
 
+function formatCopyCitation(item) {
+  const authors = Array.isArray(item.authors) && item.authors.length ? item.authors.slice(0, 5).join(', ') : '';
+  const url = item.url || (item.doi ? 'https://doi.org/' + item.doi : '');
+  return [authors, item.year ? `(${item.year})` : '', item.title, item.venue, item.doi ? `DOI: ${item.doi}` : '', url]
+    .filter(Boolean).join('. ');
+}
+
+function normalizeBrowserUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(trimmed)) return 'https://' + trimmed;
+  return trimmed;
+}
+
 function Result({
   item, existing, open, highlighted, importing, aiInfo, aiRankPosition,
-  toggle, collect, openExisting, openInBrowser, openLink,
+  toggle, collect, openExisting, openInBrowser, openLink, onCopy,
 }) {
   const authorList = Array.isArray(item.authors) ? item.authors : [];
   const relScore = Number.isFinite(item.relevanceScore) ? item.relevanceScore : null;
@@ -117,7 +132,7 @@ function Result({
           </p>
         )}
 
-        {isOa && aiInfo?.reason && (
+        {aiInfo?.reason && (
           <p className="search-ai-reason">
             <Icon name="spark" />
             <span><strong>AI 评分 {aiInfo.score}</strong> · {aiInfo.reason}</span>
@@ -195,6 +210,12 @@ function Result({
         {accessUrl && <div><dt>地址</dt><dd className="meta-mono-value">{accessUrl}</dd></div>}
       </dl>
       <div className="inline-actions">
+        {accessUrl && <button className="quiet icon-label" type="button" onClick={() => onCopy(accessUrl, '已复制官方访问地址。')}>
+          <Icon name="copy" />复制地址
+        </button>}
+        <button className="quiet icon-label" type="button" onClick={() => onCopy(formatCopyCitation(item), '已复制引用题录。')}>
+          <Icon name="copy" />复制引用
+        </button>
         {accessUrl && <button className="quiet icon-label" type="button" onClick={() => openLink(accessUrl)}>
           <Icon name="external" />系统浏览器打开
         </button>}
@@ -257,6 +278,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false, tavily: false, brave: false });
   const [keyNotice, setKeyNotice] = useState('');
   const request = useRef('');
+  const searchEpoch = useRef(0);
   const input = useRef(null);
   const aiInput = useRef(null);
 
@@ -320,14 +342,24 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     } catch (err) { setKeyNotice(errorText(err)); }
   }
 
-  async function enrichVenueMetrics(rows, currentReqId) {
+  async function copyText(text, successMsg) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(successMsg || '已复制到剪贴板。');
+    } catch {
+      setError('剪贴板写入失败，请手动选中复制。');
+    }
+  }
+
+  async function enrichVenueMetrics(rows, epoch) {
     if (!api.enrichPaperMetrics || !rows?.length) return;
     const venues = [...new Set(rows.map(r => (r.venue || '').trim()).filter(Boolean))].slice(0, 18);
     if (!venues.length) return;
     setMetricsBusy(true);
     try {
       const map = await api.enrichPaperMetrics({ venues });
-      if (currentReqId && request.current && request.current !== currentReqId) return;
+      if (epoch !== searchEpoch.current) return;
       if (map && typeof map === 'object' && Object.keys(map).length) {
         setResults(prev => prev.map(row => {
           const hit = map[(row.venue || '').trim()];
@@ -342,12 +374,13 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       }
       setMetricsLoaded(true);
     } catch { /* ignore */ } finally {
-      setMetricsBusy(false);
+      if (epoch === searchEpoch.current) setMetricsBusy(false);
     }
   }
 
   async function runSynthesis(rows, queryText) {
     if (!api.synthesizeSearch || !rows?.length || synthBusy) return;
+    const epoch = searchEpoch.current;
     setSynthBusy(true);
     try {
       const payload = rows.slice(0, 18).map(r => ({
@@ -361,27 +394,57 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         abstract: r.openAccess === true ? (r.abstract || '').slice(0, 300) : '',
       }));
       const res = await api.synthesizeSearch({ query: queryText, papers: payload });
-      setSynthesis(res);
+      if (epoch !== searchEpoch.current) return;
+      setSynthesis({ ...res, snapshotKey: `${rows.length}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}` });
     } catch (err) {
-      setError(errorText(err));
+      if (epoch === searchEpoch.current) setError(errorText(err));
     } finally {
-      setSynthBusy(false);
+      if (epoch === searchEpoch.current) setSynthBusy(false);
     }
+  }
+
+  function formatSynthesisMarkdown() {
+    if (!synthesis) return '';
+    const lines = [`## 领域速览：${query.trim()}`, '', synthesis.overview];
+    if (synthesis.keyThemes?.length) {
+      lines.push('', '### 核心主题');
+      for (const t of synthesis.keyThemes) {
+        lines.push(`- **${t.label}**：${t.detail} ${t.citations.map(i => `[${i}]`).join('')}`);
+      }
+    }
+    const refs = (synthesis.indexedIds || []).map((id, idx) => {
+      const paper = results.find(r => r.id === id);
+      return paper ? `[${idx + 1}] ${formatCopyCitation(paper)}` : '';
+    }).filter(Boolean);
+    if (refs.length) lines.push('', '### 参考题录', ...refs);
+    return lines.join('\n');
   }
 
   function jumpToCitation(indexNum) {
     const targetId = synthesis?.indexedIds?.[indexNum - 1];
     if (!targetId) return;
+    const isVisible = displayedResults.some(item => item.id === targetId);
+    if (!isVisible) {
+      setOnlyTopVenue(false);
+      setOnlyOa(false);
+      setYearMin(0);
+      setNotice('已自动重置筛选条件以定位被引文献 [' + indexNum + ']。');
+    }
     setExpanded(targetId);
     setHighlightedId(targetId);
-    const el = document.getElementById('sr-' + encodeURIComponent(targetId));
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = document.getElementById('sr-' + encodeURIComponent(targetId));
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
     setTimeout(() => setHighlightedId(prev => prev === targetId ? '' : prev), 2200);
   }
 
   async function openInAcademicBrowser(url) {
-    const target = (url || '').trim();
+    const target = normalizeBrowserUrl(url);
     if (!target) return;
+    setBrowserUrlInput(target);
     setShowBrowserBar(true);
     setError('');
     try {
@@ -462,6 +525,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     if (resultSort === 'ai') setResultSort('relevance');
 
     const id = crypto.randomUUID();
+    const epoch = ++searchEpoch.current;
     request.current = id;
     let activePlan = overridePlan;
 
@@ -506,7 +570,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         const failed = (value.sources || []).filter(row => row.status === 'error');
         setError(failed.length ? '部分学术数据源暂时受限，可稍后重试或点击「学术浏览器」手动查找。' : '没有找到匹配论文，试试调整核心术语或打开「学术浏览器」补充。');
       } else {
-        void enrichVenueMetrics(rows, id);
+        void enrichVenueMetrics(rows, epoch);
       }
     } catch (err) {
       if (request.current === id) setError(errorText(err));
@@ -523,6 +587,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     const text = query.trim();
     if (!text || loadingMore || busy || !hasMore) return;
     const nextPage = currentPage + 1;
+    const epoch = searchEpoch.current;
     setLoadingMore(true);
     setError('');
     try {
@@ -534,29 +599,33 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         page: nextPage,
         ...(domainPlan ? { domainPlan } : {}),
       });
+      if (epoch !== searchEpoch.current) return;
       const incoming = value?.results || [];
-      let added = 0;
-      setResults(prev => {
-        const seen = new Set(prev.map(r => (r.doi ? 'doi:' + r.doi.toLowerCase() : r.id)));
-        const fresh = [];
-        for (const row of incoming) {
-          const key = row.doi ? 'doi:' + row.doi.toLowerCase() : row.id;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          fresh.push(row);
-        }
-        added = fresh.length;
-        return fresh.length ? [...prev, ...fresh] : prev;
-      });
+      // Compute deduplicated additions synchronously (fixes React 18 batching bug where updater-side counter stays 0).
+      const seen = new Set(results.map(r => (r.doi ? 'doi:' + r.doi.toLowerCase() : r.id)));
+      const fresh = [];
+      for (const row of incoming) {
+        const key = row.doi ? 'doi:' + row.doi.toLowerCase() : row.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        fresh.push(row);
+      }
+      if (fresh.length) {
+        setResults(prev => {
+          const prevSeen = new Set(prev.map(r => (r.doi ? 'doi:' + r.doi.toLowerCase() : r.id)));
+          const uniq = fresh.filter(row => !prevSeen.has(row.doi ? 'doi:' + row.doi.toLowerCase() : row.id));
+          return uniq.length ? [...prev, ...uniq] : prev;
+        });
+      }
       setRawHitCount(prev => prev + (Number(value?.rawCount) || incoming.length));
       setCurrentPage(nextPage);
-      setHasMore(added > 0 && nextPage < 5);
-      if (added > 0) void enrichVenueMetrics(incoming, '');
+      setHasMore(fresh.length > 0 && nextPage < 5);
+      if (fresh.length > 0) void enrichVenueMetrics(fresh, epoch);
       else setNotice('已拉取到底部，没有更多不重复的新文献。');
     } catch (err) {
-      setError(errorText(err));
+      if (epoch === searchEpoch.current) setError(errorText(err));
     } finally {
-      setLoadingMore(false);
+      if (epoch === searchEpoch.current) setLoadingMore(false);
     }
   }
 
@@ -593,13 +662,14 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   async function runAiRank(event, overrideCriterion) {
     event?.preventDefault();
     const text = (overrideCriterion ?? aiCriterion).trim();
-    if (!text || !results.length || aiRankBusy) return;
+    const candidates = displayedResults.length ? displayedResults : results;
+    if (!text || !candidates.length || aiRankBusy) return;
     if (overrideCriterion !== undefined) setAiCriterion(overrideCriterion);
     setShowAiSortBar(true);
     setAiRankBusy(true);
     setError('');
     try {
-      const payload = results.slice(0, 40).map(r => ({
+      const payload = candidates.slice(0, 50).map(r => ({
         id: r.id,
         title: r.title,
         year: r.year,
@@ -644,7 +714,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     }
     setResultSort(sortKey);
     if (sortKey === 'impactFactor' && !metricsLoaded && !metricsBusy && results.length) {
-      void enrichVenueMetrics(results, '');
+      void enrichVenueMetrics(results, searchEpoch.current);
     }
   }
 
@@ -702,6 +772,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     });
   }, [results, onlyOa, onlyTopVenue, yearMin, resultSort, aiRankState]);
 
+  const currentSnapshotKey = `${(displayedResults.length || results.length)}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}`;
+  const synthesisStale = Boolean(synthesis?.snapshotKey && synthesis.snapshotKey !== currentSnapshotKey);
   const statusMap = useMemo(() => new Map(statuses.map(item => [item.id, item])), [statuses]);
   const topVenueCount = useMemo(
     () => results.filter(r => r.venueTier === 'top-journal' || r.venueTier === 'top-conf').length,
@@ -942,13 +1014,23 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <Icon name="spark" />
             <strong>AI 领域综述速览</strong>
             <span className="domain-origin-badge" data-ai={synthesis?.aiUsed || undefined}>
-              {synthesis ? (synthesis.aiUsed ? '基于公开摘要生成' : '本地元数据速览') : '带 [1][2] 编号溯源'}
+              {synthesis
+                ? (synthesisStale ? '列表已更新 · 可重新汇总' : (synthesis.aiUsed ? '基于公开摘要生成' : '本地元数据速览'))
+                : '带 [1][2] 编号溯源'}
             </span>
           </div>
-          <button type="button" className="search-collect-btn icon-label" disabled={synthBusy}
-            onClick={() => void runSynthesis(displayedResults.length ? displayedResults : results, query.trim())}>
-            <Icon name="spark" />{synthBusy ? '正在汇总…' : synthesis ? '重新汇总' : '生成领域综述'}
-          </button>
+          <div className="inline-actions">
+            {synthesis && (
+              <button type="button" className="quiet icon-label"
+                onClick={() => void copyText(formatSynthesisMarkdown(), '已复制带引用的领域综述。')}>
+                <Icon name="copy" />复制综述
+              </button>
+            )}
+            <button type="button" className="search-collect-btn icon-label" disabled={synthBusy}
+              onClick={() => void runSynthesis(displayedResults.length ? displayedResults : results, query.trim())}>
+              <Icon name="spark" />{synthBusy ? '正在汇总…' : synthesis ? '重新汇总' : '生成领域综述'}
+            </button>
+          </div>
         </header>
 
         {synthesis ? (
@@ -1108,6 +1190,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           collect={collect}
           openExisting={paper => openPaper?.(paper.id, paper.status !== 'linked')}
           openInBrowser={openInAcademicBrowser}
+          onCopy={copyText}
           openLink={openLink} />;
       })}
     </div> : results.length > 0 && (

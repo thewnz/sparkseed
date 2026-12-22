@@ -244,17 +244,28 @@ export const EXTRACT_BIBLIO_META_SCRIPT = `(() => {
   const first = names => getAll(names)[0] || '';
   const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '';
   const rawUrl = canonical && /^https?:\\/\\//i.test(canonical) ? canonical : location.href;
+  const host = (() => { try { return new URL(rawUrl).hostname.toLowerCase(); } catch { return ''; } })();
+  const path = (() => { try { return new URL(rawUrl).pathname.toLowerCase(); } catch { return ''; } })();
+  const isSearchPage =
+    (host.includes('scholar.google.') && path.startsWith('/scholar')) ||
+    (host.includes('pubmed.ncbi.nlm.nih.gov') && (path === '/' || !/\\/\\d+\\/?$/.test(path))) ||
+    (host.includes('semanticscholar.org') && path.startsWith('/search')) ||
+    (host.includes('dblp.org') && path.startsWith('/search')) ||
+    (host.includes('xueshu.baidu.com') && path.startsWith('/s')) ||
+    (host.includes('kns.cnki.net') && path.includes('defaultresult')) ||
+    (host.includes('wanfangdata.com.cn') && path.includes('paper?'));
   const title = first(['citation_title', 'dc.title', 'og:title', 'twitter:title']) || document.title || '';
   const authors = getAll(['citation_author', 'dc.creator', 'author']).slice(0, 20);
   const venue = first(['citation_journal_title', 'citation_conference_title', 'citation_book_title', 'citation_publisher', 'dc.source', 'og:site_name']);
   const dateRaw = first(['citation_publication_date', 'citation_online_date', 'citation_date', 'dc.date', 'article:published_time']);
   const yearMatch = /\\b(19|20)\\d{2}\\b/.exec(dateRaw);
   const doi = first(['citation_doi', 'dc.identifier', 'prism.doi', 'doi']).replace(/^doi:\\s*/i, '').replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, '');
-  const abstract = first(['citation_abstract', 'dc.description', 'description', 'og:description']).slice(0, 2000);
   const pdfMeta = first(['citation_pdf_url']);
   const arxivMatch = /arxiv\\.org\\/(?:abs|pdf)\\/([^?#]+?)(?:\\.pdf)?$/i.exec(rawUrl);
-  const isPublicOaHost = /arxiv\\.org|europepmc\\.org|pmc\\.ncbi\\.nlm\\.nih\\.gov|doaj\\.org|biorxiv\\.org|medrxiv\\.org|openreview\\.net/i.test(rawUrl);
+  const isPublicOaHost = /arxiv\\.org|europepmc\\.org|pmc\\.ncbi\\.nlm\\.nih\\.gov|doaj\\.org|biorxiv\\.org|medrxiv\\.org|openreview\\.net|aclanthology\\.org|proceedings\\.mlr\\.press|openaccess\\.thecvf\\.com/i.test(rawUrl);
+  const abstract = isPublicOaHost ? first(['citation_abstract', 'dc.description', 'description', 'og:description']).slice(0, 2000) : '';
   return {
+    isSearchPage,
     title: title.replace(/\\s+/g, ' ').trim().slice(0, 400),
     authors,
     year: yearMatch ? Number(yearMatch[0]) : null,
