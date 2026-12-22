@@ -1684,7 +1684,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .recent-spark-card {
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  background: var(--paper);
+  background: color-mix(in srgb, var(--paper) 92%, var(--surface-subtle));
   border: 1px solid var(--line);
   box-shadow: var(--card-rim), var(--shadow-xs);
   display: grid;
@@ -1693,6 +1693,16 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   text-align: left;
   color: var(--ink);
   min-width: 0;
+  transition: transform 180ms var(--ease-spring, ease), border-color 0.14s ease, background-color 0.14s ease, box-shadow 180ms ease;
+}
+
+@media (hover: hover) {
+  .recent-spark-card:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--edge));
+    background: var(--surface-elevated);
+    box-shadow: var(--card-rim), var(--shadow-sm);
+  }
 }
 
 .recent-spark-head, .recent-spark-meta {
@@ -1761,7 +1771,10 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image: var(--ambient-aura);
+  background-repeat: no-repeat;
+  background-size: 100% 420px;
   overflow: hidden;
   container: chat-col / inline-size;
 }
@@ -2357,7 +2370,10 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .reply.studio-composer-box {
   padding: 8px 12px 6px;
   gap: 6px;
-  box-shadow: var(--card-rim), var(--shadow-xs);
+  background: var(--glass-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--card-rim), var(--shadow-md);
 }
 
 .reply.studio-composer-box:focus-within {

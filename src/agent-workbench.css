@@ -73,8 +73,9 @@
   height: 26px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid var(--edge);
-  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--card-rim), var(--shadow-xs);
   color: var(--ink-secondary);
   font-size: 12px;
   white-space: nowrap;
@@ -83,7 +84,7 @@
 }
 
 .awb-provider-pill:hover {
-  background: var(--hover);
+  background: var(--surface-elevated);
   border-color: var(--edge-strong);
 }
 
@@ -99,6 +100,7 @@
 .awb-dot.is-ready {
   background: var(--ok);
   opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
 }
 
 .awb-dot.is-err {
@@ -140,7 +142,8 @@
 .awb-mode-switch button.is-active {
   background: var(--paper);
   color: var(--ink);
-  box-shadow: var(--shadow-xs);
+  border: 1px solid var(--line);
+  box-shadow: var(--card-rim), var(--shadow-xs);
 }
 
 .awb-btn-sm {
@@ -206,6 +209,7 @@
   overscroll-behavior: contain;
   background: color-mix(in srgb, var(--canvas) 58%, var(--paper) 42%);
   border-right: 1px solid var(--line);
+  box-shadow: var(--glass-inner-ring);
 }
 
 .awb-inspector {
@@ -547,20 +551,20 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px 24px 20px;
+  padding: 18px 24px 32px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-/* Refined compact status bar aligned quietly on the seamless canvas */
+/* Refined compact status bar aligned flush with the 780px reading column */
 .awb-context-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   width: 100%;
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 7px 12px;
   border-radius: 10px;
@@ -611,7 +615,7 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
@@ -1190,14 +1194,16 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 11px 14px 10px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--edge);
-  background: var(--surface-elevated);
+  background: var(--glass-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--card-rim), var(--shadow-md);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, box-shadow 160ms ease;
 }
 
 .awb-composer:focus-within {
@@ -1244,6 +1250,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
 }
 
 .awb-composer-hint {
@@ -1265,7 +1273,12 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--paper);
+  box-shadow: var(--card-rim), var(--shadow-xs);
 }
+
+.awb-stat-grid [data-tone="ok"] { box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--ok) 48%, transparent), var(--shadow-xs); }
+.awb-stat-grid [data-tone="warn"] { box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--warn) 48%, transparent), var(--shadow-xs); }
+.awb-stat-grid [data-tone="error"] { box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--error) 48%, transparent), var(--shadow-xs); }
 
 .awb-stat-grid strong {
   font-size: 17px;
@@ -1368,7 +1381,7 @@
 }
 
 .awb-inline-error {
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto 8px;
   padding: 7px 11px;
   border-radius: var(--radius-sm);
