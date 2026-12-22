@@ -37,11 +37,19 @@ export default function PaperDetails(props) {
 function LinkedPaper({ paper, back, backLabel = '文献库' }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const isTrustedOa = Boolean(paper.pdf_url && /^https?:\/\/(?:www\.)?(?:arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com)\//i.test(paper.pdf_url));
   function open(url) {
     if (url) void api.openSourceLink(url).catch(err => setNotice(errorText(err)));
   }
+  async function copyUrl(url) {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice('已复制官方访问地址。');
+    } catch { setNotice('剪贴板写入失败，请手动选中复制。'); }
+  }
   async function retry() {
-    if (busy || !paper.pdf_url) return;
+    if (busy || !isTrustedOa) return;
     setBusy(true);
     setNotice('');
     try {
@@ -50,10 +58,10 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
         paperId: paper.id,
         result: {
           title: paper.title, doi: paper.doi, arxiv: paper.arxiv_id, year: paper.year, venue: paper.venue,
-          abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url,
+          abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url, openAccess: true,
         },
       });
-      setNotice(value.downloaded ? '已下载 PDF，正在切换沉浸研读视图…' : value.reason || '暂时无法下载 PDF。');
+      setNotice(value.downloaded ? '已下载开放 PDF，正在切换沉浸研读视图…' : value.reason || '暂时无法下载 PDF。');
     } catch (err) { setNotice(errorText(err)); }
     finally { setBusy(false); }
   }
@@ -67,7 +75,12 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
     </header>
     <div className="paper-page linked-paper">
       <div className="dossier-card">
-        <p className="paper-linked-note"><Icon name="notice" />这篇论文目前只收录了题录信息，尚未缓存本地 PDF 文件。</p>
+        <p className="paper-linked-note">
+          <Icon name="notice" />
+          {isTrustedOa
+            ? '这篇开放获取文献目前仅收录了题录信息，可一键尝试下载至本地馆藏。'
+            : '该文献非开放获取（可能受版权保护），出于合规要求仅保存名称与官方访问地址，请通过校园网/图书馆正版渠道自行获取。'}
+        </p>
         <div className="linked-paper-meta">
           {[paper.year, paper.venue].filter(Boolean).map(item => <span className="mini-tag" key={item}>{item}</span>)}
           {paper.doi && <span className="mini-tag">DOI · {paper.doi}</span>}
@@ -75,17 +88,20 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
         </div>
         <div className="linked-paper-actions">
           {paper.source_url && <button className="primary icon-label" onClick={() => open(paper.source_url)}>
-            <Icon name="external" />浏览器打开原文
+            <Icon name="external" />{isTrustedOa ? '浏览器打开原文' : '去官网/校园网查看'}
           </button>}
-          {paper.pdf_url && <button className="quiet icon-label" onClick={() => open(paper.pdf_url)}>
-            <Icon name="document" />查看 PDF 链接
+          {paper.source_url && <button className="quiet icon-label" onClick={() => void copyUrl(paper.source_url)}>
+            <Icon name="copy" />复制官方地址
           </button>}
-          {paper.pdf_url && <button className="quiet icon-label" disabled={busy} onClick={() => void retry()}>
-            <Icon name="refresh" />{busy ? '正在下载…' : '下载到本地馆藏'}
+          {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" onClick={() => open(paper.pdf_url)}>
+            <Icon name="document" />查看开放 PDF
+          </button>}
+          {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" disabled={busy} onClick={() => void retry()}>
+            <Icon name="refresh" />{busy ? '正在下载…' : '下载开放 PDF 至馆藏'}
           </button>}
         </div>
         {notice && <p className="success" role="status">{notice}</p>}
-        {paper.abstract && <section className="linked-paper-section">
+        {isTrustedOa && paper.abstract && <section className="linked-paper-section">
           <h2>论文摘要</h2>
           <p className="linked-paper-abstract">{paper.abstract}</p>
         </section>}
@@ -632,7 +648,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   function changeTranslationFont(delta) {
-    const next = Math.max(13, Math.min(20, translationFont + delta));
+    const next = Math.max(12, Math.min(22, translationFont + delta));
     setTranslationFont(next);
     localStorage.setItem('sparkseed:desk-trans-font', String(next));
   }
@@ -646,16 +662,17 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     } catch { /* ignore */ }
   }
 
-  async function appendToPaperNote(text, key = 'note-' + page) {
+  async function appendToPaperNote(text, key = 'note-' + page, targetPage = page) {
     if (!text?.trim()) return;
+    const excerptPage = Number.isInteger(targetPage) && targetPage > 0 ? targetPage : page;
     try {
       const existing = await api.getPaperNote(paper.id);
       const rawText = (existing?.text || '').trim();
       const snippet = text.trim();
-      const block = `> 第 ${page} 页摘录\n${snippet}`;
+      const block = `> 第 ${excerptPage} 页摘录\n${snippet}`;
       const nextText = rawText ? `${rawText}\n\n${block}` : block;
       const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const htmlBlock = `<blockquote><p><strong>第 ${page} 页摘录</strong><br/>${escape(snippet).replace(/\n/g, '<br/>')}</p></blockquote>`;
+      const htmlBlock = `<blockquote><p><strong>第 ${excerptPage} 页摘录</strong><br/>${escape(snippet).replace(/\n/g, '<br/>')}</p></blockquote>`;
       await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + htmlBlock });
       setCopiedPara(key);
       setTimeout(() => setCopiedPara(''), 1600);

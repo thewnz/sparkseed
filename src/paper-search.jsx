@@ -249,6 +249,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [metricsLoaded, setMetricsLoaded] = useState(false);
   const [onlyOa, setOnlyOa] = useState(false);
   const [yearMin, setYearMin] = useState(0);
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'matrix'
   const [resultSort, setResultSort] = useState('relevance');
   const [showAiSortBar, setShowAiSortBar] = useState(false);
   const [aiCriterion, setAiCriterion] = useState('');
@@ -1102,6 +1103,14 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
               <option value={2021}>2021 年以来</option>
               <option value={2018}>2018 年以来</option>
             </select>
+            <div className="view-mode-switch" role="group" aria-label="视图切换">
+              <button type="button" aria-pressed={viewMode === 'cards'} title="卡片视图" onClick={() => setViewMode('cards')}>
+                <Icon name="list" />
+              </button>
+              <button type="button" aria-pressed={viewMode === 'matrix'} title="矩阵对比视图（类 Elicit/PaperQA）" onClick={() => setViewMode('matrix')}>
+                <Icon name="grid" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1176,7 +1185,66 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     </div>}
     {error && <p className="error" role="alert">{error}</p>}
 
-    {displayedResults.length > 0 ? <div className="search-results">
+    {displayedResults.length > 0 ? (
+      viewMode === 'matrix' ? (
+        <div className="search-matrix-wrap">
+          <table className="search-matrix-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>文献标题 / 出处</th>
+                <th>等级</th>
+                <th>年份</th>
+                <th>相关度</th>
+                <th>年均引</th>
+                <th>总被引</th>
+                <th>IF</th>
+                <th>授权</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayedResults.map((item, idx) => {
+                const localHit = matchExistingPaper(item, existingPapers) || collectedIds.get(item.id) || null;
+                const isOa = item.openAccess === true;
+                const accessUrl = item.url || (item.doi ? 'https://doi.org/' + item.doi : '');
+                const aiInfo = resultSort === 'ai' ? aiRankState?.map?.get(item.id) : null;
+                return (
+                  <tr key={item.id} id={'sr-' + encodeURIComponent(item.id)} data-highlighted={highlightedId === item.id || undefined}>
+                    <td className="tabular-val muted">{idx + 1}</td>
+                    <td className="matrix-title-cell">
+                      <button type="button" className="matrix-title-btn" onClick={() => { setViewMode('cards'); setExpanded(item.id); setHighlightedId(item.id); }}>
+                        {item.title}
+                      </button>
+                      <div className="matrix-sub muted">
+                        {item.venue || '—'}{aiInfo?.reason ? ` · AI ${aiInfo.score}：${aiInfo.reason}` : ''}
+                      </div>
+                    </td>
+                    <td>{item.venueTierLabel ? <span className="venue-tier-chip" data-tier={item.venueTier || 'authoritative'}>{item.venueTierLabel}</span> : <span className="muted">—</span>}</td>
+                    <td className="tabular-val">{item.year || '—'}</td>
+                    <td className="tabular-val">{Number.isFinite(item.relevanceScore) ? `${item.relevanceScore}%` : '—'}</td>
+                    <td className="tabular-val">{Number.isFinite(item.citationRate) ? item.citationRate : '—'}</td>
+                    <td className="tabular-val">{item.citationCount > 0 ? item.citationCount : '—'}</td>
+                    <td className="tabular-val">{Number.isFinite(item.impactFactor) ? item.impactFactor : '—'}</td>
+                    <td>
+                      <span className="source-chip" data-badge={isOa ? 'oa' : 'restricted'}>
+                        {isOa ? '开放' : '受限'}
+                      </span>
+                    </td>
+                    <td className="matrix-actions-cell">
+                      {accessUrl && <button type="button" className="quiet" onClick={() => void openInAcademicBrowser(accessUrl)}>{isOa ? '浏览' : '官网'}</button>}
+                      {localHit
+                        ? <button type="button" className="quiet" onClick={() => openPaper?.(localHit.id, localHit.status !== 'linked')}>研读</button>
+                        : <button type="button" className="quiet" disabled={Boolean(importing)} onClick={() => void collect(item)}>{isOa && item.pdfUrl ? '收 PDF' : '存链'}</button>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+      <div className="search-results">
       {displayedResults.map((item, idx) => {
         const localHit = matchExistingPaper(item, existingPapers) || collectedIds.get(item.id) || null;
         const aiActive = resultSort === 'ai' && aiRankState?.map?.has(item.id);
@@ -1193,7 +1261,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           onCopy={copyText}
           openLink={openLink} />;
       })}
-    </div> : results.length > 0 && (
+      </div>)
+    ) : results.length > 0 && (
       <div className="page-empty-state" role="status">
         <Icon name="filter" />
         <h2>当前筛选条件下没有匹配文献</h2>

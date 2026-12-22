@@ -122,6 +122,9 @@ export function BilingualReader({
   const [zoomFigure, setZoomFigure] = useState(null);
   const [savingPopover, setSavingPopover] = useState(false);
   const [popoverError, setPopoverError] = useState('');
+  const [transQuery, setTransQuery] = useState('');
+  const [showTransSearch, setShowTransSearch] = useState(false);
+  const optionsMenuRef = useRef(null);
   const alignTimer = useRef(null);
 
   const isReflow = readingView === 'reflow';
@@ -194,6 +197,16 @@ export function BilingualReader({
       left, top,
     });
   }
+
+  useEffect(() => {
+    function onDocPointerDown(event) {
+      if (optionsMenuRef.current?.open && !optionsMenuRef.current.contains(event.target)) {
+        optionsMenuRef.current.open = false;
+      }
+    }
+    window.addEventListener('pointerdown', onDocPointerDown);
+    return () => window.removeEventListener('pointerdown', onDocPointerDown);
+  }, []);
 
   useEffect(() => {
     if (!zoomFigure && !inlinePopover && !citePopover) return;
@@ -271,16 +284,17 @@ export function BilingualReader({
             : <h2>双语译文</h2>}
         </div>
         <div className="neo-trans-tools">
+          <button type="button" className="quiet" aria-pressed={showTransSearch} title="搜索已译中文内容"
+            onClick={() => setShowTransSearch(v => { if (v) setTransQuery(''); return !v; })}>
+            <Icon name="search" />
+          </button>
           <button type="button" className="neo-translate-cta" title="逐段翻译当前页" disabled={Boolean(progress) || !canTranslate}
             onClick={() => { clearPickedTranslation(); onTranslatePageBlocks(page); }}>译本页</button>
           {progress
             ? <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>
             : <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total}
                 onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>}
-          <details className="neo-trans-options"
-            onBlur={event => {
-              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-            }}
+          <details ref={optionsMenuRef} className="neo-trans-options"
             onKeyDown={event => {
               if (event.key === 'Escape' && event.currentTarget.open) {
                 event.stopPropagation();
@@ -312,13 +326,23 @@ export function BilingualReader({
                 </>
               )}
               <div className="desk-font-stepper" role="group" aria-label="译文字号">
-                <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 13}>A-</button>
-                <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 20}>A+</button>
+                <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 12}>A-</button>
+                <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 22}>A+</button>
               </div>
             </div>
           </details>
         </div>
       </header>
+
+      {showTransSearch && (
+        <div className="neo-trans-search-bar">
+          <Icon name="search" />
+          <input autoFocus value={transQuery} maxLength={80}
+            placeholder="在已译中文段落中检索关键词…"
+            onChange={e => setTransQuery(e.target.value)} />
+          {transQuery && <button type="button" className="quiet" onClick={() => setTransQuery('')}>清空</button>}
+        </div>
+      )}
 
       {progress && (
         <p role="status" className="active-thinking-bar neo-progress-bar" aria-live="polite">
@@ -348,11 +372,10 @@ export function BilingualReader({
             const blocks = blocksByPage?.[pNum] || [];
             const savedBlockMap = blockTranslations?.[pNum] || {};
             const legacyText = translationsMap?.[pNum] || '';
-            const legacyAligned = useMemo
-              ? alignLegacyTranslationToBlocks(legacyText, blocks)
-              : {};
+            const legacyAligned = alignLegacyTranslationToBlocks(legacyText, blocks);
             const pageMarks = annotations.filter(a => a.page === pNum && a.target === 'translation');
             const hasAnyTrans = Object.keys(savedBlockMap).length > 0 || Boolean(legacyText);
+            const normTransQ = transQuery.trim().toLowerCase();
 
             return (
               <section key={pNum} className="neo-page-block" data-page={pNum} data-current={pNum === page || undefined}>
@@ -384,7 +407,8 @@ export function BilingualReader({
 
                       const trText = savedBlockMap[block.id]?.text || legacyAligned[block.id] || '';
                       const isTranslatingThis = busyBlockId === block.id;
-                      const displayText = trText || (isReflow ? '' : '');
+                      const displayText = trText;
+                      if (normTransQ && !`${displayText} ${block.text || ''}`.toLowerCase().includes(normTransQ)) return null;
 
                       return (
                         <div key={block.id} className="neo-block neo-para-row"
@@ -444,10 +468,16 @@ export function BilingualReader({
                                   {copiedPara === `cp-${block.id}` ? '已复制' : '复制'}
                                 </button>
                                 <button type="button" className="quiet" title="存入读书笔记"
-                                  onClick={() => onAppendToNote(displayText, `nt-${block.id}`)}>
+                                  onClick={() => onAppendToNote(displayText, `nt-${block.id}`, pNum)}>
                                   {copiedPara === `nt-${block.id}` ? '已存入' : '存笔记'}
                                 </button>
                               </>
+                            )}
+                            {!displayText && block.text && (
+                              <button type="button" className="quiet" title="复制原文"
+                                onClick={() => onCopyParagraph(block.text, `cp-src-${block.id}`)}>
+                                {copiedPara === `cp-src-${block.id}` ? '已复制' : '复制原文'}
+                              </button>
                             )}
                           </div>
                         </div>
@@ -519,10 +549,10 @@ export function BilingualReader({
             void onDefineTerm(text);
           }}>术语</button>
           <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const text = selectionBubble.quote;
+            const { quote, page: p } = selectionBubble;
             setSelectionBubble(null);
             window.getSelection()?.removeAllRanges();
-            void onAppendToNote(text, 'trans-sel-' + Date.now());
+            void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
           }}>存笔记</button>
           {onAttach && (
             <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
