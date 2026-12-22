@@ -284,7 +284,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
                       <input value={cell} title={cell} aria-label={`第 ${cIdx + 1} 列标题`}
                         onChange={e => updateCell(0, cIdx, e.target.value)} />
                       {grid.rows[0].length > 2 && <button type="button" className="quiet grid-del-col" title="删除此列"
-                        aria-label={`删除第 ${cIdx + 1} 列`} onClick={() => removeCol(cIdx)}>×</button>}
+                        aria-label={`删除第 ${cIdx + 1} 列`} onClick={() => removeCol(cIdx)}><Icon name="close" /></button>}
                     </div>
                   </th>)}
                   <th className="grid-action-col" />
@@ -300,7 +300,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
                     </td>)}
                     <td className="grid-action-col">
                       <button type="button" className="quiet" title="删除此行" aria-label={`删除第 ${rIdx} 行`}
-                        disabled={grid.rows.length <= 2} onClick={() => removeRow(rIdx)}>×</button>
+                        disabled={grid.rows.length <= 2} onClick={() => removeRow(rIdx)}><Icon name="close" /></button>
                     </td>
                   </tr>;
                 })}

@@ -403,7 +403,7 @@ function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, 
           {visionReview.score != null ? `视觉 ${visionReview.score}/10` : visionReview.valid ? '视觉通过' : '待修订'}
           {visionReview.refined ? ` · 精修 ${visionReview.rounds} 轮` : ''}
         </span>}
-        <span className="superagent-chevron" aria-hidden="true">{open ? '▴' : '▾'}</span>
+        <span className="superagent-chevron" data-open={open || undefined} aria-hidden="true"><Icon name="chevronDown" /></span>
       </button>
       <div className="superagent-head-actions">
         {!visionDisabled && onToggleVisionRefine && (
@@ -920,9 +920,9 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     <option value="hybrid">本地表格出图</option>
                     <option value="agent">Agent 定制</option>
                   </select>}
-                  <button type="button" className="quiet filter-pill" aria-pressed={intakeOpen}
+                  <button type="button" className="quiet filter-pill icon-label" aria-pressed={intakeOpen}
                     onClick={() => setIntakeOpen(v => !v)}>
-                    {briefComplete ? '✓ 需求已设' : '需求问答'}
+                    {briefComplete ? <><Icon name="check" />需求已设</> : '需求问答'}
                   </button>
                 </div>
                 {outputHint && <p className="studio-route-hint">{outputHint}</p>}
@@ -1421,7 +1421,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
 
     {(error || notice) && <div className={error ? 'error studio-feedback studio-toast' : 'studio-feedback studio-toast success'} role={error ? 'alert' : 'status'}>
       <span>{error || notice}</span>
-      <button type="button" className="quiet studio-toast-close" aria-label="关闭提示" onClick={() => { setError(''); setNotice(''); }}>×</button>
+      <button type="button" className="quiet studio-toast-close" aria-label="关闭提示" onClick={() => { setError(''); setNotice(''); }}><Icon name="close" /></button>
     </div>}
   </section>;
 }

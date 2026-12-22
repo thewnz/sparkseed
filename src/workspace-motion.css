@@ -70,8 +70,29 @@
   }
 
   :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
-  .quick-capture-sheet {
+  .quick-capture-sheet, .studio-toast {
     animation: atelier-reveal 260ms var(--motion-orbit) both;
+  }
+
+  .domain-insight-body, .studio-intake-drawer {
+    animation: atelier-view-in 200ms var(--motion-orbit) both;
+  }
+
+  .desk-more-popover, .neo-trans-popover, .notes-template-popover {
+    transform-origin: top right;
+    animation: atelier-popover-in 180ms var(--motion-swift) both;
+  }
+
+  @keyframes atelier-popover-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .superagent-chevron svg[data-icon="chevronDown"] {
+    transition: transform 200ms var(--motion-orbit);
+  }
+  .superagent-chevron[data-open="true"] svg[data-icon="chevronDown"] {
+    transform: rotate(180deg);
   }
 
   @keyframes atelier-reveal {
@@ -179,13 +200,23 @@
   }
 }
 
+:is(.ob-tab-close, .domain-term-chip button, .grid-del-col, .grid-action-col button,
+  .studio-toast-close, .dashboard-search button, .desk-read-status,
+  .flow-assembly-steps button, .browser-nav-form button, .superagent-chevron) svg[data-icon] {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
   .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
   .agent-wb, .guide-page, .awb-msg, .awb-mcp-card,
   .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector,
   :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
-  .quick-capture-sheet,
+  .quick-capture-sheet, .studio-toast, .domain-insight-body, .studio-intake-drawer,
+  .desk-more-popover, .neo-trans-popover, .notes-template-popover,
   .launchpad-hero, .launchpad-pulse-strip, .launchpad-stage .capture,
   .launchpad-starters-grid > .starter-bento-card, .launchpad-recent-strip,
   .library-grid > .bento-idea-card,

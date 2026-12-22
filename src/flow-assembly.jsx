@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './icons.jsx';
 import { flowStyleQuestions } from '../desktop/flow-style-brief.mjs';
 import { flowReviewRules } from '../desktop/flow-review-rules.mjs';
 import { journalLayoutArchetypes, journalLayoutEvidence, layoutArchetypeBrief } from '../desktop/flow-layout-archetypes.mjs';
@@ -213,11 +214,11 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
         [2, '2. 逐块素材', Boolean(flow?.confirmed)],
         [3, '3. 整图排版', Boolean(flow?.confirmed && next === -1)],
       ].map(([num, label, unlocked]) =>
-        <button key={num} type="button" role="tab" className="quiet"
+        <button key={num} type="button" role="tab" className="quiet icon-label"
           aria-selected={activeStage === num}
           disabled={!unlocked}
           onClick={() => setViewStage(num)}>
-          {stage > num ? '✓ ' : ''}{label}
+          {stage > num ? <Icon name="check" /> : null}{label}
         </button>)}
     </div>
     <p className="flow-assembly-current" role="status">{activeStage === 1 ? '先描述研究流程并确认阶段与连线，再进入素材审核。' :

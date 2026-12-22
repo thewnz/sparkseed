@@ -175,7 +175,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
           <input type="search" value={query} maxLength={120} placeholder="搜索关联想法或查证问题…"
             aria-label="搜索研究任务" onChange={event => setQuery(event.target.value)} />
           {query && <button type="button" className="quiet" aria-label="清空任务搜索"
-            onClick={event => { event.currentTarget.previousElementSibling.focus(); setQuery(''); }}>×</button>}
+            onClick={event => { event.currentTarget.previousElementSibling.focus(); setQuery(''); }}><SharedIcon name="close" /></button>}
         </div>
         <span className="library-result-count" role="status">显示 {visible?.length ?? 0} / {counts.all} 项任务</span>
         {(filter !== 'all' || kindFilter !== 'all' || query.trim()) &&

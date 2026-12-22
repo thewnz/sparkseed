@@ -1076,10 +1076,12 @@
   font-size: max(12px, 0.78rem);
 }
 
-.flow-style-presets button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 44%, var(--edge));
-  background: var(--wash);
-  color: var(--accent);
+@media (hover: hover) {
+  .flow-style-presets button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--accent) 44%, var(--edge));
+    background: var(--wash);
+    color: var(--accent);
+  }
 }
 
 .flow-assembly-style > summary,

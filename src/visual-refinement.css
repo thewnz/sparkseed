@@ -1512,10 +1512,15 @@ select.studio-compact-select,
   display: none;
 }
 
-.notes-template-menu > summary:hover,
 .notes-template-menu[open] > summary {
   background: var(--glass-strong);
   border-color: color-mix(in srgb, var(--accent) 36%, var(--glass-edge));
+}
+@media (hover: hover) {
+  .notes-template-menu > summary:hover {
+    background: var(--glass-strong);
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--glass-edge));
+  }
 }
 
 .notes-template-popover {
@@ -1550,8 +1555,10 @@ select.studio-compact-select,
   text-align: left;
 }
 
-.notes-template-popover button:hover:not(:disabled) {
-  background: var(--wash);
+@media (hover: hover) {
+  .notes-template-popover button:hover:not(:disabled) {
+    background: var(--wash);
+  }
 }
 
 .notes-template-popover button strong {
@@ -1609,11 +1616,13 @@ select.studio-compact-select,
   transition: transform 0.2s var(--ease-spring), border-color 0.18s ease, box-shadow 0.2s var(--ease-spring);
 }
 
-.skill-empty-action:hover:not(:disabled) {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--glass-edge));
-  box-shadow: var(--glass-card-shadow);
-  background: var(--paper);
+@media (hover: hover) {
+  .skill-empty-action:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--glass-edge));
+    box-shadow: var(--glass-card-shadow);
+    background: var(--paper);
+  }
 }
 
 .skill-empty-action svg {

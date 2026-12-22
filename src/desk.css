@@ -851,10 +851,15 @@
   white-space: nowrap;
 }
 
-.neo-trans-options[open] summary,
-.neo-trans-options summary:hover {
+.neo-trans-options[open] summary {
   color: var(--accent);
   background: var(--wash);
+}
+@media (hover: hover) {
+  .neo-trans-options summary:hover {
+    color: var(--accent);
+    background: var(--wash);
+  }
 }
 
 .neo-trans-popover {

@@ -924,12 +924,12 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         </div>
 
         <form className="browser-nav-form" onSubmit={e => { e.preventDefault(); void openInAcademicBrowser(browserUrlInput); }}>
-          <button type="button" className="quiet" disabled={!browserState.canGoBack} title="后退"
-            onClick={() => void navBrowser('back')}>←</button>
-          <button type="button" className="quiet" disabled={!browserState.canGoForward} title="前进"
-            onClick={() => void navBrowser('forward')}>→</button>
-          <button type="button" className="quiet" disabled={!browserState.open} title="刷新"
-            onClick={() => void navBrowser('reload')}>↻</button>
+          <button type="button" className="quiet" disabled={!browserState.canGoBack} title="后退" aria-label="后退"
+            onClick={() => void navBrowser('back')}><Icon name="back" /></button>
+          <button type="button" className="quiet" disabled={!browserState.canGoForward} title="前进" aria-label="前进"
+            onClick={() => void navBrowser('forward')}><Icon name="forward" /></button>
+          <button type="button" className="quiet" disabled={!browserState.open} title="刷新" aria-label="刷新"
+            onClick={() => void navBrowser('reload')}><Icon name="refresh" /></button>
           <input value={browserUrlInput} placeholder="输入学术论文或期刊官网 URL（仅限 https:// 或 http://）"
             onChange={e => setBrowserUrlInput(e.target.value)} />
           <button type="submit" className="quiet">前往</button>
@@ -986,7 +986,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 {(domainPlan.coreTerms || []).map(term => (
                   <span className="domain-term-chip" key={term}>
                     <span>{term}</span>
-                    <button type="button" aria-label={`移除 ${term}`} onClick={() => removeCoreTerm(term)}>×</button>
+                    <button type="button" aria-label={`移除 ${term}`} onClick={() => removeCoreTerm(term)}><Icon name="close" /></button>
                   </span>
                 ))}
                 <form className="domain-term-add" onSubmit={addCoreTerm}>

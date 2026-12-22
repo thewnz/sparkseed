@@ -810,7 +810,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 <span className="ob-tab-title">{tabNote.title}</span>
               </button>
               <button type="button" className="ob-tab-close" aria-label={'关闭 ' + tabNote.title}
-                onClick={event => closeTab(tabId, event)}>×</button>
+                onClick={event => closeTab(tabId, event)}><Icon name="close" /></button>
             </div>;
           })}
         </div>

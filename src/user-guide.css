@@ -294,8 +294,10 @@
   background: var(--paper);
 }
 
-.guide-product-heading button:hover:not(:disabled) {
-  background: var(--hover);
+@media (hover: hover) {
+  .guide-product-heading button:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 
 .guide-product-heading button.primary {

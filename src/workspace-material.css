@@ -233,9 +233,11 @@
   font-size: 0.74rem;
 }
 
-.work-job-actions .record-remove:hover:not(:disabled) {
-  color: var(--error);
-  background: var(--error-bg);
+@media (hover: hover) {
+  .work-job-actions .record-remove:hover:not(:disabled) {
+    color: var(--error);
+    background: var(--error-bg);
+  }
 }
 
 .dialogue-side-dock .work-job {
@@ -257,8 +259,10 @@
   background: transparent;
 }
 
-.dialogue-side-dock .work-job .followup-option:hover:not(:disabled) {
-  background: var(--wash);
+@media (hover: hover) {
+  .dialogue-side-dock .work-job .followup-option:hover:not(:disabled) {
+    background: var(--wash);
+  }
 }
 
 .library-card-footer .library-card-actions {
@@ -536,9 +540,11 @@
   cursor: pointer;
 }
 
-.star-node:hover:not(:disabled) {
-  background: transparent;
-  border-color: transparent;
+@media (hover: hover) {
+  .star-node:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+  }
 }
 
 .star-radiance {

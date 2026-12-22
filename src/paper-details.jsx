@@ -741,7 +741,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               <span>阅读状态</span>
               <button type="button" className="quiet desk-read-status" data-status={readStatus}
                 onClick={() => void cycleReadStatus()}>
-                {(readStatusMeta[readStatus] || readStatusMeta.unread).label} ↻
+                {(readStatusMeta[readStatus] || readStatusMeta.unread).label} <Icon name="refresh" />
               </button>
             </div>
             <div className="desk-more-row">
