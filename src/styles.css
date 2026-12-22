@@ -858,7 +858,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--line);
-  background: var(--canvas);
+  background: color-mix(in srgb, var(--canvas) 58%, var(--paper) 42%);
   box-shadow: var(--glass-inner-ring);
 }
 
@@ -1148,9 +1148,14 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
    3. LAUNCHPAD & COMPOSER STUDIO BOX
    ============================================================================ */
 .launchpad-layout {
+  position: relative;
   min-height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  background-color: var(--paper);
+  background-image: var(--ambient-aura);
+  background-repeat: no-repeat;
+  background-size: 100% 420px;
 }
 
 .launchpad-layout[data-notebook="open"] {
@@ -1167,18 +1172,6 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   flex-direction: column;
   justify-content: center;
   gap: 0;
-}
-
-.launchpad-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 420px;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(ellipse at 40% 28%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 65%),
-    radial-gradient(ellipse at 66% 22%, color-mix(in srgb, var(--accent-2) 5%, transparent), transparent 64%);
 }
 
 .launchpad-stage > * { position: relative; z-index: 1; }
@@ -1780,16 +1773,17 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   justify-content: space-between;
   flex-wrap: nowrap;
   gap: 10px;
-  height: 54px;
-  min-height: 54px;
+  height: 52px;
+  min-height: 52px;
   padding: 0 clamp(14px, 2.5cqw, 24px);
   border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(130%);
 }
 
 .dialogue-side-dock .workbench-pane-header {
-  min-height: 54px;
-  height: 54px;
+  min-height: 52px;
+  height: 52px;
   padding: 0 14px;
   box-sizing: border-box;
 }
@@ -1888,8 +1882,8 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--canvas) 45%, var(--paper)) 0%, var(--paper) 140px);
-  padding: 22px clamp(16px, 3.5cqw, 32px) 24px;
+  background: transparent;
+  padding: 22px clamp(16px, 3.5cqw, 32px) 26px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -2340,10 +2334,15 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .chat-end {
   position: relative;
   flex: 0 0 auto;
-  padding: 10px clamp(16px, 3.5cqw, 32px) 12px;
-  border-top: 1px solid var(--line);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 90%, transparent), var(--paper));
-  box-shadow: 0 -10px 24px -18px color-mix(in srgb, var(--ink) 18%, transparent);
+  padding: 18px clamp(16px, 3.5cqw, 32px) 16px;
+  border-top: 0;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--paper) 88%, transparent) 28%, var(--paper) 100%);
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.chat-end > * {
+  pointer-events: auto;
 }
 
 .reply.studio-composer-box {

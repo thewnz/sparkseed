@@ -89,7 +89,13 @@ export function createAppControlTools(ctx) {
         const current = await ctx.getAppearance();
         const patch = {};
         for (const [k, v] of Object.entries(args || {})) {
-          if (ALLOWED_APPEARANCE_KEYS.has(k)) patch[k] = v;
+          if (!ALLOWED_APPEARANCE_KEYS.has(k)) continue;
+          if (k === 'fontSize') {
+            const num = Math.round(Number(v));
+            if (Number.isFinite(num) && num >= 13 && num <= 18) patch.fontSize = num;
+            continue;
+          }
+          patch[k] = v;
         }
         return {
           summary: '修改外观与排版设置',
@@ -100,7 +106,13 @@ export function createAppControlTools(ctx) {
       async execute(args) {
         const patch = {};
         for (const [k, v] of Object.entries(args || {})) {
-          if (ALLOWED_APPEARANCE_KEYS.has(k)) patch[k] = v;
+          if (!ALLOWED_APPEARANCE_KEYS.has(k)) continue;
+          if (k === 'fontSize') {
+            const num = Math.round(Number(v));
+            if (Number.isFinite(num) && num >= 13 && num <= 18) patch.fontSize = num;
+            continue;
+          }
+          patch[k] = v;
         }
         if (!Object.keys(patch).length) throw new Error('未提供有效的外观字段。');
         const next = await ctx.updateAppearance(patch);
@@ -177,9 +189,10 @@ export function createAppControlTools(ctx) {
       async preview(args) {
         const list = await ctx.listSkills();
         const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        if (!target) throw new Error('找不到技能：' + args?.id);
         return {
-          summary: `${args?.enabled ? '启用' : '停用'}技能：${target?.name || args?.id}`,
-          before: { enabled: Boolean(target?.enabled) },
+          summary: `${args?.enabled ? '启用' : '停用'}技能：${target.name}`,
+          before: { enabled: Boolean(target.enabled) },
           after: { enabled: Boolean(args?.enabled) },
         };
       },
@@ -203,9 +216,10 @@ export function createAppControlTools(ctx) {
       async preview(args) {
         const list = await ctx.listMcpServers();
         const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        if (!target) throw new Error('找不到 MCP 服务：' + args?.id);
         return {
-          summary: `${args?.enabled ? '启用' : '停用'} MCP 服务：${target?.name || args?.id}`,
-          before: { enabled: Boolean(target?.enabled) },
+          summary: `${args?.enabled ? '启用' : '停用'} MCP 服务：${target.name}`,
+          before: { enabled: Boolean(target.enabled) },
           after: { enabled: Boolean(args?.enabled) },
         };
       },

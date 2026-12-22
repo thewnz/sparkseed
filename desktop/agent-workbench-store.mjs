@@ -116,10 +116,12 @@ export function createAgentWorkbenchStore(db) {
     appendMessage(sessionId, { role, content, steps = [], status = 'done' }) {
       const now = new Date().toISOString();
       const id = randomUUID();
+      const rawSteps = JSON.stringify(steps || []);
+      const safeSteps = rawSteps.length > 260_000 ? '[]' : rawSteps;
       db.prepare('INSERT INTO agent_messages (id, session_id, role, content, steps_json, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(id, sessionId, role === 'assistant' ? 'assistant' : 'user', String(content ?? ''), JSON.stringify(steps || []), status, now);
+        .run(id, sessionId, role === 'assistant' ? 'assistant' : 'user', String(content ?? '').slice(0, 100_000), safeSteps, status, now);
       db.prepare('UPDATE agent_sessions SET updated = ? WHERE id = ?').run(now, sessionId);
-      return { id, sessionId, role: role === 'assistant' ? 'assistant' : 'user', content: String(content ?? ''), steps, status, created: now };
+      return { id, sessionId, role: role === 'assistant' ? 'assistant' : 'user', content: String(content ?? '').slice(0, 100_000), steps: safeSteps === '[]' ? [] : steps, status, created: now };
     },
     listMcpServers({ includeSecrets = false } = {}) {
       const rows = db.prepare('SELECT * FROM mcp_servers ORDER BY created DESC, rowid DESC').all().map(decodeMcp);
@@ -130,7 +132,10 @@ export function createAgentWorkbenchStore(db) {
       const now = new Date().toISOString();
       const existing = input?.id ? db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(input.id) : null;
       const id = existing?.id || randomUUID();
-      const secret = input?.clearToken ? '' : (sealedSecret !== undefined ? sealedSecret : (existing?.secret || ''));
+      const urlChanged = Boolean(existing && input.transport === 'http' && existing.url !== (input.url || ''));
+      const secret = input?.clearToken
+        ? ''
+        : (sealedSecret !== undefined ? sealedSecret : (urlChanged ? '' : (existing?.secret || '')));
       if (existing) {
         db.prepare(`UPDATE mcp_servers SET name=?, transport=?, command=?, args_json=?, env_json=?, url=?, secret=?, enabled=?, updated=? WHERE id=?`)
           .run(input.name, input.transport, input.command || '', JSON.stringify(input.args || []), JSON.stringify(input.env || {}), input.url || '', secret, input.enabled ? 1 : 0, now, id);

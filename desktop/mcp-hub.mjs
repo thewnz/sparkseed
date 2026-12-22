@@ -64,8 +64,10 @@ export function validateMcpServerInput(input) {
 
 export function createMcpHub({ listServers, unsealToken }) {
   const active = new Map(); // id -> { client, transport, tools, updatedAt }
+  const connecting = new Map(); // id -> Promise<entry> (prevents duplicate concurrent spawns)
 
   async function disconnect(id) {
+    connecting.delete(id);
     const entry = active.get(id);
     active.delete(id);
     if (!entry) return;
@@ -75,48 +77,64 @@ export function createMcpHub({ listServers, unsealToken }) {
 
   async function connect(server) {
     if (active.has(server.id)) return active.get(server.id);
-    let transport;
-    let stderrTail = '';
-    if (server.transport === 'http') {
-      const token = server.secret ? unsealToken(server.secret) : '';
-      const opts = token ? { requestInit: { headers: { Authorization: 'Bearer ' + token } } } : undefined;
-      transport = new StreamableHTTPClientTransport(new URL(server.url), opts);
-    } else {
-      transport = new StdioClientTransport({
-        command: server.command,
-        args: Array.isArray(server.args) ? server.args : [],
-        env: { ...process.env, ...(server.env || {}) },
-        stderr: 'pipe',
+    if (connecting.has(server.id)) return connecting.get(server.id);
+    const pending = (async () => {
+      let transport;
+      let stderrTail = '';
+      if (server.transport === 'http') {
+        const token = server.secret ? unsealToken(server.secret) : '';
+        const opts = token ? { requestInit: { headers: { Authorization: 'Bearer ' + token } } } : undefined;
+        transport = new StreamableHTTPClientTransport(new URL(server.url), opts);
+      } else {
+        transport = new StdioClientTransport({
+          command: server.command,
+          args: Array.isArray(server.args) ? server.args : [],
+          env: { ...process.env, ...(server.env || {}) },
+          stderr: 'pipe',
+        });
+        try {
+          transport.stderr?.on?.('data', chunk => {
+            stderrTail = (stderrTail + String(chunk ?? '')).slice(-360);
+          });
+        } catch {}
+      }
+      const client = new Client({ name: 'sparkseed-work', version: '0.5.0' }, { capabilities: {} });
+      let timer;
+      const connectPromise = client.connect(transport);
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('连接 MCP 超时（15s）')), 15_000);
       });
       try {
-        transport.stderr?.on?.('data', chunk => {
-          stderrTail = (stderrTail + String(chunk ?? '')).slice(-360);
-        });
-      } catch {}
-    }
-    const client = new Client({ name: 'sparkseed-work', version: '0.5.0' }, { capabilities: {} });
-    const connectPromise = client.connect(transport);
-    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('连接 MCP 超时（15s）')), 15_000));
-    try {
-      await Promise.race([connectPromise, timeout]);
-      const listed = await client.listTools();
-      const tools = (listed?.tools || []).map(t => ({
-        name: t.name,
-        description: t.description || '',
-        inputSchema: t.inputSchema || { type: 'object', properties: {} },
-      }));
-      const entry = { client, transport, tools, updatedAt: new Date().toISOString() };
-      active.set(server.id, entry);
-      return entry;
-    } catch (error) {
-      try { await client.close(); } catch {}
-      try { await transport.close(); } catch {}
-      const detail = stderrTail.trim();
-      if (detail) {
-        throw new Error(`${error?.message || String(error)} | stderr: ${detail.slice(-240)}`);
+        await Promise.race([connectPromise, timeout]);
+        const listed = await client.listTools();
+        const tools = (listed?.tools || []).map(t => ({
+          name: t.name,
+          description: t.description || '',
+          inputSchema: t.inputSchema || { type: 'object', properties: {} },
+        }));
+        const entry = { client, transport, tools, updatedAt: new Date().toISOString() };
+        if (connecting.get(server.id) !== pending) {
+          try { await client.close(); } catch {}
+          try { await transport.close(); } catch {}
+          throw new Error('MCP 连接已取消。');
+        }
+        active.set(server.id, entry);
+        return entry;
+      } catch (error) {
+        try { await client.close(); } catch {}
+        try { await transport.close(); } catch {}
+        const detail = stderrTail.trim();
+        if (detail) {
+          throw new Error(`${error?.message || String(error)} | stderr: ${detail.slice(-240)}`);
+        }
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        if (connecting.get(server.id) === pending) connecting.delete(server.id);
       }
-      throw error;
-    }
+    })();
+    connecting.set(server.id, pending);
+    return pending;
   }
 
   async function diagnose(id) {

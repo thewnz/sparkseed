@@ -59,10 +59,11 @@ function runPowerShell(script, signal) {
   if (process.platform !== 'win32') {
     return Promise.reject(new Error('当前电脑操控适配器仅支持 Windows 桌面。'));
   }
+  const utf8Script = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; ${script}`;
   return new Promise((resolvePromise, rejectPromise) => {
     const child = execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-STA', '-Command', script],
+      ['-NoProfile', '-NonInteractive', '-STA', '-Command', utf8Script],
       { timeout: 15_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true },
       (error, stdout, stderr) => {
         if (signal?.aborted) return rejectPromise(new Error('桌面操控已中断。'));
@@ -149,7 +150,7 @@ export function createComputerTools({ isEnabled, captureScreen, openExternal } =
         if (!kw) throw new Error('请提供窗口标题关键词。');
         const safeKw = escapePsSingle(kw);
         const out = await runPowerShell(
-          `$ws = New-Object -ComObject WScript.Shell; $p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${safeKw}*' } | Select-Object -First 1; if (-not $p) { throw '未找到匹配窗口' }; $ok = $ws.AppActivate($p.Id); if ($ok) { '已前置：' + $p.MainWindowTitle } else { '未能前置：' + $p.MainWindowTitle }`,
+          `$ws = New-Object -ComObject WScript.Shell; $pat = [System.Management.Automation.WildcardPattern]::Escape('${safeKw}'); $p = Get-Process | Where-Object { $_.MainWindowTitle -like "*$pat*" } | Select-Object -First 1; if (-not $p) { throw '未找到匹配窗口' }; $ok = $ws.AppActivate($p.Id); if ($ok) { '已前置：' + $p.MainWindowTitle } else { '未能前置：' + $p.MainWindowTitle }`,
           signal
         );
         return out || `已尝试前置：${kw}`;
@@ -207,7 +208,9 @@ ${clickCalls};
       },
       async execute(args, { signal } = {}) {
         assertEnabled(isEnabled);
-        const d = Math.max(-2400, Math.min(2400, Math.round(Number(args?.delta) || 0)));
+        const raw = Number(args?.delta);
+        if (!Number.isFinite(raw)) throw new Error('滚动量必须是合法数字。');
+        const d = Math.max(-2400, Math.min(2400, Math.round(raw)));
         const script = `
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int dwFlags, int dx, int dy, int dwData, int dwExtraInfo);' -Name WinWheel -Namespace Win32;
 [WinWheel]::mouse_event(0x0800, 0, 0, ${d}, 0);
@@ -232,7 +235,7 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void 
         const text = String(args?.text ?? '');
         if (!text) throw new Error('输入内容不能为空。');
         const safe = escapePsSingle(text.slice(0, 4000));
-        const script = `Add-Type -AssemblyName System.Windows.Forms; Set-Clipboard -Value '${safe}'; Start-Sleep -Milliseconds 60; [System.Windows.Forms.SendKeys]::SendWait('^v'); '已输入 ' + '${safe}'.Length + ' 字符'`;
+        const script = `Add-Type -AssemblyName System.Windows.Forms; $prev = $null; try { if (Test-Path -LiteralPath Env:TEMP) { $prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue } } catch {}; Set-Clipboard -Value '${safe}'; Start-Sleep -Milliseconds 60; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep -Milliseconds 120; if ($null -ne $prev) { try { Set-Clipboard -Value $prev } catch {} }; '已输入 ' + '${safe}'.Length + ' 字符'`;
         return await runPowerShell(script, signal);
       },
     },

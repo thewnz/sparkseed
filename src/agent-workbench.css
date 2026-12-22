@@ -1,11 +1,15 @@
 /* Unified Agent Workbench (对话 | 工作) — Luminous Atelier v3.0 Polished */
 
 .agent-wb {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--canvas);
+  background-color: var(--paper);
+  background-image: var(--ambient-aura);
+  background-repeat: no-repeat;
+  background-size: 100% 420px;
   color: var(--ink);
   overflow: hidden;
 }
@@ -16,12 +20,13 @@
   align-items: center;
   gap: 12px;
   height: 52px;
-  padding: 0 16px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--paper) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+  backdrop-filter: blur(18px) saturate(130%);
   box-shadow: var(--card-rim);
   flex-shrink: 0;
+  z-index: 4;
 }
 
 .awb-bar-left,
@@ -189,11 +194,11 @@
   display: flex;
   flex-direction: column;
   gap: 13px;
-  padding: 12px;
+  padding: 13px 12px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: color-mix(in srgb, var(--sidebar) 62%, var(--paper) 38%);
+  background: color-mix(in srgb, var(--canvas) 58%, var(--paper) 42%);
   border-right: 1px solid var(--line);
 }
 
@@ -492,11 +497,12 @@
 }
 
 .awb-stream-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--canvas);
+  background: transparent;
 }
 
 .awb-stream-scroll {
@@ -504,10 +510,10 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 20px 14px;
+  padding: 18px 24px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 /* Refined compact status bar instead of wrapped giant pill */
@@ -692,23 +698,25 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 13px 16px;
+  padding: 14px 16px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: var(--paper);
-  box-shadow: var(--shadow-xs);
+  background: color-mix(in srgb, var(--surface-subtle) 58%, var(--paper) 42%);
+  box-shadow: var(--card-rim), var(--shadow-xs);
   animation: awbFadeIn 190ms ease;
 }
 
 .awb-msg-user {
   align-self: flex-end;
   max-width: 82%;
-  background: var(--wash);
-  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: color-mix(in srgb, var(--wash) 82%, var(--paper));
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
 }
 
 .awb-msg-assistant {
   align-self: stretch;
+  background: color-mix(in srgb, var(--paper) 92%, var(--surface-subtle));
+  border-color: var(--line);
 }
 
 .awb-msg-head {
@@ -1062,9 +1070,15 @@
 }
 
 .awb-composer-wrap {
-  padding: 10px 20px 14px;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--paper) 74%, var(--canvas) 26%);
+  position: relative;
+  padding: 18px 24px 16px;
+  border-top: 0;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--paper) 88%, transparent) 28%, var(--paper) 100%);
+  pointer-events: none;
+}
+
+.awb-composer-wrap > * {
+  pointer-events: auto;
 }
 
 .awb-composer {
@@ -1073,11 +1087,11 @@
   gap: 8px;
   max-width: 820px;
   margin: 0 auto;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
+  padding: 11px 14px 10px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--edge);
-  background: var(--paper);
-  box-shadow: var(--shadow-sm);
+  background: var(--surface-elevated);
+  box-shadow: var(--card-rim), var(--shadow-md);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 

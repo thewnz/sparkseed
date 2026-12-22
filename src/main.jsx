@@ -713,7 +713,7 @@ function IdeaConversation({
                   seq: Date.now(),
                 })}>
                 <Icon name="agent" />
-                <span>转交 Agent</span>
+                <span>Agent</span>
               </button>
             )}
           </div>

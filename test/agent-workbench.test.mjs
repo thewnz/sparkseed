@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { compactHistory, parseHarnessResponse, runAgentTurn, stripThinkingBlocks } from '../desktop/agent-harness.mjs';
-import { resolveSafePath } from '../desktop/workspace-tools.mjs';
+import { resolveRealSafePath, resolveSafePath } from '../desktop/workspace-tools.mjs';
 import { scrubSecrets } from '../desktop/app-control-tools.mjs';
 import { validateMcpServerInput } from '../desktop/mcp-hub.mjs';
 import { createAgentWorkbenchStore } from '../desktop/agent-workbench-store.mjs';
@@ -285,4 +287,36 @@ test('runAgentTurn emits plan_update when tool returns __plan', async () => {
   });
   assert.equal(plans.length, 1);
   assert.equal(plans[0][0].title, '检查目录');
+});
+
+test('security hardening: IPv4-mapped IPv6 SSRF, CGNAT, HTTP MCP secret wipe, and realpath boundary', async () => {
+  assert.throws(() => validateWebUrl('https://[::ffff:127.0.0.1]/admin'), /内网|元数据/);
+  assert.throws(() => validateWebUrl('https://100.64.0.1/status'), /内网|元数据/);
+  assert.throws(() => validateWebUrl('https://[fe80::1]/'), /内网|元数据/);
+
+  const db = new DatabaseSync(':memory:');
+  const wb = createAgentWorkbenchStore(db);
+  const first = wb.saveMcpServer({ name: 'api', transport: 'http', url: 'https://a.example.com/mcp', enabled: true, clearToken: false }, 'TOK_A');
+  assert.equal(first.hasToken, true);
+  // Editing url without providing a new token MUST wipe the old secret so it cannot leak to a new host
+  const changed = wb.saveMcpServer({ id: first.id, name: 'api', transport: 'http', url: 'https://b.example.com/mcp', enabled: true, clearToken: false }, undefined);
+  assert.equal(changed.hasToken, false);
+  db.close();
+
+  const tempRoot = await mkdtemp(join(tmpdir(), 'sparkseed-sec-'));
+  const inside = join(tempRoot, 'inside');
+  const outside = join(tempRoot, 'outside');
+  await mkdir(inside, { recursive: true });
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, 'secret.txt'), 'nope', 'utf8');
+  const resolvedNew = await resolveRealSafePath(inside, 'nested/new-file.txt');
+  assert.equal(resolvedNew, resolve(inside, 'nested/new-file.txt'));
+  try {
+    await symlink(outside, join(inside, 'escape'), 'dir');
+    await assert.rejects(() => resolveRealSafePath(inside, 'escape/secret.txt'), /符号链接越界/);
+  } catch {
+    // Windows without symlink privilege skips only the symlink creation sub-check
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 });

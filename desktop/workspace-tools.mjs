@@ -1,9 +1,9 @@
 // Adapted from badlogic/pi-mono (pi-coding-agent minimal toolset, MIT).
 // Confines all file operations strictly inside the user-selected workspace root.
 
-import { exec } from 'node:child_process';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { exec, execFile } from 'node:child_process';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 
 const MAX_READ_BYTES = 200_000;
 const MAX_CMD_OUTPUT = 24_000;
@@ -16,6 +16,7 @@ async function walkFiles(dir, rootDir, out = [], maxFiles = 500) {
   for (const entry of entries) {
     if (out.length >= maxFiles) break;
     if (SKIP_DIRS.has(entry.name)) continue;
+    if (entry.isSymbolicLink()) continue;
     const full = resolve(dir, entry.name);
     if (entry.isDirectory()) {
       await walkFiles(full, rootDir, out, maxFiles);
@@ -32,12 +33,50 @@ export function resolveSafePath(rootDir, target) {
   }
   const base = resolve(rootDir);
   const raw = typeof target === 'string' && target.trim() ? target.trim() : '.';
+  if (raw.includes('\0')) {
+    throw new Error('安全限制：路径包含非法字符。');
+  }
   const full = isAbsolute(raw) ? resolve(raw) : resolve(base, raw);
   const rel = relative(base, full);
   if (rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error(`安全限制：禁止访问工作目录以外的路径（${raw}）。`);
   }
   return full;
+}
+
+/** Resolve symlinks on existing paths (or nearest existing ancestor) to stop symlink escapes. */
+export async function resolveRealSafePath(rootDir, target) {
+  const full = resolveSafePath(rootDir, target);
+  const realBase = await realpath(resolve(rootDir));
+  let probe = full;
+  const suffix = [];
+  while (true) {
+    try {
+      const realProbe = await realpath(probe);
+      const rel = relative(realBase, realProbe);
+      if (rel.startsWith('..') || isAbsolute(rel)) {
+        throw new Error(`安全限制：检测到符号链接越界访问（${target}）。`);
+      }
+      return resolve(realProbe, ...suffix);
+    } catch (error) {
+      if (error?.message?.includes('符号链接越界')) throw error;
+      const parent = dirname(probe);
+      if (parent === probe) throw error;
+      suffix.unshift(relative(parent, probe));
+      probe = parent;
+    }
+  }
+}
+
+function killProcessTree(child) {
+  if (!child || !child.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      return;
+    } catch {}
+  }
+  try { child.kill(); } catch {}
 }
 
 export function createWorkspaceTools(getCwd) {
@@ -51,7 +90,7 @@ export function createWorkspaceTools(getCwd) {
         properties: { path: { type: 'string', description: '相对路径，默认为 .' } },
       },
       async execute(args) {
-        const dir = resolveSafePath(getCwd(), args?.path || '.');
+        const dir = await resolveRealSafePath(getCwd(), args?.path || '.');
         const entries = await readdir(dir, { withFileTypes: true });
         return entries
           .filter(entry => entry.name !== 'node_modules' && entry.name !== '.git')
@@ -69,7 +108,7 @@ export function createWorkspaceTools(getCwd) {
         required: ['path'],
       },
       async execute(args) {
-        const full = resolveSafePath(getCwd(), args?.path);
+        const full = await resolveRealSafePath(getCwd(), args?.path);
         const info = await stat(full);
         if (info.isDirectory()) throw new Error('目标是目录，请使用 list_dir。');
         const text = await readFile(full, 'utf8');
@@ -101,7 +140,7 @@ export function createWorkspaceTools(getCwd) {
         };
       },
       async execute(args) {
-        const full = resolveSafePath(getCwd(), args?.path);
+        const full = await resolveRealSafePath(getCwd(), args?.path);
         await mkdir(resolve(full, '..'), { recursive: true });
         await writeFile(full, String(args?.content ?? ''), 'utf8');
         return `已写入 ${args?.path}（${String(args?.content ?? '').length} 字符）`;
@@ -128,7 +167,7 @@ export function createWorkspaceTools(getCwd) {
         };
       },
       async execute(args) {
-        const full = resolveSafePath(getCwd(), args?.path);
+        const full = await resolveRealSafePath(getCwd(), args?.path);
         const content = await readFile(full, 'utf8');
         const target = String(args?.target ?? '');
         if (!target || !content.includes(target)) {
@@ -177,7 +216,7 @@ export function createWorkspaceTools(getCwd) {
             }
           });
           if (signal) {
-            const onAbort = () => { try { child.kill(); } catch {} };
+            const onAbort = () => killProcessTree(child);
             signal.addEventListener('abort', onAbort, { once: true });
           }
         });

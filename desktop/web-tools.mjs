@@ -4,13 +4,37 @@
 
 const MAX_FETCH_BYTES = 512_000;
 const MAX_RETURN_CHARS = 20_000;
+const MAX_REDIRECTS = 5;
+
+function isPrivateIpv4(ip) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
 
 function isPrivateHost(hostname) {
-  const h = String(hostname || '').toLowerCase();
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return true;
-  if (['169.254.169.254', 'metadata.google.internal'].includes(h)) return true;
-  if (/^10\./.test(h) || /^192\.168\./.test(h)) return true;
-  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+  if (['169.254.169.254', 'metadata.google.internal', '::', '0.0.0.0'].includes(h)) return true;
+  if (h.startsWith('::ffff:')) {
+    const rest = h.slice(7);
+    if (isPrivateIpv4(rest)) return true;
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+    if (hex) {
+      const hi = parseInt(hex[1], 16);
+      const lo = parseInt(hex[2], 16);
+      return isPrivateIpv4(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`);
+    }
+    return true;
+  }
+  if (/^(fc|fd|fe80)/i.test(h)) return true;
+  if (isPrivateIpv4(h)) return true;
   return false;
 }
 
@@ -60,15 +84,30 @@ export function createWebTools() {
         required: ['url'],
       },
       async execute(args, { signal } = {}) {
-        const url = validateWebUrl(args?.url);
+        let currentUrl = validateWebUrl(args?.url);
         const timeoutSignal = AbortSignal.timeout(12_000);
         const sig = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-        const res = await fetch(url.href, {
-          signal: sig,
-          headers: { 'User-Agent': 'Sparkseed-Work-Agent/0.5' },
-        });
+        let res;
+        for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+          res = await fetch(currentUrl.href, {
+            signal: sig,
+            redirect: 'manual',
+            headers: { 'User-Agent': 'Sparkseed-Work-Agent/0.5' },
+          });
+          if (res.status >= 300 && res.status < 400) {
+            const loc = res.headers.get('location');
+            if (!loc) throw new Error(`网页重定向缺少目标地址（HTTP ${res.status}）`);
+            if (hop === MAX_REDIRECTS) throw new Error('网页重定向次数过多，已停止。');
+            currentUrl = validateWebUrl(new URL(loc, currentUrl).href);
+            continue;
+          }
+          break;
+        }
         if (!res.ok) throw new Error(`网页请求失败：HTTP ${res.status}`);
         const contentType = res.headers.get('content-type') || '';
+        if (/^(image|video|audio)\/|application\/(octet-stream|pdf|zip)/i.test(contentType)) {
+          throw new Error(`不支持读取二进制内容（${contentType}）。`);
+        }
         const raw = (await res.text()).slice(0, MAX_FETCH_BYTES);
         const text = /html/i.test(contentType) ? htmlToReadableText(raw) : raw.trim();
         return text.length > MAX_RETURN_CHARS
