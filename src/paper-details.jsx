@@ -13,7 +13,7 @@ import './reader.css';
 import './desk.css';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const colors = { highlight: '#e6b93d', underline: '#5a96d6', note: '#4ea87b', question: '#a57bc9', bookmark: '#c4962c' };
 const deckTabs = [
   ['triage', '速读', 'history'],
@@ -969,7 +969,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onSaveAnnotation={saveAnnotation}
               onRemoveAnnotation={removeAnnotation}
               onOpenAnnotation={openAnnotation}
-              onDefineTerm={text => void defineTerm(text)}
+              onDefineTerm={(text, targetPage) => void defineTerm(text, targetPage)}
               onCopyParagraph={(text, key) => void copyParagraph(text, key)}
               copiedPara={copiedPara}
               onAppendToNote={(text, key, targetPage) => void appendToPaperNote(text, key, targetPage)}

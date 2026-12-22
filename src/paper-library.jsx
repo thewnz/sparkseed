@@ -13,7 +13,7 @@ const api = window.recorder;
 const labels = { queued: '待解析', running: '提取中', ready: '已解析', empty: '无文字层', failed: '解析失败', linked: '仅题录' };
 const readLabels = { unread: '未读', reading: '在读', done: '已读' };
 const nextReadState = { unread: 'reading', reading: 'done', done: 'unread' };
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 function escapeBibtex(value) {
   return String(value ?? '')

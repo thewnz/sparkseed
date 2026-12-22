@@ -60,7 +60,7 @@ function recentIdeaDate(row) {
 }
 
 const blank = { body: '', excerpt: '', paper: '', page: '' };
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 const chooseOpening = (openings, avoid = '') => {
   if (!openings.length) return '';

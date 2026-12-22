@@ -321,7 +321,7 @@ export function UserGuide({ onNavigate }) {
       </nav>
       <div className="guide-view">
         {topic.steps.length > 1 && <nav className="guide-lessons" aria-label={topic.title + '的演示'}>
-          {topic.steps.map((lesson, lessonIndex) => <button key={lesson.scene} type="button" className="quiet"
+          {topic.steps.map((lesson, lessonIndex) => <button key={lesson.title + ':' + lessonIndex} type="button" className="quiet"
             aria-current={index === lessonIndex ? 'step' : undefined} onClick={() => setIndex(lessonIndex)}>{lesson.title}</button>)}
         </nav>}
         <div className="guide-copy" key={page} aria-live="polite">

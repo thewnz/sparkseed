@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = {
   github: { icon: 'repository', description: '查找公开仓库与参考实现', browser: '在 GitHub 搜索' },
   scholar: { icon: 'book', description: 'Crossref、arXiv 和 Europe PMC', browser: '在 Google Scholar 搜索' },

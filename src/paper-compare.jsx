@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, onSearch, onImport }) {
   const [localSelected, setLocalSelected] = useState([]);
@@ -16,6 +16,12 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const [savedNote, setSavedNote] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const version = useRef(0);
+  const copiedTimer = useRef(null);
+  const savedTimer = useRef(null);
+  useEffect(() => () => {
+    clearTimeout(copiedTimer.current);
+    clearTimeout(savedTimer.current);
+  }, []);
 
   const paperIdSet = useMemo(() => new Set(papers.map(p => p.id)), [papers]);
   useEffect(() => {
@@ -91,7 +97,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1600);
     } catch { /* ignore */ }
   }
 
@@ -110,7 +117,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     try {
       await api.saveNote({ title, html, text, tags: ['文献对比'] });
       setSavedNote(true);
-      setTimeout(() => setSavedNote(false), 2000);
+      clearTimeout(savedTimer.current);
+      savedTimer.current = setTimeout(() => setSavedNote(false), 2000);
     } catch (reason) { setError(errorText(reason)); }
     finally { setSavingNote(false); }
   }
@@ -216,7 +224,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
               </tbody>
             </table>
             {result.notice && <p className="muted compare-notice">{result.notice}</p>}
-            {result.updated && result.generated && <p className="compare-stamp">
+            {result.updated && result.generated && Number.isFinite(Date.parse(result.updated)) && <p className="compare-stamp">
               {result.model ? '由 ' + result.model + ' 生成 · ' : ''}
               {new Date(result.updated).toLocaleString('zh-CN')}
             </p>}

@@ -9,7 +9,7 @@ const filters = [
   ['question', '问题'],
   ['bookmark', '书签'],
 ];
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 export function PaperAnnotations({
   annotations,
@@ -32,9 +32,15 @@ export function PaperAnnotations({
   const [busy, setBusy] = useState('');
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
   const confirmTimer = useRef(null);
+  const copiedIdTimer = useRef(null);
+  const copiedAllTimer = useRef(null);
   const editing = annotations.find(annotation => annotation.id === editingId);
 
-  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(confirmTimer.current);
+    clearTimeout(copiedIdTimer.current);
+    clearTimeout(copiedAllTimer.current);
+  }, []);
 
   useEffect(() => {
     if (editing) setDraft(editing.note || '');
@@ -88,7 +94,8 @@ export function PaperAnnotations({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(annotation.id);
-      setTimeout(() => setCopiedId(''), 1400);
+      clearTimeout(copiedIdTimer.current);
+      copiedIdTimer.current = setTimeout(() => setCopiedId(''), 1400);
     } catch { /* ignore */ }
   }
 
@@ -103,7 +110,8 @@ export function PaperAnnotations({
     try {
       await navigator.clipboard.writeText(lines.join('\n\n'));
       setCopiedAll(true);
-      setTimeout(() => setCopiedAll(false), 1600);
+      clearTimeout(copiedAllTimer.current);
+      copiedAllTimer.current = setTimeout(() => setCopiedAll(false), 1600);
     } catch { /* ignore */ }
   }
 
@@ -151,13 +159,13 @@ export function PaperAnnotations({
               onClick={() => void copyQuote(annotation)}>
               <Icon name={copiedId === annotation.id ? 'check' : 'copy'} />
             </button>}
-            <button type="button" title="编辑批注" onClick={() => setEditingId(annotation.id)}>
+            <button type="button" title="编辑批注" onClick={() => { setConfirmRemoveId(''); setEditingId(annotation.id); }}>
               <Icon name="compose" />
             </button>
             <button type="button" className={confirmRemoveId === annotation.id ? 'quiet error' : undefined}
               title={confirmRemoveId === annotation.id ? '再次点击确认删除批注' : '删除'}
               aria-label={confirmRemoveId === annotation.id ? '确认删除批注' : '删除批注'}
-              disabled={busy === annotation.id} onClick={() => void remove(annotation)}>
+              disabled={Boolean(busy)} onClick={() => void remove(annotation)}>
               {confirmRemoveId === annotation.id ? '删?' : <Icon name="trash" />}
             </button>
           </span>
@@ -181,12 +189,12 @@ export function PaperAnnotations({
                 }} />
               <div className="inline-actions">
                 <button className="primary" disabled={busy === annotation.id}>{busy === annotation.id ? '正在保存…' : '保存'}</button>
-                <button type="button" className="quiet" onClick={() => setEditingId('')}>取消</button>
+                <button type="button" className="quiet" disabled={busy === annotation.id} onClick={() => setEditingId('')}>取消</button>
               </div>
             </form>
           : annotation.note
             ? <p className="annotation-note" onClick={() => onGo(annotation.page, annotation.id)}>{annotation.note}</p>
-            : <button type="button" className="annotation-add-note" onClick={() => setEditingId(annotation.id)}>
+            : <button type="button" className="annotation-add-note" onClick={() => { setConfirmRemoveId(''); setEditingId(annotation.id); }}>
                 + {annotation.kind === 'question' ? '补充具体疑问' : '添加阅读批注'}
               </button>}
       </article>)}

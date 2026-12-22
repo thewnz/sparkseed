@@ -122,12 +122,19 @@ export function BilingualReader({
   const [citePopover, setCitePopover] = useState(null);
   const [zoomFigure, setZoomFigure] = useState(null);
   const [savingPopover, setSavingPopover] = useState(false);
+  const [deletingPopover, setDeletingPopover] = useState(false);
   const [confirmPopoverDel, setConfirmPopoverDel] = useState(false);
   const [popoverError, setPopoverError] = useState('');
   const [transQuery, setTransQuery] = useState('');
   const [showTransSearch, setShowTransSearch] = useState(false);
   const optionsMenuRef = useRef(null);
   const alignTimer = useRef(null);
+  const confirmDelTimer = useRef(null);
+
+  useEffect(() => () => {
+    clearTimeout(alignTimer.current);
+    clearTimeout(confirmDelTimer.current);
+  }, []);
 
   const isReflow = readingView === 'reflow';
   const pageNumbers = useMemo(() => Array.from({ length: Math.max(1, total || 1) }, (_, idx) => idx + 1), [total]);
@@ -214,14 +221,14 @@ export function BilingualReader({
     if (!zoomFigure && !inlinePopover && !citePopover) return;
     function onKeyDown(event) {
       if (event.key === 'Escape') {
-        if (zoomFigure) setZoomFigure(null);
-        else if (inlinePopover) setInlinePopover(null);
-        else if (citePopover) setCitePopover(null);
+        if (zoomFigure) { event.stopPropagation(); setZoomFigure(null); }
+        else if (inlinePopover && !savingPopover && !deletingPopover) { event.stopPropagation(); setInlinePopover(null); }
+        else if (citePopover) { event.stopPropagation(); setCitePopover(null); }
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomFigure, inlinePopover, citePopover]);
+  }, [zoomFigure, inlinePopover, citePopover, savingPopover, deletingPopover]);
 
   function openMarkPopover(mark, element) {
     const pane = paneRef.current;
@@ -302,7 +309,7 @@ export function BilingualReader({
               if (event.key === 'Escape' && event.currentTarget.open) {
                 event.stopPropagation();
                 event.currentTarget.open = false;
-                event.currentTarget.querySelector('summary').focus();
+                event.currentTarget.querySelector('summary')?.focus();
               }
             }}>
             <summary className="quiet">排版</summary>
@@ -546,10 +553,10 @@ export function BilingualReader({
             void onCreateAnnotation('question', payload);
           }}>问题</button>
           <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const text = selectionBubble.quote;
+            const { quote: text, page: p } = selectionBubble;
             setSelectionBubble(null);
             window.getSelection()?.removeAllRanges();
-            void onDefineTerm(text);
+            void onDefineTerm(text, p);
           }}>术语</button>
           <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
             const { quote, page: p } = selectionBubble;
@@ -582,20 +589,30 @@ export function BilingualReader({
               ))}
             </span>
             <div className="inline-actions">
-              <button type="button" className="quiet" onClick={() => { onOpenAnnotation?.(inlinePopover.mark); setInlinePopover(null); }}>侧栏查看</button>
-              <button type="button" className={confirmPopoverDel ? 'quiet error' : 'quiet'} onClick={async () => {
-                if (!confirmPopoverDel) { setConfirmPopoverDel(true); return; }
+              <button type="button" className="quiet" disabled={savingPopover || deletingPopover} onClick={() => { onOpenAnnotation?.(inlinePopover.mark); setInlinePopover(null); }}>侧栏查看</button>
+              <button type="button" className={confirmPopoverDel ? 'quiet error' : 'quiet'} disabled={savingPopover || deletingPopover} onClick={async () => {
+                if (!confirmPopoverDel) {
+                  setConfirmPopoverDel(true);
+                  clearTimeout(confirmDelTimer.current);
+                  confirmDelTimer.current = setTimeout(() => setConfirmPopoverDel(false), 3200);
+                  return;
+                }
+                clearTimeout(confirmDelTimer.current);
+                setDeletingPopover(true);
+                setPopoverError('');
                 try {
                   await onRemoveAnnotation(inlinePopover.mark.id);
                   setConfirmPopoverDel(false);
                   setInlinePopover(null);
                 } catch (err) {
                   setPopoverError(err?.message?.replace(/^Error invoking remote method '[^']+': Error: /, '') || '删除失败，请重试。');
+                } finally {
+                  setDeletingPopover(false);
                 }
-              }}>{confirmPopoverDel ? '确认删除?' : '删除'}</button>
+              }}>{deletingPopover ? '删除中…' : confirmPopoverDel ? '确认删除?' : '删除'}</button>
             </div>
           </div>
-          <blockquote className="neo-popover-quote">{inlinePopover.mark.quote.slice(0, 120)}</blockquote>
+          <blockquote className="neo-popover-quote">{(inlinePopover.mark.quote || '').slice(0, 120)}</blockquote>
           <textarea
             rows={3}
             value={inlinePopover.note}
@@ -610,8 +627,8 @@ export function BilingualReader({
           />
           {popoverError && <p className="error" role="alert">{popoverError}</p>}
           <div className="neo-popover-actions">
-            <button type="button" className="quiet" onClick={() => setInlinePopover(null)}>取消</button>
-            <button type="button" className="primary" disabled={savingPopover} onClick={() => void saveInlineEdit()}>
+            <button type="button" className="quiet" disabled={savingPopover || deletingPopover} onClick={() => setInlinePopover(null)}>取消</button>
+            <button type="button" className="primary" disabled={savingPopover || deletingPopover} onClick={() => void saveInlineEdit()}>
               {savingPopover ? '保存中…' : '保存批注'}
             </button>
           </div>

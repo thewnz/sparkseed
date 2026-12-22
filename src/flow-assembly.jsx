@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flowStyleQuestions } from '../desktop/flow-style-brief.mjs';
 import { flowReviewRules } from '../desktop/flow-review-rules.mjs';
 import { journalLayoutArchetypes, journalLayoutEvidence, layoutArchetypeBrief } from '../desktop/flow-layout-archetypes.mjs';
@@ -6,7 +6,7 @@ import { journalLayoutArchetypes, journalLayoutEvidence, layoutArchetypeBrief } 
 import { createAssemblyReplay } from './assembly-replay.mjs';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const kindLabel = { paper: '论文截取', agent: 'Agent 绘制' };
 
 function Source({ item, report }) {
@@ -95,6 +95,8 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   const [working, setWorking] = useState('');
   const [activity, setActivity] = useState([]);
   const [problem, setProblem] = useState('');
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
   const editor = flow && draft.flowEditor?.flowId === flow.id ? draft.flowEditor : {};
   const selected = editor.selected ?? null;
   const layoutFeedback = editor.layoutFeedback || '';
@@ -106,10 +108,10 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   const candidate = flow?.candidate;
   useEffect(() => { setConfirmDiscard(false); }, [flow?.id, candidate?.id]);
   const completed = (flow?.materials || []).filter(Boolean).length;
-  const next = flow?.materials.indexOf(null) ?? -1;
+  const next = (flow?.materials || []).indexOf(null);
   const index = candidate?.index ?? selected ?? (next < 0 ? 0 : next);
-  const block = flow?.blocks[index];
-  const approved = flow?.materials[index];
+  const block = flow?.blocks?.[index];
+  const approved = flow?.materials?.[index];
   const disabled = locked || Boolean(working) || loading;
   const stage = !flow?.confirmed ? 1 : next !== -1 || candidate || selected !== null ? 2 : 3;
   const [viewStage, setViewStage] = useState(null);
@@ -160,11 +162,13 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   }, [flow, candidate, onPreview, projectId]);
 
   async function perform(operation, fields) {
+    const reqProjectId = projectId;
     setWorking(operation);
     if (['framework', 'material', 'layout', 'save'].includes(operation)) setActivity([]);
     setProblem('');
     try {
       const result = await act({ operation, flowId: flow?.id, ...fields });
+      if (projectIdRef.current !== reqProjectId) return;
       if (!result) {
         setActivity(previous => [...previous, { label: '已停止本次操作' }]);
         return;
@@ -179,8 +183,11 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
         delete blocks[index];
         edit({ flowEditor: { ...latestEditor, flowId: flow?.id || '', blocks, ...(operation === 'approve' ? { selected: null } : {}) } });
       } else if (operation === 'layout') updateEditor({ layoutFeedback: '' });
-    } catch (error) { setProblem(errorText(error)); }
-    finally { setWorking(''); }
+    } catch (error) {
+      if (projectIdRef.current === reqProjectId) setProblem(errorText(error));
+    } finally {
+      if (projectIdRef.current === reqProjectId) setWorking('');
+    }
   }
 
   function selectBlock(position) {

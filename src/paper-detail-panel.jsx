@@ -4,7 +4,7 @@ import { PaperRating } from './paper-rating.jsx';
 
 const api = window.recorder;
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 const TRUSTED_OA_PDF_RE = /^https?:\/\/(?:www\.)?(?:arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com)\//i;
 

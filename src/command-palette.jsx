@@ -230,6 +230,7 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) return;
     function onWindowKeyDown(event) {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
@@ -269,7 +270,7 @@ export function CommandPalette({
       if (event.target === event.currentTarget) onClose();
     }}>
     <div className="command-palette-shell" onKeyDown={event => {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
       if (event.key === 'Tab') { event.preventDefault(); cycleScope(); return; }
       if (event.key === 'ArrowDown') {

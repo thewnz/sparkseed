@@ -61,7 +61,9 @@ export function IdeaInspector({
       <div className="map-inspector-head-copy">
         <div className="map-inspector-meta-row">
           <span className="status-pill" data-status={state.key}>{state.label}</span>
-          <time className="map-detail-meta" dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+          {idea.created && Number.isFinite(Date.parse(idea.created)) && (
+            <time className="map-detail-meta" dateTime={idea.created}>{ideaDates.format(new Date(idea.created))}</time>
+          )}
         </div>
         <h2>{ideaTitle(idea)}</h2>
         {idea.paper && <p className="map-inspector-paper">
@@ -330,8 +332,8 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
                   ...previous,
                   camera: {
                     ...previous.camera,
-                    x: (mapSize.width / 2 - x) * previous.camera.scale,
-                    y: (mapSize.height / 2 - y) * previous.camera.scale,
+                    x: limitOffset((mapSize.width / 2 - x) * previous.camera.scale, mapSize.width),
+                    y: limitOffset((mapSize.height / 2 - y) * previous.camera.scale, mapSize.height),
                   },
                 }));
               }

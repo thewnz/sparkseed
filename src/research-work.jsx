@@ -12,7 +12,7 @@ const states = { queued: '排队中', running: '进行中', waiting: '待你确�
 export { kinds as workKinds, stages as workStages, states as workStates };
 
 const jobStage = job => workStageLabel(job.workStage) || states[job.status] || job.status;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const comparisonFields = [['task', '任务'], ['method', '方法'], ['data', '数据'], ['baseline', '基线'], ['metric', '指标'], ['result', '结果']];
 const evidenceKinds = ['支持', '反例', '适用条件', '高度相似', '证据不足'];
 const evidenceKind = card => card.kind === '限制' ? '适用条件' : evidenceKinds.includes(card.kind) ? card.kind : '证据不足';

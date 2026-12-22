@@ -181,7 +181,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
     setReviewResult(null);
     setReviewError('');
     try { setReviewResult({ draft, value: await review() }); }
-    catch (error) { setReviewError(error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
+    catch (error) { setReviewError(String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '')); }
     finally { setReviewing(false); }
   }
   function field(key, maxLength) {

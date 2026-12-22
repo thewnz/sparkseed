@@ -16,7 +16,7 @@ import { flowReferencePreviewData, getFlowReferenceProfile } from '../desktop/fl
 import './studio.css';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const typeLabel = { figure: '科研绘图', slides: '演示文稿' };
 const versionLabel = { ...typeLabel, image: '配图', figure: '科研图', concept: 'PNG 示意图' };
 const modeIcon = { figure: 'stars', slides: 'document', image: 'media' };

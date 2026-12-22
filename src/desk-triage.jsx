@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const fields = [
   ['type', 'C1 · 论文体裁', '实证、综述、方法还是系统论文？'],
   ['context', 'C2 · 理论脉络', '建立在哪些关键前人工作之上？'],
@@ -21,6 +21,7 @@ export function DeskTriage({ paperId, onDecision }) {
   const [error, setError] = useState('');
   const timer = useRef(null);
   const saver = useRef(null);
+  const syncedTimer = useRef(null);
   const latest = useRef({ value, seconds });
   latest.current = { value, seconds };
   const loadedRef = useRef(loaded);
@@ -44,7 +45,7 @@ export function DeskTriage({ paperId, onDecision }) {
       loadedPaperRef.current = paperId;
       setLoaded(true);
     }, err => { if (live) setError(errorText(err)); });
-    return () => { live = false; clearInterval(timer.current); clearTimeout(saver.current); };
+    return () => { live = false; clearInterval(timer.current); clearTimeout(saver.current); clearTimeout(syncedTimer.current); };
   }, [paperId]);
 
   useEffect(() => {
@@ -63,8 +64,9 @@ export function DeskTriage({ paperId, onDecision }) {
     if (!loaded) return;
     clearTimeout(saver.current);
     saver.current = setTimeout(() => {
-      void api.saveTriage(paperId, { ...latest.current.value, seconds: latest.current.seconds })
-        .catch(err => setError(errorText(err)));
+      const reqPaperId = paperId;
+      void api.saveTriage(reqPaperId, { ...latest.current.value, seconds: latest.current.seconds })
+        .catch(err => { if (paperIdRef.current === reqPaperId) setError(errorText(err)); });
     }, 450);
     return () => clearTimeout(saver.current);
   }, [value, loaded, paperId]);
@@ -72,8 +74,9 @@ export function DeskTriage({ paperId, onDecision }) {
   useEffect(() => {
     if (!running || !loaded) return;
     const id = setInterval(() => {
-      void api.saveTriage(paperId, { ...latest.current.value, seconds: latest.current.seconds })
-        .catch(err => setError(errorText(err)));
+      const reqPaperId = paperId;
+      void api.saveTriage(reqPaperId, { ...latest.current.value, seconds: latest.current.seconds })
+        .catch(err => { if (paperIdRef.current === reqPaperId) setError(errorText(err)); });
     }, 15000);
     return () => clearInterval(id);
   }, [running, loaded, paperId]);
@@ -107,7 +110,8 @@ export function DeskTriage({ paperId, onDecision }) {
       await api.savePaperNote(reqPaperId, { html: nextHtml, text: nextText });
       if (paperIdRef.current !== reqPaperId) return;
       setSyncedNote(true);
-      setTimeout(() => { if (paperIdRef.current === reqPaperId) setSyncedNote(false); }, 1800);
+      clearTimeout(syncedTimer.current);
+      syncedTimer.current = setTimeout(() => { if (paperIdRef.current === reqPaperId) setSyncedNote(false); }, 1800);
     } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
     finally { if (paperIdRef.current === reqPaperId) setSyncingNote(false); }
   }
@@ -127,19 +131,22 @@ export function DeskTriage({ paperId, onDecision }) {
           : <button type="button" className={running ? 'quiet' : 'primary'} onClick={() => {
             if (running) {
               setRunning(false);
-              void api.saveTriage(paperId, { ...latest.current.value, seconds: latest.current.seconds })
-                .catch(err => setError(errorText(err)));
+              const reqPaperId = paperId;
+              void api.saveTriage(reqPaperId, { ...latest.current.value, seconds: latest.current.seconds })
+                .catch(err => { if (paperIdRef.current === reqPaperId) setError(errorText(err)); });
             } else setRunning(true);
           }}>
             <Icon name={running ? 'pause' : 'play'} />{running ? '暂停' : '计时'}
           </button>}
         {seconds > 0 && <button type="button" className="quiet" title="重置 5 分钟计时器"
           onClick={() => {
+            const reqPaperId = paperId;
+            clearTimeout(saver.current);
             setRunning(false);
             setSeconds(0);
             latest.current = { ...latest.current, seconds: 0 };
-            void api.saveTriage(paperId, { ...latest.current.value, seconds: 0 })
-              .catch(err => setError(errorText(err)));
+            void api.saveTriage(reqPaperId, { ...latest.current.value, seconds: 0 })
+              .catch(err => { if (paperIdRef.current === reqPaperId) setError(errorText(err)); });
           }}>重置</button>}
       </div>
     </div>
@@ -161,11 +168,13 @@ export function DeskTriage({ paperId, onDecision }) {
       {[['continue', '进入深度精读 →'], ['pause', '暂存待读'], ['skip', '略过不读']].map(([id, label]) =>
         <button key={id} type="button" aria-pressed={value.decision === id}
           onClick={() => {
+            const reqPaperId = paperId;
             const next = { ...value, decision: id };
             latest.current = { ...latest.current, value: next };
             clearTimeout(saver.current);
             setValue(next);
-            void api.saveTriage(paperId, { ...next, seconds: latest.current.seconds }).catch(err => setError(errorText(err)));
+            void api.saveTriage(reqPaperId, { ...next, seconds: latest.current.seconds })
+              .catch(err => { if (paperIdRef.current === reqPaperId) setError(errorText(err)); });
             onDecision?.(next);
           }}>{label}</button>)}
       <button type="button" className="quiet icon-label" disabled={!filledCount || syncingNote}

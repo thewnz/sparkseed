@@ -4,7 +4,7 @@ import { cleanHtml } from './note-html.mjs';
 import { usePendingSave } from './use-pending-save.jsx';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
 export function PaperNote({ paperId, annotations }) {
   const editor = useRef(null);
@@ -12,12 +12,21 @@ export function PaperNote({ paperId, annotations }) {
   const pending = usePendingSave(240, paperId);
   const version = useRef(0);
   const selfSaving = useRef(false);
+  const paperIdRef = useRef(paperId);
+  paperIdRef.current = paperId;
+  const noticeTimer = useRef(null);
+  const copiedTimer = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState('正在读取…');
   const [charCount, setCharCount] = useState(0);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => () => {
+    clearTimeout(noticeTimer.current);
+    clearTimeout(copiedTimer.current);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -114,7 +123,8 @@ export function PaperNote({ paperId, annotations }) {
     document.execCommand('insertText', false, (existing.trim() ? '\n\n' : '') + lines.join('\n'));
     setError('');
     setNotice(`已按页码汇总 ${lines.length} 条新批注`);
-    setTimeout(() => setNotice(''), 2600);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(''), 2600);
     queueSave();
   }
 
@@ -138,7 +148,8 @@ export function PaperNote({ paperId, annotations }) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1500);
     } catch { /* ignore */ }
   }
 
@@ -174,7 +185,7 @@ export function PaperNote({ paperId, annotations }) {
       <button type="button" className="quiet icon-label" disabled={!loaded} onClick={excerpt} title="一键将全篇划线批注按页码汇总到笔记">
         <Icon name="excerpt" />汇总批注
       </button>
-      <button type="button" className="quiet" title="复制纯文本" aria-label="复制纯文本" onClick={() => void copyText()}>
+      <button type="button" className="quiet" disabled={!loaded} title="复制纯文本" aria-label="复制纯文本" onClick={() => void copyText()}>
         <Icon name={copied ? 'check' : 'copy'} />
       </button>
     </div>
@@ -196,16 +207,19 @@ export function PaperNote({ paperId, annotations }) {
       onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
           event.preventDefault();
+          const reqPaperId = paperId;
           const result = pending.flush();
           if (result?.then) {
             result.then(ok => {
-              if (ok === false) return;
+              if (ok === false || paperIdRef.current !== reqPaperId) return;
               setNotice('已保存');
-              setTimeout(() => setNotice(''), 1500);
+              clearTimeout(noticeTimer.current);
+              noticeTimer.current = setTimeout(() => { if (paperIdRef.current === reqPaperId) setNotice(''); }, 1500);
             }, () => { /* saveState/error already updated */ });
           } else {
             setNotice('已是最新内容');
-            setTimeout(() => setNotice(''), 1200);
+            clearTimeout(noticeTimer.current);
+            noticeTimer.current = setTimeout(() => { if (paperIdRef.current === reqPaperId) setNotice(''); }, 1200);
           }
         }
       }}
