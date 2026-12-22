@@ -94,31 +94,41 @@ const clampInt = (value, min, max, fallback) => {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 };
 
+const cancelBody = response => response?.body?.cancel?.().catch?.(() => {});
+
 export async function searchCrossref(query, { request = fetch, signal, limit = 30, page = 1 } = {}) {
   const rowsCount = clampInt(limit, 1, 50, 30);
   const offset = (clampInt(page, 1, 10, 1) - 1) * rowsCount;
   const url = new URL('https://api.crossref.org/works');
   url.search = new URLSearchParams({
     'query.bibliographic': query, rows: String(rowsCount), offset: String(offset),
-    select: 'DOI,title,abstract,published,type,author,container-title,is-referenced-by-count,URL,link',
+    select: 'DOI,title,abstract,published,type,author,container-title,is-referenced-by-count,URL,link,license',
   });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!response.ok) throw new Error('Crossref 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Crossref 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return (data.message?.items || []).flatMap(row => {
     const title = plain(row.title?.[0]);
     if (!title) return [];
     const doi = doiOf(row.DOI);
     const pdf = (row.link || []).find(item => /pdf/i.test(String(item['content-type'] || '')) || /\.pdf(?:$|\?)/i.test(String(item.URL || '')))?.URL;
+    const rawPdf = urlOf(pdf);
+    const safePdf = rawPdf && !isBlockedPirateUrl(rawPdf) ? rawPdf : '';
+    const hasOpenLicense = (Array.isArray(row.license) ? row.license : [])
+      .some(lic => /creativecommons\.org\/licenses\//i.test(String(lic?.URL || '')));
+    const isVerifiedOa = Boolean(safePdf && (isTrustedOaPdfUrl(safePdf) || hasOpenLicense));
     return [{
       id: doi ? 'doi:' + doi : 'title:' + slug(title),
       title, authors: (row.author || []).map(author => plain([author.given, author.family].filter(Boolean).join(' ')) || plain(author.name)).filter(Boolean).slice(0, 20),
       year: yearOf(row.published?.['date-parts']?.[0]?.[0]), venue: plain(row['container-title']?.[0]),
       abstract: plain(row.abstract).slice(0, 2400), doi, arxiv: '',
       url: doi ? 'https://doi.org/' + encodeURI(doi) : urlOf(row.URL),
-      pdfUrl: urlOf(pdf), source: 'Crossref',
+      pdfUrl: safePdf, source: 'Crossref',
       citationCount: Number.isFinite(row['is-referenced-by-count']) ? row['is-referenced-by-count'] : null,
-      openAccess: Boolean(urlOf(pdf)),
+      openAccess: isVerifiedOa,
     }];
   });
 }
@@ -140,11 +150,15 @@ export async function searchArxiv(query, { request = fetch, signal, limit = 25, 
     previousArxiv = Date.now();
     const first = await request(url, requestOptions({ signal, headers: { Accept: 'application/atom+xml' } }));
     if (first.status !== 429) return first;
+    await cancelBody(first);
     await delay(1600, undefined, { signal });
     return request(url, requestOptions({ signal, headers: { Accept: 'application/atom+xml' } }));
   })();
-  if (!response.ok) throw new Error(response.status === 429
-    ? 'arXiv 限流，请稍后重试。' : 'arXiv 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error(response.status === 429
+      ? 'arXiv 限流，请稍后重试。' : 'arXiv 返回 HTTP ' + response.status);
+  }
   const xml = await response.text();
   const field = (entry, name) => plain(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>').exec(entry)?.[1]);
   return Array.from(xml.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/g)).flatMap(([, entry]) => {
@@ -180,8 +194,14 @@ export async function searchOpenAlex(query, { request = fetch, signal, openalexK
   url.search = new URLSearchParams({ search: query, 'per-page': String(perPage), page: String(pageNum) });
   if (openalexKey) url.searchParams.set('api_key', openalexKey);
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (response.status === 429) throw new Error('OpenAlex 匿名额度已用尽，可在检索设置中填写 API Key。');
-  if (!response.ok) throw new Error('OpenAlex 返回 HTTP ' + response.status);
+  if (response.status === 429) {
+    await cancelBody(response);
+    throw new Error('OpenAlex 匿名额度已用尽，可在检索设置中填写 API Key。');
+  }
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('OpenAlex 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return mapOpenAlexWorks(data.results, 'OpenAlex');
 }
@@ -199,7 +219,10 @@ export async function searchOpenAlexFlagship(query, { request = fetch, signal, o
   });
   if (openalexKey) url.searchParams.set('api_key', openalexKey);
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!response.ok) throw new Error('OpenAlex 权威通道返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('OpenAlex 权威通道返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return mapOpenAlexWorks(data.results, 'OpenAlex 权威');
 }
@@ -210,9 +233,10 @@ function mapOpenAlexWorks(results, sourceLabel) {
     if (!title) return [];
     const doi = doiOf(row.doi);
     const isOa = Boolean(row.open_access?.is_oa);
-    const pdfUrl = isOa
+    const rawPdf = isOa
       ? (urlOf(row.best_oa_location?.pdf_url) || urlOf(row.open_access?.oa_url) || urlOf(row.primary_location?.pdf_url))
       : '';
+    const pdfUrl = rawPdf && !isBlockedPirateUrl(rawPdf) ? rawPdf : '';
     const venue = plain(row.primary_location?.source?.display_name);
     const tier = classifyVenueTier(venue);
     return [{
@@ -240,9 +264,18 @@ export async function searchSemantic(query, { request = fetch, signal, semanticK
   const headers = { Accept: 'application/json' };
   if (semanticKey) headers['x-api-key'] = semanticKey;
   const response = await request(url, requestOptions({ signal, headers }));
-  if (response.status === 429) throw new Error('Semantic Scholar 请求过多，请稍后再试。');
-  if (response.status === 403) throw new Error('Semantic Scholar 拒绝访问，可在设置中补充密钥。');
-  if (!response.ok) throw new Error('Semantic Scholar 返回 HTTP ' + response.status);
+  if (response.status === 429) {
+    await cancelBody(response);
+    throw new Error('Semantic Scholar 请求过多，请稍后再试。');
+  }
+  if (response.status === 403) {
+    await cancelBody(response);
+    throw new Error('Semantic Scholar 拒绝访问，可在设置中补充密钥。');
+  }
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Semantic Scholar 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return (data.data || []).flatMap(row => {
     const title = plain(row.title).replace(/\.$/, '');
@@ -275,7 +308,10 @@ export async function searchEuropePmc(query, { request = fetch, signal, limit = 
     pageSize: String(pageSize), page: String(pageNum),
   });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!response.ok) throw new Error('Europe PMC 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Europe PMC 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return (data.resultList?.result || []).flatMap(row => {
     const title = plain(row.title).replace(/\.$/, '');
@@ -308,8 +344,14 @@ export async function searchPubMed(query, { request = fetch, signal, pubmedKey =
   });
   if (pubmedKey) searchUrl.searchParams.set('api_key', pubmedKey);
   const searchResp = await request(searchUrl, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (searchResp.status === 429) throw new Error('PubMed 请求限流，可填写 NCBI Key 或稍后重试。');
-  if (!searchResp.ok) throw new Error('PubMed 返回 HTTP ' + searchResp.status);
+  if (searchResp.status === 429) {
+    await cancelBody(searchResp);
+    throw new Error('PubMed 请求限流，可填写 NCBI Key 或稍后重试。');
+  }
+  if (!searchResp.ok) {
+    await cancelBody(searchResp);
+    throw new Error('PubMed 返回 HTTP ' + searchResp.status);
+  }
   const searchData = await searchResp.json();
   const idList = (searchData?.esearchresult?.idlist || []).filter(id => /^\d+$/.test(String(id))).slice(0, retmax);
   if (!idList.length) return [];
@@ -318,7 +360,10 @@ export async function searchPubMed(query, { request = fetch, signal, pubmedKey =
   summaryUrl.search = new URLSearchParams({ db: 'pubmed', id: idList.join(','), retmode: 'json' });
   if (pubmedKey) summaryUrl.searchParams.set('api_key', pubmedKey);
   const sumResp = await request(summaryUrl, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!sumResp.ok) throw new Error('PubMed 摘要接口返回 HTTP ' + sumResp.status);
+  if (!sumResp.ok) {
+    await cancelBody(sumResp);
+    throw new Error('PubMed 摘要接口返回 HTTP ' + sumResp.status);
+  }
   const sumData = await sumResp.json();
   const records = sumData?.result || {};
 
@@ -360,7 +405,10 @@ export async function searchDblp(query, { request = fetch, signal, limit = 25, p
     q: query, format: 'json', h: String(count), f: String(first),
   });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!response.ok) throw new Error('DBLP 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('DBLP 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   const hits = data?.result?.hits?.hit || [];
   return (Array.isArray(hits) ? hits : [hits]).flatMap(hit => {
@@ -399,7 +447,10 @@ export async function searchDoaj(query, { request = fetch, signal, limit = 25, p
   const url = new URL('https://doaj.org/api/search/articles/' + encodeURIComponent(query));
   url.search = new URLSearchParams({ pageSize: String(pageSize), page: String(pageNum) });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!response.ok) throw new Error('DOAJ 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('DOAJ 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return (data?.results || []).flatMap(row => {
     const bib = row?.bibjson;
@@ -409,7 +460,7 @@ export async function searchDoaj(query, { request = fetch, signal, limit = 25, p
     const doi = doiOf(identifiers.find(item => String(item?.type || '').toLowerCase() === 'doi')?.id || '');
     const links = Array.isArray(bib?.link) ? bib.link : [];
     const fulltext = urlOf(links.find(l => l?.type === 'fulltext')?.url || links[0]?.url || '');
-    const pdfUrl = /\.pdf(?:$|\?)/i.test(fulltext) ? fulltext : '';
+    const pdfUrl = /\.pdf(?:$|\?)/i.test(fulltext) && !isBlockedPirateUrl(fulltext) ? fulltext : '';
     return [{
       id: doi ? 'doi:' + doi : 'doaj:' + (row.id || slug(title)),
       title,
@@ -443,7 +494,10 @@ export async function searchOpenAire(query, { request = fetch, signal, limit = 2
     keywords: query, size: String(size), page: String(pageNum), format: 'json',
   });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
-  if (!response.ok) throw new Error('OpenAIRE 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('OpenAIRE 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   const records = asArray(data?.response?.results?.result);
   return records.flatMap(entry => {
@@ -460,10 +514,12 @@ export async function searchOpenAire(query, { request = fetch, signal, limit = 2
     const venue = dollarText(result.journal) || dollarText(asArray(result.publisher)[0]);
     const abstract = dollarText(asArray(result.description)[0]).slice(0, 2400);
     const instances = asArray(result.children?.instance);
-    const webLinks = instances.flatMap(inst => asArray(inst?.webresource?.url).map(dollarText)).filter(urlOf);
+    const webLinks = instances.flatMap(inst => asArray(inst?.webresource?.url).map(dollarText))
+      .filter(u => urlOf(u) && !isBlockedPirateUrl(u));
     const pdfUrl = webLinks.find(u => /\.pdf(?:$|\?)/i.test(u)) || '';
     const bestUrl = doi ? 'https://doi.org/' + encodeURI(doi) : (webLinks[0] || '');
     const access = dollarText(result.bestaccessright?.['@classname'] || result.bestaccessright);
+    const isOa = /open/i.test(access) || Boolean(pdfUrl && isTrustedOaPdfUrl(pdfUrl));
     return [{
       id: doi ? 'doi:' + doi : 'openaire:' + slug(title) + '-' + (yearMatch?.[0] || ''),
       title,
@@ -474,10 +530,10 @@ export async function searchOpenAire(query, { request = fetch, signal, limit = 2
       doi,
       arxiv: '',
       url: bestUrl,
-      pdfUrl,
+      pdfUrl: isOa ? pdfUrl : '',
       source: 'OpenAIRE',
       citationCount: null,
-      openAccess: /open/i.test(access) || Boolean(pdfUrl),
+      openAccess: isOa,
     }];
   });
 }
@@ -527,7 +583,10 @@ async function searchBing(query, { request = fetch, signal } = {}) {
   const response = await request(url, requestOptions({
     signal, redirect: 'follow', headers: { Accept: 'text/html', 'User-Agent': BROWSER_AGENT },
   }));
-  if (!response.ok) throw new Error('Bing 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Bing 返回 HTTP ' + response.status);
+  }
   const source = await response.text();
   if (/captcha|verify you are human|unusual traffic/i.test(source.slice(0, 20000))) {
     throw new Error('网页检索需要人工验证，请用浏览器打开。');
@@ -554,7 +613,10 @@ async function searchDuckDuckGo(query, { request = fetch, signal } = {}) {
   const response = await request(url, requestOptions({
     signal, redirect: 'follow', headers: { Accept: 'text/html', 'User-Agent': BROWSER_AGENT },
   }));
-  if (!response.ok) throw new Error('网页检索暂时不可用。');
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('网页检索暂时不可用。');
+  }
   const source = await response.text();
   if (/anomaly-modal|captcha|challenge-form/i.test(source.slice(0, 12000))) {
     throw new Error('网页检索需要人工验证，请用浏览器打开。');
@@ -596,20 +658,24 @@ export async function searchTavily(query, { request = fetch, signal, apiKey = ''
       ],
     }),
   }));
-  if (!response.ok) throw new Error('Tavily API 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Tavily API 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return (Array.isArray(data?.results) ? data.results : []).flatMap(item => {
     const target = urlOf(item?.url);
     const title = plain(item?.title);
-    if (!target || !title) return [];
+    if (!target || !title || isBlockedPirateUrl(target)) return [];
     const host = (() => { try { return new URL(target).hostname.replace(/^www\./, ''); } catch { return ''; } })();
     const arxiv = arxivOf(target);
+    const yearMatch = /\b(20[12]\d)\b/.exec(`${title} ${item?.content || ''}`);
     const isLegalOa = /arxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|proceedings\.neurips\.cc|openaccess\.thecvf\.com/i.test(host);
     return [{
       id: arxiv ? 'arxiv:' + arxiv.toLowerCase() : 'tavily:' + target,
       title,
       authors: [],
-      year: /\b(20[12]\d)\b/.exec(`${title} ${item?.content || ''}`) ? yearOf(/\b(20[12]\d)\b/.exec(`${title} ${item?.content || ''}`)[1]) : null,
+      year: yearMatch ? yearOf(yearMatch[1]) : null,
       venue: host,
       abstract: plain(item?.content).slice(0, 1600),
       doi: '',
@@ -635,20 +701,24 @@ export async function searchBrave(query, { request = fetch, signal, apiKey = '',
     signal,
     headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
   }));
-  if (!response.ok) throw new Error('Brave Search API 返回 HTTP ' + response.status);
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Brave Search API 返回 HTTP ' + response.status);
+  }
   const data = await response.json();
   return (Array.isArray(data?.web?.results) ? data.web.results : []).flatMap(item => {
     const target = urlOf(item?.url);
     const title = plain(item?.title);
-    if (!target || !title) return [];
+    if (!target || !title || isBlockedPirateUrl(target)) return [];
     const host = (() => { try { return new URL(target).hostname.replace(/^www\./, ''); } catch { return ''; } })();
     const arxiv = arxivOf(target);
+    const yearMatch = /\b(20[12]\d)\b/.exec(`${title} ${item?.description || ''}`);
     const isLegalOa = /arxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com/i.test(host);
     return [{
       id: arxiv ? 'arxiv:' + arxiv.toLowerCase() : 'brave:' + target,
       title,
       authors: [],
-      year: /\b(20[12]\d)\b/.exec(`${title} ${item?.description || ''}`) ? yearOf(/\b(20[12]\d)\b/.exec(`${title} ${item?.description || ''}`)[1]) : null,
+      year: yearMatch ? yearOf(yearMatch[1]) : null,
       venue: host,
       abstract: plain(item?.description).slice(0, 1600),
       doi: '',
@@ -740,6 +810,14 @@ export function mergeResults(rows) {
     if (!previous) { found.set(key, item); continue; }
     const mergedVenue = previous.venue || item.venue;
     const mergedTier = classifyVenueTier(mergedVenue);
+    const prevSafePdf = previous.pdfUrl && !isBlockedPirateUrl(previous.pdfUrl) ? previous.pdfUrl : '';
+    const itemSafePdf = item.pdfUrl && !isBlockedPirateUrl(item.pdfUrl) ? item.pdfUrl : '';
+    const prevOaPdf = prevSafePdf && (previous.openAccess || isTrustedOaPdfUrl(prevSafePdf)) ? prevSafePdf : '';
+    const itemOaPdf = itemSafePdf && (item.openAccess || isTrustedOaPdfUrl(itemSafePdf)) ? itemSafePdf : '';
+    const mergedOpenAccess = Boolean(previous.openAccess || item.openAccess);
+    const mergedPdf = isTrustedOaPdfUrl(prevOaPdf) ? prevOaPdf
+      : isTrustedOaPdfUrl(itemOaPdf) ? itemOaPdf
+        : (prevOaPdf || itemOaPdf || (!mergedOpenAccess ? (prevSafePdf || itemSafePdf) : ''));
     found.set(key, {
       ...previous,
       ...Object.fromEntries(Object.entries(item).filter(([, value]) =>
@@ -752,8 +830,8 @@ export function mergeResults(rows) {
       venueTier: previous.venueTier || item.venueTier || mergedTier.tier,
       venueTierLabel: previous.venueTierLabel || item.venueTierLabel || mergedTier.label,
       year: previous.year || item.year,
-      url: previous.url || item.url, pdfUrl: previous.pdfUrl || item.pdfUrl,
-      openAccess: Boolean(previous.openAccess || item.openAccess),
+      url: previous.url || item.url, pdfUrl: mergedPdf,
+      openAccess: mergedOpenAccess,
       citationCount: Math.max(previous.citationCount || 0, item.citationCount || 0) || null,
       sources: [...new Set([...(previous.sources || []), ...(item.sources || [])])],
     });
@@ -834,7 +912,14 @@ export async function searchAll(query, {
 }
 
 const venueMetricsCache = new Map();
+const VENUE_CACHE_MAX = 500;
 const VENUE_CACHE_TTL = 12 * 60 * 60 * 1000;
+const setVenueCache = (key, entry) => {
+  if (!venueMetricsCache.has(key) && venueMetricsCache.size >= VENUE_CACHE_MAX) {
+    venueMetricsCache.delete(venueMetricsCache.keys().next().value);
+  }
+  venueMetricsCache.set(key, entry);
+};
 const SKIP_VENUE_RE = /^(arxiv|biorxiv|medrxiv|ssrn|research square|preprints|网页)$/i;
 const BARE_HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
@@ -868,7 +953,8 @@ export async function fetchOpenAlexVenueMetrics(venues, { request = fetch, signa
         const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000);
         const response = await request(url, requestOptions({ signal: deadline, headers: { Accept: 'application/json' } }));
         if (!response.ok) {
-          venueMetricsCache.set(key, { at: Date.now() - VENUE_CACHE_TTL + 60_000, value: null });
+          await cancelBody(response);
+          setVenueCache(key, { at: Date.now() - VENUE_CACHE_TTL + 60_000, value: null });
           continue;
         }
         const data = await response.json();
@@ -884,10 +970,10 @@ export async function fetchOpenAlexVenueMetrics(venues, { request = fetch, signa
             rankLabel: `2yr均引 ${rounded}`,
             source: 'OpenAlex',
           };
-          venueMetricsCache.set(key, { at: Date.now(), value });
+          setVenueCache(key, { at: Date.now(), value });
           out[venue] = value;
         } else {
-          venueMetricsCache.set(key, { at: Date.now(), value: null });
+          setVenueCache(key, { at: Date.now(), value: null });
         }
       } catch {
         // Ignore single-venue lookup failures gracefully
@@ -945,11 +1031,12 @@ export function resultMeta(result) {
   const title = normalizeText(result?.title).slice(0, 500);
   if (!title) throw new Error('检索结果缺少标题。');
   const citationCount = Number(result?.citationCount);
+  const rawPdf = httpUrl(result?.pdfUrl);
   return {
     title, doi: doiOf(result?.doi), arxiv: arxivOf(result?.arxiv), year: yearOf(result?.year),
     venue: normalizeText(result?.venue).slice(0, 300),
     abstract: normalizeText(result?.abstract).slice(0, 4000),
-    sourceUrl: httpUrl(result?.url), pdfUrl: httpUrl(result?.pdfUrl),
+    sourceUrl: httpUrl(result?.url), pdfUrl: rawPdf && !isBlockedPirateUrl(rawPdf) ? rawPdf : '',
     author: Array.isArray(result?.authors) ? normalizeText(result.authors.join(', ')).slice(0, 600) : '',
     citationCount: Number.isFinite(citationCount) && citationCount >= 0 ? Math.round(citationCount) : null,
   };

@@ -2265,7 +2265,7 @@ function installHandlers() {
       try {
         const { data } = await downloadPdf(meta.pdfUrl, { signal: appSignal(25000) });
         if (quitting) return { paperId: '', downloaded: false, reason: '' };
-        const filename = (meta.arxiv || meta.doi.replace(/[^\w.-]+/g, '-') || 'paper') + '.pdf';
+        const filename = ((meta.arxiv || meta.doi || 'paper').replace(/[^\w.-]+/g, '-')) + '.pdf';
         if (existing?.status === 'linked') {
           const hash = createHash('sha256').update(data).digest('hex');
           const duplicate = store.papers.byHash(hash);
@@ -2285,7 +2285,7 @@ function installHandlers() {
           downloaded = true;
         }
       } catch (error) {
-        reason = error.message || 'PDF 下载失败，请通过官方链接自行查看。';
+        reason = error?.message || 'PDF 下载失败，请通过官方链接自行查看。';
       }
     } else if (!isExplicitOa) {
       reason = '该文献可能受版权保护（非开放获取），软件不自动下载，仅保存名称与官方访问地址，请通过校园网/图书馆正版渠道自行获取。';
@@ -2296,11 +2296,14 @@ function installHandlers() {
     if (!paperId) {
       paperId = randomUUID();
       store.papers.createLinked({ id: paperId, title: meta.title, author: meta.author, doi: meta.doi,
-        arxivId: meta.arxiv, year: meta.year, venue: meta.venue, abstract: meta.abstract,
-        sourceUrl: meta.sourceUrl, pdfUrl: meta.pdfUrl, citationCount: meta.citationCount });
+        arxivId: meta.arxiv, year: meta.year, venue: meta.venue,
+        abstract: isExplicitOa ? meta.abstract : '',
+        sourceUrl: meta.sourceUrl, pdfUrl: isExplicitOa ? meta.pdfUrl : '',
+        citationCount: meta.citationCount });
     } else {
       store.papers.updateMeta(paperId, { doi: meta.doi, arxivId: meta.arxiv, year: meta.year,
-        venue: meta.venue, abstract: meta.abstract, sourceUrl: meta.sourceUrl, pdfUrl: meta.pdfUrl,
+        venue: meta.venue, abstract: isExplicitOa ? meta.abstract : '',
+        sourceUrl: meta.sourceUrl, pdfUrl: isExplicitOa ? meta.pdfUrl : '',
         citationCount: meta.citationCount ?? undefined });
     }
     if (!quitting) {

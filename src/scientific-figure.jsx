@@ -105,7 +105,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
     if (!deferred.data.trim()) return null;
     try {
       return inspectFigureInput(deferred);
-    } catch (error) { return { error: error.message }; }
+    } catch (error) { return { error: error?.message || '数据格式无效。' }; }
   }, [deferred]);
 
   const liveSvg = useMemo(() => {
@@ -217,7 +217,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
       }
       if (generation === importGeneration.current) change(next);
     } catch (error) {
-      if (generation === importGeneration.current) setFileError(error.message);
+      if (generation === importGeneration.current) setFileError(error?.message || '导入失败。');
     } finally {
       if (generation === importGeneration.current) setImporting(false);
     }

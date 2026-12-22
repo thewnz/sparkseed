@@ -65,7 +65,7 @@ export function createFlowAssemblySession({ studio, runModel, search, rasterize,
     const style = styleOf(project.draft);
     let data = renderAssembly(flow, specification, layout, style);
     if (layout.composition === 'overviewDetail') {
-      const svg = Buffer.from(data.split(',')[1], 'base64').toString('utf8');
+      const svg = Buffer.from(data.split(',')[1] || '', 'base64').toString('utf8');
       const links = svg.match(/<g id="assembly-links">([\s\S]*?)<\/g>/)?.[1] || '';
       if ((links.match(/<path\b/g) || []).length !== flow.edges.length || flow.edges.some(edge => edge.label)) {
         layout = { ...layout, composition: undefined, archetype: undefined,
@@ -171,7 +171,7 @@ export function createFlowAssemblySession({ studio, runModel, search, rasterize,
           let found = { papers: [] };
           try { found = await search([query], signal); }
           catch (error) { if (signal.aborted) throw error; report('检索未完成，继续绘制', '可稍后在修改要求中补充文献'); }
-          const papers = found.papers.filter(paper => !/\b(?:withdrawn|retracted)\b/i.test(paper.title || ''));
+          const papers = (found?.papers || []).filter(paper => !/\b(?:withdrawn|retracted)\b/i.test(paper.title || ''));
           const references = selectFlowReferences(papers, query + ' ' + block.label, 3, { requireTopicMatch: true });
           if (previous?.reference && previous.referenceImage) {
             const parsedRef = imageInput(previous.referenceImage);
@@ -189,7 +189,8 @@ export function createFlowAssemblySession({ studio, runModel, search, rasterize,
             id, title, url, abstract, paperId, pages: pages?.slice(0, 3), sections: sections?.slice(0, 3),
           }));
           const previousContext = previous ? { summary: previous.summary, source: previous.source,
-            ...(previous.kind === 'agent' ? { svg: Buffer.from(previous.data.split(',')[1], 'base64').toString('utf8') } : {}) } : null;
+            ...(previous.kind === 'agent' && typeof previous.data === 'string' && previous.data.includes(',')
+              ? { svg: Buffer.from(previous.data.split(',')[1], 'base64').toString('utf8') } : {}) } : null;
           const reviewText = reviewTextOf(draft);
           const materialPrompt = blockInstructions + '\n' + flowStyleDirectives(style) + (reviewText ? '\n' + reviewText : '');
           const materialInput = { kind: input.kind, block, index, framework: flow.blocks.map(item => item.label),
@@ -345,7 +346,7 @@ export function createFlowAssemblySession({ studio, runModel, search, rasterize,
           const queries = [...new Set(flow.blocks.map(block => block.query))].slice(0, 2);
           try {
             const found = await search(queries, signal);
-            selectFlowReferences(found.papers, queries.join(' '), 3, { requireTopicMatch: true }).forEach(add);
+            selectFlowReferences(found?.papers || [], queries.join(' '), 3, { requireTopicMatch: true }).forEach(add);
           } catch (error) {
             if (signal.aborted) throw error;
             // 参考图是可选的视觉辅助；各块素材仍必须保留已核验引文。
@@ -433,7 +434,6 @@ export function createFlowAssemblySession({ studio, runModel, search, rasterize,
         renderChecks = await inspect(data).catch(() => ({ unavailable: true }));
         quality = lintVenueFigure(Buffer.from(data.split(',')[1], 'base64').toString('utf8'), renderChecks);
       }
-      const renderWarnings = geometryWarnings(renderChecks);
       const artifact = { id: layout.id, type: 'image', title: layout.specification.title || '科研流程图', data,
         description: qualityFallback
           ? '整图未通过期刊质量门槛，已改用确定性合规排版。原方案说明：' + String(layout.rationale || '').slice(0, 300)

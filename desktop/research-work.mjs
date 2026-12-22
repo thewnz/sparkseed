@@ -32,8 +32,9 @@ export function followUpNeedsInitial(jobs) {
 }
 
 export function recordDiscussionReply(store, idea) {
+  const turns = Array.isArray(idea?.discussion) ? idea.discussion : [];
   return store.work.recordEvent({ source: 'idea', subjectType: 'idea', subjectId: idea.id, kind: 'idea:reply',
-    actor: 'user', payload: { turns: idea.discussion.length, last: digest(idea.discussion.at(-1) ?? null) } });
+    actor: 'user', payload: { turns: turns.length, last: digest(turns.at(-1) ?? null) } });
 }
 
 export function enqueueResearch(store, idea, provider, kind, question = '', manual = false, policy = null, originEvent = null) {
@@ -154,7 +155,7 @@ export async function executeResearch(job, { ask, collect, checkpoint, signal })
   if (!progress.plan) {
     save('plan');
     const raw = await ask(planPrompt, { idea: input.snapshot, question: input.question, profile: input.profile, skills: input.skills }, signal);
-    const plan = { focus: text(raw.focus), hypothesis: input.question || text(raw.focus), queries: texts(raw.queries, 2, 180), questions: texts(raw.questions, 5, 300) };
+    const plan = { focus: text(raw?.focus), hypothesis: input.question || text(raw?.focus), queries: texts(raw?.queries, 2, 180), questions: texts(raw?.questions, 5, 300) };
     if (!plan.queries.length && (!plan.questions.length || job.kind === 'deep')) throw new Error('Agent 没有提出可用的检索式，可以重试。');
     save('plan', { plan });
   }

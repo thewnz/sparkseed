@@ -241,3 +241,15 @@ test('热图标出缺失值并转义文字，流程图同样不会插入可执�
   assert.match(diagram.svg, /&lt;img onerror=x&gt;/);
   assert.doesNotMatch(diagram.svg, /<(script|img)/);
 });
+
+test('composite-flow 深色 ink 主题使用深色卡片底色避免白底白字', () => {
+  const stages = normalizeCompositeFlow({
+    stages: [
+      { title: '输入阶段', columns: [[{ label: '样本采集', shape: 'process' }]], links: [] },
+      { title: '分析阶段', columns: [[{ label: '模型拟合', shape: 'model' }]], links: [] },
+    ],
+  });
+  const svg = renderCompositeFlow(stages, { title: '深色主题测试', width: 1080, theme: 'ink', caption: '' });
+  assert.doesNotMatch(svg, /fill="#fff"/);
+  assert.match(svg, /fill="#222e44"/);
+});

@@ -316,7 +316,8 @@ export function renderCompositeFlow(stages, specification, design = {}) {
   }
   const caption = specification.caption.trim();
   const height = Math.ceil(footer + 6 + (caption ? labelLines(caption, width - 60, 14).length * 18 + 12 : 0));
-  const frame = (x, y, w, h, color) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${design.frame === 'open' ? 0 : 2}" fill="${design.frame === 'open' ? 'none' : '#fff'}" stroke="${design.frame === 'open' ? 'none' : color}" stroke-width="1.1" stroke-opacity=".55"${design.frame === 'dashed' ? ' stroke-dasharray="6 4"' : ''}/>`;
+  const cardFill = theme === 'ink' ? '#222e44' : '#fff';
+  const frame = (x, y, w, h, color) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${design.frame === 'open' ? 0 : 2}" fill="${design.frame === 'open' ? 'none' : cardFill}" stroke="${design.frame === 'open' ? 'none' : color}" stroke-width="1.1" stroke-opacity=".55"${design.frame === 'dashed' ? ' stroke-dasharray="6 4"' : ''}/>`;
   const overview = [];
   const leaders = [];
   const panels = [];
@@ -334,7 +335,7 @@ export function renderCompositeFlow(stages, specification, design = {}) {
     const heading = letter + ' · ' + stage.title;
     const headingSize = fitLabel(heading, boxWidth - 8, 14);
     const headingRows = labelLines(heading, boxWidth - 8, headingSize).length;
-    overview.push(`<rect x="${anchor - boxWidth / 2}" y="${headY + 2}" width="${boxWidth}" height="${overviewHeight - 4}" rx="2" fill="#fff" stroke="${color}" stroke-width="1.1"/>`,
+    overview.push(`<rect x="${anchor - boxWidth / 2}" y="${headY + 2}" width="${boxWidth}" height="${overviewHeight - 4}" rx="2" fill="${cardFill}" stroke="${color}" stroke-width="1.1"/>`,
       text(anchor, stageMiddle + headingSize / 3 - (headingRows - 1) * headingSize * .64, heading, boxWidth - 8, 14, ink, true));
     for (const [part, direction] of [[hasInput[index] ? stage.input : null, -1],
       [hasOutput[index] ? stage.output : null, 1]]) {

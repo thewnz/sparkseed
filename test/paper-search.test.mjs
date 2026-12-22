@@ -349,3 +349,51 @@ test('searchAll 深度扩搜传递页码与上限并返回原始召回计数', a
   assert.equal(res.rawCount, 2);
   assert.equal(res.results.length, 2);
 });
+
+test('Pass 10 版权与连接卫生：Crossref/OpenAIRE 严控 OA，mergeResults 阻断非授权 PDF 晋升，失败响应取消 body', async () => {
+  let cancelled = 0;
+  const errResp = status => ({
+    ok: false, status,
+    body: { cancel: async () => { cancelled++; } },
+    json: async () => ({}), text: async () => '',
+  });
+  await assert.rejects(() => searchCrossref('test', { request: async () => errResp(500) }), /500/);
+  await assert.rejects(() => searchOpenAlex('test', { request: async () => errResp(429) }), /额度/);
+  assert.equal(cancelled, 2);
+
+  const crossrefClosed = await searchCrossref('paywalled', { request: async () => json({
+    message: { items: [{
+      DOI: '10.1000/closed', title: ['Closed Paper'], published: { 'date-parts': [[2025]] },
+      link: [{ 'content-type': 'application/pdf', URL: 'https://publisher.example/paywall.pdf' }],
+    }] },
+  }) });
+  assert.equal(crossrefClosed[0].openAccess, false);
+
+  const crossrefCc = await searchCrossref('open', { request: async () => json({
+    message: { items: [{
+      DOI: '10.1000/cc', title: ['CC Paper'], published: { 'date-parts': [[2025]] },
+      link: [{ 'content-type': 'application/pdf', URL: 'https://publisher.example/cc.pdf' }],
+      license: [{ URL: 'https://creativecommons.org/licenses/by/4.0/' }],
+    }] },
+  }) });
+  assert.equal(crossrefCc[0].openAccess, true);
+
+  const merged = mergeResults([
+    { ...crossrefClosed[0] },
+    { id: 'doi:10.1000/closed', title: 'Closed Paper', doi: '10.1000/closed', year: 2025, openAccess: true, pdfUrl: '', source: 'OpenAlex', citationCount: 5 },
+  ]);
+  assert.equal(merged[0].openAccess, true);
+  assert.equal(merged[0].pdfUrl, '');
+
+  const openaireClosed = await searchOpenAire('closed', { request: async () => json({
+    response: { results: { result: [{
+      metadata: { 'oaf:entity': { 'oaf:result': {
+        title: { $: 'Restricted Result' },
+        bestaccessright: { '@classname': 'Closed Access' },
+        children: { instance: { webresource: { url: { $: 'https://publisher.example/restricted.pdf' } } } },
+      } } },
+    }] } },
+  }) });
+  assert.equal(openaireClosed[0].openAccess, false);
+  assert.equal(openaireClosed[0].pdfUrl, '');
+});

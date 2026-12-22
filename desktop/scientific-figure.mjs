@@ -373,7 +373,7 @@ function axisFigure(draft, table, theme, width, top, notes) {
       }
       return layerTooltip(tooltip, marker(px, py, index, color) + pointLabel);
     }).join('');
-    return (isLine ? `<path d="${path}" fill="none" stroke="${color}" stroke-width="2.25" stroke-dasharray="${patterns[index] || 'none'}"/>` : '') + points;
+    return (isLine && path ? `<path d="${path}" fill="none" stroke="${color}" stroke-width="2.25" stroke-dasharray="${patterns[index] || 'none'}"/>` : '') + points;
   }).join('');
   const defs = bar ? columns.map((_, index) => barPattern(index, theme)).join('') : '';
   const content = `<defs>${defs}</defs>${legendGroups.join('')}${grid}${zero}${marks}
