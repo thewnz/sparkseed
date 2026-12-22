@@ -24,7 +24,9 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
   engine, providerLabel, layout, setLayout }) {
   const overview = layout === overviewDetailLayout;
   const [confirmTpl, setConfirmTpl] = useState('');
-  useEffect(() => { setConfirmTpl(''); }, [draft]);
+  const confirmTimer = useRef(null);
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  useEffect(() => { setConfirmTpl(''); clearTimeout(confirmTimer.current); }, [draft]);
   return <form className="figure-concept" onSubmit={event => {
     event.preventDefault();
     if (enabled && !locked && draft.trim()) generate();
@@ -39,8 +41,11 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
           onClick={() => {
             if (draft.trim() && draft.trim() !== tpl.text.trim() && confirmTpl !== tpl.label) {
               setConfirmTpl(tpl.label);
+              clearTimeout(confirmTimer.current);
+              confirmTimer.current = setTimeout(() => setConfirmTpl(curr => curr === tpl.label ? '' : curr), 3200);
               return;
             }
+            clearTimeout(confirmTimer.current);
             setConfirmTpl('');
             setLayout(tpl.layout || '');
             change(tpl.text);

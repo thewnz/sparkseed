@@ -60,6 +60,9 @@ let notes = [
 ];
 const noteListeners = new Set();
 const memoryListeners = new Set();
+const researchWorkListeners = new Set();
+let previewSeq = 1;
+const nextPreviewId = prefix => `${prefix}-${++previewSeq}-${Date.now()}`;
 let criticalInsight = null;
 const sourceSettings = {
   github: { id: 'github', label: 'GitHub', endpoint: 'https://api.githubcopilot.com/mcp/x/repos/readonly', tool: 'search_repositories' },
@@ -107,6 +110,7 @@ const notify = () => { for (const callback of listeners) callback(); };
 const notifyAnnotations = () => { for (const callback of annotationListeners) callback('p-ready'); };
 const notifyNotes = () => { for (const callback of noteListeners) callback(); };
 const notifyMemory = () => { for (const callback of memoryListeners) callback(); };
+const notifyResearchWork = () => { for (const callback of researchWorkListeners) callback(); };
 const wait = value => new Promise(resolve => setTimeout(() => resolve(value), 600));
 const searchResults = [
   { id: 'doi:10.1000/koopman', title: 'Koopman Operator Theory for Control', authors: ['Alexandre Mauroy', 'Igor Mezić'],
@@ -220,15 +224,30 @@ window.recorder = {
     return categories;
   },
   removePaperCategory: async id => {
-    categories = categories.filter(row => row.id !== id);
-    papers = papers.map(row => ({ ...row, categoryIds: (row.categoryIds || []).filter(item => item !== id) }));
+    const removed = new Set([id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const row of categories) {
+        if (row.parentId && removed.has(row.parentId) && !removed.has(row.id)) {
+          removed.add(row.id);
+          grew = true;
+        }
+      }
+    }
+    categories = categories.filter(row => !removed.has(row.id));
+    papers = papers.map(row => ({ ...row, categoryIds: (row.categoryIds || []).filter(item => !removed.has(item)) }));
     notify();
     return categories;
   },
   removePaper: async id => {
     papers = papers.filter(row => row.id !== id);
+    annotations = annotations.filter(item => item.paperId !== id);
+    glossary = glossary.filter(item => item.paper_id !== id);
     quizCards = quizCards.filter(card => card.paper_id !== id);
+    automationJobs = automationJobs.filter(job => !(job.subject_type === 'paper' && job.subject_id === id));
     notify();
+    notifyAnnotations();
     return true;
   },
   assignPaperCategory: async (paperId, categoryId, assigned) => {
@@ -430,7 +449,7 @@ window.recorder = {
   cancelPaperSearch: async () => {},
   importSearchResult: async input => {
     const result = input?.result || {};
-    const id = 'imported-' + papers.length;
+    const id = nextPreviewId('imported');
     papers = [{ id, filename: '', title: result.title || '未命名', author: (result.authors || []).join(', '),
       page_count: 0, status: 'linked', error: null, imported: new Date().toISOString(),
       doi: result.doi || '', arxiv_id: result.arxiv || '', year: result.year || null, venue: result.venue || '',
@@ -510,7 +529,7 @@ window.recorder = {
     const now = new Date().toISOString();
     const row = input.id
       ? { ...notes.find(note => note.id === input.id), ...input, updated: now }
-      : { id: 'n-' + Date.now(), created: now, updated: now, tags: [], pinned: 0, ...input };
+      : { id: nextPreviewId('n'), created: now, updated: now, tags: [], pinned: 0, ...input };
     notes = input.id ? notes.map(note => note.id === input.id ? row : note) : [row, ...notes];
     notifyNotes();
     return row;
@@ -558,7 +577,21 @@ window.recorder = {
   previewMemoryConsolidation: async () => ({ groups: [{ ids: ['m-1', 'm-2'], text: '长期关注小样本区间估计，并先读原文再看摘要', kind: 'direction' }], before: 3, after: 2 }),
   applyMemoryConsolidation: async () => { memoryEntries = memoryEntries.filter(row => !['m-1', 'm-2'].includes(row.id)); memoryEntries = [{ id: 'm-merged', text: '长期关注小样本区间估计，并先读原文再看摘要', reason: 'Agent 整理：合并重复记忆', idea_id: 'idea-1', status: 'active', created: new Date().toISOString(), kind: 'direction', strength: 2, hits: 6, last_seen: new Date().toISOString(), pinned: 0, merged_from: ['m-1', 'm-2'] }, ...memoryEntries]; return memoryEntries; },
   listLearnedResearch: async () => [],
-  changeMemoryEntry: async () => memoryEntries,
+  changeMemoryEntry: async (id, action, value) => {
+    const now = new Date().toISOString();
+    if (action === 'add' && String(value || '').trim()) {
+      memoryEntries = [{
+        id: nextPreviewId('m'), text: String(value).trim(), reason: '用户在 Memory 手动添加',
+        idea_id: '', status: 'active', created: now, kind: 'fact', strength: 1, hits: 1, last_seen: now, pinned: 0, merged_from: [],
+      }, ...memoryEntries];
+    } else if (action === 'edit' && id && String(value || '').trim()) {
+      memoryEntries = memoryEntries.map(row => row.id === id ? { ...row, text: String(value).trim(), last_seen: now } : row);
+    } else if ((action === 'withdrawn' || action === 'active') && id) {
+      memoryEntries = memoryEntries.map(row => row.id === id ? { ...row, status: action } : row);
+    }
+    notifyMemory();
+    return memoryEntries;
+  },
   approveObservation: async () => {},
   listMemorySummaries: async () => memorySuggestions,
   summarizeMemory: async ideaId => {
@@ -607,7 +640,7 @@ window.recorder = {
   retryAutomation: async id => automationJobs.find(job => job.id === id),
   dismissAutomation: async id => { automationJobs = automationJobs.map(job => job.id === id ? { ...job, status: 'ended', stage: '已忽略' } : job); return automationJobs.find(job => job.id === id); },
   onAutomationChanged: () => () => {},
-  onResearchWorkChanged: () => () => {},
+  onResearchWorkChanged: callback => { researchWorkListeners.add(callback); return () => researchWorkListeners.delete(callback); },
   getPaperNote: async () => paperNote,
   savePaperNote: async (paperId, value) => {
     paperNote = { html: value.html, text: value.text, updated: new Date().toISOString() };
@@ -625,7 +658,7 @@ window.recorder = {
   generatePlain: async () => plain,
   listGlossary: async () => glossary,
   defineGlossary: async input => {
-    const row = { id: 'g-' + Date.now(), paper_id: input.paperId, term: input.term,
+    const row = { id: nextPreviewId('g'), paper_id: input.paperId, term: input.term,
       definition: '预览模式生成的术语释义。', page: input.page || 1,
       quote: 'The estimator is consistent under mild assumptions.', created: new Date().toISOString() };
     glossary = [row, ...glossary];
@@ -827,9 +860,27 @@ const previewStubs = {
   listEvidence: async () => previewEvidence,
   changeEvidence: async (_ideaId, input) => {
     if (input?.action === 'create' && input.text) {
-      previewEvidence = [{ id: 'claim-' + Date.now(), text: input.text, links: [] }, ...previewEvidence];
+      previewEvidence = [{ id: nextPreviewId('claim'), text: input.text, links: [] }, ...previewEvidence];
+    } else if (input?.action === 'rename' && input.claimId && input.text) {
+      previewEvidence = previewEvidence.map(item => item.id === input.claimId ? { ...item, text: input.text } : item);
     } else if (input?.action === 'delete' && input.claimId) {
       previewEvidence = previewEvidence.filter(item => item.id !== input.claimId);
+    } else if (input?.action === 'bind' && input.claimId) {
+      const targetPaper = papers.find(p => p.id === input.paperId);
+      const link = {
+        id: nextPreviewId('link'), paper_id: input.paperId || '', title: targetPaper?.title || '本地文献',
+        page: input.page || 1, relation: input.relation || 'pending', quote: input.quote || '',
+        note: input.note || '', available: Boolean(targetPaper), rects: input.rects || [],
+      };
+      previewEvidence = previewEvidence.map(item => item.id === input.claimId ? { ...item, links: [...(item.links || []), link] } : item);
+    } else if (input?.action === 'edit' && input.claimId && input.linkId) {
+      previewEvidence = previewEvidence.map(item => item.id === input.claimId
+        ? { ...item, links: (item.links || []).map(l => l.id === input.linkId ? { ...l, relation: input.relation || l.relation, note: input.note ?? l.note } : l) }
+        : item);
+    } else if (input?.action === 'unlink' && input.claimId && input.linkId) {
+      previewEvidence = previewEvidence.map(item => item.id === input.claimId
+        ? { ...item, links: (item.links || []).filter(l => l.id !== input.linkId) }
+        : item);
     }
     return previewEvidence;
   },
@@ -969,6 +1020,7 @@ const previewStubs = {
       progress: { stage: 'search', paperCount: 1, attention: null, result: null },
     };
     previewWorkRows.unshift(job);
+    notifyResearchWork();
     return job;
   },
   listApiModels: async () => [],
@@ -1045,7 +1097,13 @@ const previewStubs = {
   removeIdea: async id => {
     const idx = previewIdeas.findIndex(item => item.id === id);
     if (idx >= 0) previewIdeas.splice(idx, 1);
+    notes = notes.filter(note => !(note.sourceType === 'idea' && note.sourceId === id));
+    for (let i = previewWorkRows.length - 1; i >= 0; i--) {
+      if (previewWorkRows[i].idea_id === id) previewWorkRows.splice(i, 1);
+    }
     notifyIdeas();
+    notifyNotes();
+    notifyResearchWork();
   },
   organizeIdea: async () => {},
   rateIdea: async (id, field, value) => {
@@ -1083,7 +1141,10 @@ const previewStubs = {
   saveArxivPaper: async () => null,
   removeResearchWork: async id => {
     const idx = previewWorkRows.findIndex(row => row.id === id);
-    if (idx >= 0) previewWorkRows.splice(idx, 1);
+    if (idx >= 0) {
+      previewWorkRows.splice(idx, 1);
+      notifyResearchWork();
+    }
   },
   setResearchWorkState: async () => {},
   decideIdeaRelation: async () => {},
@@ -1304,7 +1365,7 @@ if (!('workHealth' in window.recorder)) {
     getAgentSession: async id => structuredClone(previewAgentSessions.find(s => s.id === id) || null),
     createAgentSession: async ({ mode = 'chat', title = '', cwd = '' } = {}) => {
       const now = new Date().toISOString();
-      const s = { id: 'as-' + Date.now(), mode: mode === 'work' ? 'work' : 'chat', title: title || (mode === 'work' ? '新工作会话' : '新对话'), cwd, created: now, updated: now, messages: [] };
+      const s = { id: nextPreviewId('as'), mode: mode === 'work' ? 'work' : 'chat', title: title || (mode === 'work' ? '新工作会话' : '新对话'), cwd, created: now, updated: now, messages: [] };
       previewAgentSessions.unshift(s);
       return structuredClone(s);
     },
@@ -1340,9 +1401,9 @@ if (!('workHealth' in window.recorder)) {
         s = await window.recorder.createAgentSession({ mode, title: message.slice(0, 28), cwd });
         s = previewAgentSessions.find(item => item.id === s.id);
       }
-      const userMsg = { id: 'u-' + Date.now(), sessionId: s.id, role: 'user', content: message, steps: [], status: 'done', created: new Date().toISOString() };
+      const userMsg = { id: nextPreviewId('u'), sessionId: s.id, role: 'user', content: message, steps: [], status: 'done', created: new Date().toISOString() };
       s.messages.push(userMsg);
-      const runId = 'run-' + Date.now();
+      const runId = nextPreviewId('run');
       emitAgent({ type: 'run_start', runId, sessionId: s.id, mode: s.mode, userMessage: userMsg });
       let approved = null;
       const isWork = s.mode === 'work';
@@ -1380,7 +1441,7 @@ if (!('workHealth' in window.recorder)) {
         }
       }
       const assistantMsg = {
-        id: 'a-' + Date.now(), sessionId: s.id, role: 'assistant', status: 'done', created: new Date().toISOString(),
+        id: nextPreviewId('a'), sessionId: s.id, role: 'assistant', status: 'done', created: new Date().toISOString(),
         content: wantScreenshot
           ? (previewComputerEnabled
             ? '已完成桌面截屏（预览 Mock），画面已显示在右侧 **检查器** 中。桌面端将调用真实 `desktopCapturer` 截取你的主屏幕。'

@@ -12,9 +12,9 @@ export function Question({ round, roundIndex, selected, onSelect, custom, onCust
     <h3>{round.question}</h3>
     <fieldset className="choice-grid">
       <legend className="visually-hidden">可多选回答项</legend>
-      {round.options.map((option, index) => {
+      {(round.options || []).map((option, index) => {
         const active = selected.includes(index);
-        return <label className="choice" key={option} data-checked={active || undefined}>
+        return <label className="choice" key={option + ':' + index} data-checked={active || undefined}>
           <input type="checkbox" className="visually-hidden" checked={active} onChange={event => {
             onSelect(event.target.checked ? [...selected, index] : selected.filter(item => item !== index));
           }} />

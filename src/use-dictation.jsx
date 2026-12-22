@@ -34,7 +34,7 @@ export function useDictation(enabled = true) {
     setListening(true);
     try {
       const text = await window.recorder.dictate(id);
-      return request.current === id ? text.trim() : '';
+      return request.current === id ? String(text || '').trim() : '';
     } catch (error) {
       if (request.current === id) throw error;
       return '';

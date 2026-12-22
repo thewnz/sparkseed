@@ -32,7 +32,9 @@ export function StarPreferences({ value, onChange, close, info, reducedMotion })
     return () => { if (element?.open) element.close(); };
   }, []);
   return createPortal(<dialog ref={dialog} className="star-preferences" aria-labelledby="star-preferences-title"
-    onCancel={event => { event.preventDefault(); close(); }} onClick={event => {
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}
+    onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
+    onClick={event => {
       if (event.target === event.currentTarget) {
         const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
         if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
