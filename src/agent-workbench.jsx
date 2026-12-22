@@ -440,6 +440,20 @@ function MessageSteps({ steps, defaultOpen, selectedId, onSelectCall }) {
   );
 }
 
+function extractLatestPlan(session) {
+  let latest = [];
+  for (const msg of session?.messages || []) {
+    for (const step of msg.steps || []) {
+      for (const call of step.calls || []) {
+        if (call?.result && typeof call.result === 'object' && Array.isArray(call.result.__plan)) {
+          latest = call.result.__plan;
+        }
+      }
+    }
+  }
+  return latest;
+}
+
 export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, handoff = null, onConsumeHandoff }) {
   const [wbMode, setWbMode] = useState(handoff?.mode === 'work' ? 'work' : 'chat');
   const [sessions, setSessions] = useState([]);
@@ -489,8 +503,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (desired) {
       const full = await api.getAgentSession(desired);
       setActiveSession(full);
+      setPlanTasks(extractLatestPlan(full));
     } else {
       setActiveSession(null);
+      setPlanTasks([]);
     }
   }
 
@@ -510,6 +526,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   useEffect(() => {
     setError('');
     setSelectedCall(null);
+    setPlanTasks([]);
     void refreshSessions(wbMode, undefined);
   }, [wbMode]);
 
@@ -617,12 +634,14 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     setActiveSessionId(id);
     const full = await api.getAgentSession(id);
     setActiveSession(full);
+    setPlanTasks(extractLatestPlan(full));
   }
 
   async function createNewSession() {
     if (running) return;
     setError('');
     setSelectedCall(null);
+    setPlanTasks([]);
     const created = await api.createAgentSession({ mode: wbMode, title: '', cwd: wbMode === 'work' ? (activeSession?.cwd || '') : '' });
     await refreshSessions(wbMode, created.id);
     requestAnimationFrame(() => composerRef.current?.focus());

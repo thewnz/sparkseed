@@ -79,6 +79,14 @@ function buildToolCatalogText(tools) {
   }).join('\n');
 }
 
+function formatToolResultForPrompt(result) {
+  if (result && typeof result === 'object' && typeof result.dataUrl === 'string') {
+    const { dataUrl: _omitted, ...meta } = result;
+    return JSON.stringify({ ...meta, image: `[画面已捕获，未附带 base64；${result.width || '?'}x${result.height || '?'}]` });
+  }
+  return typeof result === 'string' ? result : JSON.stringify(result ?? '');
+}
+
 export function buildHarnessPrompt({ systemRole, skillsText = '', tools = [], history = [], userMessage, scratchSteps = [] }) {
   const sections = [
     systemRole,
@@ -97,7 +105,7 @@ export function buildHarnessPrompt({ systemRole, skillsText = '', tools = [], hi
   if (scratchSteps.length > 0) {
     const trace = scratchSteps.map((step, i) => {
       const results = (step.calls || []).map(call => {
-        const res = typeof call.result === 'string' ? call.result : JSON.stringify(call.result ?? '');
+        const res = formatToolResultForPrompt(call.result);
         return `  • ${call.name}(${JSON.stringify(call.args || {})}) => [${call.status}] ${res.slice(0, 2400)}`;
       }).join('\n');
       return `第 ${i + 1} 步:${step.thought ? ' ' + step.thought : ''}\n${results}`;
@@ -211,11 +219,26 @@ export async function runAgentTurn({
       }
 
       if (decision?.allow === 'confirm') {
-        const preview = decision.preview || (typeof tool.preview === 'function' ? await tool.preview(call.args) : {
-          summary: `${tool.name}`,
-          before: null,
-          after: call.args,
-        });
+        let preview;
+        try {
+          preview = decision.preview || (typeof tool.preview === 'function' ? await tool.preview(call.args) : {
+            summary: `${tool.name}`,
+            before: null,
+            after: call.args,
+          });
+        } catch (error) {
+          const record = {
+            id: call.id,
+            name: call.name,
+            args: call.args,
+            status: 'error',
+            result: error?.message || String(error),
+            durationMs: Date.now() - startedAt,
+          };
+          await hooks.afterToolCall?.(tool, call, record);
+          emit({ type: 'tool_end', stepIndex, call: record });
+          return record;
+        }
         emit({ type: 'approval_required', stepIndex, id: call.id, name: call.name, args: call.args, preview });
         const approved = typeof hooks.requestApproval === 'function'
           ? await hooks.requestApproval({ id: call.id, name: call.name, args: call.args, preview }, signal)

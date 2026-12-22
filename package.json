@@ -43,7 +43,7 @@
     "productName": "Sparkseed",
     "copyright": "Sparkseed",
     "directories": {
-      "output": "安装包/Sparkseed-0.4.0",
+      "output": "安装包/Sparkseed-0.5.0",
       "buildResources": "build"
     },
     "files": [
@@ -57,7 +57,7 @@
       "!node_modules/@napi-rs/canvas*/**"
     ],
     "asar": true,
-    "buildVersion": "0.4.0",
+    "buildVersion": "0.5.0",
     "compression": "maximum",
     "npmRebuild": false,
     "publish": null,
@@ -98,7 +98,7 @@
       ],
       "icon": "build/icon.ico",
       "signExecutable": false,
-      "artifactName": "Sparkseed-0.4.0.${ext}"
+      "artifactName": "Sparkseed-0.5.0.${ext}"
     },
     "nsis": {
       "oneClick": false,

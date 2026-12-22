@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { compactHistory, parseHarnessResponse, runAgentTurn, stripThinkingBlocks } from '../desktop/agent-harness.mjs';
+import { buildHarnessPrompt, compactHistory, parseHarnessResponse, runAgentTurn, stripThinkingBlocks } from '../desktop/agent-harness.mjs';
 import { resolveRealSafePath, resolveSafePath } from '../desktop/workspace-tools.mjs';
 import { scrubSecrets } from '../desktop/app-control-tools.mjs';
 import { validateMcpServerInput } from '../desktop/mcp-hub.mjs';
@@ -319,4 +319,49 @@ test('security hardening: IPv4-mapped IPv6 SSRF, CGNAT, HTTP MCP secret wipe, an
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
+});
+
+test('harness contains preview() errors and strips base64 dataUrl from prompt trace', async () => {
+  const prompt = buildHarnessPrompt({
+    systemRole: 'sys',
+    tools: [],
+    userMessage: 'see',
+    scratchSteps: [{
+      index: 0,
+      thought: 'shot',
+      calls: [{
+        name: 'desktop_screenshot',
+        args: {},
+        status: 'ok',
+        result: { name: 'Screen 1', width: 1280, height: 720, dataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(4000) },
+      }],
+    }],
+  });
+  assert.doesNotMatch(prompt, /AAAA{20,}/);
+  assert.match(prompt, /1280x720/);
+
+  let turn = 0;
+  let executed = false;
+  const result = await runAgentTurn({
+    systemRole: 'sys',
+    tools: [{
+      name: 'bad_preview',
+      description: 'throws in preview',
+      requiresApproval: true,
+      preview: async () => { throw new Error('坐标超出合法范围'); },
+      execute: async () => { executed = true; return 'never'; },
+    }],
+    userMessage: 'click',
+    invokeModel: async () => {
+      turn += 1;
+      return turn === 1
+        ? JSON.stringify({ tool_calls: [{ name: 'bad_preview', args: { x: -1 } }] })
+        : JSON.stringify({ final: 'recovered' });
+    },
+    hooks: { requestApproval: async () => true },
+  });
+  assert.equal(executed, false);
+  assert.equal(result.final, 'recovered');
+  assert.equal(result.steps[0].calls[0].status, 'error');
+  assert.match(result.steps[0].calls[0].result, /坐标超出/);
 });

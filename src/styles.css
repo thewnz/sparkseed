@@ -1778,7 +1778,8 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   padding: 0 clamp(14px, 2.5cqw, 24px);
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--paper) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .dialogue-side-dock .workbench-pane-header {
