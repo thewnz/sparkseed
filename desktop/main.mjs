@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray } from 'electron';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,6 +9,8 @@ import { runAgentTurn } from './agent-harness.mjs';
 import { createWorkspaceTools } from './workspace-tools.mjs';
 import { createAppControlTools } from './app-control-tools.mjs';
 import { createMcpHub, validateMcpServerInput } from './mcp-hub.mjs';
+import { createComputerTools } from './computer-tools.mjs';
+import { createWebTools } from './web-tools.mjs';
 import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
@@ -3095,12 +3097,41 @@ function installHandlers() {
 
     const isWork = session.mode === 'work';
     const appTools = buildWorkbenchAppTools();
+    const computerEnabled = () => store.setting('computerControlEnabled') === true;
+    const captureDesktopSnapshot = async () => {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 1280, height: 720 },
+      });
+      const primary = sources[0];
+      if (!primary) throw new Error('未检测到可用屏幕画面。');
+      const size = primary.thumbnail.getSize();
+      return {
+        name: primary.name || '主屏幕',
+        width: size.width,
+        height: size.height,
+        dataUrl: `data:image/jpeg;base64,${primary.thumbnail.toJPEG(72).toString('base64')}`,
+      };
+    };
     const tools = isWork
-      ? [...createWorkspaceTools(() => store.agentWorkbench.getSession(session.id)?.cwd || ''), ...(mcpHub?.createProxyTools() || []), ...appTools]
+      ? [
+          ...createWorkspaceTools(() => store.agentWorkbench.getSession(session.id)?.cwd || ''),
+          ...createWebTools(),
+          ...(mcpHub?.createProxyTools() || []),
+          ...(computerEnabled() ? createComputerTools({
+            isEnabled: computerEnabled,
+            captureScreen: captureDesktopSnapshot,
+            openExternal: url => shell.openExternal(url),
+          }) : []),
+          ...appTools,
+        ]
       : appTools;
     const skillsText = isWork ? skillGuidanceFor(store, 'all', 4000) : '';
+    const computerNote = isWork && computerEnabled()
+      ? '「电脑操控」已开启：可读取分辨率/窗口/截屏，执行点击、滚轮、输入、快捷键与前置窗口前必须提交确认。'
+      : '「电脑操控」当前关闭；如需操作桌面请提示用户在左侧工作栏开启。';
     const systemRole = isWork
-      ? '你是 Sparkseed「工作」模式的智能体助手。你可以协同调用本地工作区文件/命令工具、已接入的本地 Stdio 或远程 StreamableHTTP MCP 服务，以及 Sparkseed 应用控制工具，并遵循已启用的 SKILL.md 技能规范。所有写入文件、执行命令、调用 MCP 工具和修改应用设置的操作，都必须先提出并等待用户点击确认。回答使用清晰简洁的中文。'
+      ? `你是 Sparkseed「工作」模式的成熟智能体助手。多步复杂任务先调用 plan_tasks 维护右侧计划清单；可协同使用工作目录文件/检索/命令工具（list_dir/read_file/write_file/edit_file/glob_files/grep_text/run_command）、网页正文读取（web_fetch）、本地 Stdio 与远程 StreamableHTTP MCP 服务、Sparkseed 应用控制工具，并遵循已启用的 SKILL.md 规范。${computerNote} 所有写入文件、执行命令、调用 MCP、操控桌面和修改应用设置的操作，都必须先提出并等待用户点击确认。回答使用清晰简洁的中文。`
       : '你是 Sparkseed「对话」模式的直连 Agent 助手（与「思辨-灵感」追问流程完全独立）。你拥有 Sparkseed 应用的完整读取与设置修改权限：可以查看全局状态、外观、设置、技能与 MCP 服务；仅当用户明确提出修改要求时，才调用修改类工具提交变更建议，所有修改必须由用户点击确认卡片后才会真正生效。不要进行苏格拉底式连续追问，直接高效完成用户请求。回答使用清晰简洁的中文。';
 
     const emitEvent = payload => sendToMain('agent:event', { ...payload, runId, sessionId: session.id });
@@ -3203,6 +3234,34 @@ function installHandlers() {
   });
   handle('mcp:diagnose', workspace, async id => mcpHub.diagnose(clean(id, 80)));
   handle('mcp:tools', workspace, async id => mcpHub.listServerTools(clean(id, 80)));
+  handle('agent:computer-get', workspace, () => ({
+    enabled: store.setting('computerControlEnabled') === true,
+    platform: process.platform,
+    supported: process.platform === 'win32',
+  }));
+  handle('agent:computer-set', workspace, enabled => {
+    const next = enabled === true;
+    store.set('computerControlEnabled', next);
+    return { enabled: next, platform: process.platform, supported: process.platform === 'win32' };
+  });
+  handle('agent:computer-screenshot', workspace, async () => {
+    if (store.setting('computerControlEnabled') !== true) {
+      throw new Error('请先开启「电脑操控」开关。');
+    }
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: 1280, height: 720 },
+    });
+    const primary = sources[0];
+    if (!primary) throw new Error('未检测到可用屏幕画面。');
+    const size = primary.thumbnail.getSize();
+    return {
+      name: primary.name || '主屏幕',
+      width: size.width,
+      height: size.height,
+      dataUrl: `data:image/jpeg;base64,${primary.thumbnail.toJPEG(72).toString('base64')}`,
+    };
+  });
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

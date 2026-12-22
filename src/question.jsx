@@ -1,11 +1,13 @@
 import { Icon } from './icons.jsx';
 
-export function Question({ round, selected, onSelect, custom, onCustom, hint, children }) {
-  const hintText = hint || '可多选 · 可直接补充';
+export function Question({ round, roundIndex, selected, onSelect, custom, onCustom, hint, children }) {
+  const hintText = hint || `可多选 · 数字键 1–${Math.min(9, round.options?.length || 1)} 快选`;
   return <div className="question socratic-card">
     <div className="question-eyebrow">
-      <span className="question-tag"><Icon name="socratic" />追问焦点</span>
-      <span className="question-hint">{hintText}</span>
+      <span className="question-tag"><Icon name="socratic" />{roundIndex ? `第 ${roundIndex} 轮追问` : '追问焦点'}</span>
+      <span className="question-hint">
+        {selected.length > 0 ? `已选 ${selected.length} 项 · ` : ''}{hintText}
+      </span>
     </div>
     <h3>{round.question}</h3>
     <fieldset className="choice-grid">

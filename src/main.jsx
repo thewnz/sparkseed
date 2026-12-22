@@ -497,6 +497,7 @@ function IdeaConversation({
   artifact,
   removeArtifact,
   onBindEvidence,
+  onHandoffAgent,
 }) {
   const [inspector, setInspector] = useState(() => targetJob ? 'research' : '');
   const [workbenchFull, setWorkbenchFull] = useState(false);
@@ -703,6 +704,18 @@ function IdeaConversation({
               aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
               <Icon name="import" />
             </button>
+            {onHandoffAgent && (
+              <button type="button" className="quiet icon-label" title="带入「Agent → 工作」模式继续执行（与思辨记录完全独立）"
+                onClick={() => onHandoffAgent({
+                  mode: 'work',
+                  title: title(idea),
+                  prompt: `请基于以下「思辨-灵感」脉络继续制定可执行方案或代码实现：\n\n${formatIdeaMarkdown(idea).slice(0, 2600)}`,
+                  seq: Date.now(),
+                })}>
+                <Icon name="agent" />
+                <span>转交 Agent</span>
+              </button>
+            )}
           </div>
           <span className="chat-header-divider" aria-hidden="true" />
           <div className="segmented-pills" role="group" aria-label="右侧协同面板">
@@ -782,7 +795,7 @@ function IdeaConversation({
                 copyText={item.question} onQuoteEvidence={sendToEvidence}>
                 {item.answer
                   ? <p className="resolved-question-text">{item.question}</p>
-                  : <Question round={item} selected={selected} onSelect={setSelected} custom={custom}
+                  : <Question round={item} roundIndex={idea.discussion.filter(r => r.question).length} selected={selected} onSelect={setSelected} custom={custom}
                       hint={item.options?.length ? `可多选 · 按 1–${item.options.length} 键勾选` : '可多选 · 可直接补充'}
                       onCustom={checked => {
                         setCustom(checked);
@@ -921,6 +934,7 @@ function ResearchWorkspace({ appearance }) {
   useEffect(() => { saveStarPreferences(starOptions); }, [starOptions]);
 
   const [section, setSection] = useState('appearance');
+  const [agentHandoff, setAgentHandoff] = useState(null);
   const [draft, setDraft] = useState(blank);
   const openings = appearance?.openings || defaultOpenings;
   const [opening, setOpening] = useState(() => chooseOpening(openings));
@@ -1355,11 +1369,13 @@ function ResearchWorkspace({ appearance }) {
           : mode === 'studio' ? <Studio ideas={ideas} defaultIdea={idea?.id} entries={settings?.entries || []}
               insert={attachStudio} openAgents={() => openSettings('agents')} />
           : mode === 'agent' ? <AgentWorkbench entries={settings?.entries || []} provider={settings?.provider}
+              handoff={agentHandoff} onConsumeHandoff={() => setAgentHandoff(null)}
               onOpenSettings={nextSection => openSettings(nextSection || 'agents')} />
 
           : idea && mode !== 'new' ? <IdeaConversation key={idea.id} visible={!quickOpen && !paperPicker}
               idea={idea} ideas={ideas} openIdea={openDiscussion} openPaper={openEvidencePaper}
               onBindEvidence={bindDiscussionEvidence}
+              onHandoffAgent={payload => { setAgentHandoff(payload); openWorkspacePage('agent'); }}
               notebookOpen={Boolean(notebookMode)} onToggleNotebook={toggleNotebook} onCloseNotebook={closeNotebook}
               artifact={draftArtifacts[idea.id]} removeArtifact={() => removeStudio(idea.id)}
               targetJob={researchTarget?.ideaId === idea.id ? researchTarget.jobId : ''}
@@ -1372,7 +1388,7 @@ function ResearchWorkspace({ appearance }) {
               <div className="empty launchpad-stage">
                 <div className="launchpad-hero">
                   <div className="launchpad-eyebrow">
-                    <span className="launchpad-kicker">新建研究对话</span>
+                    <span className="launchpad-kicker">思辨-灵感</span>
                     {openings.length > 1 && <button type="button" className="quiet launchpad-shuffle"
                       title="换一句开场提示" onClick={() => setOpening(current => chooseOpening(openings, current))}>
                       <Icon name="refresh" />换一句

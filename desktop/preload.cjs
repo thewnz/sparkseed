@@ -202,5 +202,8 @@ contextBridge.exposeInMainWorld('recorder', {
   removeMcpServer: id => ipcRenderer.invoke('mcp:remove', id),
   diagnoseMcpServer: id => ipcRenderer.invoke('mcp:diagnose', id),
   listMcpServerTools: id => ipcRenderer.invoke('mcp:tools', id),
+  getComputerControl: () => ipcRenderer.invoke('agent:computer-get'),
+  setComputerControl: enabled => ipcRenderer.invoke('agent:computer-set', enabled),
+  captureComputerScreen: () => ipcRenderer.invoke('agent:computer-screenshot'),
   onChanged: callback => listen('ideas:changed', callback),
 });

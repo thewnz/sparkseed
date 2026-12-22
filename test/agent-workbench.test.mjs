@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
-import { parseHarnessResponse, runAgentTurn } from '../desktop/agent-harness.mjs';
+import { compactHistory, parseHarnessResponse, runAgentTurn, stripThinkingBlocks } from '../desktop/agent-harness.mjs';
 import { resolveSafePath } from '../desktop/workspace-tools.mjs';
 import { scrubSecrets } from '../desktop/app-control-tools.mjs';
 import { validateMcpServerInput } from '../desktop/mcp-hub.mjs';
 import { createAgentWorkbenchStore } from '../desktop/agent-workbench-store.mjs';
+import { clampCoord, createComputerTools, escapePsSingle, validateHotkey } from '../desktop/computer-tools.mjs';
+import { htmlToReadableText, validateWebUrl } from '../desktop/web-tools.mjs';
 
 test('parseHarnessResponse handles tool calls, final, message, and plain text', () => {
   const withTools = parseHarnessResponse('{"thought":"check","tool_calls":[{"name":"list_dir","args":{"path":"."}}]}');
@@ -212,4 +214,75 @@ test('createAgentWorkbenchStore handles sessions, messages, cascade delete, and 
   wb.removeMcpServer(mcp.id);
   assert.equal(wb.listMcpServers().length, 0);
   db.close();
+});
+
+test('stripThinkingBlocks and compactHistory handle reasoning models and long sessions', () => {
+  const cleaned = stripThinkingBlocks('<think>internal reasoning</think>\n{"final":"ok"}');
+  assert.equal(cleaned, '{"final":"ok"}');
+  assert.equal(parseHarnessResponse('<think>plan</think>{"final":"done"}').final, 'done');
+
+  const history = Array.from({ length: 12 }, (_, i) => ({
+    role: i % 2 === 0 ? 'user' : 'assistant',
+    content: `msg-${i}-` + 'x'.repeat(250),
+  }));
+  const compacted = compactHistory(history, 1200);
+  assert.match(compacted, /自动压缩省略/);
+  assert.match(compacted, /msg-11-/);
+});
+
+test('computer-tools validates coords, hotkeys, escaping, and enforces enabled guard', async () => {
+  assert.equal(clampCoord(120.6), 121);
+  assert.throws(() => clampCoord(-5), /坐标超出/);
+  assert.throws(() => clampCoord(99999), /坐标超出/);
+
+  assert.equal(validateHotkey('Ctrl + S').sendKeys, '^s');
+  assert.equal(validateHotkey('alt+tab').sendKeys, '%{TAB}');
+  assert.throws(() => validateHotkey('win+r'), /不支持/);
+  assert.equal(escapePsSingle("a'b"), "a''b");
+
+  const tools = createComputerTools({ isEnabled: () => false });
+  const click = tools.find(t => t.name === 'desktop_click');
+  assert.equal(click.requiresApproval, true);
+  const info = tools.find(t => t.name === 'desktop_screen_info');
+  assert.equal(info.requiresApproval, false);
+  await assert.rejects(() => info.execute({}), /关闭状态/);
+});
+
+test('web-tools blocks private/metadata hosts and strips HTML cleanly', () => {
+  assert.equal(validateWebUrl('https://example.com/article').hostname, 'example.com');
+  assert.equal(validateWebUrl('http://127.0.0.1:8080/doc').hostname, '127.0.0.1');
+  assert.throws(() => validateWebUrl('http://example.com/a'), /HTTPS/);
+  assert.throws(() => validateWebUrl('https://169.254.169.254/latest/meta-data/'), /内网|元数据/);
+  assert.throws(() => validateWebUrl('https://192.168.1.10/admin'), /内网|元数据/);
+  assert.throws(() => validateWebUrl('https://user:pass@example.com/'), /凭据/);
+
+  const text = htmlToReadableText('<html><head><style>.x{}</style></head><body><script>alert(1)</script><h1>Title</h1><p>Hello &amp; world</p></body></html>');
+  assert.equal(text, 'Title\nHello & world');
+});
+
+test('runAgentTurn emits plan_update when tool returns __plan', async () => {
+  const plans = [];
+  let turn = 0;
+  const tools = [{
+    name: 'plan_tasks',
+    description: 'plan',
+    requiresApproval: false,
+    execute: async () => ({ __plan: [{ title: '检查目录', status: 'done' }] }),
+  }];
+  await runAgentTurn({
+    systemRole: 'test',
+    tools,
+    userMessage: 'go',
+    invokeModel: async () => {
+      turn += 1;
+      return turn === 1
+        ? JSON.stringify({ tool_calls: [{ name: 'plan_tasks', args: {} }] })
+        : JSON.stringify({ final: 'ok' });
+    },
+    hooks: {
+      onEvent: e => { if (e.type === 'plan_update') plans.push(e.tasks); },
+    },
+  });
+  assert.equal(plans.length, 1);
+  assert.equal(plans[0][0].title, '检查目录');
 });

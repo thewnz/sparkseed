@@ -149,14 +149,14 @@ export function SessionRail({
   return <>
     {narrow && <button type="button" className="session-rail-backdrop" tabIndex={-1} aria-label="收起会话列表"
       onClick={() => onToggle(false)} />}
-    <aside className="session-rail" id="discussion-history" data-narrow={narrow || undefined} aria-label="对话记录">
+    <aside className="session-rail" id="discussion-history" data-narrow={narrow || undefined} aria-label="思辨记录">
       <header className="session-rail-head">
         <div className="session-rail-title">
-          <strong>对话记录</strong>
+          <strong>思辨记录</strong>
           <span className="pill-counter">{ideas.length}</span>
         </div>
         <div className="inline-actions">
-          <button type="button" className="quiet session-new-btn icon-label" title="新建对话 (Ctrl+N)" onClick={() => {
+          <button type="button" className="quiet session-new-btn icon-label" title="新建思辨 (Ctrl+N)" onClick={() => {
             openNew();
             if (narrow) onToggle(false);
           }}>
@@ -172,8 +172,8 @@ export function SessionRail({
       <div className="session-rail-controls">
         <label className="search-input-box">
           <Icon name="search" />
-          <input type="search" value={query} maxLength={120} placeholder="筛选对话或论文…"
-            aria-label="筛选对话" onChange={event => setQuery(event.target.value)} />
+          <input type="search" value={query} maxLength={120} placeholder="筛选思辨或论文…"
+            aria-label="筛选思辨" onChange={event => setQuery(event.target.value)} />
         </label>
         <div className="session-filter-row">
           <div className="chip-filter-bar" role="group" aria-label="状态筛选">
@@ -204,7 +204,7 @@ export function SessionRail({
         </div>}
         {!filtered.length && <div className="session-empty">
           <Icon name="discussion" />
-          <p>{ideas.length ? '没有匹配的对话' : '还没有研究记录'}</p>
+          <p>{ideas.length ? '没有匹配的思辨' : '还没有思辨记录'}</p>
           {ideas.length > 0 && (query || filter !== 'all') && <button type="button" className="quiet"
             onClick={() => { setQuery(''); setFilter('all'); }}>重置筛选</button>}
         </div>}
@@ -301,7 +301,7 @@ export function Sidebar({
   ];
 
   return <aside className="app-dock sidebar" aria-label="主导航">
-    <button type="button" className="dock-compose-cta new" aria-label="新讨论" title="新建对话 (Ctrl+N)"
+    <button type="button" className="dock-compose-cta new" aria-label="新建思辨" title="新建思辨 (Ctrl+N)"
       aria-current={mode === 'new' ? 'page' : undefined} onClick={openNew}>
       <Icon name="compose" />
       <span>新建</span>

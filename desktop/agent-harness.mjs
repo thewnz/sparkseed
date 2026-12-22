@@ -13,8 +13,28 @@ export const DEFAULT_MAX_PARALLEL = 4;
  * or a batch of structured tool calls. Works uniformly across all API
  * models and local CLI agents (Codex, Claude Code, Kimi Code, Antigravity).
  */
+export function stripThinkingBlocks(raw) {
+  return String(raw ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+export function compactHistory(history = [], maxChars = 7200) {
+  if (!Array.isArray(history) || !history.length) return '';
+  const lines = history.slice(-14).map(item =>
+    `${item.role === 'user' ? '用户' : '助手'}: ${String(item.content || '').slice(0, 1000)}`
+  );
+  let total = lines.reduce((sum, l) => sum + l.length, 0);
+  let dropped = 0;
+  while (total > maxChars && lines.length > 4) {
+    const removed = lines.shift();
+    total -= removed.length;
+    dropped += 1;
+  }
+  const head = dropped > 0 ? `（较早的 ${dropped} 条消息已自动压缩省略）\n` : '';
+  return head + lines.join('\n');
+}
+
 export function parseHarnessResponse(raw) {
-  const text = String(raw ?? '').trim();
+  const text = stripThinkingBlocks(raw);
   const parsed = parseJsonObject(text);
   if (parsed) {
     if (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length > 0) {
@@ -71,10 +91,7 @@ export function buildHarnessPrompt({ systemRole, skillsText = '', tools = [], hi
   }
   sections.push('=== 可用工具清单 ===\n' + buildToolCatalogText(tools));
   if (history.length > 0) {
-    const compactHistory = history.slice(-10).map(item =>
-      `${item.role === 'user' ? '用户' : '助手'}: ${String(item.content || '').slice(0, 1200)}`
-    ).join('\n');
-    sections.push('=== 近期对话上下文 ===\n' + compactHistory);
+    sections.push('=== 近期对话上下文 ===\n' + compactHistory(history));
   }
   sections.push('=== 当前用户请求 ===\n' + userMessage);
   if (scratchSteps.length > 0) {
@@ -220,6 +237,9 @@ export async function runAgentTurn({
 
       try {
         const value = await tool.execute(call.args, { signal });
+        if (value && typeof value === 'object' && Array.isArray(value.__plan)) {
+          emit({ type: 'plan_update', tasks: value.__plan });
+        }
         const record = {
           id: call.id,
           name: call.name,

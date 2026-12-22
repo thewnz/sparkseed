@@ -985,10 +985,43 @@ if (!('workHealth' in window.recorder)) {
     },
   ];
 
+  let previewComputerEnabled = false;
   const approvals = new Map();
   const pickSummary = s => ({ id: s.id, mode: s.mode, title: s.title, cwd: s.cwd, created: s.created, updated: s.updated });
+  const buildMockScreenshot = () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e8ecf8"/><stop offset="100%" stop-color="#f6f1e6"/></linearGradient></defs><rect width="960" height="540" fill="url(#bg)"/><rect x="64" y="54" width="540" height="360" rx="14" fill="#ffffff" stroke="#d4d9ea" stroke-width="2"/><rect x="64" y="54" width="540" height="38" rx="14" fill="#f3f5fc"/><text x="90" y="79" font-family="sans-serif" font-size="15" fill="#3f4659">Sparkseed · 桌面预览画面（Mock）</text><rect x="92" y="122" width="484" height="24" rx="6" fill="#eef2ff"/><rect x="92" y="162" width="380" height="16" rx="5" fill="#e6eaf5"/><rect x="92" y="192" width="420" height="16" rx="5" fill="#e6eaf5"/><rect x="640" y="110" width="256" height="300" rx="14" fill="#1e2433"/><text x="664" y="148" font-family="monospace" font-size="14" fill="#9bd6a4">&gt; desktop_screenshot()</text><text x="664" y="180" font-family="monospace" font-size="13" fill="#c7d0e6">1920 x 1080 · win32</text><text x="664" y="210" font-family="monospace" font-size="13" fill="#c7d0e6">approval: required</text><rect x="0" y="492" width="960" height="48" fill="#dfe5f5" opacity="0.9"/></svg>`;
+    return {
+      name: '主屏幕（预览 Mock）',
+      width: 1920,
+      height: 1080,
+      dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+    };
+  };
+  const parseAppearanceIntent = message => {
+    const patch = {};
+    if (/纸张|paper/i.test(message)) patch.mode = 'paper';
+    else if (/石墨|graphite/i.test(message)) patch.mode = 'graphite';
+    else if (/纯黑|black/i.test(message)) patch.mode = 'black';
+    else if (/清透|light/i.test(message)) patch.mode = 'light';
+    if (/翡翠|jade/i.test(message)) patch.accent = 'jade';
+    else if (/琥珀|amber/i.test(message)) patch.accent = 'amber';
+    else if (/蓝|blue/i.test(message)) patch.accent = 'blue';
+    else if (/紫|iris/i.test(message)) patch.accent = 'iris';
+    if (/关闭玻璃/.test(message)) patch.glass = false;
+    else if (/开启玻璃|玻璃质感/.test(message)) patch.glass = true;
+    return patch;
+  };
 
   Object.assign(window.recorder, {
+    getComputerControl: async () => ({ enabled: previewComputerEnabled, platform: 'win32', supported: true }),
+    setComputerControl: async enabled => {
+      previewComputerEnabled = enabled === true;
+      return { enabled: previewComputerEnabled, platform: 'win32', supported: true };
+    },
+    captureComputerScreen: async () => {
+      if (!previewComputerEnabled) throw new Error('请先开启「电脑操控」开关。');
+      return buildMockScreenshot();
+    },
     listAgentSessions: async mode => previewAgentSessions.filter(s => !mode || s.mode === mode).map(pickSummary),
     getAgentSession: async id => structuredClone(previewAgentSessions.find(s => s.id === id) || null),
     createAgentSession: async ({ mode = 'chat', title = '', cwd = '' } = {}) => {
@@ -1028,31 +1061,58 @@ if (!('workHealth' in window.recorder)) {
       const runId = 'run-' + Date.now();
       emitAgent({ type: 'run_start', runId, sessionId: s.id, mode: s.mode, userMessage: userMsg });
       let approved = null;
-      const shouldConfirm = /外观|主题|切换|修改|写入|运行|执行/.test(message);
+      const isWork = s.mode === 'work';
+      const wantScreenshot = isWork && /截屏|截图|桌面|窗口/.test(message);
+      const patch = !isWork ? parseAppearanceIntent(message) : {};
+      const shouldConfirm = Object.keys(patch).length > 0 || (!wantScreenshot && /外观|主题|切换|修改|写入|运行|执行/.test(message));
+      if (isWork) {
+        emitAgent({
+          type: 'plan_update', runId, sessionId: s.id,
+          tasks: [
+            { title: wantScreenshot ? '捕获当前主屏幕画面' : '分析工作区与工具状态', status: 'done' },
+            { title: shouldConfirm ? '生成 Diff 确认卡并等待批准' : '整理结果并输出摘要', status: shouldConfirm ? 'in_progress' : 'done' },
+          ],
+        });
+      }
+      if (wantScreenshot) {
+        const snap = buildMockScreenshot();
+        emitAgent({ type: 'tool_end', runId, sessionId: s.id, stepIndex: 0, call: { id: 'shot-' + Date.now(), name: 'desktop_screenshot', args: {}, status: 'ok', durationMs: 84, result: snap } });
+      }
       if (shouldConfirm) {
         const approvalId = runId + ':demo';
+        const effectivePatch = Object.keys(patch).length ? patch : { accent: 'jade', glass: true };
+        const beforePatch = Object.fromEntries(Object.keys(effectivePatch).map(k => [k, previewAppearance[k]]));
         emitAgent({
           type: 'approval_request', runId, sessionId: s.id, approvalId, id: 'demo',
-          name: s.mode === 'work' ? 'write_file' : 'app_update_appearance',
-          args: s.mode === 'work' ? { path: 'summary.md', content: '# 预览摘要\n已完成整理。' } : { accent: 'jade', glass: true },
-          preview: s.mode === 'work'
+          name: isWork ? 'write_file' : 'app_update_appearance',
+          args: isWork ? { path: 'summary.md', content: '# 预览摘要\n已完成整理。' } : effectivePatch,
+          preview: isWork
             ? { summary: '写入文件：summary.md', before: '（新文件）', after: '# 预览摘要\n已完成整理。' }
-            : { summary: '修改外观与排版设置', before: { accent: 'iris', glass: true }, after: { accent: 'jade', glass: true } },
+            : { summary: '修改外观与排版设置', before: beforePatch, after: effectivePatch },
         });
         approved = await new Promise(resolve => approvals.set(approvalId, resolve));
+        if (approved && !isWork) {
+          await window.recorder.saveAppearance(effectivePatch);
+        }
       }
       const assistantMsg = {
         id: 'a-' + Date.now(), sessionId: s.id, role: 'assistant', status: 'done', created: new Date().toISOString(),
-        content: approved === false
-          ? '已按你的选择取消本次变更，未修改任何设置或文件。'
-          : approved === true
-            ? '预览模式：已收到你的确认，变更已应用（桌面端将实时写入 SQLite 与系统配置）。'
-            : `预览模式收到：「${message}」。在桌面端将通过你连接的 Agent 执行真实工具调用与确认流程。`,
-        steps: shouldConfirm ? [{
-          index: 0,
-          thought: '等待用户确认变更卡片',
-          calls: [{ id: 'demo', name: s.mode === 'work' ? 'write_file' : 'app_update_appearance', args: {}, status: approved ? 'ok' : 'rejected', durationMs: 420, result: approved ? '已确认执行（预览）' : '用户已拒绝本次修改。' }],
-        }] : [],
+        content: wantScreenshot
+          ? (previewComputerEnabled
+            ? '已完成桌面截屏（预览 Mock），画面已显示在右侧 **检查器** 中。桌面端将调用真实 `desktopCapturer` 截取你的主屏幕。'
+            : '当前「电脑操控」开关处于关闭状态，请先在左侧工作栏开启后重试。')
+          : approved === false
+            ? '已按你的选择取消本次变更，未修改任何设置或文件。'
+            : approved === true
+              ? (isWork ? '预览模式：已确认执行（桌面端将实际写入工作区文件）。' : '已应用你的外观变更！你可以在上方和左侧看到实时效果。')
+              : `预览模式收到：「${message}」。在桌面端将通过你连接的 Agent 执行真实工具调用与确认流程。`,
+        steps: wantScreenshot
+          ? [{ index: 0, thought: '捕获主屏幕画面供分析', calls: [{ id: 'shot-res', name: 'desktop_screenshot', args: {}, status: previewComputerEnabled ? 'ok' : 'error', durationMs: 84, result: previewComputerEnabled ? buildMockScreenshot() : '电脑操控开关未开启' }] }]
+          : shouldConfirm ? [{
+            index: 0,
+            thought: '等待用户确认变更卡片',
+            calls: [{ id: 'demo', name: isWork ? 'write_file' : 'app_update_appearance', args: Object.keys(patch).length ? patch : {}, status: approved ? 'ok' : 'rejected', durationMs: 360, result: approved ? '已确认执行' : '用户已拒绝本次修改。' }],
+          }] : [],
       };
       s.messages.push(assistantMsg);
       s.updated = assistantMsg.created;

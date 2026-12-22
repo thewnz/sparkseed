@@ -76,6 +76,7 @@ export function createMcpHub({ listServers, unsealToken }) {
   async function connect(server) {
     if (active.has(server.id)) return active.get(server.id);
     let transport;
+    let stderrTail = '';
     if (server.transport === 'http') {
       const token = server.secret ? unsealToken(server.secret) : '';
       const opts = token ? { requestInit: { headers: { Authorization: 'Bearer ' + token } } } : undefined;
@@ -87,6 +88,11 @@ export function createMcpHub({ listServers, unsealToken }) {
         env: { ...process.env, ...(server.env || {}) },
         stderr: 'pipe',
       });
+      try {
+        transport.stderr?.on?.('data', chunk => {
+          stderrTail = (stderrTail + String(chunk ?? '')).slice(-360);
+        });
+      } catch {}
     }
     const client = new Client({ name: 'sparkseed-work', version: '0.5.0' }, { capabilities: {} });
     const connectPromise = client.connect(transport);
@@ -105,6 +111,10 @@ export function createMcpHub({ listServers, unsealToken }) {
     } catch (error) {
       try { await client.close(); } catch {}
       try { await transport.close(); } catch {}
+      const detail = stderrTail.trim();
+      if (detail) {
+        throw new Error(`${error?.message || String(error)} | stderr: ${detail.slice(-240)}`);
+      }
       throw error;
     }
   }

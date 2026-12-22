@@ -7,6 +7,24 @@ import { isAbsolute, relative, resolve } from 'node:path';
 
 const MAX_READ_BYTES = 200_000;
 const MAX_CMD_OUTPUT = 24_000;
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '__pycache__', '.venv']);
+
+async function walkFiles(dir, rootDir, out = [], maxFiles = 500) {
+  if (out.length >= maxFiles) return out;
+  let entries = [];
+  try { entries = await readdir(dir, { withFileTypes: true }); } catch { return out; }
+  for (const entry of entries) {
+    if (out.length >= maxFiles) break;
+    if (SKIP_DIRS.has(entry.name)) continue;
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      await walkFiles(full, rootDir, out, maxFiles);
+    } else if (entry.isFile()) {
+      out.push({ full, rel: relative(rootDir, full).replaceAll('\\', '/') });
+    }
+  }
+  return out;
+}
 
 export function resolveSafePath(rootDir, target) {
   if (!rootDir || typeof rootDir !== 'string') {
@@ -163,6 +181,97 @@ export function createWorkspaceTools(getCwd) {
             signal.addEventListener('abort', onAbort, { once: true });
           }
         });
+      },
+    },
+    {
+      name: 'glob_files',
+      description: '在工作目录内按文件名关键词或后缀快速查找文件（忽略 node_modules / .git，只读）。',
+      requiresApproval: false,
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string', description: '文件名关键词或扩展名，例如 .py、README、config' } },
+        required: ['query'],
+      },
+      async execute(args) {
+        const rootDir = resolveSafePath(getCwd(), '.');
+        const term = String(args?.query ?? '').trim().toLowerCase();
+        const files = await walkFiles(rootDir, rootDir, [], 600);
+        return files
+          .filter(item => !term || item.rel.toLowerCase().includes(term))
+          .slice(0, 80)
+          .map(item => item.rel);
+      },
+    },
+    {
+      name: 'grep_text',
+      description: '在工作目录文本文件中搜索关键词，返回匹配文件、行号与摘要（只读）。',
+      requiresApproval: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: '要查找的文本关键词（区分大小写可选）' },
+          caseSensitive: { type: 'boolean', description: '默认 false' },
+        },
+        required: ['query'],
+      },
+      async execute(args) {
+        const rootDir = resolveSafePath(getCwd(), '.');
+        const query = String(args?.query ?? '').trim();
+        if (!query) throw new Error('搜索关键词不能为空。');
+        const cs = args?.caseSensitive === true;
+        const needle = cs ? query : query.toLowerCase();
+        const files = await walkFiles(rootDir, rootDir, [], 250);
+        const hits = [];
+        for (const item of files) {
+          if (hits.length >= 60) break;
+          if (/\.(png|jpe?g|gif|webp|pdf|zip|sqlite|db|exe|dll|woff2?|mp4|mp3)$/i.test(item.rel)) continue;
+          try {
+            const info = await stat(item.full);
+            if (info.size > 400_000) continue;
+            const text = await readFile(item.full, 'utf8');
+            const lines = text.split(/\r?\n/);
+            for (let i = 0; i < lines.length; i++) {
+              const hay = cs ? lines[i] : lines[i].toLowerCase();
+              if (hay.includes(needle)) {
+                hits.push({ file: item.rel, line: i + 1, text: lines[i].trim().slice(0, 180) });
+                if (hits.length >= 60) break;
+              }
+            }
+          } catch {}
+        }
+        return hits;
+      },
+    },
+    {
+      name: 'plan_tasks',
+      description: '更新右侧检查器中的结构化执行计划 / 任务清单（只读状态更新）。',
+      requiresApproval: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          tasks: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                status: { type: 'string', enum: ['pending', 'in_progress', 'done'] },
+              },
+              required: ['title', 'status'],
+            },
+          },
+        },
+        required: ['tasks'],
+      },
+      async execute(args) {
+        const tasks = (Array.isArray(args?.tasks) ? args.tasks : [])
+          .filter(t => t && typeof t.title === 'string' && t.title.trim())
+          .slice(0, 16)
+          .map(t => ({
+            title: t.title.trim().slice(0, 80),
+            status: ['pending', 'in_progress', 'done'].includes(t.status) ? t.status : 'pending',
+          }));
+        return { __plan: tasks, summary: `已更新任务计划（${tasks.filter(t => t.status === 'done').length}/${tasks.length} 完成）` };
       },
     },
   ];
