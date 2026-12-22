@@ -485,7 +485,9 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [sessionQuery, setSessionQuery] = useState('');
   const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const [confirmMcpId, setConfirmMcpId] = useState('');
   const confirmTimerRef = useRef(null);
+  const confirmMcpTimerRef = useRef(null);
 
   function toggleLeftOpen(nextVal) {
     setLeftOpen(prev => {
@@ -595,7 +597,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [wbMode]);
 
-  useEffect(() => () => clearTimeout(confirmTimerRef.current), []);
+  useEffect(() => () => {
+    clearTimeout(confirmTimerRef.current);
+    clearTimeout(confirmMcpTimerRef.current);
+  }, []);
 
   useEffect(() => {
     void refreshExtras();
@@ -852,9 +857,20 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }
 
   async function handleDeleteMcp(id) {
-    await api.removeMcpServer(id);
-    setMcpServers(prev => prev.filter(item => item.id !== id));
-    if (expandedToolsId === id) setExpandedToolsId('');
+    if (confirmMcpId !== id) {
+      setConfirmMcpId(id);
+      clearTimeout(confirmMcpTimerRef.current);
+      confirmMcpTimerRef.current = setTimeout(() => setConfirmMcpId(curr => curr === id ? '' : curr), 3200);
+      return;
+    }
+    setConfirmMcpId('');
+    try {
+      await api.removeMcpServer(id);
+      setMcpServers(prev => prev.filter(item => item.id !== id));
+      if (expandedToolsId === id) setExpandedToolsId('');
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function handleDiagnoseMcp(server) {
@@ -1143,7 +1159,11 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                               {diagnosingId === server.id ? '诊断中…' : '诊断'}
                             </button>
                             <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({ server })}>编辑</button>
-                            <button type="button" className="quiet awb-link-xs awb-danger" onClick={() => handleDeleteMcp(server.id)}>删除</button>
+                            <button type="button" className="quiet awb-link-xs awb-danger"
+                              title={confirmMcpId === server.id ? '再次点击确认删除该 MCP 服务' : '删除 MCP 服务'}
+                              onClick={() => void handleDeleteMcp(server.id)}>
+                              {confirmMcpId === server.id ? '确认?' : '删除'}
+                            </button>
                           </div>
                         </div>
                       );

@@ -452,6 +452,9 @@ function AgentSettings({ data, reload }) {
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState('');
+  const confirmRemoveTimer = useRef(null);
+  useEffect(() => () => clearTimeout(confirmRemoveTimer.current), []);
   const entry = data.entries.find(item => item.id === editing);
   const modelEntry = data.entries.find(item => item.id === modelEditing);
   const isLocal = item => !item.api;
@@ -573,11 +576,20 @@ function AgentSettings({ data, reload }) {
               {data.provider !== item.id && <button className="quiet" disabled={switching} onClick={() => void choose(item.id)}>设为默认</button>}
               <button className="quiet" onClick={() => setModelEditing(item.id)}>模型</button>
               <button className="quiet" onClick={() => { setAddingCustom(false); setEditing(item.id); }}>编辑</button>
-              {item.custom && <button className="quiet" onClick={async () => {
-                setError('');
-                try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); await reload(); }
-                catch (err) { setError(errorText(err)); }
-              }}>删除</button>}
+              {item.custom && <button className="quiet"
+                title={confirmRemoveId === item.id ? '再次点击确认删除该自定义服务' : '删除自定义服务'}
+                onClick={async () => {
+                  if (confirmRemoveId !== item.id) {
+                    setConfirmRemoveId(item.id);
+                    clearTimeout(confirmRemoveTimer.current);
+                    confirmRemoveTimer.current = setTimeout(() => setConfirmRemoveId(curr => curr === item.id ? '' : curr), 3200);
+                    return;
+                  }
+                  setConfirmRemoveId('');
+                  setError('');
+                  try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); await reload(); }
+                  catch (err) { setError(errorText(err)); }
+                }}>{confirmRemoveId === item.id ? '确认删除?' : '删除'}</button>}
             </span>
           </div>
         ))}

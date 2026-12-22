@@ -529,7 +529,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     if (!selected) return;
     try {
       const removedId = selected.id;
-      await pending.flush();
+      try { await pending.flush(); } catch { /* never block deleting a note with failed save */ }
       await api.removeNote(removedId);
       setConfirmDelete(false);
       loadedId.current = '';

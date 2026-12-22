@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 function buildTree(categories) {
@@ -88,8 +88,19 @@ export function PaperSidebar({
     } catch (err) { setError(err.message); }
   }
 
+  const [confirmCatId, setConfirmCatId] = useState('');
+  const confirmCatTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(confirmCatTimer.current), []);
+
   async function remove(category) {
-    if (!window.confirm('删除「' + category.name + '」及其子分类？论文不会被删除。')) return;
+    if (confirmCatId !== category.id) {
+      setConfirmCatId(category.id);
+      clearTimeout(confirmCatTimer.current);
+      confirmCatTimer.current = setTimeout(() => setConfirmCatId(curr => curr === category.id ? '' : curr), 3200);
+      return;
+    }
+    setConfirmCatId('');
     setError('');
     try { await onRemoveCategory(category.id); }
     catch (err) { setError(err.message); }
@@ -152,8 +163,10 @@ export function PaperSidebar({
             })}>
               <Icon name="compose" />
             </button>
-            <button type="button" title="删除分类" onClick={() => void remove(category)}>
-              <Icon name="trash" />
+            <button type="button" title={confirmCatId === category.id ? '再次点击确认删除（不删论文）' : '删除分类'}
+              aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
+              onClick={() => void remove(category)}>
+              {confirmCatId === category.id ? <span>删?</span> : <Icon name="trash" />}
             </button>
           </span>
         </div>

@@ -137,6 +137,7 @@ function appSignal(timeoutMs, extraSignal) {
 
 let mcpHub = null;
 const activeAgentRuns = new Map();
+const activeAgentSessionRuns = new Map();
 const pendingApprovals = new Map();
 
 function sendToMain(channel, ...args) {
@@ -2387,7 +2388,7 @@ function installHandlers() {
   });
   handle('paper-annotations:remove', workspace, id => {
     const paperId = store.papers.annotations.remove(clean(id, 80));
-    sendToMain('annotations:changed', paperId);
+    if (paperId) sendToMain('annotations:changed', paperId);
     return true;
   });
   handle('paper-notes:get', workspace, paperId => store.papers.notes.get(clean(paperId, 80)));
@@ -2631,9 +2632,9 @@ function installHandlers() {
     if (!store.get(id)) return;
     clearTimeout(memoryTimers.get(id));
     memoryTimers.delete(id);
-    store.removeIdea(id);
     if (active?.id === id) active.controller.abort();
     for (const task of researchTasks()) if (task.ideaId === id) task.controller.abort();
+    store.removeIdea(id);
     publish();
     publishNotes();
     publishResearch(id);
@@ -2968,12 +2969,13 @@ function installHandlers() {
     receipts: store.work.receipts.list(20),
   }));
   handle('work:remove', workspace, id => {
-    const job = store.work.remove(clean(id, 80));
-    if (!job) return;
-    if (activeResearch.has(job.id)) activeResearch.get(job.id).controller.abort();
+    const safeId = clean(id, 80);
+    if (activeResearch.has(safeId)) activeResearch.get(safeId).controller.abort();
     for (const [key, controller] of combinationRequests) {
-      if (key.startsWith(job.id + ':')) controller.abort();
+      if (key.startsWith(safeId + ':')) controller.abort();
     }
+    const job = store.work.remove(safeId);
+    if (!job) return;
     publishResearch(job.idea_id);
     if (job.kind === 'synthesis') publish();
   });
@@ -3369,7 +3371,23 @@ function installHandlers() {
     title: typeof patch?.title === 'string' ? clean(patch.title, 80) : undefined,
     cwd: typeof patch?.cwd === 'string' ? clean(patch.cwd, 1000) : undefined,
   }));
-  handle('agent:session-remove', workspace, id => store.agentWorkbench.removeSession(clean(id, 80)));
+  handle('agent:session-remove', workspace, id => {
+    const safeId = clean(id, 80);
+    const runIds = activeAgentSessionRuns.get(safeId);
+    if (runIds) {
+      for (const rid of runIds) {
+        activeAgentRuns.get(rid)?.abort();
+        for (const [approvalId, pending] of pendingApprovals.entries()) {
+          if (pending.runId === rid) {
+            pendingApprovals.delete(approvalId);
+            pending.resolve(false);
+          }
+        }
+      }
+      activeAgentSessionRuns.delete(safeId);
+    }
+    return store.agentWorkbench.removeSession(safeId);
+  });
   handle('agent:pick-cwd', workspace, async () => {
     const picked = await dialog.showOpenDialog(main, { title: '选择工作目录', properties: ['openDirectory', 'createDirectory'] });
     return picked.canceled ? '' : (picked.filePaths[0] || '');
@@ -3419,6 +3437,12 @@ function installHandlers() {
     const runId = clean(input?.runId, 80) || randomUUID();
     const controller = new AbortController();
     activeAgentRuns.set(runId, controller);
+    let sessionRunSet = activeAgentSessionRuns.get(session.id);
+    if (!sessionRunSet) {
+      sessionRunSet = new Set();
+      activeAgentSessionRuns.set(session.id, sessionRunSet);
+    }
+    sessionRunSet.add(runId);
 
     const isWork = session.mode === 'work';
     const appTools = buildWorkbenchAppTools();
@@ -3502,6 +3526,9 @@ function installHandlers() {
           }),
         },
       });
+      if (!store.agentWorkbench.getSession(session.id)) {
+        return { runId, session: null, stopped: true };
+      }
       const assistantMsg = store.agentWorkbench.appendMessage(session.id, {
         role: 'assistant',
         content: outcome.final,
@@ -3512,6 +3539,9 @@ function installHandlers() {
       return { runId, session: store.agentWorkbench.getSession(session.id), stopped: outcome.stopped };
     } catch (error) {
       const text = controller.signal.aborted ? '已停止执行。' : (error?.message || String(error));
+      if (!store.agentWorkbench.getSession(session.id)) {
+        return { runId, session: null, stopped: true };
+      }
       const assistantMsg = store.agentWorkbench.appendMessage(session.id, {
         role: 'assistant',
         content: text,
@@ -3522,6 +3552,11 @@ function installHandlers() {
       return { runId, session: store.agentWorkbench.getSession(session.id), stopped: controller.signal.aborted, error: text };
     } finally {
       activeAgentRuns.delete(runId);
+      const runSet = activeAgentSessionRuns.get(session.id);
+      if (runSet) {
+        runSet.delete(runId);
+        if (!runSet.size) activeAgentSessionRuns.delete(session.id);
+      }
       for (const [approvalId, pending] of pendingApprovals.entries()) {
         if (pending.runId === runId) {
           pendingApprovals.delete(approvalId);

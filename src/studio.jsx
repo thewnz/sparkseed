@@ -862,7 +862,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       }} />}
 
     {dialog === 'delete' && current && <DeleteProject project={current} close={() => setDialog('')} remove={async () => {
-      await saveBeforeAction();
+      try { await saveBeforeAction(); } catch { /* don't block deleting a broken/unwanted project */ }
       const result = await api.removeStudioProject(current.id);
       setShelf(result);
       if (activeProject.current === current.id) choose(result.projects.find(item => !item.archived)?.id || result.projects[0]?.id || '');
