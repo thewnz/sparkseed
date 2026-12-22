@@ -61,18 +61,19 @@ function runPowerShell(script, signal) {
   }
   const utf8Script = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; ${script}`;
   return new Promise((resolvePromise, rejectPromise) => {
+    const onAbort = () => { try { child.kill(); } catch {} };
     const child = execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-STA', '-Command', utf8Script],
       { timeout: 15_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true },
       (error, stdout, stderr) => {
+        if (signal) signal.removeEventListener('abort', onAbort);
         if (signal?.aborted) return rejectPromise(new Error('桌面操控已中断。'));
         if (error) return rejectPromise(new Error((stderr || error.message || '执行失败').trim().slice(0, 400)));
         resolvePromise(String(stdout ?? '').trim());
       }
     );
     if (signal) {
-      const onAbort = () => { try { child.kill(); } catch {} };
       signal.addEventListener('abort', onAbort, { once: true });
     }
   });
@@ -234,9 +235,11 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void 
         assertEnabled(isEnabled);
         const text = String(args?.text ?? '');
         if (!text) throw new Error('输入内容不能为空。');
-        const safe = escapePsSingle(text.slice(0, 4000));
-        const script = `Add-Type -AssemblyName System.Windows.Forms; $prev = $null; try { if (Test-Path -LiteralPath Env:TEMP) { $prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue } } catch {}; Set-Clipboard -Value '${safe}'; Start-Sleep -Milliseconds 60; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep -Milliseconds 120; if ($null -ne $prev) { try { Set-Clipboard -Value $prev } catch {} }; '已输入 ' + '${safe}'.Length + ' 字符'`;
-        return await runPowerShell(script, signal);
+        const clipped = text.slice(0, 4000);
+        const safe = escapePsSingle(clipped);
+        const script = `Add-Type -AssemblyName System.Windows.Forms; $prev = $null; try { if (Test-Path -LiteralPath Env:TEMP) { $prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue } } catch {}; Set-Clipboard -Value '${safe}'; Start-Sleep -Milliseconds 60; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep -Milliseconds 120; if ($null -ne $prev) { try { Set-Clipboard -Value $prev } catch {} }`;
+        await runPowerShell(script, signal);
+        return `已输入 ${clipped.length} 字符`;
       },
     },
     {

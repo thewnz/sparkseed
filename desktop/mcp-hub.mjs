@@ -100,18 +100,21 @@ export function createMcpHub({ listServers, unsealToken }) {
       }
       const client = new Client({ name: 'sparkseed-work', version: '0.5.0' }, { capabilities: {} });
       let timer;
-      const connectPromise = client.connect(transport);
-      const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('连接 MCP 超时（15s）')), 15_000);
-      });
-      try {
-        await Promise.race([connectPromise, timeout]);
+      const connectAndList = (async () => {
+        await client.connect(transport);
         const listed = await client.listTools();
-        const tools = (listed?.tools || []).map(t => ({
+        return (listed?.tools || []).map(t => ({
           name: t.name,
           description: t.description || '',
           inputSchema: t.inputSchema || { type: 'object', properties: {} },
         }));
+      })();
+      connectAndList.catch(() => {});
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('连接 MCP 超时（15s）')), 15_000);
+      });
+      try {
+        const tools = await Promise.race([connectAndList, timeout]);
         const entry = { client, transport, tools, updatedAt: new Date().toISOString() };
         if (connecting.get(server.id) !== pending) {
           try { await client.close(); } catch {}
@@ -182,7 +185,18 @@ export function createMcpHub({ listServers, unsealToken }) {
     if (!server) throw new Error('未找到 MCP 服务：' + id);
     if (!server.enabled) throw new Error('该 MCP 服务当前已停用。');
     const entry = await connect(server);
-    const result = await entry.client.callTool({ name: toolName, arguments: args || {} });
+    let timer;
+    const callPromise = entry.client.callTool({ name: toolName, arguments: args || {} });
+    callPromise.catch(() => {});
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('调用 MCP 工具超时（60s）')), 60_000);
+    });
+    let result;
+    try {
+      result = await Promise.race([callPromise, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
     const text = (result?.content || [])
       .map(part => part.type === 'text' ? part.text : `[${part.type}]`)
       .join('\n');
@@ -190,7 +204,8 @@ export function createMcpHub({ listServers, unsealToken }) {
   }
 
   async function closeAll() {
-    await Promise.all([...active.keys()].map(id => disconnect(id)));
+    const ids = new Set([...active.keys(), ...connecting.keys()]);
+    await Promise.all([...ids].map(id => disconnect(id)));
   }
 
   /** Token-efficient lazy proxy tools for Work Mode harness (pi-mcp-adapter pattern). */

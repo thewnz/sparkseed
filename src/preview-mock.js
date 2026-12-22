@@ -225,6 +225,12 @@ window.recorder = {
     notify();
     return categories;
   },
+  removePaper: async id => {
+    papers = papers.filter(row => row.id !== id);
+    quizCards = quizCards.filter(card => card.paper_id !== id);
+    notify();
+    return true;
+  },
   assignPaperCategory: async (paperId, categoryId, assigned) => {
     papers = papers.map(row => {
       if (row.id !== paperId) return row;
@@ -555,6 +561,14 @@ window.recorder = {
   changeMemoryEntry: async () => memoryEntries,
   approveObservation: async () => {},
   listMemorySummaries: async () => memorySuggestions,
+  summarizeMemory: async ideaId => {
+    const id = 's-' + Date.now();
+    const item = { id, text: '预览：从当前讨论提炼的新研究偏好', kind: 'direction', evidence: '来自当前预览对话。',
+      idea_id: ideaId || 'idea-1', confidence: 0.72, status: 'pending', created: new Date().toISOString(), updated: new Date().toISOString() };
+    memorySuggestions = [item, ...memorySuggestions];
+    notifyMemory();
+    return [item];
+  },
   getMemoryAuto: async () => true,
   setMemoryAuto: async () => true,
   decideMemorySuggestion: async (id, action) => {
@@ -624,6 +638,10 @@ window.recorder = {
     quizCards = quizCards.map(card => card.id === id ? { ...card, due: new Date(Date.now() + 86400000).toISOString(),
       interval: 1, reviews: card.reviews + 1 } : card);
     return quizCards.find(card => card.id === id);
+  },
+  removeQuiz: async id => {
+    quizCards = quizCards.filter(card => card.id !== id);
+    return true;
   },
   openSourceLink: async url => { console.info('[预览] 打开链接', url); },
   listSources: async () => Object.values(sourceSettings).map(source => ({ queryField: '', ...source })),
@@ -724,12 +742,13 @@ const previewIdeas = [
     discussion: [],
   },
 ];
+let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.1.5', latest: '0.1.5', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.5.0', latest: '0.5.0', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.1.0-beta',
+    appVersion: '0.5.0',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
@@ -763,8 +782,32 @@ const previewStubs = {
       { id: 'spark', label: '讯飞星火', api: true, preset: true, installed: false, base: 'https://spark-api-open.xf-yun.com/v1', model: '4.0Ultra', hasKey: false, test: null },
       { id: 'custom-anthropic', label: '自定义 Anthropic 兼容', api: true, preset: false, installed: false, base: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', hasKey: false, test: null },
       { id: 'custom', label: '自定义兼容 API', api: true, preset: false, installed: false, base: '', model: '', hasKey: false, test: null },
+      ...customApiEntries,
     ],
   }),
+  addCustomApi: async input => {
+    const id = 'custom-' + Date.now();
+    const entry = {
+      id,
+      label: String(input?.label || '自定义服务').trim().slice(0, 60),
+      api: true,
+      preset: false,
+      custom: true,
+      protocol: input?.protocol === 'anthropic' ? 'anthropic' : 'openai',
+      installed: true,
+      ready: Boolean(input?.base && input?.model),
+      base: String(input?.base || '').trim(),
+      model: String(input?.model || '').trim(),
+      hasKey: Boolean(input?.key),
+      test: null,
+    };
+    customApiEntries = [...customApiEntries, entry];
+    return entry;
+  },
+  removeCustomApi: async id => {
+    customApiEntries = customApiEntries.filter(item => item.id !== id);
+    return true;
+  },
   getNotebook: async () => ({ html: '', text: '', updated: null }),
   getIdeaNote: async () => ({ html: '', text: '', updated: null }),
   saveNotebook: async () => {},
@@ -1284,7 +1327,13 @@ if (!('workHealth' in window.recorder)) {
       fn(Boolean(approved));
       return true;
     },
-    stopAgentRun: async () => true,
+    stopAgentRun: async () => {
+      for (const [id, fn] of approvals.entries()) {
+        approvals.delete(id);
+        fn(false);
+      }
+      return true;
+    },
     sendAgentMessage: async ({ sessionId, mode = 'chat', message, cwd = '' }) => {
       let s = previewAgentSessions.find(item => item.id === sessionId);
       if (!s) {

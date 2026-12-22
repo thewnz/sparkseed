@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { overviewDetailExample, overviewDetailLayout } from '../desktop/figure-workflow.mjs';
 
@@ -22,6 +23,8 @@ const conceptTemplates = [
 export function FigureConcept({ draft, change, generate, openSettings, enabled, active, locked, cancel, useSteps,
   engine, providerLabel, layout, setLayout }) {
   const overview = layout === overviewDetailLayout;
+  const [confirmTpl, setConfirmTpl] = useState('');
+  useEffect(() => { setConfirmTpl(''); }, [draft]);
   return <form className="figure-concept" onSubmit={event => {
     event.preventDefault();
     if (enabled && !locked && draft.trim()) generate();
@@ -33,8 +36,16 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
       </select></label>
       <div className="concept-scaffolds" role="group" aria-label="构图模板">
         {conceptTemplates.map(tpl => <button key={tpl.label} type="button" className="filter-pill" disabled={locked}
-          onClick={() => { if (tpl.layout) setLayout(tpl.layout); change(tpl.text); }}>
-          {tpl.label}
+          onClick={() => {
+            if (draft.trim() && draft.trim() !== tpl.text.trim() && confirmTpl !== tpl.label) {
+              setConfirmTpl(tpl.label);
+              return;
+            }
+            setConfirmTpl('');
+            setLayout(tpl.layout || '');
+            change(tpl.text);
+          }}>
+          {confirmTpl === tpl.label ? '确认替换?' : tpl.label}
         </button>)}
       </div>
     </div>

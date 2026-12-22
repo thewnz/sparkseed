@@ -55,10 +55,20 @@ function AssemblyPreview({ image, blocks }) {
   }
   const complete = visible === blocks.length;
   const preview = complete ? image : (() => {
-    const prefix = 'data:image/svg+xml;base64,';
     const hidden = blocks.slice(visible).map((_, index) => '#assembly-stage-' + (visible + index));
     const style = '<style>' + [...hidden, '#assembly-links'].join(',') + '{display:none}</style>';
-    return prefix + btoa(atob(image.slice(prefix.length)).replace(/<\/svg>$/, style + '</svg>'));
+    try {
+      const b64Prefix = 'data:image/svg+xml;base64,';
+      if (typeof image === 'string' && image.startsWith(b64Prefix)) {
+        return b64Prefix + btoa(atob(image.slice(b64Prefix.length)).replace(/<\/svg>\s*$/i, style + '</svg>'));
+      }
+      const utf8Match = typeof image === 'string' && image.match(/^data:image\/svg\+xml;(?:charset=utf-8|utf8),([\s\S]*)$/i);
+      if (utf8Match) {
+        const decoded = decodeURIComponent(utf8Match[1]);
+        return 'data:image/svg+xml;utf8,' + encodeURIComponent(decoded.replace(/<\/svg>\s*$/i, style + '</svg>'));
+      }
+    } catch {}
+    return image;
   })();
   return <>
     <div className="flow-assembly-graphic"><img src={frame === null ? preview : replay.render(frame)} alt={frame !== null ? '多光标绘制回放' : complete ? '完整流程图' : '逐块拼装预览'} /></div>
@@ -92,7 +102,9 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   const layoutArchetype = editor.layoutArchetype || '';
   const [compareView, setCompareView] = useState('module');
   const [replace, setReplace] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const candidate = flow?.candidate;
+  useEffect(() => { setConfirmDiscard(false); }, [flow?.id, candidate?.id]);
   const completed = (flow?.materials || []).filter(Boolean).length;
   const next = flow?.materials.indexOf(null) ?? -1;
   const index = candidate?.index ?? selected ?? (next < 0 ? 0 : next);
@@ -363,7 +375,11 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
           <button type="button" className={!candidate || canRevise ? 'primary' : 'quiet'} disabled={!model || (candidate && !canRevise)}
             onClick={() => void perform('material', { index, kind: candidate?.kind || kind, query, revision: materialFeedback })}>
             {candidate || approved ? '提交修改并重新生成' : '生成本块'}</button>
-          {candidate && <button type="button" className="quiet" onClick={() => void perform('discard')}>放弃本稿</button>}
+          {candidate && <button type="button" className="quiet" onClick={() => {
+            if (!confirmDiscard) { setConfirmDiscard(true); return; }
+            setConfirmDiscard(false);
+            void perform('discard');
+          }}>{confirmDiscard ? '确认放弃?' : '放弃本稿'}</button>}
         </div>
       </fieldset>
     </section>}

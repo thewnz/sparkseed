@@ -394,7 +394,7 @@ export function GuideDemo({ id, autoPlay = true }) {
     const resize = new ResizeObserver(locate);
     resize.observe(area);
     resize.observe(target);
-    document.fonts?.ready.then(() => { if (cursor.isConnected) locate(); });
+    document.fonts?.ready.then(() => { if (cursor.isConnected) locate(); }).catch(() => {});
     return () => resize.disconnect();
   }, [action]);
 

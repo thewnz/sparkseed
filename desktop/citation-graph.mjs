@@ -215,8 +215,8 @@ async function openAlexSupport(seed, { request, signal, openalexKey, limit }) {
     })(),
   ]);
   const errors = [];
-  if (references.status === 'rejected') errors.push('参考文脉：' + references.reason.message);
-  if (citations.status === 'rejected') errors.push('被引脉络：' + citations.reason.message);
+  if (references.status === 'rejected') errors.push('参考文脉：' + (references.reason?.message || String(references.reason)));
+  if (citations.status === 'rejected') errors.push('被引脉络：' + (citations.reason?.message || String(citations.reason)));
   return {
     references: references.status === 'fulfilled' ? references.value : [],
     citations: citations.status === 'fulfilled' ? citations.value : [],
@@ -252,8 +252,8 @@ async function semanticSupport(paper, { request, signal, semanticKey, limit }) {
   };
   const [references, citations] = await Promise.allSettled([fetchList('references', 50), fetchList('citations', limit)]);
   const errors = [];
-  if (references.status === 'rejected') errors.push('参考文脉：' + references.reason.message);
-  if (citations.status === 'rejected') errors.push('被引脉络：' + citations.reason.message);
+  if (references.status === 'rejected') errors.push('参考文脉：' + (references.reason?.message || String(references.reason)));
+  if (citations.status === 'rejected') errors.push('被引脉络：' + (citations.reason?.message || String(citations.reason)));
   return {
     references: references.status === 'fulfilled' ? references.value : [],
     citations: citations.status === 'fulfilled' ? citations.value : [],

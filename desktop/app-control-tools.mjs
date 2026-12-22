@@ -11,8 +11,12 @@ export function scrubSecrets(obj) {
   if (Array.isArray(obj)) return obj.map(scrubSecrets);
   const out = {};
   for (const [key, value] of Object.entries(obj)) {
-    if (/^(key|apiKey|token|secret|password|authorization)$/i.test(key)) {
+    if (/^(key|api[_-]?key|access[_-]?token|client[_-]?secret|token|secret|password|authorization|cookie|credential|bearer)$/i.test(key)) {
       out.hasKey = Boolean(out.hasKey || value);
+      continue;
+    }
+    if (key === 'env' && value && typeof value === 'object' && !Array.isArray(value)) {
+      out.envKeys = Object.keys(value);
       continue;
     }
     out[key] = scrubSecrets(value);
@@ -197,8 +201,11 @@ export function createAppControlTools(ctx) {
         };
       },
       async execute(args) {
-        await ctx.toggleSkill(String(args?.id ?? ''), Boolean(args?.enabled));
-        return { ok: true, id: args?.id, enabled: Boolean(args?.enabled) };
+        const list = await ctx.listSkills();
+        const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        if (!target) throw new Error('找不到技能：' + args?.id);
+        await ctx.toggleSkill(target.id, Boolean(args?.enabled));
+        return { ok: true, id: target.id, enabled: Boolean(args?.enabled) };
       },
     },
     {
@@ -224,8 +231,11 @@ export function createAppControlTools(ctx) {
         };
       },
       async execute(args) {
-        await ctx.toggleMcpServer(String(args?.id ?? ''), Boolean(args?.enabled));
-        return { ok: true, id: args?.id, enabled: Boolean(args?.enabled) };
+        const list = await ctx.listMcpServers();
+        const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        if (!target) throw new Error('找不到 MCP 服务：' + args?.id);
+        await ctx.toggleMcpServer(target.id, Boolean(args?.enabled));
+        return { ok: true, id: target.id, enabled: Boolean(args?.enabled) };
       },
     },
     {

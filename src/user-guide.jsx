@@ -43,8 +43,8 @@ const topics = [
   {
     id: 'search', title: '文献检索与对比', icon: 'search',
     steps: [
-      { title: '多源检索与自动查重', scene: 'search-import', action: ['papers', '打开文献库'],
-        body: '在「文献 → 多源检索」聚合检索公开学术库，自动标记「已在库中」的论文，支持年份过滤与近期检索词；详情栏支持一键复制 BibTeX 与标准引文。' },
+      { title: '在线检索与自动查重', scene: 'search-import', action: ['papers', '打开文献库'],
+        body: '在「文献 → 在线检索」聚合检索公开学术库，支持 AI 领域解析与自定义排序并自动标记「已在库中」的论文；非 OA 文献仅展示标题与官方来源链接供用户自行获取，详情栏支持一键复制 BibTeX、标准引文及两步确认删除文献。' },
       { title: '沿引文脉络追踪', scene: 'citations', action: ['papers', '打开文献库'],
         body: '在论文详情的「引文脉络」标签页查看参考文献与被引列表，发现关键前置或后续工作时可一键收入本地馆藏。' },
       { title: '跨篇对比并存入笔记', scene: 'paper-compare', action: ['papers', '打开文献库'],
@@ -56,8 +56,8 @@ const topics = [
     steps: [
       { title: '三栏沉浸研读与可固定侧栏', scene: 'reader-mark', action: ['papers', '打开文献库'],
         body: '顶栏集成「未读 / 在读 / 已读」状态切换、收藏星标、阅读进度条与「适宽」缩放；左侧导航支持「目录 / 标注索引 / 全文搜索」三签切换并可用图钉固定在左侧不遮挡正文，底部悬浮胶囊支持快速翻页与一键加书签（快捷键 ←/→ 翻页、Ctrl+F 搜索）。' },
-      { title: '段落级双语对照与本页白话笔记', scene: 'reader-translation', action: ['papers', '打开文献库'],
-        body: '顶部一键切换「原文 / 双语对照 / 译文」，译文按自然段拆分为结构化卡片（¶1、¶2…），支持单段复制或存入论文笔记、A-/A+ 调节字号与随时点击「停止」；右侧研读台支持拖拽调宽，5C 速读与「本页白话」均可一键存入整篇论文笔记。' },
+      { title: '四视图双语研读与本页白话笔记', scene: 'reader-translation', action: ['papers', '打开文献库'],
+        body: '顶部一键切换「原文 / 双语对照 / 逐段重排 / 纯译文」，支持译文直接划词标注、A-/A+ 调节字号、单段复制或存入论文笔记与随时点击「停止」；右侧研读台支持拖拽调宽，5C 速读、「本页白话」及自测卡片（含两步删除确认）均可协同沉淀。' },
     ],
   },
   {
@@ -92,6 +92,8 @@ const topics = [
   {
     id: 'agent', title: 'Agent、技能与自动化', icon: 'agent',
     steps: [
+      { title: 'Agent 工作台（对话 / 工作双模式）', scene: 'agent', action: ['agent', '打开 Agent 工作台'],
+        body: '独立于「思辨-灵感」追问流程，支持在「对话」模式直接读取并按需确认修改软件设置，在「工作」模式接入本地 Stdio 与远程 StreamableHTTP MCP 服务、工作区文件/命令工具以及受控的「电脑操控」开关，所有写操作均需人工点击确认卡后执行。' },
       { title: '连接本机 CLI 或兼容 API', scene: 'agent', action: ['agents', '前往 Agent 接入'],
         body: '支持复用本机已登录的 Antigravity CLI / Codex / Claude Code / Kimi Code，也可在兼容 API 预设中填入 Key 一键接入并测试连接。' },
       { title: 'API 预设与模型切换', scene: 'api-preset', action: ['agents', '前往 Agent 接入'],
@@ -126,7 +128,11 @@ const researchJourney = [
 const shortcutsList = [
   { keys: 'Ctrl + K', desc: '打开双栏预览全局检索与命令面板（Tab 切换范围）' },
   { keys: 'Ctrl + N', desc: '新建研究对话' },
+  { keys: 'Ctrl + B', desc: '折叠或展开左侧主导航栏' },
   { keys: 'Ctrl + /', desc: '展开或收起对话记录侧栏' },
+  { keys: 'Ctrl + \\', desc: '折叠或展开笔记库侧栏' },
+  { keys: 'Ctrl + S', desc: '立即保存当前笔记或论文笔记' },
+  { keys: '[ / ]', desc: '在 Agent 工作台折叠或展开左侧会话栏 / 右侧检查器' },
   { keys: 'Ctrl + Shift + Space', desc: '全局唤起快速记录窗（保留当前页面）' },
   { keys: 'Ctrl + Enter', desc: '发送当前回复或保存记录' },
   { keys: '1–4', desc: '在待回答追问中快速勾选对应选项' },
@@ -137,9 +143,9 @@ const productFeatures = [
     body: '从半句话或论文引文出发，通过结构化追问推进思考，随时可暂停追问切入「仅记录」模式。',
     points: ['支持「暂停追问」与「自动追问 / 仅记录」自由切换，不再被连环提问打断', '支持数字键 1–4 选答、划词浮动送入证据台与一键复制 Markdown 纪要', '右侧协同集成「查证」「证据台」「记录本」，讨论与求证同屏完成'],
     proof: '输入：想法、引文或语音 · 产出：可追溯讨论纪要与归档笔记' },
-  { icon: 'book', title: '多源检索、引文与研读台', target: 'papers', action: '打开文献库',
-    body: '聚合公开学术源检索与本地 PDF 馆藏，在同一工作台完成查重、对照翻译、批注与跨篇对比。',
-    points: ['多源检索自动识别「已在库中」，支持年份筛选与近期检索词', '详情栏一键复制 BibTeX 与标准引文；跨篇对比一键「存入笔记库」', 'PDF 研读台支持拖拽分栏、5C 速读同步笔记与批注导出 Markdown'],
+  { icon: 'book', title: '在线检索、引文与研读台', target: 'papers', action: '打开文献库',
+    body: '聚合公开学术源检索与本地 PDF 馆藏，在同一工作台完成查重、四视图对照翻译、批注、自测与跨篇对比。',
+    points: ['在线检索支持 AI 解析排序与自动识别「已在库中」，严守版权边界仅展示官方链接', '详情栏一键复制 BibTeX、标准引文及两步确认删除；跨篇对比一键「存入笔记库」', 'PDF 研读台支持原文 / 双语对照 / 逐段重排 / 纯译文、拖拽分栏、5C 速读与自测卡管理'],
     proof: '输入：关键词、DOI 或本地 PDF · 产出：题录、BibTeX、批注与对比矩阵' },
   { icon: 'shield', title: '证据核验台与灵感库', target: 'library', action: '打开灵感库',
     body: '把讨论里的每个判断锚定到 PDF 原文，并在灵感库中按三维评分筛选与星图探索。',
@@ -153,10 +159,10 @@ const productFeatures = [
     body: '单行指令栏直切 5 类作品，覆盖数据图、三步审核流程图、概念示意图、自由配图与 PPTX。',
     points: ['数据图支持一键「转置行列」、快捷期刊配色/幅宽与「复制 SVG 源码」', '流程图采用「框架与风格 / 逐块素材 / 整图排版」三步页签与风格预设', '右侧画布内置网格/白底/深色底板及「画布预览 / 质检与依据 / 版本迭代」检查器'],
     proof: '输入：CSV/TSV、流程描述或讨论上下文 · 产出：SVG/PDF/PNG/D2/PPTX' },
-  { icon: 'agent', title: '本地优先与灵活接入', target: 'agents', action: '配置 Agent',
-    body: 'SQLite 本地存储与加密密钥管理，核心记录与本地绘图可离线使用，按需接入任意主流模型。',
-    points: ['支持本机 CLI 与兼容 API 预设，可独立指定对话与制图模型', '技能（SKILL.md）与后台自动化规则完全透明，随时可停止、重试或关闭'],
-    proof: '输入：CLI 账号、API Key 或 SKILL.md · 产出：可控的本地研究环境' },
+  { icon: 'agent', title: 'Agent 工作台与灵活接入', target: 'agent', action: '打开 Agent 工作台',
+    body: 'SQLite 本地存储与加密密钥管理，核心功能可离线使用；独立的 Agent 工作台提供「对话 / 工作」双模式与双传输 MCP 接入。',
+    points: ['「对话」模式可控读写全部软件设置；「工作」模式支持本地 Stdio 与远程 StreamableHTTP MCP', '支持本机 CLI 与兼容 API 预设，受控「电脑操控」与所有写操作均需人工确认', '技能（SKILL.md）与后台自动化规则完全透明，随时可停止、重试或关闭'],
+    proof: '输入：CLI 账号、API Key、MCP 或 SKILL.md · 产出：可控的本地研究与智能体环境' },
 ];
 
 function ProductIntro({ onNavigate }) {

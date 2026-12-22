@@ -38,11 +38,12 @@ function isPrivateHost(hostname) {
   return false;
 }
 
-export function validateWebUrl(raw) {
+export function validateWebUrl(raw, { allowLocal = true } = {}) {
   let url;
   try { url = new URL(String(raw ?? '').trim()); } catch { throw new Error('请填写合法的网页 URL。'); }
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.username || url.password) throw new Error('拒绝访问包含账号凭据的 URL。');
+  if (isLocal && !allowLocal) throw new Error('安全限制：禁止重定向至本机服务地址。');
   if (url.protocol !== 'https:' && !(isLocal && url.protocol === 'http:')) {
     throw new Error('仅允许访问 HTTPS 网页（本机调试可用 HTTP）。');
   }
@@ -85,6 +86,7 @@ export function createWebTools() {
       },
       async execute(args, { signal } = {}) {
         let currentUrl = validateWebUrl(args?.url);
+        const initialLocal = ['localhost', '127.0.0.1', '[::1]'].includes(currentUrl.hostname);
         const timeoutSignal = AbortSignal.timeout(12_000);
         const sig = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
         let res;
@@ -96,9 +98,10 @@ export function createWebTools() {
           });
           if (res.status >= 300 && res.status < 400) {
             const loc = res.headers.get('location');
+            await res.body?.cancel?.().catch(() => {});
             if (!loc) throw new Error(`网页重定向缺少目标地址（HTTP ${res.status}）`);
             if (hop === MAX_REDIRECTS) throw new Error('网页重定向次数过多，已停止。');
-            currentUrl = validateWebUrl(new URL(loc, currentUrl).href);
+            currentUrl = validateWebUrl(new URL(loc, currentUrl).href, { allowLocal: initialLocal });
             continue;
           }
           break;

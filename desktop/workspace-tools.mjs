@@ -111,6 +111,9 @@ export function createWorkspaceTools(getCwd) {
         const full = await resolveRealSafePath(getCwd(), args?.path);
         const info = await stat(full);
         if (info.isDirectory()) throw new Error('目标是目录，请使用 list_dir。');
+        if (info.size > 2 * 1024 * 1024) {
+          throw new Error(`文件过大（${(info.size / 1024 / 1024).toFixed(1)} MB），为避免占用过多内存已跳过读取。`);
+        }
         const text = await readFile(full, 'utf8');
         return text.length > MAX_READ_BYTES
           ? text.slice(0, MAX_READ_BYTES) + `\n...（已截断，原长 ${text.length} 字符）`
@@ -130,7 +133,7 @@ export function createWorkspaceTools(getCwd) {
         required: ['path', 'content'],
       },
       async preview(args) {
-        const full = resolveSafePath(getCwd(), args?.path);
+        const full = await resolveRealSafePath(getCwd(), args?.path);
         let before = null;
         try { before = (await readFile(full, 'utf8')).slice(0, 600); } catch { before = '（新文件）'; }
         return {
@@ -160,9 +163,15 @@ export function createWorkspaceTools(getCwd) {
         required: ['path', 'target', 'replacement'],
       },
       async preview(args) {
+        const full = await resolveRealSafePath(getCwd(), args?.path);
+        const content = await readFile(full, 'utf8');
+        const target = String(args?.target ?? '');
+        if (!target || !content.includes(target)) {
+          throw new Error('文件中未找到完全匹配的 target 片段。');
+        }
         return {
           summary: `编辑文件：${args?.path}`,
-          before: String(args?.target ?? '').slice(0, 800),
+          before: target.slice(0, 800),
           after: String(args?.replacement ?? '').slice(0, 800),
         };
       },
@@ -173,7 +182,8 @@ export function createWorkspaceTools(getCwd) {
         if (!target || !content.includes(target)) {
           throw new Error('文件中未找到完全匹配的 target 片段。');
         }
-        const next = content.replace(target, String(args?.replacement ?? ''));
+        const replacement = String(args?.replacement ?? '');
+        const next = content.replace(target, () => replacement);
         await writeFile(full, next, 'utf8');
         return `已更新 ${args?.path}`;
       },
@@ -200,12 +210,14 @@ export function createWorkspaceTools(getCwd) {
         const command = String(args?.command ?? '').trim();
         if (!command) throw new Error('命令不能为空。');
         return await new Promise((resolvePromise, rejectPromise) => {
+          const onAbort = () => killProcessTree(child);
           const child = exec(command, {
             cwd,
             timeout: 45_000,
             maxBuffer: 2 * 1024 * 1024,
             windowsHide: true,
           }, (error, stdout, stderr) => {
+            if (signal) signal.removeEventListener('abort', onAbort);
             const combined = [stdout, stderr].filter(Boolean).join('\n').slice(0, MAX_CMD_OUTPUT);
             if (error && !signal?.aborted) {
               resolvePromise(`退出码 ${error.code ?? 'err'}\n${combined || error.message}`);
@@ -216,7 +228,6 @@ export function createWorkspaceTools(getCwd) {
             }
           });
           if (signal) {
-            const onAbort = () => killProcessTree(child);
             signal.addEventListener('abort', onAbort, { once: true });
           }
         });
@@ -232,7 +243,7 @@ export function createWorkspaceTools(getCwd) {
         required: ['query'],
       },
       async execute(args) {
-        const rootDir = resolveSafePath(getCwd(), '.');
+        const rootDir = await resolveRealSafePath(getCwd(), '.');
         const term = String(args?.query ?? '').trim().toLowerCase();
         const files = await walkFiles(rootDir, rootDir, [], 600);
         return files
@@ -254,7 +265,7 @@ export function createWorkspaceTools(getCwd) {
         required: ['query'],
       },
       async execute(args) {
-        const rootDir = resolveSafePath(getCwd(), '.');
+        const rootDir = await resolveRealSafePath(getCwd(), '.');
         const query = String(args?.query ?? '').trim();
         if (!query) throw new Error('搜索关键词不能为空。');
         const cs = args?.caseSensitive === true;

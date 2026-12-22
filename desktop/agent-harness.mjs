@@ -190,6 +190,11 @@ export async function runAgentTurn({
 
     const callResults = await mapWithConcurrency(parsed.toolCalls, maxParallelToolCalls, async call => {
       const startedAt = Date.now();
+      if (signal?.aborted) {
+        const record = { id: call.id, name: call.name, args: call.args, status: 'rejected', result: '用户已中断执行。', durationMs: 0 };
+        emit({ type: 'tool_end', stepIndex, call: record });
+        return record;
+      }
       const tool = toolMap.get(call.name);
       if (!tool) {
         const record = { id: call.id, name: call.name, args: call.args, status: 'error', result: `未知工具：${call.name}`, durationMs: 0 };
