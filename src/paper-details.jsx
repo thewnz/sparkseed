@@ -831,12 +831,17 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             }}>
               <input value={query} aria-label="搜索正文" maxLength={160} placeholder="输入关键词搜索全篇…"
                 onChange={event => { setQuery(event.target.value); if (!event.target.value.trim()) setMatches(null); }} />
+              {query && <button type="button" className="quiet" aria-label="清空搜索"
+                onClick={() => { setQuery(''); setMatches(null); }}><Icon name="close" /></button>}
               <button type="submit" aria-label="查找"><Icon name="search" /></button>
             </form>
-            {matches && <div className="desk-matches">
-              {matches.length ? matches.map(match => <button key={match.page} type="button" onClick={() => go(match.page)}>
-                <strong>第 {match.page} 页</strong><span>{match.preview}</span>
-              </button>) : <p className="muted">没有找到匹配的文字。</p>}
+            {matches && <div className="desk-matches" aria-live="polite">
+              {matches.length ? <>
+                <p className="muted desk-matches-count">共在 {matches.length} 页找到匹配</p>
+                {matches.map(match => <button key={match.page} type="button" onClick={() => go(match.page)}>
+                  <strong>第 {match.page} 页</strong><span>{match.preview}</span>
+                </button>)}
+              </> : <p className="muted">没有找到匹配的文字。</p>}
             </div>}
           </> : outlineTab === 'marks' ? (
             sortedMarks.length ? <div className="desk-marks-list">
@@ -913,7 +918,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             <div className="desk-bilingual-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调节原文与译文比例"
               onPointerDown={e => {
                 if (e.button !== 0 || !panesRef.current) return;
-                splitDrag.current = { id: e.pointerId, rect: panesRef.current.getBoundingClientRect() };
+                splitDrag.current = { id: e.pointerId, rect: panesRef.current.getBoundingClientRect(), value: splitRatio };
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={e => {
@@ -922,12 +927,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 if (!width) return;
                 const rawPct = ((e.clientX - left) / width) * 100;
                 const pct = Math.max(28, Math.min(72, Math.round(translationFirst ? 100 - rawPct : rawPct)));
+                splitDrag.current.value = pct;
                 setSplitRatio(pct);
               }}
               onPointerUp={e => {
                 if (splitDrag.current?.id !== e.pointerId) return;
+                const finalRatio = splitDrag.current.value;
                 splitDrag.current = null;
-                try { localStorage.setItem('sparkseed:bilingual-split-ratio', String(splitRatio)); } catch {}
+                try { localStorage.setItem('sparkseed:bilingual-split-ratio', String(finalRatio)); } catch {}
               }} />
           )}
 
@@ -967,7 +974,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onDefineTerm={text => void defineTerm(text)}
               onCopyParagraph={(text, key) => void copyParagraph(text, key)}
               copiedPara={copiedPara}
-              onAppendToNote={(text, key) => void appendToPaperNote(text, key)}
+              onAppendToNote={(text, key, targetPage) => void appendToPaperNote(text, key, targetPage)}
               onAttach={use ? (text, p) => attach(currentPage?.text || text, text) : undefined}
               canTranslate={Boolean(currentPage?.text || ready)}
             />
@@ -979,18 +986,20 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         aria-label="调整右侧研读台宽度"
         onPointerDown={e => {
           if (e.button !== 0) return;
-          deckDrag.current = { id: e.pointerId, x: e.clientX, initial: deckWidth };
+          deckDrag.current = { id: e.pointerId, x: e.clientX, initial: deckWidth, value: deckWidth };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={e => {
           if (deckDrag.current?.id !== e.pointerId) return;
           const next = Math.max(320, Math.min(560, deckDrag.current.initial + (deckDrag.current.x - e.clientX)));
+          deckDrag.current.value = next;
           setDeckWidth(next);
         }}
         onPointerUp={e => {
           if (deckDrag.current?.id !== e.pointerId) return;
+          const finalWidth = deckDrag.current.value;
           deckDrag.current = null;
-          localStorage.setItem('sparkseed:desk-deck-width', String(deckWidth));
+          localStorage.setItem('sparkseed:desk-deck-width', String(finalWidth));
         }} />}
 
       <section className="desk-deck" data-open={deckOpen}>

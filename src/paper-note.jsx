@@ -88,11 +88,19 @@ export function PaperNote({ paperId, annotations }) {
   }
 
   function excerpt() {
-    const rows = annotations.filter(annotation => annotation.kind !== 'bookmark' && annotation.quote);
+    if (!editor.current) return;
+    const rows = [...annotations]
+      .filter(annotation => annotation.kind !== 'bookmark' && annotation.quote)
+      .sort((a, b) => (a.page || 0) - (b.page || 0));
     if (!rows.length) { setNotice('还没有可摘录的划线或批注。'); setError(''); return; }
     const existing = editor.current.innerText || '';
-    const lines = rows.filter(annotation => !existing.includes('「' + annotation.quote + '」')).map(annotation =>
-      '• 「' + annotation.quote + '」' + (annotation.note ? ' — 批注：' + annotation.note : '') + '（P.' + annotation.page + '）');
+    const lines = rows
+      .filter(annotation => !existing.includes('「' + annotation.quote + '」'))
+      .map(annotation =>
+        '• 「' + annotation.quote + '」'
+        + (annotation.target === 'translation' ? ' [译文]' : '')
+        + (annotation.note ? ' — 批注：' + annotation.note : '')
+        + '（P.' + annotation.page + '）');
     if (!lines.length) { setNotice('所有批注都已汇总到笔记中。'); setError(''); return; }
     editor.current.focus();
     const range = document.createRange();
@@ -103,8 +111,22 @@ export function PaperNote({ paperId, annotations }) {
     current.addRange(range);
     document.execCommand('insertText', false, (existing.trim() ? '\n\n' : '') + lines.join('\n'));
     setError('');
-    setNotice(`已汇总 ${lines.length} 条新批注`);
+    setNotice(`已按页码汇总 ${lines.length} 条新批注`);
     setTimeout(() => setNotice(''), 2600);
+    queueSave();
+  }
+
+  function insertTemplate(heading) {
+    if (!editor.current || !loaded) return;
+    editor.current.focus();
+    const existing = editor.current.innerText || '';
+    const range = document.createRange();
+    range.selectNodeContents(editor.current);
+    range.collapse(false);
+    const current = document.getSelection();
+    current.removeAllRanges();
+    current.addRange(range);
+    document.execCommand('insertText', false, (existing.trim() ? '\n\n' : '') + `【${heading}】\n`);
     queueSave();
   }
 
@@ -130,6 +152,7 @@ export function PaperNote({ paperId, annotations }) {
       <select aria-label="字体" value="" onChange={event => {
         if (!event.target.value) return;
         format('fontName', event.target.value);
+        event.target.value = '';
       }}>
         <option value="" disabled>字体</option>
         <option>Microsoft YaHei</option>
@@ -139,13 +162,14 @@ export function PaperNote({ paperId, annotations }) {
       <select aria-label="字号" value="" onChange={event => {
         if (!event.target.value) return;
         format('fontSize', event.target.value);
+        event.target.value = '';
       }}>
         <option value="" disabled>字号</option>
         {[['2', 13], ['3', 16], ['4', 18], ['5', 24]].map(([id, size]) =>
           <option key={id} value={id}>{size}</option>)}
       </select>
       <input type="color" aria-label="字体颜色" defaultValue="#4a558c" onInput={event => format('foreColor', event.target.value)} />
-      <button type="button" className="quiet icon-label" disabled={!loaded} onClick={excerpt} title="一键将全篇划线批注汇总到笔记">
+      <button type="button" className="quiet icon-label" disabled={!loaded} onClick={excerpt} title="一键将全篇划线批注按页码汇总到笔记">
         <Icon name="excerpt" />汇总批注
       </button>
       <button type="button" className="quiet" title="复制纯文本" aria-label="复制纯文本" onClick={() => void copyText()}>
@@ -153,10 +177,28 @@ export function PaperNote({ paperId, annotations }) {
       </button>
     </div>
 
+    <div className="paper-note-templates" role="group" aria-label="快捷记录结构">
+      <span className="muted">插入：</span>
+      {['核心问题', '方法亮点', '实验结论', '局限与启发'].map(label => (
+        <button key={label} type="button" className="filter-pill" disabled={!loaded}
+          onMouseDown={e => e.preventDefault()} onClick={() => insertTemplate(label)}>
+          + {label}
+        </button>
+      ))}
+    </div>
+
     <div ref={editor} className="paper-note-editor" contentEditable={loaded} suppressContentEditableWarning
       role="textbox" aria-label="论文笔记正文" aria-multiline="true"
-      data-placeholder="记录这篇论文的核心假设、方法优劣与可借鉴之处…"
+      data-placeholder="记录这篇论文的核心假设、方法优劣与可借鉴之处（Ctrl+S 立即保存）…"
       onInput={queueSave} onBlur={() => { void pending.flush(); }}
+      onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          void pending.flush();
+          setNotice('已触发立即保存');
+          setTimeout(() => setNotice(''), 1500);
+        }
+      }}
       onMouseUp={remember} onKeyUp={remember} onSelect={remember}
       onPaste={event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); }} />
 

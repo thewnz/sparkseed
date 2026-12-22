@@ -389,3 +389,22 @@
   padding: 2px 8px;
   font-size: 0.75rem;
 }
+
+.paper-note-templates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 0.74rem;
+}
+
+.paper-note-templates .filter-pill {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 0.73rem;
+}
+
+.desk-matches-count {
+  font-size: 0.74rem;
+  padding: 2px 4px 4px;
+}
