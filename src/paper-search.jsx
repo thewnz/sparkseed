@@ -5,7 +5,7 @@ import './paper-search.css';
 const api = window.recorder;
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = [
-  ['openalex', 'OpenAlex', '2.5亿+ 跨学科文献与引用图谱'],
+  ['openalex', 'OpenAlex', '2.5亿+ 跨学科文献与权威引用通道'],
   ['crossref', 'Crossref', '1.6亿+ 正式发表题录与 DOI'],
   ['semantic', 'Semantic Scholar', '2.2亿+ 摘要、引用与开放 PDF'],
   ['pubmed', 'PubMed', '3700万+ 农学、生物、医学权威库'],
@@ -14,14 +14,14 @@ const sources = [
   ['doaj', 'DOAJ', '1000万+ 同行评审开放获取期刊'],
   ['openaire', 'OpenAIRE', '1.7亿+ 论文、学位论文与报告'],
   ['arxiv', 'arXiv', '250万+ 预印本与开放 PDF'],
-  ['web', '公开网页', '学术主页、机构库与公开报告'],
+  ['web', '合规搜索 API', '填入 Tavily/Brave Key 走官方接口'],
 ];
-const defaults = sources.map(([id]) => id);
+const defaults = sources.filter(([id]) => id !== 'web').map(([id]) => id);
 const statusText = row => row.status === 'ok' ? row.count + ' 条' : row.status === 'empty' ? '0 条'
   : row.status === 'error' ? '限流/异常' : '检索中';
 
 const SORT_OPTIONS = [
-  ['relevance', '核心相关度'],
+  ['relevance', '权威与相关度'],
   ['citationRate', '年均引用率'],
   ['citations', '总被引'],
   ['impactFactor', '影响因子'],
@@ -35,6 +35,16 @@ const AI_SORT_PRESETS = [
   '开源可复现与 PDF',
   '年均热度飙升前沿',
   '适合快速入门精读',
+];
+
+const ENGINE_LINKS = [
+  ['Google Scholar', q => 'https://scholar.google.com/scholar?q=' + encodeURIComponent(q)],
+  ['PubMed', q => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(q)],
+  ['Semantic Scholar', q => 'https://www.semanticscholar.org/search?q=' + encodeURIComponent(q)],
+  ['DBLP', q => 'https://dblp.org/search?q=' + encodeURIComponent(q)],
+  ['知网 CNKI', q => 'https://kns.cnki.net/kns8s/defaultresult/index?kw=' + encodeURIComponent(q)],
+  ['万方数据', q => 'https://s.wanfangdata.com.cn/paper?q=' + encodeURIComponent(q)],
+  ['百度学术', q => 'https://xueshu.baidu.com/s?wd=' + encodeURIComponent(q)],
 ];
 
 const HISTORY_KEY = 'sparkseed:paper-search-history';
@@ -60,17 +70,33 @@ function compareNullableDesc(a, b, fallback) {
   return fallback();
 }
 
+function blendedScore(item) {
+  const rel = Number.isFinite(item.relevanceScore) ? item.relevanceScore : 50;
+  const auth = Number.isFinite(item.authorityScore) ? item.authorityScore : 0;
+  return rel * 0.62 + auth * 0.38;
+}
+
 function Result({
-  item, existing, open, importing, aiInfo, aiRankPosition,
-  toggle, collect, openExisting, openLink,
+  item, existing, open, highlighted, importing, aiInfo, aiRankPosition,
+  toggle, collect, openExisting, openInBrowser, openLink,
 }) {
   const authorList = Array.isArray(item.authors) ? item.authors : [];
   const relScore = Number.isFinite(item.relevanceScore) ? item.relevanceScore : null;
   const citeRate = Number.isFinite(item.citationRate) ? item.citationRate : null;
   const impactFactor = Number.isFinite(item.impactFactor) ? item.impactFactor : null;
   const hasHighRel = relScore !== null && relScore >= 82;
+  const isOa = item.openAccess === true;
+  const accessUrl = item.url || (item.doi ? 'https://doi.org/' + item.doi : '');
+  const tierLabel = item.venueTierLabel || '';
 
-  return <article className="search-result" data-open={open || undefined} data-ai-top={aiRankPosition && aiRankPosition <= 3 || undefined}>
+  return <article
+    id={'sr-' + encodeURIComponent(item.id)}
+    className="search-result"
+    data-open={open || undefined}
+    data-oa={isOa ? 'true' : 'false'}
+    data-highlighted={highlighted || undefined}
+    data-ai-top={aiRankPosition && aiRankPosition <= 3 || undefined}
+  >
     <div className="search-result-main">
       <div className="search-result-text">
         <button className="search-result-title" type="button" aria-expanded={open} onClick={toggle}>
@@ -82,7 +108,16 @@ function Result({
             .filter(Boolean).join(' · ') || '作者与出处未提供'}
         </p>
 
-        {aiInfo?.reason && (
+        {!isOa && accessUrl && (
+          <p className="search-copyright-link">
+            <span className="copyright-tag">非开放获取 · 版权受限</span>
+            <button type="button" className="link-inline" onClick={() => openInBrowser(accessUrl)}>
+              {accessUrl}
+            </button>
+          </p>
+        )}
+
+        {isOa && aiInfo?.reason && (
           <p className="search-ai-reason">
             <Icon name="spark" />
             <span><strong>AI 评分 {aiInfo.score}</strong> · {aiInfo.reason}</span>
@@ -90,6 +125,11 @@ function Result({
         )}
 
         <div className="search-result-tags">
+          {tierLabel && (
+            <span className="venue-tier-chip" data-tier={item.venueTier || 'authoritative'}>
+              {tierLabel}
+            </span>
+          )}
           {relScore !== null && (
             <span className="metric-chip" data-kind="relevance" data-high={hasHighRel || undefined}
               title={item.matchedTerms?.length ? `命中核心词：${item.matchedTerms.join('、')}` : '与核心领域的匹配度'}>
@@ -112,35 +152,54 @@ function Result({
             <span className="search-cites">总被引 {item.citationCount}</span>
           )}
           {(item.sources || [item.source]).map(name => <span className="source-chip" key={name}>{name}</span>)}
-          {item.openAccess && <span className="source-chip" data-badge="oa">开放获取 PDF</span>}
+          {isOa && <span className="source-chip" data-badge="oa">开放获取 PDF</span>}
+          {!isOa && <span className="source-chip" data-badge="restricted">仅列地址 · 自行获取</span>}
           {existing && <span className="source-chip" data-badge="saved">已收录</span>}
         </div>
       </div>
+
       <div className="search-result-actions">
-        {item.url && <button className="quiet icon-label" type="button" title="在浏览器打开论文页面"
-          onClick={() => openLink(item.url)}><Icon name="external" />原文</button>}
-        {existing ? <button className="quiet icon-label" type="button" onClick={() => openExisting(existing)}>
-          <Icon name="book" />打开研读
-        </button> : <button className="search-collect-btn icon-label" type="button" disabled={Boolean(importing)} onClick={() => collect(item)}>
-          <Icon name="import" />{importing === item.id ? '正在收录…' : item.pdfUrl ? '收录 PDF' : '收入文献库'}
-        </button>}
+        {accessUrl && (
+          <button className="quiet icon-label" type="button"
+            title={isOa ? '在学术浏览器打开原文页面' : '打开官方/校园网页面，自行查阅或下载'}
+            onClick={() => openInBrowser(accessUrl)}>
+            <Icon name="web" />{isOa ? '浏览器' : '去官网'}
+          </button>
+        )}
+        {existing ? (
+          <button className="quiet icon-label" type="button" onClick={() => openExisting(existing)}>
+            <Icon name="book" />打开研读
+          </button>
+        ) : (
+          <button className="search-collect-btn icon-label" type="button" disabled={Boolean(importing)} onClick={() => collect(item)}>
+            <Icon name="import" />
+            {importing === item.id ? '正在处理…' : (isOa && item.pdfUrl) ? '收录 PDF' : '仅存链接'}
+          </button>
+        )}
       </div>
     </div>
 
     {open && <div className="search-result-detail">
-      {item.abstract ? <p className="search-result-abstract">{item.abstract}</p> : <p className="muted">这个来源没有提供摘要预览。</p>}
+      {isOa ? (
+        item.abstract ? <p className="search-result-abstract">{item.abstract}</p> : <p className="muted">这个来源没有提供摘要预览。</p>
+      ) : (
+        <p className="search-copyright-notice">
+          出于版权合规考虑，非开放获取文献仅展示名称、出处元数据与官方访问地址，软件不会自动下载或抓取正文；请通过校园网、机构图书馆或出版商官网自行获取。
+        </p>
+      )}
       <dl>
         {item.matchedTerms?.length > 0 && <div><dt>命中</dt><dd>{item.matchedTerms.join(' · ')}</dd></div>}
         {item.doi && <div><dt>DOI</dt><dd className="meta-mono-value">{item.doi}</dd></div>}
         {item.arxiv && <div><dt>arXiv</dt><dd className="meta-mono-value">{item.arxiv}</dd></div>}
         {item.venue && <div><dt>出处</dt><dd>{item.venue}{item.metricSource ? `（指标来源：${item.metricSource}）` : ''}</dd></div>}
+        {accessUrl && <div><dt>地址</dt><dd className="meta-mono-value">{accessUrl}</dd></div>}
       </dl>
       <div className="inline-actions">
-        {item.url && <button className="quiet icon-label" type="button" onClick={() => openLink(item.url)}>
-          <Icon name="external" />打开详情页
+        {accessUrl && <button className="quiet icon-label" type="button" onClick={() => openLink(accessUrl)}>
+          <Icon name="external" />系统浏览器打开
         </button>}
-        {item.pdfUrl && <button className="quiet icon-label" type="button" onClick={() => openLink(item.pdfUrl)}>
-          <Icon name="document" />浏览器查看 PDF
+        {isOa && item.pdfUrl && <button className="quiet icon-label" type="button" onClick={() => openLink(item.pdfUrl)}>
+          <Icon name="document" />查看开放 PDF
         </button>}
       </div>
     </div>}
@@ -151,16 +210,18 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(defaults);
   const [useAiDomain, setUseAiDomain] = useState(true);
-  const [searchDepth, setSearchDepth] = useState('standard'); // 'standard' | 'deep'
+  const [searchDepth, setSearchDepth] = useState('standard');
+  const [onlyTopVenue, setOnlyTopVenue] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [rawHitCount, setRawHitCount] = useState(0);
+  const [flagshipCount, setFlagshipCount] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [domainPlan, setDomainPlan] = useState(null);
   const [domainDirty, setDomainDirty] = useState(false);
   const [domainExpanded, setDomainExpanded] = useState(true);
   const [newCoreTerm, setNewCoreTerm] = useState('');
-  const [stage, setStage] = useState(''); // '' | 'analyzing' | 'searching'
+  const [stage, setStage] = useState('');
   const [results, setResults] = useState([]);
   const [statuses, setStatuses] = useState([]);
   const [metricsBusy, setMetricsBusy] = useState(false);
@@ -171,7 +232,17 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [showAiSortBar, setShowAiSortBar] = useState(false);
   const [aiCriterion, setAiCriterion] = useState('');
   const [aiRankBusy, setAiRankBusy] = useState(false);
-  const [aiRankState, setAiRankState] = useState(null); // { summary, aiUsed, criterion, map: Map<id,{score,reason}>, order: string[], notice? }
+  const [aiRankState, setAiRankState] = useState(null);
+  // B: AI synthesis state
+  const [synthesis, setSynthesis] = useState(null);
+  const [synthBusy, setSynthBusy] = useState(false);
+  const [highlightedId, setHighlightedId] = useState('');
+  // C: Sandboxed Academic Browser state
+  const [showBrowserBar, setShowBrowserBar] = useState(false);
+  const [browserState, setBrowserState] = useState({ open: false, url: '', title: '', canGoBack: false, canGoForward: false });
+  const [browserUrlInput, setBrowserUrlInput] = useState('');
+  const [capturing, setCapturing] = useState(false);
+
   const [history, setHistory] = useState(() => {
     try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
   });
@@ -182,8 +253,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [expanded, setExpanded] = useState('');
   const [importing, setImporting] = useState('');
   const [collectedIds, setCollectedIds] = useState(() => new Map());
-  const [keys, setKeys] = useState({ semantic: '', openalex: '', pubmed: '' });
-  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false });
+  const [keys, setKeys] = useState({ semantic: '', openalex: '', pubmed: '', tavily: '', brave: '' });
+  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false, tavily: false, brave: false });
   const [keyNotice, setKeyNotice] = useState('');
   const request = useRef('');
   const input = useRef(null);
@@ -198,10 +269,22 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         semantic: Boolean(value?.hasSemanticKey),
         openalex: Boolean(value?.hasOpenAlexKey),
         pubmed: Boolean(value?.hasPubMedKey),
+        tavily: Boolean(value?.hasTavilyKey),
+        brave: Boolean(value?.hasBraveKey),
       });
     }, () => {});
+    void api.getAcademicBrowserState?.().then(st => {
+      if (!live || !st) return;
+      setBrowserState(st);
+      if (st.url) setBrowserUrlInput(st.url);
+    }, () => {});
+    const offBrowser = api.onAcademicBrowserChanged?.(st => {
+      if (!st) return;
+      setBrowserState(st);
+      if (st.url) setBrowserUrlInput(st.url);
+    });
     input.current?.focus();
-    return () => { live = false; };
+    return () => { live = false; offBrowser?.(); };
   }, []);
 
   useEffect(() => () => { if (request.current) void api.cancelPaperSearch?.(request.current); }, []);
@@ -222,13 +305,17 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         ...(keys.semantic ? { semanticKey: keys.semantic } : {}),
         ...(keys.openalex ? { openalexKey: keys.openalex } : {}),
         ...(keys.pubmed ? { pubmedKey: keys.pubmed } : {}),
+        ...(keys.tavily ? { tavilyKey: keys.tavily } : {}),
+        ...(keys.brave ? { braveKey: keys.brave } : {}),
       });
       setHasKeys(previous => ({
         semantic: previous.semantic || Boolean(keys.semantic),
         openalex: previous.openalex || Boolean(keys.openalex),
         pubmed: previous.pubmed || Boolean(keys.pubmed),
+        tavily: previous.tavily || Boolean(keys.tavily),
+        brave: previous.brave || Boolean(keys.brave),
       }));
-      setKeys({ semantic: '', openalex: '', pubmed: '' });
+      setKeys({ semantic: '', openalex: '', pubmed: '', tavily: '', brave: '' });
       setKeyNotice('Key 已加密保存，下次检索生效。');
     } catch (err) { setKeyNotice(errorText(err)); }
   }
@@ -254,10 +341,99 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         }));
       }
       setMetricsLoaded(true);
-    } catch {
-      // Keep UI responsive even if venue lookup fails
-    } finally {
+    } catch { /* ignore */ } finally {
       setMetricsBusy(false);
+    }
+  }
+
+  async function runSynthesis(rows, queryText) {
+    if (!api.synthesizeSearch || !rows?.length || synthBusy) return;
+    setSynthBusy(true);
+    try {
+      const payload = rows.slice(0, 18).map(r => ({
+        id: r.id,
+        title: r.title,
+        year: r.year,
+        venue: r.venue,
+        venueTierLabel: r.venueTierLabel || '',
+        citationCount: r.citationCount,
+        openAccess: r.openAccess === true,
+        abstract: r.openAccess === true ? (r.abstract || '').slice(0, 300) : '',
+      }));
+      const res = await api.synthesizeSearch({ query: queryText, papers: payload });
+      setSynthesis(res);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSynthBusy(false);
+    }
+  }
+
+  function jumpToCitation(indexNum) {
+    const targetId = synthesis?.indexedIds?.[indexNum - 1];
+    if (!targetId) return;
+    setExpanded(targetId);
+    setHighlightedId(targetId);
+    const el = document.getElementById('sr-' + encodeURIComponent(targetId));
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => setHighlightedId(prev => prev === targetId ? '' : prev), 2200);
+  }
+
+  async function openInAcademicBrowser(url) {
+    const target = (url || '').trim();
+    if (!target) return;
+    setShowBrowserBar(true);
+    setError('');
+    try {
+      if (api.openAcademicBrowser) {
+        const st = await api.openAcademicBrowser({ url: target });
+        if (st) {
+          setBrowserState({ ...st, open: true });
+          if (st.url) setBrowserUrlInput(st.url);
+        }
+      } else {
+        openLink(target);
+      }
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  async function navBrowser(action, url) {
+    try {
+      const st = await api.navigateAcademicBrowser?.({ action, url });
+      if (st) {
+        setBrowserState(st);
+        if (st.url) setBrowserUrlInput(st.url);
+      }
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  async function captureFromBrowser() {
+    if (!api.captureAcademicBrowser || capturing) return;
+    setCapturing(true);
+    setError('');
+    setNotice('');
+    try {
+      const item = await api.captureAcademicBrowser();
+      if (item?.title) {
+        setResults(prev => {
+          const exists = prev.some(r => (item.doi && r.doi === item.doi) || r.id === item.id);
+          return exists ? prev : [item, ...prev];
+        });
+        setExpanded(item.id);
+        setHighlightedId(item.id);
+        setNotice(item.openAccess
+          ? `已从学术浏览器采集开放文献《${item.title}》并加入列表。`
+          : `已从学术浏览器采集《${item.title}》的名称与官方链接地址（未抓取受保护正文）。`);
+        setTimeout(() => setHighlightedId(prev => prev === item.id ? '' : prev), 2200);
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setCapturing(false);
     }
   }
 
@@ -277,9 +453,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     setStatuses([]);
     setExpanded('');
     setAiRankState(null);
+    setSynthesis(null);
     setMetricsLoaded(false);
     setCurrentPage(1);
     setRawHitCount(0);
+    setFlagshipCount(0);
     setHasMore(false);
     if (resultSort === 'ai') setResultSort('relevance');
 
@@ -321,11 +499,12 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       setResults(rows);
       setStatuses(value.sources || []);
       setRawHitCount(Number(value.rawCount) || rows.length);
+      setFlagshipCount(Number(value.flagshipCount) || 0);
       setCurrentPage(1);
       setHasMore(rows.length >= 6);
       if (!rows.length) {
         const failed = (value.sources || []).filter(row => row.status === 'error');
-        setError(failed.length ? '部分学术数据源暂时受限，可稍后重试或使用底部浏览器检索。' : '没有找到匹配论文，试试调整核心术语或缩短短语。');
+        setError(failed.length ? '部分学术数据源暂时受限，可稍后重试或点击「学术浏览器」手动查找。' : '没有找到匹配论文，试试调整核心术语或打开「学术浏览器」补充。');
       } else {
         void enrichVenueMetrics(rows, id);
       }
@@ -425,11 +604,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         title: r.title,
         year: r.year,
         venue: r.venue,
-        abstract: (r.abstract || '').slice(0, 260),
+        abstract: r.openAccess === true ? (r.abstract || '').slice(0, 260) : '',
         citationCount: r.citationCount,
         citationRate: r.citationRate,
         impactFactor: r.impactFactor,
-        openAccess: Boolean(r.openAccess || r.pdfUrl),
+        openAccess: r.openAccess === true,
         relevanceScore: r.relevanceScore,
       }));
       const res = await api.aiRankPapers({ query: query.trim(), criterion: text, papers: payload });
@@ -477,7 +656,9 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     setCollectedRef(null);
     try {
       const value = await api.importSearchResult({ result });
-      setNotice(value.reason || (value.downloaded ? `已下载《${result.title}》PDF 并收入馆藏。` : `已收入《${result.title}》题录。`));
+      setNotice(value.reason || (value.downloaded
+        ? `已下载开放 PDF《${result.title}》并收入馆藏。`
+        : `已仅保存《${result.title}》的名称与官方链接地址。`));
       if (value.paperId) {
         setCollectedRef({ id: value.paperId, downloaded: Boolean(value.downloaded) });
         setCollectedIds(prev => {
@@ -492,16 +673,17 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
 
   function openLink(url) {
     if (!url) return;
-    void api.openSourceLink(url).catch(err => setError(errorText(err)));
+    void api.openSourceLink?.(url).catch(err => setError(errorText(err)));
   }
 
   const displayedResults = useMemo(() => {
     let list = results;
-    if (onlyOa) list = list.filter(item => item.openAccess || item.pdfUrl);
+    if (onlyOa) list = list.filter(item => item.openAccess === true);
+    if (onlyTopVenue) list = list.filter(item => item.venueTier === 'top-journal' || item.venueTier === 'top-conf');
     if (yearMin > 0) list = list.filter(item => (Number(item.year) || 0) >= yearMin);
-    const byRel = (a, b) => compareNullableDesc(
-      Number.isFinite(a.relevanceScore) ? a.relevanceScore : null,
-      Number.isFinite(b.relevanceScore) ? b.relevanceScore : null,
+    const byBlended = (a, b) => compareNullableDesc(
+      blendedScore(a),
+      blendedScore(b),
       () => compareNullableDesc(a.citationCount, b.citationCount, () => String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')),
     );
     return [...list].sort((a, b) => {
@@ -509,18 +691,22 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         return compareNullableDesc(
           aiRankState.map.get(a.id)?.score ?? null,
           aiRankState.map.get(b.id)?.score ?? null,
-          () => byRel(a, b),
+          () => byBlended(a, b),
         );
       }
-      if (resultSort === 'citationRate') return compareNullableDesc(a.citationRate, b.citationRate, () => byRel(a, b));
-      if (resultSort === 'citations') return compareNullableDesc(a.citationCount, b.citationCount, () => byRel(a, b));
-      if (resultSort === 'impactFactor') return compareNullableDesc(a.impactFactor, b.impactFactor, () => byRel(a, b));
-      if (resultSort === 'year') return compareNullableDesc(a.year, b.year, () => byRel(a, b));
-      return byRel(a, b);
+      if (resultSort === 'citationRate') return compareNullableDesc(a.citationRate, b.citationRate, () => byBlended(a, b));
+      if (resultSort === 'citations') return compareNullableDesc(a.citationCount, b.citationCount, () => byBlended(a, b));
+      if (resultSort === 'impactFactor') return compareNullableDesc(a.impactFactor, b.impactFactor, () => byBlended(a, b));
+      if (resultSort === 'year') return compareNullableDesc(a.year, b.year, () => byBlended(a, b));
+      return byBlended(a, b);
     });
-  }, [results, onlyOa, yearMin, resultSort, aiRankState]);
+  }, [results, onlyOa, onlyTopVenue, yearMin, resultSort, aiRankState]);
 
   const statusMap = useMemo(() => new Map(statuses.map(item => [item.id, item])), [statuses]);
+  const topVenueCount = useMemo(
+    () => results.filter(r => r.venueTier === 'top-journal' || r.venueTier === 'top-conf').length,
+    [results],
+  );
 
   return <section className="paper-search" aria-label="论文检索">
     <div className="search-hero-box">
@@ -529,7 +715,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           <Icon name="search" className="search-form-lead-icon" />
           <label className="visually-hidden" htmlFor="paper-search-query">检索词</label>
           <input id="paper-search-query" ref={input} value={query} maxLength={300}
-            placeholder="输入研究问题、中英文核心领域、方法或 DOI，AI 自动解析并扩展检索…"
+            placeholder="输入研究问题、中英文核心领域、方法或 DOI，自动双通道召回顶刊顶会…"
             onChange={event => setQuery(event.target.value)} />
           {query && <button type="button" className="quiet search-clear-btn" aria-label="清除检索词"
             onClick={() => { setQuery(''); input.current?.focus(); }}><Icon name="close" /></button>}
@@ -562,10 +748,17 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           </button>
           <button className="source-toggle depth-toggle" type="button"
             aria-pressed={searchDepth === 'deep'}
-            title="深度扩搜：每库最多 50 条并追加 3 条 AI 扩展检索式"
+            title="深度扩搜：每库最多 50 条 + 35 条权威高引通道 + 3 条 AI 扩展检索式"
             onClick={() => setSearchDepth(d => d === 'deep' ? 'standard' : 'deep')}>
             <Icon name="layers" />
             <span>{searchDepth === 'deep' ? '深度扩搜' : '标准扩搜'}</span>
+          </button>
+          <button className="source-toggle browser-panel-toggle" type="button"
+            aria-pressed={showBrowserBar || browserState.open}
+            title="打开独立沙盒学术浏览器，用户自行访问正版/校园网并一键采集题录"
+            onClick={() => setShowBrowserBar(v => !v)}>
+            <Icon name="web" />
+            <span>学术浏览器{browserState.open ? ' · 已开' : ''}</span>
           </button>
           {sources.map(([id, label, hint]) => {
             const st = statusMap.get(id);
@@ -579,7 +772,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         </div>
 
         <details className="search-advanced">
-          <summary><Icon name="sliders" />检索配额 Key（选填）</summary>
+          <summary><Icon name="sliders" />检索配额与合规 API Key</summary>
           <form className="search-keys" onSubmit={event => void saveKeys(event)}>
             <label>Semantic Scholar Key
               <input type="password" autoComplete="off" value={keys.semantic} maxLength={200}
@@ -596,18 +789,75 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 placeholder={hasKeys.pubmed ? '已保存，留空继续使用' : '提升 PubMed 并发速率'}
                 onChange={event => setKeys({ ...keys, pubmed: event.target.value })} />
             </label>
-            <button className="primary" disabled={!keys.semantic && !keys.openalex && !keys.pubmed}>保存 Key</button>
+            <label>Tavily API Key（合规网页）
+              <input type="password" autoComplete="off" value={keys.tavily} maxLength={200}
+                placeholder={hasKeys.tavily ? '已保存，留空继续使用' : '官方 AI 学术网页搜索接口'}
+                onChange={event => setKeys({ ...keys, tavily: event.target.value })} />
+            </label>
+            <label>Brave Search Key（合规网页）
+              <input type="password" autoComplete="off" value={keys.brave} maxLength={200}
+                placeholder={hasKeys.brave ? '已保存，留空继续使用' : '官方网页搜索接口备选'}
+                onChange={event => setKeys({ ...keys, brave: event.target.value })} />
+            </label>
+            <button className="primary"
+              disabled={!keys.semantic && !keys.openalex && !keys.pubmed && !keys.tavily && !keys.brave}>
+              保存 Key
+            </button>
           </form>
-          <p className="muted">10 大学术库默认免登录即可并行检索；配置 Key 可提升高频检索上限，仅加密保存在本机。</p>
+          <p className="muted">全部 Key 仅加密保存在本机。受版权保护的闭源文献一律只列出名称与官方地址，不自动下载或抓取正文。</p>
           {keyNotice && <p className="success" role="status">{keyNotice}</p>}
         </details>
       </div>
     </div>
 
+    {showBrowserBar && (
+      <section className="academic-browser-bar" aria-label="学术浏览器联动面板">
+        <header className="browser-bar-head">
+          <div className="browser-bar-title">
+            <Icon name="web" />
+            <strong>学术浏览器联动</strong>
+            <span className="domain-origin-badge" data-ai={browserState.open || undefined}>
+              {browserState.open ? '独立沙盒已开启' : '点击下方引擎开启'}
+            </span>
+          </div>
+          <span className="muted browser-bar-hint">支持校园网/正版登录；点击采集仅读取公开题录标签，绝不抓正文。</span>
+        </header>
+
+        <div className="browser-engine-chips">
+          {ENGINE_LINKS.map(([label, makeUrl]) => (
+            <button key={label} type="button" className="filter-pill"
+              onClick={() => void openInAcademicBrowser(makeUrl(query.trim() || 'Koopman operator control'))}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <form className="browser-nav-form" onSubmit={e => { e.preventDefault(); void openInAcademicBrowser(browserUrlInput); }}>
+          <button type="button" className="quiet" disabled={!browserState.canGoBack} title="后退"
+            onClick={() => void navBrowser('back')}>←</button>
+          <button type="button" className="quiet" disabled={!browserState.canGoForward} title="前进"
+            onClick={() => void navBrowser('forward')}>→</button>
+          <button type="button" className="quiet" disabled={!browserState.open} title="刷新"
+            onClick={() => void navBrowser('reload')}>↻</button>
+          <input value={browserUrlInput} placeholder="输入学术论文或期刊官网 URL（仅限 https:// 或 http://）"
+            onChange={e => setBrowserUrlInput(e.target.value)} />
+          <button type="submit" className="quiet">前往</button>
+          <button type="button" className="primary icon-label" disabled={!browserState.open || capturing}
+            onClick={() => void captureFromBrowser()}>
+            <Icon name="import" />{capturing ? '采集中…' : '一键采集题录'}
+          </button>
+          {browserState.open && (
+            <button type="button" className="quiet" onClick={() => void api.closeAcademicBrowser?.()}>关闭</button>
+          )}
+        </form>
+        {browserState.title && <p className="browser-current-title muted">当前页面：{browserState.title}</p>}
+      </section>
+    )}
+
     {busy && <p className="active-thinking-bar paper-search-progress" role="status">
       {stage === 'analyzing'
         ? '正在解析核心研究领域、提炼关键术语与扩展检索式…'
-        : `正在并行检索 ${selected.length} 个学术数据源并按核心相关度合并…`}
+        : `正在并行检索学术巨库 + 顶刊顶会高引权威通道并去重合并…`}
     </p>}
 
     {domainPlan && (
@@ -686,14 +936,81 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     )}
 
     {results.length > 0 && (
+      <section className="synthesis-card" aria-label="AI 领域综述速览">
+        <header className="synthesis-head">
+          <div className="domain-insight-title">
+            <Icon name="spark" />
+            <strong>AI 领域综述速览</strong>
+            <span className="domain-origin-badge" data-ai={synthesis?.aiUsed || undefined}>
+              {synthesis ? (synthesis.aiUsed ? '基于公开摘要生成' : '本地元数据速览') : '带 [1][2] 编号溯源'}
+            </span>
+          </div>
+          <button type="button" className="search-collect-btn icon-label" disabled={synthBusy}
+            onClick={() => void runSynthesis(displayedResults.length ? displayedResults : results, query.trim())}>
+            <Icon name="spark" />{synthBusy ? '正在汇总…' : synthesis ? '重新汇总' : '生成领域综述'}
+          </button>
+        </header>
+
+        {synthesis ? (
+          <div className="synthesis-body">
+            <p className="synthesis-overview">{synthesis.overview}</p>
+            {synthesis.notice && <p className="domain-insight-note">{synthesis.notice}</p>}
+            {synthesis.keyThemes?.length > 0 && (
+              <div className="synthesis-themes">
+                {synthesis.keyThemes.map((theme, i) => (
+                  <div className="synthesis-theme-item" key={i}>
+                    <strong>{theme.label}</strong>
+                    <span>{theme.detail}</span>
+                    <div className="citation-jump-chips">
+                      {theme.citations.map(idx => (
+                        <button key={idx} type="button" className="citation-jump"
+                          title="点击定位到对应文献卡片"
+                          onClick={() => jumpToCitation(idx)}>[{idx}]</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {synthesis.seminalWorks?.length > 0 && (
+              <div className="synthesis-seminal">
+                <span className="domain-row-label">代表作</span>
+                <div className="domain-chips">
+                  {synthesis.seminalWorks.map((w, i) => (
+                    <button key={i} type="button" className="citation-jump"
+                      onClick={() => jumpToCitation(w.index)}>
+                      [{w.index}] {w.note}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {synthesis.openQuestions?.length > 0 && (
+              <p className="synthesis-note">{synthesis.openQuestions.join(' · ')}</p>
+            )}
+          </div>
+        ) : (
+          <p className="muted synthesis-empty-hint">
+            仅依据当前列表的公开题录与开放摘要，生成带 <strong>[1][2]</strong> 可点击引用的研究脉络速览，不涉及任何受保护正文。
+          </p>
+        )}
+      </section>
+    )}
+
+    {results.length > 0 && (
       <div className="search-controls-stack">
         <div className="search-results-toolbar">
           <span className="muted tabular-val">
             {rawHitCount > results.length ? `原始召回 ${rawHitCount} 条 · ` : ''}
-            已去重合并 {displayedResults.length} / {results.length} 条
+            去重合并 {displayedResults.length} / {results.length} 条
+            {topVenueCount > 0 && ` · 顶刊顶会 ${topVenueCount} 篇`}
+            {flagshipCount > 0 && `（权威通道 +${flagshipCount}）`}
             {metricsBusy && ' · 正在补全影响因子…'}
           </span>
           <div className="inline-actions">
+            <button type="button" className="filter-pill" aria-pressed={onlyTopVenue} onClick={() => setOnlyTopVenue(v => !v)}>
+              只看顶会顶刊
+            </button>
             <button type="button" className="filter-pill" aria-pressed={onlyOa} onClick={() => setOnlyOa(v => !v)}>
               仅看开放 PDF
             </button>
@@ -783,20 +1100,22 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         const aiActive = resultSort === 'ai' && aiRankState?.map?.has(item.id);
         return <Result key={item.id} item={item}
           existing={localHit}
+          highlighted={highlightedId === item.id}
           aiInfo={aiActive ? aiRankState.map.get(item.id) : null}
           aiRankPosition={aiActive ? idx + 1 : null}
           open={expanded === item.id} importing={importing}
           toggle={() => setExpanded(previous => previous === item.id ? '' : item.id)}
           collect={collect}
           openExisting={paper => openPaper?.(paper.id, paper.status !== 'linked')}
+          openInBrowser={openInAcademicBrowser}
           openLink={openLink} />;
       })}
     </div> : results.length > 0 && (
       <div className="page-empty-state" role="status">
         <Icon name="filter" />
         <h2>当前筛选条件下没有匹配文献</h2>
-        <p className="muted">尝试关闭「仅看开放 PDF」或放宽年份限制。</p>
-        <button type="button" className="quiet" onClick={() => { setOnlyOa(false); setYearMin(0); }}>重置筛选</button>
+        <p className="muted">尝试关闭「只看顶会顶刊」「仅看开放 PDF」或放宽年份限制。</p>
+        <button type="button" className="quiet" onClick={() => { setOnlyTopVenue(false); setOnlyOa(false); setYearMin(0); }}>重置筛选</button>
       </div>
     )}
 
@@ -811,40 +1130,18 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
 
     {!busy && !results.length && !error && <div className="page-empty-state" role="status">
       <Icon name="spark" />
-      <h2>AI 领域解析 · 十大学术巨库并行检索</h2>
-      <p className="muted">聚合 OpenAlex（2.5亿+）、Crossref（1.6亿+）、Semantic Scholar（2.2亿+）、OpenAIRE（1.7亿+）、Europe PMC、PubMed、DOAJ、DBLP、arXiv 与公开网页，支持深度扩搜、加载更多与自定义 AI 排序。</p>
+      <h2>合规 AI 检索 · 顶刊顶会双通道 + 学术浏览器联动</h2>
+      <p className="muted">并行检索 OpenAlex 权威通道及 9 大开放库，生成带 [1][2] 溯源的领域综述，或开启独立沙盒「学术浏览器」自行访问校园网并一键采集公开题录；版权受限文献一律仅列出名称与官方地址。</p>
     </div>}
 
     <footer className="search-external">
-      <span className="muted">外部大库直达：</span>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => void api.openScholar?.(query.trim()).catch(err => setError(errorText(err)))}>
-        <Icon name="external" />Google Scholar
-      </button>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => openLink('https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(query.trim()))}>
-        <Icon name="external" />PubMed
-      </button>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => openLink('https://www.semanticscholar.org/search?q=' + encodeURIComponent(query.trim()))}>
-        <Icon name="external" />Semantic Scholar
-      </button>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => openLink('https://kns.cnki.net/kns8s/defaultresult/index?kw=' + encodeURIComponent(query.trim()))}>
-        <Icon name="external" />知网 CNKI
-      </button>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => openLink('https://s.wanfangdata.com.cn/paper?q=' + encodeURIComponent(query.trim()))}>
-        <Icon name="external" />万方数据
-      </button>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => openLink('https://xueshu.baidu.com/s?wd=' + encodeURIComponent(query.trim()))}>
-        <Icon name="external" />百度学术
-      </button>
-      <button className="quiet icon-label" type="button" disabled={!query.trim()}
-        onClick={() => openLink('https://duckduckgo.com/?q=' + encodeURIComponent(query.trim()))}>
-        <Icon name="external" />DuckDuckGo
-      </button>
+      <span className="muted">在学术浏览器中直达：</span>
+      {ENGINE_LINKS.map(([label, makeUrl]) => (
+        <button key={label} className="quiet icon-label" type="button" disabled={!query.trim()}
+          onClick={() => void openInAcademicBrowser(makeUrl(query.trim()))}>
+          <Icon name="web" />{label}
+        </button>
+      ))}
     </footer>
   </section>;
 }

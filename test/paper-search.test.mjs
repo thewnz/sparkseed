@@ -138,14 +138,16 @@ test('多来源结果按 DOI 去重并合并来源', () => {
   assert.deepEqual(rows[0].authors, ['A']);
 });
 
-test('同题不同年不合并，结果优先有 PDF 与高引用', () => {
+test('同题不同年不合并，结果优先权威高引用而非仅看 PDF', () => {
   const rows = mergeResults([
     { id: 'a', title: 'Same', doi: '', authors: [], year: 2020, venue: '', abstract: '', arxiv: '', url: '', pdfUrl: '', source: '网页', citationCount: null, openAccess: false },
-    { id: 'b', title: 'Same', doi: '', authors: [], year: 2021, venue: '', abstract: '', arxiv: '', url: '', pdfUrl: '', source: 'Crossref', citationCount: 50, openAccess: false },
-    { id: 'c', title: 'Other', doi: '', authors: [], year: 2021, venue: '', abstract: '', arxiv: '', url: '', pdfUrl: 'https://x/o.pdf', source: 'arXiv', citationCount: 0, openAccess: true },
+    { id: 'b', title: 'Same', doi: '', authors: [], year: 2021, venue: 'IEEE Transactions on Automatic Control', abstract: '', arxiv: '', url: '', pdfUrl: '', source: 'Crossref', citationCount: 50, openAccess: false },
+    { id: 'c', title: 'Other', doi: '', authors: [], year: 2021, venue: 'arXiv', abstract: '', arxiv: '', url: '', pdfUrl: 'https://x/o.pdf', source: 'arXiv', citationCount: 0, openAccess: true },
   ]);
   assert.equal(rows.length, 3);
-  assert.equal(rows[0].title, 'Other');
+  assert.equal(rows[0].title, 'Same');
+  assert.equal(rows[0].year, 2021);
+  assert.equal(rows[0].venueTierLabel, '顶刊');
 });
 
 test('单源失败不影响其他来源', async () => {

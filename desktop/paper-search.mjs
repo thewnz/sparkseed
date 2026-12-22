@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
+import { classifyVenueTier, computeAuthorityScore } from './venue-tiers.mjs';
 
 const USER_AGENT = 'Sparkseed/0.1 (research workspace)';
 const BROWSER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -163,21 +164,48 @@ export async function searchOpenAlex(query, { request = fetch, signal, openalexK
   if (response.status === 429) throw new Error('OpenAlex 匿名额度已用尽，可在检索设置中填写 API Key。');
   if (!response.ok) throw new Error('OpenAlex 返回 HTTP ' + response.status);
   const data = await response.json();
-  return (data.results || []).flatMap(row => {
+  return mapOpenAlexWorks(data.results, 'OpenAlex');
+}
+
+export async function searchOpenAlexFlagship(query, { request = fetch, signal, openalexKey = '', limit = 25, page = 1 } = {}) {
+  const perPage = clampInt(limit, 1, 50, 25);
+  const pageNum = clampInt(page, 1, 10, 1);
+  const url = new URL('https://api.openalex.org/works');
+  url.search = new URLSearchParams({
+    search: query,
+    filter: 'primary_location.source.type:journal|conference',
+    sort: 'cited_by_count:desc',
+    'per-page': String(perPage),
+    page: String(pageNum),
+  });
+  if (openalexKey) url.searchParams.set('api_key', openalexKey);
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) throw new Error('OpenAlex 权威通道返回 HTTP ' + response.status);
+  const data = await response.json();
+  return mapOpenAlexWorks(data.results, 'OpenAlex 权威');
+}
+
+function mapOpenAlexWorks(results, sourceLabel) {
+  return (results || []).flatMap(row => {
     const title = plain(row.title || row.display_name);
     if (!title) return [];
     const doi = doiOf(row.doi);
-    const pdfUrl = urlOf(row.best_oa_location?.pdf_url) || urlOf(row.open_access?.oa_url) ||
-      urlOf(row.primary_location?.pdf_url);
+    const isOa = Boolean(row.open_access?.is_oa);
+    const pdfUrl = isOa
+      ? (urlOf(row.best_oa_location?.pdf_url) || urlOf(row.open_access?.oa_url) || urlOf(row.primary_location?.pdf_url))
+      : '';
+    const venue = plain(row.primary_location?.source?.display_name);
+    const tier = classifyVenueTier(venue);
     return [{
       id: doi ? 'doi:' + doi : 'openalex:' + String(row.id || '').split('/').pop(),
       title, authors: (row.authorships || []).map(item => plain(item.author?.display_name)).filter(Boolean).slice(0, 20),
-      year: yearOf(row.publication_year), venue: plain(row.primary_location?.source?.display_name),
+      year: yearOf(row.publication_year), venue,
+      venueTier: tier.tier, venueTierLabel: tier.label,
       abstract: invertedAbstract(row.abstract_inverted_index), doi, arxiv: '',
       url: doi ? 'https://doi.org/' + encodeURI(doi) : urlOf(row.id),
-      pdfUrl, source: 'OpenAlex',
+      pdfUrl, source: sourceLabel,
       citationCount: Number.isFinite(row.cited_by_count) ? row.cited_by_count : null,
-      openAccess: Boolean(row.open_access?.is_oa || pdfUrl),
+      openAccess: isOa,
     }];
   });
 }
@@ -523,8 +551,111 @@ async function searchDuckDuckGo(query, { request = fetch, signal } = {}) {
   return rows;
 }
 
-export async function searchWeb(query, { request = fetch, signal } = {}) {
+export async function searchTavily(query, { request = fetch, signal, apiKey = '', limit = 10 } = {}) {
+  if (!apiKey) return [];
+  const response = await request('https://api.tavily.com/search', requestOptions({
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      api_key: apiKey,
+      query,
+      search_depth: 'advanced',
+      max_results: clampInt(limit, 1, 20, 10),
+      include_domains: [
+        'arxiv.org', 'openreview.net', 'aclanthology.org', 'proceedings.mlr.press',
+        'proceedings.neurips.cc', 'openaccess.thecvf.com', 'nature.com', 'science.org',
+        'cell.com', 'ieeexplore.ieee.org', 'dl.acm.org', 'pubmed.ncbi.nlm.nih.gov', 'semanticscholar.org',
+      ],
+    }),
+  }));
+  if (!response.ok) throw new Error('Tavily API 返回 HTTP ' + response.status);
+  const data = await response.json();
+  return (Array.isArray(data?.results) ? data.results : []).flatMap(item => {
+    const target = urlOf(item?.url);
+    const title = plain(item?.title);
+    if (!target || !title) return [];
+    const host = (() => { try { return new URL(target).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+    const arxiv = arxivOf(target);
+    const isLegalOa = /arxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|proceedings\.neurips\.cc|openaccess\.thecvf\.com/i.test(host);
+    return [{
+      id: arxiv ? 'arxiv:' + arxiv.toLowerCase() : 'tavily:' + target,
+      title,
+      authors: [],
+      year: /\b(20[12]\d)\b/.exec(`${title} ${item?.content || ''}`) ? yearOf(/\b(20[12]\d)\b/.exec(`${title} ${item?.content || ''}`)[1]) : null,
+      venue: host,
+      abstract: plain(item?.content).slice(0, 1600),
+      doi: '',
+      arxiv,
+      url: target,
+      pdfUrl: isLegalOa && (arxiv ? true : /\.pdf(?:$|\?)/i.test(target))
+        ? (arxiv ? 'https://arxiv.org/pdf/' + arxiv : target) : '',
+      source: 'Tavily API',
+      citationCount: null,
+      openAccess: isLegalOa,
+    }];
+  });
+}
+
+export async function searchBrave(query, { request = fetch, signal, apiKey = '', limit = 10 } = {}) {
+  if (!apiKey) return [];
+  const url = new URL('https://api.search.brave.com/res/v1/web/search');
+  url.search = new URLSearchParams({
+    q: `${query} (site:arxiv.org OR site:openreview.net OR site:aclanthology.org OR site:nature.com OR site:ieee.org OR site:acm.org OR site:pubmed.ncbi.nlm.nih.gov)`,
+    count: String(clampInt(limit, 1, 20, 10)),
+  });
+  const response = await request(url, requestOptions({
+    signal,
+    headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+  }));
+  if (!response.ok) throw new Error('Brave Search API 返回 HTTP ' + response.status);
+  const data = await response.json();
+  return (Array.isArray(data?.web?.results) ? data.web.results : []).flatMap(item => {
+    const target = urlOf(item?.url);
+    const title = plain(item?.title);
+    if (!target || !title) return [];
+    const host = (() => { try { return new URL(target).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+    const arxiv = arxivOf(target);
+    const isLegalOa = /arxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com/i.test(host);
+    return [{
+      id: arxiv ? 'arxiv:' + arxiv.toLowerCase() : 'brave:' + target,
+      title,
+      authors: [],
+      year: /\b(20[12]\d)\b/.exec(`${title} ${item?.description || ''}`) ? yearOf(/\b(20[12]\d)\b/.exec(`${title} ${item?.description || ''}`)[1]) : null,
+      venue: host,
+      abstract: plain(item?.description).slice(0, 1600),
+      doi: '',
+      arxiv,
+      url: target,
+      pdfUrl: isLegalOa && (arxiv ? true : /\.pdf(?:$|\?)/i.test(target))
+        ? (arxiv ? 'https://arxiv.org/pdf/' + arxiv : target) : '',
+      source: 'Brave API',
+      citationCount: null,
+      openAccess: isLegalOa,
+    }];
+  });
+}
+
+export async function searchWeb(query, { request = fetch, signal, tavilyKey = '', braveKey = '' } = {}) {
   const failures = [];
+  if (tavilyKey) {
+    try {
+      const rows = await searchTavily(query, { request, signal, apiKey: tavilyKey });
+      if (rows.length) return rows;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      failures.push(error.message);
+    }
+  }
+  if (braveKey) {
+    try {
+      const rows = await searchBrave(query, { request, signal, apiKey: braveKey });
+      if (rows.length) return rows;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      failures.push(error.message);
+    }
+  }
   for (const engine of [searchBing, searchDuckDuckGo]) {
     const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(6000)]) : AbortSignal.timeout(6000);
     try {
@@ -559,22 +690,29 @@ function identity(row) {
 }
 
 function ranking(row) {
-  return (row.pdfUrl ? 3 : 0) + (row.openAccess ? 2 : 0) + (row.doi || row.arxiv ? 1 : 0);
+  return computeAuthorityScore(row);
 }
 
 export function mergeResults(rows) {
   const found = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || !normalizeText(row.title)) continue;
+    const venue = normalizeText(row.venue);
+    const tier = classifyVenueTier(venue);
     const item = {
       ...row,
       title: normalizeText(row.title), abstract: normalizeText(row.abstract).slice(0, 2400),
+      venue,
+      venueTier: row.venueTier || tier.tier,
+      venueTierLabel: row.venueTierLabel || tier.label,
       authors: Array.isArray(row.authors) ? [...new Set(row.authors.map(normalizeText).filter(Boolean))].slice(0, 20) : [],
       sources: [...new Set([...(row.sources || []), row.source].filter(Boolean))],
     };
     const key = identity(item);
     const previous = found.get(key);
     if (!previous) { found.set(key, item); continue; }
+    const mergedVenue = previous.venue || item.venue;
+    const mergedTier = classifyVenueTier(mergedVenue);
     found.set(key, {
       ...previous,
       ...Object.fromEntries(Object.entries(item).filter(([, value]) =>
@@ -583,7 +721,10 @@ export function mergeResults(rows) {
       authors: item.authors.length ? item.authors : previous.authors,
       abstract: item.abstract.length > previous.abstract.length ? item.abstract : previous.abstract,
       doi: previous.doi || item.doi, arxiv: previous.arxiv || item.arxiv,
-      venue: previous.venue || item.venue, year: previous.year || item.year,
+      venue: mergedVenue,
+      venueTier: previous.venueTier || item.venueTier || mergedTier.tier,
+      venueTierLabel: previous.venueTierLabel || item.venueTierLabel || mergedTier.label,
+      year: previous.year || item.year,
       url: previous.url || item.url, pdfUrl: previous.pdfUrl || item.pdfUrl,
       openAccess: Boolean(previous.openAccess || item.openAccess),
       citationCount: Math.max(previous.citationCount || 0, item.citationCount || 0) || null,
@@ -607,6 +748,7 @@ export function withTimeout(promise, ms, message) {
 
 export async function searchAll(query, {
   sources, signal, request = fetch, semanticKey = '', openalexKey = '', pubmedKey = '',
+  tavilyKey = '', braveKey = '',
   limit, page = 1, depth = 'standard',
 } = {}) {
   const text = normalizeQuery(query);
@@ -630,6 +772,7 @@ export async function searchAll(query, {
         return await withTimeout(
           runners[id](text, {
             request, signal: sourceSignal, semanticKey, openalexKey, pubmedKey,
+            tavilyKey, braveKey,
             limit: perSourceLimit, page: pageNum,
           }),
           sourceTimeout,

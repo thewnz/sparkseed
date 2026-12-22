@@ -24,8 +24,9 @@ import { packagedPaths } from './runtime-paths.mjs';
 import { checkRelease, updateUrl } from './release-check.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
-import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, SOURCE_IDS } from './paper-search.mjs';
+import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, searchOpenAlexFlagship, SOURCE_IDS, validateDownloadUrl } from './paper-search.mjs';
 import { buildAiRankPrompt, buildDomainParsePrompt, computeCitationRate, computeRelevanceScore, extractImpactFactorFromRank, normalizeAiRankings, normalizeDomainPlan, parseDomainQueryHeuristic, rankPapersByCriterionHeuristic } from './paper-domain-search.mjs';
+import { buildSynthesisPrompt, classifyVenueTier, computeAuthorityScore, EXTRACT_BIBLIO_META_SCRIPT, normalizeSynthesis, synthesizePapersHeuristic } from './venue-tiers.mjs';
 import { fetchCitationGraph, workKey } from './citation-graph.mjs';
 import { comparisonCacheKey, comparisonInstructions, comparisonPayload, metadataRows, normalizeComparison } from './paper-compare.mjs';
 import { fetchJournalRank } from './journal-rank.mjs';
@@ -88,6 +89,7 @@ let main;
 let brandIcon;
 let paperDirectory;
 let paperQueue;
+let academicBrowser = null;
 let captureRequested = false;
 let tray;
 let registered = '';
@@ -1905,6 +1907,8 @@ function installHandlers() {
       hasSemanticKey: Boolean(store.setting('semanticScholarKey')),
       hasOpenAlexKey: Boolean(store.setting('openalexKey')),
       hasPubMedKey: Boolean(store.setting('pubmedKey')),
+      hasTavilyKey: Boolean(store.setting('tavilyApiKey')),
+      hasBraveKey: Boolean(store.setting('braveApiKey')),
     };
   });
   handle('papers:search-config-save', workspace, input => {
@@ -1918,6 +1922,10 @@ function installHandlers() {
     else if (clean(input?.openalexKey, 200)) store.set('openalexKey', seal(clean(input.openalexKey, 200)));
     if (input?.clearPubMedKey) store.set('pubmedKey', '');
     else if (clean(input?.pubmedKey, 200)) store.set('pubmedKey', seal(clean(input.pubmedKey, 200)));
+    if (input?.clearTavilyKey) store.set('tavilyApiKey', '');
+    else if (clean(input?.tavilyKey, 200)) store.set('tavilyApiKey', seal(clean(input.tavilyKey, 200)));
+    if (input?.clearBraveKey) store.set('braveApiKey', '');
+    else if (clean(input?.braveKey, 200)) store.set('braveApiKey', seal(clean(input.braveKey, 200)));
   });
   handle('papers:analyze-domain', workspace, async input => {
     const query = clean(input?.query, 300);
@@ -1953,14 +1961,30 @@ function installHandlers() {
       const semanticKey = unseal(store.setting('semanticScholarKey'));
       const openalexKey = unseal(store.setting('openalexKey'));
       const pubmedKey = unseal(store.setting('pubmedKey'));
+      const tavilyKey = unseal(store.setting('tavilyApiKey'));
+      const braveKey = unseal(store.setting('braveApiKey'));
       const combinedSignal = appSignal(0, controller.signal);
-      const primary = await searchAll(queryText, {
-        sources: requested, signal: combinedSignal, semanticKey, openalexKey, pubmedKey,
-        depth, page: pageNum,
-      });
 
-      let allRows = primary.results;
-      let rawCount = Number(primary.rawCount) || allRows.length;
+      const flagshipPromise = requested.includes('openalex')
+        ? searchOpenAlexFlagship(queryText, {
+          signal: combinedSignal, openalexKey,
+          limit: depth === 'deep' ? 35 : 25, page: pageNum,
+        }).catch(() => [])
+        : Promise.resolve([]);
+
+      const [primary, flagshipRows] = await Promise.all([
+        searchAll(queryText, {
+          sources: requested, signal: combinedSignal,
+          semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
+          depth, page: pageNum,
+        }),
+        flagshipPromise,
+      ]);
+
+      let allRows = flagshipRows.length
+        ? mergeResults([...primary.results, ...flagshipRows])
+        : primary.results;
+      let rawCount = (Number(primary.rawCount) || primary.results.length) + flagshipRows.length;
       const maxExpanded = depth === 'deep' ? 3 : 2;
       const expanded = pageNum === 1 && Array.isArray(domainPlan?.expandedQueries)
         ? domainPlan.expandedQueries
@@ -1974,7 +1998,8 @@ function installHandlers() {
       if (expanded.length && expandSources.length && !combinedSignal.aborted) {
         const extraRuns = await Promise.all(expanded.map(eq =>
           searchAll(eq, {
-            sources: expandSources, signal: combinedSignal, semanticKey, openalexKey, pubmedKey,
+            sources: expandSources, signal: combinedSignal,
+            semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
             depth, page: 1, limit: depth === 'deep' ? 40 : 25,
           }).catch(() => ({ results: [], sources: [], rawCount: 0 })),
         ));
@@ -1985,19 +2010,28 @@ function installHandlers() {
       const currentYear = new Date().getFullYear();
       const decorated = allRows.map(row => {
         const rel = computeRelevanceScore(row, domainPlan, queryText);
+        const tier = classifyVenueTier(row.venue);
+        const citationRate = computeCitationRate(row.citationCount, row.year, currentYear);
+        const authorityScore = computeAuthorityScore({ ...row, citationRate });
         return {
           ...row,
+          venueTier: row.venueTier || tier.tier,
+          venueTierLabel: row.venueTierLabel || tier.label,
           relevanceScore: rel.score,
           matchedTerms: rel.matchedTerms,
-          citationRate: computeCitationRate(row.citationCount, row.year, currentYear),
+          citationRate,
+          authorityScore,
         };
-      }).sort((a, b) => (b.relevanceScore - a.relevanceScore) || ((b.citationCount || 0) - (a.citationCount || 0)));
+      }).sort((a, b) =>
+        ((b.relevanceScore * 0.62 + b.authorityScore * 0.38) - (a.relevanceScore * 0.62 + a.authorityScore * 0.38))
+        || ((b.citationCount || 0) - (a.citationCount || 0)));
 
       return {
         results: decorated,
         sources: primary.sources,
         requestId,
         rawCount,
+        flagshipCount: flagshipRows.length,
         page: pageNum,
         depth,
         expandedQueriesUsed: expanded,
@@ -2062,6 +2096,124 @@ function installHandlers() {
       return { ...rankPapersByCriterionHeuristic(list, criterion), notice: 'AI 排序暂时不可用，已切换为本地规则重排。' };
     }
   });
+  handle('papers:synthesize-search', workspace, async input => {
+    const query = clean(input?.query, 240);
+    const list = Array.isArray(input?.papers) ? input.papers.slice(0, 18) : [];
+    if (!list.length) return synthesizePapersHeuristic([], query);
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) return synthesizePapersHeuristic(list, query);
+    try {
+      const output = await requestResearchJson(
+        provider,
+        configFor(provider),
+        buildSynthesisPrompt({ query, papers: list }),
+        { query, count: list.length },
+        appSignal(25000),
+        1800,
+      );
+      return normalizeSynthesis(output, list);
+    } catch {
+      return { ...synthesizePapersHeuristic(list, query), notice: 'AI 领域综述暂时不可用，已切换为本地元数据速览。' };
+    }
+  });
+  handle('academic-browser:state', workspace, () => {
+    if (!academicBrowser || academicBrowser.isDestroyed()) {
+      return { open: false, url: '', title: '', canGoBack: false, canGoForward: false };
+    }
+    const wc = academicBrowser.webContents;
+    return {
+      open: true,
+      url: wc.getURL(),
+      title: wc.getTitle(),
+      canGoBack: wc.canGoBack(),
+      canGoForward: wc.canGoForward(),
+    };
+  });
+  const emitBrowserState = () => {
+    if (!academicBrowser || academicBrowser.isDestroyed()) {
+      sendToMain('academic-browser:changed', { open: false, url: '', title: '', canGoBack: false, canGoForward: false });
+      return;
+    }
+    const wc = academicBrowser.webContents;
+    sendToMain('academic-browser:changed', {
+      open: true,
+      url: wc.getURL(),
+      title: wc.getTitle(),
+      canGoBack: wc.canGoBack(),
+      canGoForward: wc.canGoForward(),
+    });
+  };
+  handle('academic-browser:open', workspace, async input => {
+    const rawUrl = clean(input?.url, 1500) || 'https://scholar.google.com/';
+    const safeUrl = validateDownloadUrl(rawUrl);
+    if (!academicBrowser || academicBrowser.isDestroyed()) {
+      const bounds = main && !main.isDestroyed() ? main.getBounds() : { x: 100, y: 100, width: 1200, height: 800 };
+      academicBrowser = new BrowserWindow({
+        title: 'Sparkseed · 学术浏览器（正版与校园网通道）',
+        x: bounds.x + 80,
+        y: bounds.y + 40,
+        width: Math.min(1120, Math.max(820, bounds.width - 80)),
+        height: Math.min(820, Math.max(600, bounds.height - 60)),
+        backgroundColor: '#ffffff',
+        autoHideMenuBar: true,
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          partition: 'persist:academic-browser',
+        },
+      });
+      academicBrowser.webContents.setWindowOpenHandler(({ url }) => {
+        try {
+          const valid = validateDownloadUrl(url);
+          void academicBrowser?.loadURL(valid);
+        } catch { /* reject unsafe schemes */ }
+        return { action: 'deny' };
+      });
+      academicBrowser.webContents.on('did-navigate', emitBrowserState);
+      academicBrowser.webContents.on('did-navigate-in-page', emitBrowserState);
+      academicBrowser.webContents.on('page-title-updated', emitBrowserState);
+      academicBrowser.on('closed', () => { academicBrowser = null; emitBrowserState(); });
+    } else {
+      academicBrowser.show();
+      academicBrowser.focus();
+    }
+    await academicBrowser.loadURL(safeUrl);
+    emitBrowserState();
+    return { open: true, url: academicBrowser.webContents.getURL(), title: academicBrowser.webContents.getTitle() };
+  });
+  handle('academic-browser:navigate', workspace, async input => {
+    if (!academicBrowser || academicBrowser.isDestroyed()) throw new Error('学术浏览器尚未打开。');
+    const wc = academicBrowser.webContents;
+    const action = clean(input?.action, 20);
+    if (action === 'back' && wc.canGoBack()) wc.goBack();
+    else if (action === 'forward' && wc.canGoForward()) wc.goForward();
+    else if (action === 'reload') wc.reload();
+    else if (action === 'url' && input?.url) await wc.loadURL(validateDownloadUrl(clean(input.url, 1500)));
+    emitBrowserState();
+    return { open: true, url: wc.getURL(), title: wc.getTitle(), canGoBack: wc.canGoBack(), canGoForward: wc.canGoForward() };
+  });
+  handle('academic-browser:capture', workspace, async () => {
+    if (!academicBrowser || academicBrowser.isDestroyed()) throw new Error('请先打开学术浏览器并浏览到具体论文页面。');
+    const raw = await academicBrowser.webContents.executeJavaScript(EXTRACT_BIBLIO_META_SCRIPT, true);
+    if (!raw || !clean(raw.title, 400)) throw new Error('当前页面没有检测到可用的标准题录信息（citation_* / title）。');
+    const tier = classifyVenueTier(raw.venue);
+    return {
+      ...raw,
+      id: raw.doi ? 'doi:' + raw.doi : raw.arxiv ? 'arxiv:' + raw.arxiv.toLowerCase() : 'browser:' + randomUUID().slice(0, 12),
+      venueTier: tier.tier,
+      venueTierLabel: tier.label,
+      sources: ['学术浏览器采集'],
+      citationCount: null,
+      relevanceScore: 80,
+      authorityScore: computeAuthorityScore(raw),
+    };
+  });
+  handle('academic-browser:close', workspace, () => {
+    if (academicBrowser && !academicBrowser.isDestroyed()) academicBrowser.close();
+    academicBrowser = null;
+    emitBrowserState();
+  });
   handle('papers:search-cancel', workspace, requestId => {
     searchControllers.get(clean(requestId, 80))?.abort();
   });
@@ -2078,7 +2230,9 @@ function installHandlers() {
     let paperId = existing?.id || '';
     let downloaded = false;
     let reason = '';
-    if (meta.pdfUrl) {
+    const isExplicitOa = input?.result?.openAccess === true;
+    // Copyright compliance: NEVER auto-download PDFs for non-open-access / potentially copyrighted papers.
+    if (meta.pdfUrl && isExplicitOa) {
       try {
         const { data } = await downloadPdf(meta.pdfUrl, { signal: appSignal(25000) });
         if (quitting) return { paperId: '', downloaded: false, reason: '' };
@@ -2102,10 +2256,12 @@ function installHandlers() {
           downloaded = true;
         }
       } catch (error) {
-        reason = error.message || 'PDF 下载失败，可打开原文查看。';
+        reason = error.message || 'PDF 下载失败，请通过官方链接自行查看。';
       }
+    } else if (!isExplicitOa) {
+      reason = '该文献可能受版权保护（非开放获取），软件不自动下载，仅保存名称与官方访问地址，请通过校园网/图书馆正版渠道自行获取。';
     } else {
-      reason = '这篇论文没有开放 PDF，已收入论文信息。';
+      reason = '这篇论文没有开放 PDF，已仅收入名称与官方访问地址。';
     }
     if (quitting) return { paperId, downloaded, reason };
     if (!paperId) {
