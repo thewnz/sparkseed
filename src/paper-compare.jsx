@@ -180,10 +180,10 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
               ? '再补充 1 篇论文即可开启跨篇对比'
               : selected.length ? '再勾选 1 篇即可生成对比矩阵' : '勾选 2–4 篇同方向或竞争方法论文'}</h3>
             <p className="muted">{papers.length < 2
-              ? '当前馆藏少于 2 篇，可前往「多源检索」拉取同方向论文，或直接导入本地 PDF。'
+              ? '当前馆藏少于 2 篇，可前往「在线检索」拉取同方向论文，或直接导入本地 PDF。'
               : '从左侧列表挑选论文，即可先对比题录元数据，再由 Agent 归纳核心方法与局限。'}</p>
             {papers.length < 2 && (onSearch || onImport) && <div className="inline-actions">
-              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />去多源检索找论文</button>}
+              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />去在线检索找论文</button>}
               {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入本地 PDF</button>}
             </div>}
           </div>

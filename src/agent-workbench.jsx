@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import './agent-workbench.css';
 
 const api = window.recorder;
@@ -303,7 +304,7 @@ function McpServerModal({ initial, onClose, onSaved }) {
 
   return createPortal(
     <dialog ref={dialogRef} className="awb-dialog" aria-labelledby="awb-mcp-dialog-title"
-      onCancel={e => { e.preventDefault(); onClose(); }}>
+      onCancel={e => { e.preventDefault(); if (!saving) onClose(); }}>
       <form className="awb-dialog-form" onSubmit={handleSubmit}>
         <header className="awb-dialog-head">
           <div>
@@ -475,12 +476,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [activeSession, setActiveSession] = useState(null);
-  const [leftOpen, setLeftOpen] = useState(() => {
-    try { return localStorage.getItem('sparkseed:awb-left-open') !== 'false'; } catch { return true; }
-  });
-  const [inspectorOpen, setInspectorOpen] = useState(() => {
-    try { return localStorage.getItem('sparkseed:awb-inspector-open') !== 'false'; } catch { return true; }
-  });
+  const [leftOpen, setLeftOpen] = useState(() => safeGet('sparkseed:awb-left-open') !== 'false');
+  const [inspectorOpen, setInspectorOpen] = useState(() => safeGet('sparkseed:awb-inspector-open') !== 'false');
   const [sessionListOpen, setSessionListOpen] = useState(true);
   const [sessionQuery, setSessionQuery] = useState('');
   const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
@@ -488,12 +485,13 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [confirmMcpId, setConfirmMcpId] = useState('');
   const confirmTimerRef = useRef(null);
   const confirmMcpTimerRef = useRef(null);
+  const skipRenameBlurRef = useRef(false);
   const modeSeqRef = useRef(0);
 
   function toggleLeftOpen(nextVal) {
     setLeftOpen(prev => {
       const next = typeof nextVal === 'boolean' ? nextVal : !prev;
-      try { localStorage.setItem('sparkseed:awb-left-open', String(next)); } catch {}
+      safeSet('sparkseed:awb-left-open', String(next));
       return next;
     });
   }
@@ -501,7 +499,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   function toggleInspectorOpen(nextVal) {
     setInspectorOpen(prev => {
       const next = typeof nextVal === 'boolean' ? nextVal : !prev;
-      try { localStorage.setItem('sparkseed:awb-inspector-open', String(next)); } catch {}
+      safeSet('sparkseed:awb-inspector-open', String(next));
       return next;
     });
   }
@@ -743,6 +741,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }
 
   async function commitRename(id) {
+    if (skipRenameBlurRef.current) {
+      skipRenameBlurRef.current = false;
+      return;
+    }
     const nextTitle = renameDraft.trim();
     setRenamingId('');
     if (!nextTitle) return;
@@ -882,6 +884,12 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     try {
       await api.removeMcpServer(id);
       setMcpServers(prev => prev.filter(item => item.id !== id));
+      setDiagResults(prev => {
+        if (!Object.hasOwn(prev, id)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       if (expandedToolsId === id) setExpandedToolsId('');
     } catch (err) {
       setError(err?.message || String(err));
@@ -1041,7 +1049,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                   <span>{wbMode === 'work' ? '工作会话' : '对话会话'}（{sessions.length}）</span>
                 </button>
                 <span className="awb-rail-head-actions">
-                  <button type="button" className="quiet awb-icon-xs" title="新建会话" onClick={createNewSession}>
+                  <button type="button" className="quiet awb-icon-xs" title="新建会话" disabled={running} onClick={createNewSession}>
                     <Icon name="plus" />
                   </button>
                   <button type="button" className="quiet awb-icon-xs" title="收起侧栏 ([)" aria-label="收起侧栏"
@@ -1069,7 +1077,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     onDoubleClick={() => { setRenamingId(s.id); setRenameDraft(s.title); }}
                     onKeyDown={e => {
                       if (e.target !== e.currentTarget || renamingId === s.id) return;
-                      if (e.key === 'Enter' || e.key === ' ') selectSession(s.id);
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        void selectSession(s.id);
+                      }
                     }}>
                     {renamingId === s.id ? (
                       <input
@@ -1079,10 +1090,19 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                         autoFocus
                         onClick={e => e.stopPropagation()}
                         onChange={e => setRenameDraft(e.target.value)}
-                        onBlur={() => commitRename(s.id)}
+                        onBlur={() => void commitRename(s.id)}
                         onKeyDown={e => {
-                          if (e.key === 'Enter') void commitRename(s.id);
-                          if (e.key === 'Escape') setRenamingId('');
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void commitRename(s.id);
+                          }
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            skipRenameBlurRef.current = true;
+                            setRenamingId('');
+                          }
                         }}
                       />
                     ) : (
@@ -1108,7 +1128,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                 <div className="awb-rail-section">
                   <div className="awb-rail-head">
                     <span>工作目录</span>
-                    <button type="button" className="quiet awb-link-xs" onClick={handlePickCwd}>选择</button>
+                    <button type="button" className="quiet awb-link-xs" disabled={running} onClick={handlePickCwd}>选择</button>
                   </div>
                   <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
                     {activeSession?.cwd || '尚未绑定目录（点击选择）'}
@@ -1173,7 +1193,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                             <button type="button" className="quiet awb-link-xs" onClick={() => handleToggleMcp(server)}>
                               {server.enabled ? '停用' : '启用'}
                             </button>
-                            <button type="button" className="quiet awb-link-xs" disabled={diagnosingId === server.id}
+                            <button type="button" className="quiet awb-link-xs" disabled={Boolean(diagnosingId)}
                               onClick={() => handleDiagnoseMcp(server)}>
                               {diagnosingId === server.id ? '诊断中…' : '诊断'}
                             </button>
@@ -1391,6 +1411,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                 value={draft}
                 onChange={e => setDraft(e.target.value)}
                 onKeyDown={e => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     void handleSend();

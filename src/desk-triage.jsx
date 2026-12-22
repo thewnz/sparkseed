@@ -26,6 +26,8 @@ export function DeskTriage({ paperId, onDecision }) {
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
   const loadedPaperRef = useRef('');
+  const paperIdRef = useRef(paperId);
+  paperIdRef.current = paperId;
 
   useEffect(() => {
     let live = true;
@@ -88,10 +90,11 @@ export function DeskTriage({ paperId, onDecision }) {
 
   async function syncToPaperNote() {
     if (syncingNote || !filledCount || !api.getPaperNote || !api.savePaperNote) return;
+    const reqPaperId = paperId;
     setSyncingNote(true);
     setError('');
     try {
-      const existing = await api.getPaperNote(paperId);
+      const existing = await api.getPaperNote(reqPaperId);
       const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const lines = fields.filter(([k]) => (value[k] || '').trim())
         .map(([k, label]) => `${label}：${value[k].trim()}`);
@@ -101,11 +104,12 @@ export function DeskTriage({ paperId, onDecision }) {
         + '</ul>';
       const nextHtml = (existing?.html || '') + blockHtml;
       const nextText = [existing?.text, '5C 速读筛查记录\n' + lines.join('\n')].filter(Boolean).join('\n\n');
-      await api.savePaperNote(paperId, { html: nextHtml, text: nextText });
+      await api.savePaperNote(reqPaperId, { html: nextHtml, text: nextText });
+      if (paperIdRef.current !== reqPaperId) return;
       setSyncedNote(true);
-      setTimeout(() => setSyncedNote(false), 1800);
-    } catch (err) { setError(errorText(err)); }
-    finally { setSyncingNote(false); }
+      setTimeout(() => { if (paperIdRef.current === reqPaperId) setSyncedNote(false); }, 1800);
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setSyncingNote(false); }
   }
 
   return <section className="desk-triage" aria-label="五分钟速读">

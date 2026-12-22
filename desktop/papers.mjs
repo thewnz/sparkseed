@@ -37,6 +37,8 @@ export async function importPaperBytes(papers, directory, name, bytes) {
 
 export function createPaperQueue(papers, directory, notify) {
   let worker;
+  let activeJobId = '';
+  let cancelled = false;
   let stopped = false;
 
   const safeNotify = id => {
@@ -49,13 +51,19 @@ export function createPaperQueue(papers, directory, notify) {
     try { job = papers.next(); } catch { return; }
     if (!job) return;
     try { papers.begin(job.id); } catch { return; }
+    activeJobId = job.id;
+    cancelled = false;
     safeNotify();
     try {
       worker = new Worker(process.env.SPARKSEED_PDF_WORKER || new URL('./pdf-worker.mjs', import.meta.url),
         { execArgv: [], workerData: paperPath(directory, job.id) });
     } catch {
-      try { papers.finish(job.id, 'failed', '无法启动 PDF 解析器。'); } catch {}
-      safeNotify(job.id);
+      if (!cancelled) {
+        try { papers.finish(job.id, 'failed', '无法启动 PDF 解析器。'); } catch {}
+        safeNotify(job.id);
+      }
+      activeJobId = '';
+      cancelled = false;
       queueMicrotask(run);
       return;
     }
@@ -67,7 +75,7 @@ export function createPaperQueue(papers, directory, notify) {
       void current.terminate().catch(() => {});
     }, 120000);
     current.on('message', message => {
-      if (stopped || failure) return;
+      if (stopped || cancelled || failure) return;
       let metadataUpdated = false;
       try {
         if (message.type === 'metadata') { papers.metadata(job.id, message); metadataUpdated = true; }
@@ -83,16 +91,30 @@ export function createPaperQueue(papers, directory, notify) {
     current.once('error', () => { failure ||= 'PDF 解析进程异常退出。'; });
     current.once('exit', code => {
       clearTimeout(timer);
+      const wasCancelled = cancelled;
       worker = null;
+      activeJobId = '';
+      cancelled = false;
       if (stopped) return;
       try {
-        if (code === 0 && outcome && !failure) papers.finish(job.id, outcome);
-        else papers.finish(job.id, 'failed', failure || 'PDF 解析中断，可以重试。');
-        safeNotify(job.id);
+        if (!wasCancelled) {
+          if (code === 0 && outcome && !failure) papers.finish(job.id, outcome);
+          else papers.finish(job.id, 'failed', failure || 'PDF 解析中断，可以重试。');
+          safeNotify(job.id);
+        }
       } catch {} finally {
         if (!stopped) run();
       }
     });
   }
-  return { run, stop() { stopped = true; if (worker) void worker.terminate().catch(() => {}); } };
+  return {
+    run,
+    cancel(id) {
+      if (worker && activeJobId === id) {
+        cancelled = true;
+        void worker.terminate().catch(() => {});
+      }
+    },
+    stop() { stopped = true; if (worker) void worker.terminate().catch(() => {}); },
+  };
 }

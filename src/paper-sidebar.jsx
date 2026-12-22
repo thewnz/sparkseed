@@ -89,9 +89,19 @@ export function PaperSidebar({
   }
 
   const [confirmCatId, setConfirmCatId] = useState('');
+  const [confirmClearKey, setConfirmClearKey] = useState(false);
   const confirmCatTimer = useRef(null);
+  const confirmKeyTimer = useRef(null);
 
-  useEffect(() => () => clearTimeout(confirmCatTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(confirmCatTimer.current);
+    clearTimeout(confirmKeyTimer.current);
+  }, []);
+
+  const invalidParentIds = useMemo(
+    () => (editing?.id ? descendantIds(categories, editing.id) : new Set()),
+    [categories, editing?.id]
+  );
 
   async function remove(category) {
     if (confirmCatId !== category.id) {
@@ -102,7 +112,11 @@ export function PaperSidebar({
     }
     setConfirmCatId('');
     setError('');
-    try { await onRemoveCategory(category.id); }
+    try {
+      const removedIds = descendantIds(categories, category.id);
+      await onRemoveCategory(category.id);
+      if (editing && (removedIds.has(editing.id) || removedIds.has(editing.parentId))) setEditing(null);
+    }
     catch (err) { setError(err.message); }
   }
 
@@ -152,15 +166,15 @@ export function PaperSidebar({
             <span className="category-count">{counts.get(category.id) || 0}</span>
           </button>
           <span className="category-actions">
-            <button type="button" title="新建子分类" onClick={() => setEditing({ name: '', parentId: category.id, color: presetColors[0] })}>
+            <button type="button" title="新建子分类" onClick={() => { setError(''); setEditing({ name: '', parentId: category.id, color: presetColors[0] }); }}>
               <Icon name="plus" />
             </button>
-            <button type="button" title="编辑分类" onClick={() => setEditing({
+            <button type="button" title="编辑分类" onClick={() => { setError(''); setEditing({
               id: category.id,
               name: category.name,
               parentId: category.parentId || '',
               color: category.color || presetColors[0],
-            })}>
+            }); }}>
               <Icon name="compose" />
             </button>
             <button type="button" title={confirmCatId === category.id ? '再次点击确认删除（不删论文）' : '删除分类'}
@@ -190,7 +204,7 @@ export function PaperSidebar({
       <header className="paper-categories-head">
         <span className="paper-side-section-label">学科目录树</span>
         <button type="button" className="quiet icon-label" title="新建顶级分类"
-          onClick={() => setEditing({ name: '', parentId: '', color: presetColors[0] })}>
+          onClick={() => { setError(''); setEditing({ name: '', parentId: '', color: presetColors[0] }); }}>
           <Icon name="plus" />新建
         </button>
       </header>
@@ -204,7 +218,7 @@ export function PaperSidebar({
           <select value={editing.parentId || ''}
             onChange={event => setEditing({ ...editing, parentId: event.target.value })}>
             <option value="">无（顶级分类）</option>
-            {categories.filter(category => category.id !== editing.id).map(category =>
+            {categories.filter(category => !invalidParentIds.has(category.id)).map(category =>
               <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </label>
@@ -241,8 +255,20 @@ export function PaperSidebar({
           onChange={event => setSecret(event.target.value)} />
         <div className="inline-actions">
           <button className="quiet" disabled={!secret}>保存</button>
-          {ratingConfig?.hasEasyScholar && <button type="button" className="quiet"
-            onClick={() => void onRatingConfig({ clear: true }).catch(err => setKeyNotice(err.message))}>移除密钥</button>}
+          {ratingConfig?.hasEasyScholar && <button type="button" className={confirmClearKey ? 'quiet error' : 'quiet'}
+            onClick={() => {
+              if (!confirmClearKey) {
+                setConfirmClearKey(true);
+                clearTimeout(confirmKeyTimer.current);
+                confirmKeyTimer.current = setTimeout(() => setConfirmClearKey(false), 3200);
+                return;
+              }
+              setConfirmClearKey(false);
+              clearTimeout(confirmKeyTimer.current);
+              void onRatingConfig({ clear: true })
+                .then(() => setKeyNotice('已移除密钥。'))
+                .catch(err => setKeyNotice(err.message));
+            }}>{confirmClearKey ? '确认移除?' : '移除密钥'}</button>}
         </div>
       </form>
       {keyNotice && <p className="success" role="status">{keyNotice}</p>}

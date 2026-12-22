@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
 import { usePendingSave } from './use-pending-save.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import {
   computeBacklinks,
   extractHeadings,
@@ -239,16 +240,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [tag, setTag] = useState('');
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('updated');
-  const [viewMode, setViewMode] = useState(() => {
-    try { return localStorage.getItem('sparkseed:notes-view-mode') || 'split'; } catch { return 'split'; }
-  });
+  const [viewMode, setViewMode] = useState(() => safeGet('sparkseed:notes-view-mode') || 'split');
   const templateMenuRef = useRef(null);
-  const [listCollapsed, setListCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:notes-list-collapsed') === 'true'; } catch { return false; }
-  });
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:notes-inspector-collapsed') === 'true'; } catch { return false; }
-  });
+  const [listCollapsed, setListCollapsed] = useState(() => safeGet('sparkseed:notes-list-collapsed') === 'true');
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(() => safeGet('sparkseed:notes-inspector-collapsed') === 'true');
   const [inspectorTab, setInspectorTab] = useState('outline');
   const [focusMode, setFocusMode] = useState(false);
 
@@ -258,6 +253,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [choice, setChoice] = useState(0);
   const [wikiSuggest, setWikiSuggest] = useState(null); // { query, start, end }
@@ -294,7 +291,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     setWikiSuggest(null);
     setSlashMenu(null);
     setViewMode(next);
-    try { localStorage.setItem('sparkseed:notes-view-mode', next); } catch {}
+    safeSet('sparkseed:notes-view-mode', next);
   }
 
   function toggleListCollapsed() {
@@ -302,12 +299,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     if (focusMode) {
       setFocusMode(false);
       setListCollapsed(false);
-      try { localStorage.setItem('sparkseed:notes-list-collapsed', 'false'); } catch {}
+      safeSet('sparkseed:notes-list-collapsed', 'false');
       return;
     }
     setListCollapsed(prev => {
       const next = !prev;
-      try { localStorage.setItem('sparkseed:notes-list-collapsed', String(next)); } catch {}
+      safeSet('sparkseed:notes-list-collapsed', String(next));
       return next;
     });
   }
@@ -316,7 +313,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     if (compact) return togglePanel('inspector');
     setInspectorCollapsed(prev => {
       const next = !prev;
-      try { localStorage.setItem('sparkseed:notes-inspector-collapsed', String(next)); } catch {}
+      safeSet('sparkseed:notes-inspector-collapsed', String(next));
       return next;
     });
   }
@@ -345,6 +342,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         const order = ['edit', 'split', 'preview'];
         setViewModePersisted(order[(order.indexOf(viewMode) + 1) % order.length]);
       } else if (event.key === 'Escape') {
+        if (event.defaultPrevented) return;
         if (wikiSuggest || slashMenu) {
           setWikiSuggest(null);
           setSlashMenu(null);
@@ -500,6 +498,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   async function createNote(template = null, customTitle = '') {
+    if (creating) return;
+    setCreating(true);
     try {
       await pending.flush();
       const md = template?.markdown || '';
@@ -516,6 +516,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       if (viewMode === 'preview') setViewModePersisted('edit');
       requestAnimationFrame(() => editorRef.current?.focus());
     } catch (err) { setError(errorText(err)); }
+    finally { setCreating(false); }
   }
 
   async function handleWikiLinkClick(targetTitle) {
@@ -529,7 +530,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   async function remove() {
-    if (!selected) return;
+    if (!selected || deleting) return;
+    setDeleting(true);
     try {
       const removedId = selected.id;
       try { await pending.flush(); } catch { /* never block deleting a note with failed save */ }
@@ -539,6 +541,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       setOpenTabs(prev => prev.filter(id => id !== removedId));
       await reload();
     } catch (err) { setError(errorText(err)); }
+    finally { setDeleting(false); }
   }
 
   async function togglePin() {
@@ -768,7 +771,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 </div>
                 <p>{noteExcerpt(note.text) || '空白笔记'}</p>
                 <span className="note-list-meta">
-                  <span>{dateFormat.format(new Date(note.updated))}</span>
+                  <span>{note.updated && !Number.isNaN(Date.parse(note.updated)) ? dateFormat.format(new Date(note.updated)) : '—'}</span>
                   <span>{(note.text || '').replace(/\s+/g, '').length} 字{linkCount > 0 ? ` · ${linkCount} 链` : ''}</span>
                 </span>
               </button>;
@@ -874,8 +877,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           {confirmDelete && <div className="ob-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
             <p>确认删除笔记「{selected.title}」？此操作不可撤销。</p>
             <div className="inline-actions">
-              <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
-              <button type="button" className="delete-confirm" onClick={() => void remove()}>确认删除</button>
+              <button type="button" className="quiet" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</button>
+              <button type="button" className="delete-confirm" disabled={deleting} onClick={() => void remove()}>{deleting ? '删除中…' : '确认删除'}</button>
             </div>
           </div>}
 

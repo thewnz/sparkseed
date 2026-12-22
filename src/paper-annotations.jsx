@@ -175,6 +175,7 @@ export function PaperAnnotations({
                     void save(annotation);
                   } else if (event.key === 'Escape') {
                     event.preventDefault();
+                    event.stopPropagation();
                     setEditingId('');
                   }
                 }} />

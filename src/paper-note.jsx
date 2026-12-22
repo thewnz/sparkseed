@@ -60,8 +60,10 @@ export function PaperNote({ paperId, annotations }) {
       try {
         await api.savePaperNote(paperId, { html: cleanHtml(html).innerHTML, text });
         if (current === version.current) { setSaveState('已保存'); setError(''); }
+        return true;
       } catch (err) {
         if (current === version.current) { setSaveState('保存失败'); setError(errorText(err)); }
+        return false;
       } finally {
         selfSaving.current = false;
       }
@@ -196,7 +198,8 @@ export function PaperNote({ paperId, annotations }) {
           event.preventDefault();
           const result = pending.flush();
           if (result?.then) {
-            result.then(() => {
+            result.then(ok => {
+              if (ok === false) return;
               setNotice('已保存');
               setTimeout(() => setNotice(''), 1500);
             }, () => { /* saveState/error already updated */ });

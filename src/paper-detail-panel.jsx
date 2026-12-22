@@ -169,6 +169,7 @@ export function PaperDetailPanel({
   async function importCandidate(row) {
     if (networkBusy) return;
     const reqPaperId = paper.id;
+    const reqTab = networkTab;
     setNetworkBusy(row.key);
     setNetworkError('');
     setNetworkNotice('');
@@ -187,7 +188,7 @@ export function PaperDetailPanel({
       if (paperIdRef.current !== reqPaperId) { void onReload?.(); return; }
       setNetwork(previous => previous ? {
         ...previous,
-        [networkTab]: previous[networkTab].map(item => item.key === row.key
+        [reqTab]: (previous[reqTab] || []).map(item => item.key === row.key
           ? { ...item, inLibraryId: value.paperId } : item),
       } : previous);
       setNetworkNotice(value.downloaded ? '已收录并下载 PDF。' : value.reason || '已收录题录信息。');

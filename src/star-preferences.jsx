@@ -80,7 +80,7 @@ export function StarPreferences({ value, onChange, close, info, reducedMotion })
     {reducedMotion && <p className="star-pref-notice" role="status">系统已开启减弱动态效果。</p>}
 
     <p className="star-render-info">{info === undefined ? '正在初始化渲染器…' : info
-      ? [info.width + ' × ' + info.height, info.hdr ? 'HDR' : 'SDR', info.fps !== null && info.fps + ' fps'].filter(Boolean).join(' · ')
+      ? [info.width + ' × ' + info.height, info.hdr ? 'HDR' : 'SDR', Number.isFinite(info.fps) && info.fps + ' fps'].filter(Boolean).join(' · ')
       : '兼容星空渲染 · 星点可用'}</p>
   </dialog>, document.body);
 }

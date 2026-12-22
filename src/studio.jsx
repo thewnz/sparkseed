@@ -1000,12 +1000,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
               <div className="studio-input-meta"><span>{saveLabel}</span><span>{prompt.length} / 3000</span></div>
               <div className="studio-composer-sources">
                 <label>关联思辨上下文
-                  <select value={current.draft.ideaId} disabled={generationLocked} onChange={event => edit({ ideaId: event.target.value })}>
-                    <IdeaOptions ideas={ideas} selected={current.draft.ideaId} empty="不附带讨论，仅按上方要求生成" />
+                  <select value={current.draft.ideaId || ''} disabled={generationLocked} onChange={event => edit({ ideaId: event.target.value })}>
+                    <IdeaOptions ideas={ideas} selected={current.draft.ideaId || ''} empty="不附带讨论，仅按上方要求生成" />
                   </select>
                 </label>
                 {current.draft.type === 'slides' && !!rasterVersions.length && <label>选用项目内配图作封面
-                  <select value={current.draft.coverId} disabled={generationLocked} onChange={event => edit({ coverId: event.target.value })}>
+                  <select value={current.draft.coverId || ''} disabled={generationLocked} onChange={event => edit({ coverId: event.target.value })}>
                     <option value="">不使用封面图</option>
                     {rasterVersions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
                   </select>

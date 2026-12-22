@@ -95,7 +95,7 @@ export function CommandPalette({
       },
       {
         id: 'nav:papers', scope: 'actions', group: '切换工作区', icon: 'book',
-        title: '打开文献库', subtitle: `本地 PDF、多源检索与跨篇对比 · 共 ${papers.length} 篇`,
+        title: '打开文献库', subtitle: `本地 PDF、在线检索与跨篇对比 · 共 ${papers.length} 篇`,
         previewTitle: '文献库',
         previewBody: '管理本地 PDF 与题录，支持原译对照精读、划词批注、引文追踪和跨篇矩阵对比。',
         run: () => onNavigate('papers'),
@@ -170,7 +170,7 @@ export function CommandPalette({
         subtitle: ideaPreview(item) || item.paper || '点击进入对话',
         badge: state.label,
         previewTitle: ideaTitle(item),
-        previewMeta: [ideaDates.format(new Date(item.created)), item.paper, `${item.discussion?.length || 0} 轮`].filter(Boolean),
+        previewMeta: [item.created && !Number.isNaN(Date.parse(item.created)) ? ideaDates.format(new Date(item.created)) : '', item.paper, `${item.discussion?.length || 0} 轮`].filter(Boolean),
         previewBody: item.analysis?.abstract || item.body || ideaPreview(item) || '暂无详细正文',
         run: () => onOpenIdea(item.id),
         secondary: () => onOpenLibraryIdea(item.id),
@@ -216,7 +216,7 @@ export function CommandPalette({
     return scopedPool.filter(item =>
       (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta?.join(' · ') || '')).toLowerCase().includes(term)
     ).slice(0, 32);
-  }, [query, scope, ideas, papers, notes, shortcut, onNavigate, onQuickCapture, onVoiceCapture, onCycleTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea]);
+  }, [query, scope, ideas, papers, notes, shortcut, glassEnabled, onToggleGlass, onNavigate, onQuickCapture, onVoiceCapture, onCycleTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea]);
 
   useEffect(() => {
     setActiveIndex(0);

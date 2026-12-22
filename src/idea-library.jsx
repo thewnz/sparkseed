@@ -155,11 +155,11 @@ function DiscussionSummary({ idea, connected }) {
       {hasSplitColumns && <div className="synthesis-columns">
         {!!summary.confirmed?.length && <div className="synthesis-column confirmed">
           <h3>已确认共识</h3>
-          <ul>{summary.confirmed.map(item => <li key={item}>{item}</li>)}</ul>
+          <ul>{summary.confirmed.map((item, idx) => <li key={item + ':' + idx}>{item}</li>)}</ul>
         </div>}
         {!!summary.open?.length && <div className="synthesis-column open">
           <h3>待查证问题</h3>
-          <ul>{summary.open.map(item => <li key={item}>{item}</li>)}</ul>
+          <ul>{summary.open.map((item, idx) => <li key={item + ':' + idx}>{item}</li>)}</ul>
         </div>}
       </div>}
       {summary.next && <div className="synthesis-next-block">
@@ -247,7 +247,7 @@ export function IdeaLibrary({
     const showPaper = paper && paper !== title.trim() && paper !== body && paper !== excerpt;
     const showBody = body && body !== title.trim();
     const showExcerpt = excerpt && excerpt !== title.trim() && excerpt !== body;
-    const hasSkillMaterial = idea.discussion.some(turn => turn.message || (turn.answer && !turn.answer.skipped));
+    const hasSkillMaterial = Boolean(idea.discussion?.some(turn => turn.message || (turn.answer && !turn.answer.skipped)));
     return <article className="library-page library-detail dossier-shell" key={idea.id}>
       <header className="dossier-topbar">
         <div className="dossier-topbar-lead">

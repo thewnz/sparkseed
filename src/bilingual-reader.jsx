@@ -295,7 +295,7 @@ export function BilingualReader({
             onClick={() => { clearPickedTranslation(); onTranslatePageBlocks(page); }}>译本页</button>
           {progress
             ? <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>
-            : <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total}
+            : <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total || !canTranslate}
                 onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>}
           <details ref={optionsMenuRef} className="neo-trans-options"
             onKeyDown={event => {
@@ -385,7 +385,7 @@ export function BilingualReader({
                 <div className="neo-page-divider">
                   <span>第 {pNum} 页{blocks.length > 0 ? ` · ${blocks.filter(b => b.kind !== 'figure').length} 段` : ''}</span>
                   <div className="neo-page-actions">
-                    <button type="button" className="quiet" disabled={Boolean(progress)}
+                    <button type="button" className="quiet" disabled={Boolean(progress) || !canTranslate}
                       onClick={() => onTranslatePageBlocks(pNum)}>
                       {hasAnyTrans ? '重译本页' : '翻译本页'}
                     </button>
@@ -451,7 +451,7 @@ export function BilingualReader({
                           ) : (
                             <div className="neo-untranslated-block">
                               {!isReflow && <p className="neo-source-preview">{block.text}</p>}
-                              <button type="button" className="quiet neo-inline-tr-btn" disabled={isTranslatingThis || Boolean(progress)}
+                              <button type="button" className="quiet neo-inline-tr-btn" disabled={isTranslatingThis || Boolean(progress) || !canTranslate}
                                 onClick={() => onRetranslateBlock(pNum, block, false)}>
                                 {isTranslatingThis ? '翻译中…' : '译此段'}
                               </button>
@@ -460,7 +460,7 @@ export function BilingualReader({
 
                           {/* Paragraph Hover Micro-Toolbar (Retranslate single paragraph / Copy / Save Note) */}
                           <div className="neo-para-hover-tools">
-                            <button type="button" className="quiet" title="重新翻译此段" disabled={isTranslatingThis || Boolean(progress)}
+                            <button type="button" className="quiet" title="重新翻译此段" disabled={isTranslatingThis || Boolean(progress) || !canTranslate}
                               onClick={() => onRetranslateBlock(pNum, block, true)}>
                               {isTranslatingThis ? '重译中…' : '重译'}
                             </button>
@@ -498,7 +498,7 @@ export function BilingualReader({
                 ) : (
                   <div className="neo-untranslated-strip">
                     <span className="muted">第 {pNum} 页 · 滚动到本页或点击右侧立即翻译</span>
-                    <button type="button" className="quiet" disabled={Boolean(progress)}
+                    <button type="button" className="quiet" disabled={Boolean(progress) || !canTranslate}
                       onClick={() => onTranslatePageBlocks(pNum)}>
                       翻译第 {pNum} 页
                     </button>

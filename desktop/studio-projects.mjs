@@ -96,7 +96,7 @@ export function createStudioProjects(db, setSetting) {
       db.exec('COMMIT');
       return result;
     } catch (error) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
       throw error;
     }
   }

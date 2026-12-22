@@ -114,7 +114,7 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       return <section className="evidence-group" key={kind} data-kind={kind}>
         <header className="evidence-group-head">
           <h4>{kind}</h4>
-          <span className="pill-counter">{cards.length || report.unknowns?.length || 0}</span>
+          <span className="pill-counter">{kind === '证据不足' ? cards.length + (report.unknowns?.length || 0) : cards.length}</span>
         </header>
         <div className="evidence-grid">
           {cards.map((card, index) => {
@@ -212,7 +212,10 @@ function Connection({ job, connection, decision, idea, openIdea, run }) {
       })}><Icon name="stars" />{generating ? '正在生成组合草稿…' : '生成组合草稿'}</button>}
       {draft && <label>组合草稿<textarea value={draft} maxLength={2400} rows={4} onChange={event => setDraft(event.target.value)} /></label>}
       {draft && <button className="dock-accent-btn icon-label" disabled={!draft.trim() || generating}
-        onClick={() => void run(() => api.combineResearchIdeas(job.id, idea.id, draft))}>
+        onClick={() => void run(async () => {
+          await api.combineResearchIdeas(job.id, idea.id, draft);
+          setDraft('');
+        })}>
         <Icon name="compose" />保存为新 Idea
       </button>}
     </>}
@@ -251,7 +254,7 @@ function Synthesis({ job, ideas, relations, openIdea, run }) {
       const other = ideas.find(row => row.id === connection.id);
       const [first, second] = [job.idea_id, connection.id].sort();
       const decision = relations.find(row => row.first_id === first && row.second_id === second && row.kind === (connection.kind || '互补'))?.status;
-      return other && <Connection key={connection.id} job={job} connection={connection} decision={decision} idea={other} openIdea={openIdea} run={run} />;
+      return other && <Connection key={connection.id + ':' + (connection.kind || '互补')} job={job} connection={connection} decision={decision} idea={other} openIdea={openIdea} run={run} />;
     })}
     {memory && <div className="work-memory">
       <h4><Icon name="memory" />Memory 更新建议</h4>
@@ -389,7 +392,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
     {showHypothesis && <form id="direct-hypothesis" className="work-followup hypothesis-drawer" onSubmit={event => {
       event.preventDefault();
       void run(async () => {
-        setStartedJob(await api.startResearchWork(idea.id, 'deep', hypothesis));
+        setStartedJob(await api.startResearchWork(idea.id, 'deep', hypothesis.trim()));
         setHypothesis('');
         setShowHypothesis(false);
       });

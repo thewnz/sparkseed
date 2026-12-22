@@ -2630,10 +2630,13 @@ function installHandlers() {
         translations.delete(reqId);
       }
     }
+    paperQueue?.cancel?.(safeId);
     const removed = store.papers.remove(safeId);
+    const removedJobs = store.automation.removeSubject('paper', safeId);
     if (removed && removed.status !== 'linked') {
       await rm(paperPath(paperDirectory, safeId), { force: true }).catch(() => {});
     }
+    if (removedJobs > 0) publishAutomation();
     sendToMain('papers:changed');
     return true;
   });

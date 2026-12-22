@@ -5,6 +5,7 @@ import { PaperSidebar } from './paper-sidebar.jsx';
 import { PaperDetailPanel } from './paper-detail-panel.jsx';
 import { PaperRating } from './paper-rating.jsx';
 import { PaperCompare } from './paper-compare.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import './paper-library.css';
 
 const PaperDetails = lazy(() => import('./paper-details.jsx'));
@@ -66,18 +67,14 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   const [view, setView] = useState('list'); // 'list' | 'shelf' | 'table'
   const [filter, setFilter] = useState('all');
   const [quickKind, setQuickKind] = useState('all'); // 'all' | 'pdf' | 'linked' | 'high'
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:paper-side-collapsed') === 'true'; } catch { return false; }
-  });
-  const [detailCollapsed, setDetailCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:paper-detail-collapsed') === 'true'; } catch { return false; }
-  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => safeGet('sparkseed:paper-side-collapsed') === 'true');
+  const [detailCollapsed, setDetailCollapsed] = useState(() => safeGet('sparkseed:paper-detail-collapsed') === 'true');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   function toggleLibrarySidebar() {
     setSidebarCollapsed(prev => {
       const next = !prev;
-      try { localStorage.setItem('sparkseed:paper-side-collapsed', String(next)); } catch {}
+      safeSet('sparkseed:paper-side-collapsed', String(next));
       return next;
     });
   }
@@ -85,7 +82,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   function toggleDetailPanel() {
     setDetailCollapsed(prev => {
       const next = !prev;
-      try { localStorage.setItem('sparkseed:paper-detail-collapsed', String(next)); } catch {}
+      safeSet('sparkseed:paper-detail-collapsed', String(next));
       return next;
     });
   }
@@ -592,7 +589,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                   {!loading && (!papers.length
                     ? <div className="inline-actions">
                         <button type="button" className="primary icon-label" onClick={() => void importFiles()}><Icon name="import" />导入本地 PDF</button>
-                        <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />去多源检索</button>
+                        <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />去在线检索</button>
                       </div>
                     : <button type="button" className="quiet" onClick={() => { setQuery(''); setFilter('all'); setQuickKind('all'); }}>清除全部筛选</button>)}
                 </div>}

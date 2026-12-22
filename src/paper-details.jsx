@@ -113,7 +113,7 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
 
 function loadSavedPosition(paperId) {
   try {
-    const raw = JSON.parse(localStorage.getItem('sparkseed:paper-pos:' + paperId) || 'null');
+    const raw = JSON.parse(safeGet('sparkseed:paper-pos:' + paperId) || 'null');
     return raw && typeof raw === 'object' ? raw : null;
   } catch { return null; }
 }
@@ -165,14 +165,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [deckTab, setDeckTab] = useState('triage');
   const [deckOpen, setDeckOpen] = useState(() => {
     if (evidenceClaim) return false;
-    try {
-      const savedDeck = localStorage.getItem('sparkseed:desk-deck-open');
-      return savedDeck === null ? true : savedDeck === 'true';
-    } catch { return true; }
+    const savedDeck = safeGet('sparkseed:desk-deck-open');
+    return savedDeck === null ? true : savedDeck === 'true';
   });
-  const [leftCollapsed, setLeftCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:desk-left-collapsed') === 'true'; } catch { return false; }
-  });
+  const [leftCollapsed, setLeftCollapsed] = useState(() => safeGet('sparkseed:desk-left-collapsed') === 'true');
   const [annotationTab, setAnnotationTab] = useState('annotations');
   const [outlineOpen, setOutlineOpen] = useState(() => safeGet('sparkseed:desk-outline-pinned') === 'true');
   const [outlinePinned, setOutlinePinned] = useState(() => safeGet('sparkseed:desk-outline-pinned') === 'true');
@@ -180,9 +176,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   function setDeckOpenPersisted(nextOrFn) {
     setDeckOpen(prev => {
       const next = typeof nextOrFn === 'function' ? nextOrFn(prev) : nextOrFn;
-      if (!evidenceClaim) {
-        try { localStorage.setItem('sparkseed:desk-deck-open', String(next)); } catch {}
-      }
+      if (!evidenceClaim) safeSet('sparkseed:desk-deck-open', String(next));
       return next;
     });
   }
@@ -191,7 +185,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     setLeftCollapsed(prev => {
       const next = !prev;
       if (next) setOutlineOpen(false);
-      try { localStorage.setItem('sparkseed:desk-left-collapsed', String(next)); } catch {}
+      safeSet('sparkseed:desk-left-collapsed', String(next));
       return next;
     });
   }
@@ -201,12 +195,12 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     if (immersive) {
       setLeftCollapsed(false);
       setDeckOpenPersisted(true);
-      try { localStorage.setItem('sparkseed:desk-left-collapsed', 'false'); } catch {}
+      safeSet('sparkseed:desk-left-collapsed', 'false');
     } else {
       setLeftCollapsed(true);
       setOutlineOpen(false);
       setDeckOpenPersisted(false);
-      try { localStorage.setItem('sparkseed:desk-left-collapsed', 'true'); } catch {}
+      safeSet('sparkseed:desk-left-collapsed', 'true');
     }
   }
   const [outlineTab, setOutlineTab] = useState('outline');
@@ -227,9 +221,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [busyBlockId, setBusyBlockId] = useState('');
   const [activeBlock, setActiveBlock] = useState(null);
   const [translationsMap, setTranslationsMap] = useState({});
-  const [syncScroll, setSyncScroll] = useState(() => {
-    try { return localStorage.getItem('sparkseed:bilingual-sync-scroll') !== 'false'; } catch { return true; }
-  });
+  const [syncScroll, setSyncScroll] = useState(() => safeGet('sparkseed:bilingual-sync-scroll') !== 'false');
   const [splitRatio, setSplitRatio] = useState(() => {
     const savedRatio = Number(safeGet('sparkseed:bilingual-split-ratio'));
     return Number.isFinite(savedRatio) && savedRatio >= 28 && savedRatio <= 72 ? savedRatio : 50;
@@ -247,8 +239,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const currentPage = content?.page === page ? content : null;
 
   useEffect(() => {
-    try { localStorage.setItem('sparkseed:paper-pos:' + paper.id, JSON.stringify({ page, zoom })); }
-    catch { /* ignore */ }
+    safeSet('sparkseed:paper-pos:' + paper.id, JSON.stringify({ page, zoom }));
   }, [paper.id, page, zoom]);
 
   useEffect(() => {
@@ -551,7 +542,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
 
   function toggleSyncScroll(next) {
     setSyncScroll(next);
-    try { localStorage.setItem('sparkseed:bilingual-sync-scroll', String(next)); } catch {}
+    safeSet('sparkseed:bilingual-sync-scroll', String(next));
   }
 
   function changePaperTone(tone) {
@@ -938,8 +929,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 if (splitDrag.current?.id !== e.pointerId) return;
                 const finalRatio = splitDrag.current.value;
                 splitDrag.current = null;
-                try { localStorage.setItem('sparkseed:bilingual-split-ratio', String(finalRatio)); } catch {}
-              }} />
+                safeSet('sparkseed:bilingual-split-ratio', String(finalRatio));
+              }}
+              onPointerCancel={e => { if (splitDrag.current?.id === e.pointerId) splitDrag.current = null; }}
+              onLostPointerCapture={e => { if (splitDrag.current?.id === e.pointerId) splitDrag.current = null; }} />
           )}
 
           {readingView !== 'original' && (
@@ -1004,7 +997,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
           const finalWidth = deckDrag.current.value;
           deckDrag.current = null;
           safeSet('sparkseed:desk-deck-width', String(finalWidth));
-        }} />}
+        }}
+        onPointerCancel={e => { if (deckDrag.current?.id === e.pointerId) deckDrag.current = null; }}
+        onLostPointerCapture={e => { if (deckDrag.current?.id === e.pointerId) deckDrag.current = null; }} />}
 
       <section className="desk-deck" data-open={deckOpen}>
         <div className="desk-deck-tabs" role="tablist" aria-label="研读台">
