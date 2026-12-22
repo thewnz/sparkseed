@@ -126,6 +126,14 @@ export function DeskTriage({ paperId, onDecision }) {
           }}>
             <Icon name={running ? 'pause' : 'play'} />{running ? '暂停' : '计时'}
           </button>}
+        {seconds > 0 && <button type="button" className="quiet" title="重置 5 分钟计时器"
+          onClick={() => {
+            setRunning(false);
+            setSeconds(0);
+            latest.current = { ...latest.current, seconds: 0 };
+            void api.saveTriage(paperId, { ...latest.current.value, seconds: 0 })
+              .catch(err => setError(errorText(err)));
+          }}>重置</button>}
       </div>
     </div>
 

@@ -40,7 +40,8 @@ export function DeskQuiz({ paperId, onGo }) {
     try {
       const rows = await api.generateQuiz(paperId);
       setCards(rows);
-      setQueue(rows);
+      const due = rows.filter(row => Date.parse(row.due) <= Date.now());
+      setQueue(due.length ? due : rows);
       setIndex(0);
       setRevealed(false);
     } catch (err) { setError(errorText(err)); }
@@ -70,7 +71,7 @@ export function DeskQuiz({ paperId, onGo }) {
 
   return <section className="desk-quiz" aria-label="自测复习" onKeyDown={event => {
     if (!card || busy) return;
-    if (event.key === ' ' && !revealed && event.target.tagName !== 'BUTTON') {
+    if ((event.key === ' ' || event.key === 'Enter') && !revealed && event.target.tagName !== 'BUTTON') {
       event.preventDefault();
       setRevealed(true);
     } else if (revealed && ['1', '2', '3', '4'].includes(event.key)) {
@@ -109,9 +110,9 @@ export function DeskQuiz({ paperId, onGo }) {
     {card && <article className="desk-quiz-card" ref={cardRef} tabIndex={0}>
       <header>
         <span className="desk-quiz-count tabular-val">题卡 {index + 1} / {queue.length}</span>
-        <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
+        {card.source_page > 0 && <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
           定位第 {card.source_page} 页 →
-        </button>
+        </button>}
       </header>
       <div className="triage-timer-track" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
       <h4>{card.question}</h4>

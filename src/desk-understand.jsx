@@ -40,9 +40,19 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
 
   useEffect(() => {
     let live = true;
+    setCritical({});
+    latestCritical.current = {};
+    criticalDirty.current = false;
     void api.getInsight(paper.id, 1, 'critical').then(row => {
       if (!live || !row?.text) return;
-      try { setCritical(JSON.parse(row.text)); criticalDirty.current = false; } catch { /* Keep an empty form. */ }
+      try {
+        const parsed = JSON.parse(row.text);
+        if (parsed && typeof parsed === 'object') {
+          setCritical(parsed);
+          latestCritical.current = parsed;
+        }
+        criticalDirty.current = false;
+      } catch { /* Keep an empty form. */ }
     }, () => {});
     return () => { live = false; flushCritical(); };
   }, [paper.id]);
@@ -86,10 +96,13 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
     if (!plain?.text) return;
     try {
       const existing = await api.getPaperNote(paper.id);
-      const block = `\n\n### 第 ${page} 页白话导读\n${plain.text}`;
-      const nextText = (existing?.text || '').trim() + block;
-      const escaped = block.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
-      await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + escaped });
+      const rawText = (existing?.text || '').trim();
+      const snippet = plain.text.trim();
+      const block = `### 第 ${page} 页白话导读\n${snippet}`;
+      const nextText = rawText ? `${rawText}\n\n${block}` : block;
+      const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const htmlBlock = `<p><strong>第 ${page} 页白话导读</strong></p><p>${esc(snippet).replace(/\n/g, '<br/>')}</p>`;
+      await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + htmlBlock });
       setSavedNote(true);
       setTimeout(() => setSavedNote(false), 1600);
     } catch (err) { setError(errorText(err)); }

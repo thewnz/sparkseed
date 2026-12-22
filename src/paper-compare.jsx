@@ -16,6 +16,12 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const [savedNote, setSavedNote] = useState(false);
   const version = useRef(0);
 
+  const paperIdSet = useMemo(() => new Set(papers.map(p => p.id)), [papers]);
+  useEffect(() => {
+    const valid = selected.filter(id => paperIdSet.has(id));
+    if (valid.length !== selected.length) setSelected(valid);
+  }, [paperIdSet]);
+
   const selectionKey = selected.join('|');
   const prevKey = useRef('');
   useEffect(() => {
@@ -91,12 +97,12 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     const lines = buildMarkdownLines();
     if (!lines.length || !api.saveNote) return;
     const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const title = `文献对比：${columns.map(c => c.title.slice(0, 18)).join(' vs ')}`.slice(0, 100);
+    const title = `文献对比：${columns.map(c => (c.title || '未命名').slice(0, 18)).join(' vs ')}`.slice(0, 100);
     const text = lines.join('\n');
-    const html = `<p><strong>${esc(title)}</strong></p>` + [
-      ...metaRows.map(r => `<p><strong>${esc(r.label)}</strong>：${r.values.map(esc).join(' ｜ ')}</p>`),
-      ...agentRows.map(r => `<p><strong>${esc(r.label)}</strong>：${r.values.map(esc).join(' ｜ ')}</p>`),
-    ].join('');
+    const html = `<p><strong>${esc(title)}</strong></p><ul>` + [
+      ...metaRows.map(r => `<li><strong>${esc(r.label)}</strong>：${r.values.map(v => esc(v || '—')).join(' ｜ ')}</li>`),
+      ...agentRows.map(r => `<li><strong>${esc(r.label)}</strong>：${r.values.map(v => esc(v || '—')).join(' ｜ ')}</li>`),
+    ].join('') + '</ul>';
     try {
       await api.saveNote({ title, html, text, tags: ['文献对比'] });
       setSavedNote(true);

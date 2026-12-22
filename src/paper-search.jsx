@@ -31,6 +31,7 @@ function matchExistingPaper(item, existingPapers) {
 }
 
 function Result({ item, existing, open, importing, toggle, collect, openExisting, openLink }) {
+  const authorList = Array.isArray(item.authors) ? item.authors : [];
   return <article className="search-result" data-open={open || undefined}>
     <div className="search-result-main">
       <div className="search-result-text">
@@ -38,7 +39,7 @@ function Result({ item, existing, open, importing, toggle, collect, openExisting
           {item.title}
         </button>
         <p className="search-result-meta">
-          {[item.authors.slice(0, 3).join('、') + (item.authors.length > 3 ? ' 等' : ''), item.year, item.venue]
+          {[authorList.slice(0, 3).join('、') + (authorList.length > 3 ? ' 等' : ''), item.year, item.venue]
             .filter(Boolean).join(' · ') || '作者与出处未提供'}
         </p>
         <div className="search-result-tags">
@@ -95,6 +96,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [collectedRef, setCollectedRef] = useState(null);
   const [expanded, setExpanded] = useState('');
   const [importing, setImporting] = useState('');
+  const [collectedIds, setCollectedIds] = useState(() => new Map());
   const [keys, setKeys] = useState({ semantic: '', openalex: '' });
   const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false });
   const [keyNotice, setKeyNotice] = useState('');
@@ -186,7 +188,14 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     try {
       const value = await api.importSearchResult({ result });
       setNotice(value.reason || (value.downloaded ? `已下载《${result.title}》PDF 并收入馆藏。` : `已收入《${result.title}》题录。`));
-      if (value.paperId) setCollectedRef({ id: value.paperId, downloaded: Boolean(value.downloaded) });
+      if (value.paperId) {
+        setCollectedRef({ id: value.paperId, downloaded: Boolean(value.downloaded) });
+        setCollectedIds(prev => {
+          const next = new Map(prev);
+          next.set(result.id, { id: value.paperId, downloaded: Boolean(value.downloaded), status: value.downloaded ? 'ready' : 'linked' });
+          return next;
+        });
+      }
     } catch (err) { setError(errorText(err)); }
     finally { setImporting(''); }
   }
@@ -300,15 +309,25 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     </div>}
     {error && <p className="error" role="alert">{error}</p>}
 
-    {displayedResults.length > 0 && <div className="search-results">
-      {displayedResults.map(item => <Result key={item.id} item={item}
-        existing={matchExistingPaper(item, existingPapers)}
-        open={expanded === item.id} importing={importing}
-        toggle={() => setExpanded(previous => previous === item.id ? '' : item.id)}
-        collect={collect}
-        openExisting={paper => openPaper?.(paper.id, paper.status !== 'linked')}
-        openLink={openLink} />)}
-    </div>}
+    {displayedResults.length > 0 ? <div className="search-results">
+      {displayedResults.map(item => {
+        const localHit = matchExistingPaper(item, existingPapers) || collectedIds.get(item.id) || null;
+        return <Result key={item.id} item={item}
+          existing={localHit}
+          open={expanded === item.id} importing={importing}
+          toggle={() => setExpanded(previous => previous === item.id ? '' : item.id)}
+          collect={collect}
+          openExisting={paper => openPaper?.(paper.id, paper.status !== 'linked')}
+          openLink={openLink} />;
+      })}
+    </div> : results.length > 0 && (
+      <div className="page-empty-state" role="status">
+        <Icon name="filter" />
+        <h2>当前筛选条件下没有匹配文献</h2>
+        <p className="muted">尝试关闭「仅看开放 PDF」或放宽年份限制。</p>
+        <button type="button" className="quiet" onClick={() => { setOnlyOa(false); setYearMin(0); }}>重置筛选</button>
+      </div>
+    )}
 
     {!busy && !results.length && !error && <div className="page-empty-state" role="status">
       <Icon name="search" />
