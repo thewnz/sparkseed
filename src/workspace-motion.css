@@ -7,11 +7,12 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
-  .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell {
+  .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
+  .agent-wb, .guide-page {
     animation: atelier-view-in 180ms var(--motion-orbit) both;
   }
 
-  .preferences-content, .chat .message {
+  .preferences-content, .chat .message, .awb-msg {
     animation: atelier-view-in 180ms var(--motion-orbit) backwards;
   }
 
@@ -49,7 +50,8 @@
   .studio-bento-grid > .studio-start-option,
   .work-list > .work-job,
   .connection-grid > .connection-card,
-  .notes-list > .note-list-item {
+  .notes-list > .note-list-item,
+  .awb-mcp-card {
     animation: atelier-card-in 200ms var(--motion-orbit) backwards;
     &:nth-child(2) { animation-delay: 20ms; }
     &:nth-child(3) { animation-delay: 40ms; }
@@ -82,14 +84,51 @@
     to { transform: translateX(100%); }
   }
 
-  .dock-item .dock-icon-frame svg {
-    transition: transform 180ms var(--motion-orbit);
+  .dock-item .dock-icon-frame svg,
+  button svg[data-icon] {
+    transition: transform 180ms var(--motion-orbit), opacity 150ms ease;
   }
 
   @media (hover: hover) {
     .dock-item:hover:not(:disabled) .dock-icon-frame svg {
       transform: translateY(-1.5px);
     }
+    button:hover:not(:disabled) svg[data-icon="refresh"] { transform: rotate(45deg); }
+    button:hover:not(:disabled) svg[data-icon="forward"],
+    button:hover:not(:disabled) svg[data-icon="external"] { transform: translate(1.5px, -0.5px); }
+    button:hover:not(:disabled) svg[data-icon="back"] { transform: translateX(-2px); }
+    button:hover:not(:disabled) svg[data-icon="send"] { transform: translateY(-2px); }
+    button:hover:not(:disabled) svg[data-icon="trash"] { transform: rotate(-8deg); }
+    button:hover:not(:disabled) svg[data-icon="plus"] { transform: scale(1.1); }
+    .bento-idea-card:hover,
+    .starter-bento-card:hover,
+    .studio-start-option:hover,
+    .work-job:hover,
+    .connection-card:hover,
+    .awb-mcp-card:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  button[aria-busy="true"] svg[data-icon="refresh"] {
+    animation: orbit-spin 0.9s linear infinite;
+  }
+  button[aria-busy="true"] svg[data-icon="spark"],
+  .is-running svg[data-icon="radar"] {
+    animation: icon-breathe 1.6s ease-in-out infinite;
+  }
+  button[aria-pressed="true"] svg[data-icon="star"],
+  button[aria-pressed="true"] svg[data-icon="pin"] {
+    transform: scale(1.12);
+  }
+
+  @keyframes orbit-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes icon-breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.62; transform: scale(0.92); }
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -143,6 +182,7 @@
 @media (prefers-reduced-motion: reduce) {
   .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
   .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
+  .agent-wb, .guide-page, .awb-msg, .awb-mcp-card,
   .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector,
   :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
   .quick-capture-sheet,

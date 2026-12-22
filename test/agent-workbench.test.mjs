@@ -394,3 +394,16 @@ test('Pass 11: scrubSecrets catches suffixed keys, stripThinkingBlocks handles <
   assert.equal(stdio.hasToken, false);
   db.close();
 });
+
+test('Pass 12: workspace-tools allows ..filename inside root, computer-tools validates preview coords and URLs', async () => {
+  const { resolveSafePath } = await import('../desktop/workspace-tools.mjs');
+  const root = process.platform === 'win32' ? 'C:\\tmp\\ws' : '/tmp/ws';
+  assert.ok(resolveSafePath(root, '..notes.txt').endsWith('..notes.txt'));
+  assert.throws(() => resolveSafePath(root, '../outside.txt'), /禁止访问/);
+
+  const tools = createComputerTools({ isEnabled: () => true });
+  const click = tools.find(t => t.name === 'desktop_click');
+  await assert.rejects(() => click.preview({ x: -10, y: 20 }), /坐标超出/);
+  const openUrl = tools.find(t => t.name === 'desktop_open_url');
+  await assert.rejects(() => openUrl.execute({ url: 'not-a-url' }), /合法/);
+});

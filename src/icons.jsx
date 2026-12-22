@@ -59,10 +59,10 @@ const glyphs = {
     <path d="M12 8v3.8M6.8 15.5v-2.2a1.5 1.5 0 0 1 1.5-1.5h7.4a1.5 1.5 0 0 1 1.5 1.5v2.2" />
   </>,
   library: <>
-    <rect x="4.5" y="4.5" width="6.5" height="6.5" rx="1.5" fill="currentColor" fillOpacity="0.2" />
-    <rect x="13" y="4.5" width="6.5" height="6.5" rx="1.5" />
-    <rect x="4.5" y="13" width="6.5" height="6.5" rx="1.5" />
-    <rect x="13" y="13" width="6.5" height="6.5" rx="1.5" fill="currentColor" fillOpacity="0.2" />
+    <rect x="4.5" y="5" width="3.6" height="14" rx="0.9" fill="currentColor" fillOpacity="0.18" />
+    <rect x="9.6" y="4" width="3.8" height="15" rx="0.9" />
+    <path d="m15.1 6.2 3.2-.8 2.2 12.8-3.2.8-2.2-12.8Z" fill="currentColor" fillOpacity="0.16" />
+    <path d="M3.5 19.5h17" />
   </>,
   constellation: <>
     <path d="m8.2 7.4 7.3-.7M7.6 9.2l4.7 6M16.7 8.4l-2.3 6.4" />
@@ -71,10 +71,9 @@ const glyphs = {
     <circle cx="13.5" cy="17" r="2.5" fill="currentColor" fillOpacity="0.32" />
   </>,
   stars: <>
-    <path d="m8.2 7.4 7.3-.7M7.6 9.2l4.7 6M16.7 8.4l-2.3 6.4" />
-    <circle cx="6.5" cy="7.5" r="2.2" fill="currentColor" fillOpacity="0.24" />
-    <circle cx="17.5" cy="6.5" r="2.2" fill="currentColor" fillOpacity="0.24" />
-    <circle cx="13.5" cy="17" r="2.5" fill="currentColor" fillOpacity="0.32" />
+    <path d="m10.5 4.2 1.4 4.1 4.1 1.4-4.1 1.4-1.4 4.1-1.4-4.1-4.1-1.4 4.1-1.4 1.4-4.1Z" fill="currentColor" fillOpacity="0.2" />
+    <path d="m17.8 13.8.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7.7-2.1Z" fill="currentColor" fillOpacity="0.28" />
+    <circle cx="6.2" cy="17.6" r="1.2" fill="currentColor" />
   </>,
   pin: <>
     <path d="m14.2 4.5 5.3 5.3-3.8 3.8-.8 3.2-6.7-6.7 3.2-.8 2.8-4.8ZM8.5 15.5 4.5 19.5" />
@@ -89,10 +88,10 @@ const glyphs = {
     <path d="M12 4v3m0 10v3M4 12h3m10 0h3" />
   </>,
   pause: <>
-    <rect x="7.5" y="5.5" width="3" height="13" rx="0.8" />
-    <rect x="13.5" y="5.5" width="3" height="13" rx="0.8" />
+    <rect x="7.5" y="5.5" width="3" height="13" rx="0.8" fill="currentColor" fillOpacity="0.18" />
+    <rect x="13.5" y="5.5" width="3" height="13" rx="0.8" fill="currentColor" fillOpacity="0.18" />
   </>,
-  play: <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />,
+  play: <path d="M8.5 5.5v13l10-6.5-10-6.5Z" fill="currentColor" fillOpacity="0.18" />,
   close: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
   sidebar: <>
     <rect x="4.5" y="5" width="15" height="14" rx="1.8" />
@@ -159,8 +158,11 @@ const glyphs = {
     <path d="m8 9.5 2.8 2.5L8 14.5m4.8 0h3.5" />
   </>,
   memory: <>
-    <path d="M6.5 4.5h10.5A1.5 1.5 0 0 1 18.5 6v13.5H7A1.5 1.5 0 0 1 5.5 18V6a1.5 1.5 0 0 1 1-1.5Z" fill="currentColor" fillOpacity="0.12" />
-    <path d="M5.5 16.5h13M9 8.5h5.5M9 11.8h3.8" />
+    <path d="M12 3.8 18.8 7.6v8.8L12 20.2l-6.8-3.8V7.6L12 3.8Z" fill="currentColor" fillOpacity="0.11" />
+    <circle cx="12" cy="9.2" r="1.7" fill="currentColor" fillOpacity="0.3" />
+    <circle cx="8.6" cy="14.2" r="1.5" fill="currentColor" fillOpacity="0.25" />
+    <circle cx="15.4" cy="14.2" r="1.5" fill="currentColor" fillOpacity="0.25" />
+    <path d="M11 10.6 9.5 12.9M13 10.6l1.5 2.3M10.1 14.2h3.8" />
   </>,
   soul: <>
     <circle cx="12" cy="12" r="7.8" fill="currentColor" fillOpacity="0.1" />
@@ -232,8 +234,10 @@ const glyphs = {
     <path d="m8 9.5 1.3 1.3 2.5-2.6M13.8 9.5h2.7M8 14.5h8.5" />
   </>,
   radar: <>
-    <rect x="4.5" y="5" width="15" height="14" rx="2.2" fill="currentColor" fillOpacity="0.14" />
-    <path d="m8 9.5 1.5 1.5 3-3M14.5 9.5h2M8 14.8h8.5" />
+    <circle cx="12" cy="12" r="8.2" fill="currentColor" fillOpacity="0.08" />
+    <circle cx="12" cy="12" r="4.4" strokeOpacity="0.7" />
+    <path d="M12 12l5.6-5.2" strokeWidth="1.8" />
+    <circle cx="15.8" cy="10.2" r="1.4" fill="currentColor" stroke="none" />
   </>,
   quote: <path d="M9.8 8.2H6.2v4.4h3.6v2.6A2.8 2.8 0 0 1 7 18m10.8-9.8h-3.6v4.4h3.6v2.6A2.8 2.8 0 0 1 15 18" />,
   shield: <path d="M12 3.5 5.2 6.2v5.6c0 4.3 2.9 7.5 6.8 8.7 3.9-1.2 6.8-4.4 6.8-8.7V6.2L12 3.5Zm-2.4 8.4 1.8 1.8 3.4-3.4" fill="currentColor" fillOpacity="0.16" />,
@@ -250,7 +254,7 @@ const glyphs = {
 };
 
 export function Icon({ name, className }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.68"
+  return <svg className={className} data-icon={name} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.68"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {glyphs[name] || glyphs.constellation}
   </svg>;

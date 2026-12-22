@@ -69,7 +69,7 @@ function runPowerShell(script, signal) {
       (error, stdout, stderr) => {
         if (signal) signal.removeEventListener('abort', onAbort);
         if (signal?.aborted) return rejectPromise(new Error('桌面操控已中断。'));
-        if (error) return rejectPromise(new Error((stderr || error.message || '执行失败').trim().slice(0, 400)));
+        if (error) return rejectPromise(new Error((stderr || error?.message || '执行失败').trim().slice(0, 400)));
         resolvePromise(String(stdout ?? '').trim());
       }
     );
@@ -171,9 +171,11 @@ export function createComputerTools({ isEnabled, captureScreen, openExternal } =
         required: ['x', 'y'],
       },
       async preview(args) {
+        const x = clampCoord(args?.x);
+        const y = clampCoord(args?.y);
         const btn = ['right', 'double'].includes(args?.button) ? args.button : 'left';
         const label = btn === 'right' ? '右键点击' : btn === 'double' ? '双击' : '左键单击';
-        return { summary: `鼠标${label} (${args?.x}, ${args?.y})`, before: null, after: { x: args?.x, y: args?.y, button: btn } };
+        return { summary: `鼠标${label} (${x}, ${y})`, before: null, after: { x, y, button: btn } };
       },
       async execute(args, { signal } = {}) {
         assertEnabled(isEnabled);
@@ -276,7 +278,9 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void 
       },
       async execute(args) {
         assertEnabled(isEnabled);
-        const parsed = new URL(String(args?.url ?? '').trim());
+        let parsed;
+        try { parsed = new URL(String(args?.url ?? '').trim()); }
+        catch { throw new Error('请填写合法的 HTTP/HTTPS 链接。'); }
         if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) {
           throw new Error('仅允许打开不含凭据的 HTTP/HTTPS 链接。');
         }

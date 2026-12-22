@@ -106,12 +106,37 @@ export function createWebTools() {
           }
           break;
         }
-        if (!res.ok) throw new Error(`网页请求失败：HTTP ${res.status}`);
+        if (!res.ok) {
+          await res.body?.cancel?.().catch(() => {});
+          throw new Error(`网页请求失败：HTTP ${res.status}`);
+        }
         const contentType = res.headers.get('content-type') || '';
         if (/^(image|video|audio)\/|application\/(octet-stream|pdf|zip)/i.test(contentType)) {
+          await res.body?.cancel?.().catch(() => {});
           throw new Error(`不支持读取二进制内容（${contentType}）。`);
         }
-        const raw = (await res.text()).slice(0, MAX_FETCH_BYTES);
+        let raw = '';
+        if (res.body && typeof res.body[Symbol.asyncIterator] === 'function') {
+          const chunks = [];
+          let total = 0;
+          for await (const chunk of res.body) {
+            const bytes = Buffer.from(chunk);
+            const remain = MAX_FETCH_BYTES - total;
+            if (remain <= 0) {
+              await res.body?.cancel?.().catch(() => {});
+              break;
+            }
+            chunks.push(bytes.length > remain ? bytes.subarray(0, remain) : bytes);
+            total += Math.min(bytes.length, remain);
+            if (total >= MAX_FETCH_BYTES) {
+              await res.body?.cancel?.().catch(() => {});
+              break;
+            }
+          }
+          raw = Buffer.concat(chunks).toString('utf8');
+        } else {
+          raw = (await res.text()).slice(0, MAX_FETCH_BYTES);
+        }
         const text = /html/i.test(contentType) ? htmlToReadableText(raw) : raw.trim();
         return text.length > MAX_RETURN_CHARS
           ? text.slice(0, MAX_RETURN_CHARS) + `\n...（已截断，原长 ${text.length} 字符）`

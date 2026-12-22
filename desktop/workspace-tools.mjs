@@ -3,7 +3,7 @@
 
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { exec, execFile } from 'node:child_process';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const MAX_READ_BYTES = 200_000;
 const MAX_CMD_OUTPUT = 24_000;
@@ -38,7 +38,7 @@ export function resolveSafePath(rootDir, target) {
   }
   const full = isAbsolute(raw) ? resolve(raw) : resolve(base, raw);
   const rel = relative(base, full);
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  if (rel === '..' || rel.startsWith('..' + sep) || rel.startsWith('../') || isAbsolute(rel)) {
     throw new Error(`安全限制：禁止访问工作目录以外的路径（${raw}）。`);
   }
   return full;
@@ -54,7 +54,7 @@ export async function resolveRealSafePath(rootDir, target) {
     try {
       const realProbe = await realpath(probe);
       const rel = relative(realBase, realProbe);
-      if (rel.startsWith('..') || isAbsolute(rel)) {
+      if (rel === '..' || rel.startsWith('..' + sep) || rel.startsWith('../') || isAbsolute(rel)) {
         throw new Error(`安全限制：检测到符号链接越界访问（${target}）。`);
       }
       return resolve(realProbe, ...suffix);
