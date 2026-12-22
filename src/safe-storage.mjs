@@ -13,6 +13,12 @@ export function safeSet(key, value) {
   } catch { /* ignore quota or restricted storage */ }
 }
 
+export function safeRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch { /* ignore restricted storage */ }
+}
+
 export function safeSessionGet(key, fallback = null) {
   try {
     const value = sessionStorage.getItem(key);

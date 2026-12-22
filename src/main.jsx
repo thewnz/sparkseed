@@ -683,7 +683,9 @@ function IdeaConversation({
             <span className="status-pill" data-status={displayState.key}>{displayState.label}</span>
           </div>
           <div className="chat-subtitle-meta">
-            <time dateTime={idea.created}>{dates.format(new Date(idea.created))}</time>
+            {idea.created && Number.isFinite(Date.parse(idea.created)) && (
+              <time dateTime={idea.created}>{dates.format(new Date(idea.created))}</time>
+            )}
             <span>· {idea.discussion.length + 1} 条记录</span>
             {idea.paper && <span className="chat-subtitle-paper" title={idea.paper}>· <Icon name="book" /><span>{idea.paper}</span></span>}
           </div>
@@ -941,13 +943,11 @@ function ResearchWorkspace({ appearance }) {
   const [opening, setOpening] = useState(() => chooseOpening(openings));
   useEffect(() => { if (!openings.includes(opening)) setOpening(chooseOpening(openings)); }, [openings, opening]);
 
-  const [navCollapsed, setNavCollapsed] = useState(() => {
-    try { return localStorage.getItem('sparkseed:nav-collapsed') === 'true'; } catch { return false; }
-  });
+  const [navCollapsed, setNavCollapsed] = useState(() => safeGet('sparkseed:nav-collapsed') === 'true');
   const toggleNavRail = useCallback(() => {
     setNavCollapsed(prev => {
       const next = !prev;
-      try { localStorage.setItem('sparkseed:nav-collapsed', String(next)); } catch {}
+      safeSet('sparkseed:nav-collapsed', String(next));
       return next;
     });
   }, []);
@@ -962,6 +962,7 @@ function ResearchWorkspace({ appearance }) {
   const [settingsError, setSettingsError] = useState('');
   const [ideasError, setIdeasError] = useState('');
   const beforeSettings = useRef('inbox');
+  const navSeqRef = useRef(0);
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const content = useRef(null);
@@ -997,7 +998,7 @@ function ResearchWorkspace({ appearance }) {
   const shortcutState = useRef({ openNew: null, isDialogueMode: true });
   useEffect(() => {
     function onKeyDown(event) {
-      if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+      if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229) return;
       const mod = event.ctrlKey || event.metaKey;
       if (mod && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -1250,7 +1251,8 @@ function ResearchWorkspace({ appearance }) {
   function openWorkspacePage(page, targetId = '') {
     setQuickOpen(false);
     setPaperPicker(null);
-    setNavTarget({ id: targetId, seq: Date.now() });
+    navSeqRef.current += 1;
+    setNavTarget({ id: targetId, seq: navSeqRef.current });
     setMode(page);
   }
 

@@ -50,9 +50,13 @@ async function searchGitHub(query, request, signal) {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Sparkseed research workspace' },
   });
   if (response.status === 403 || response.status === 429) {
+    await response.body?.cancel?.().catch(() => {});
     throw new Error('GitHub 暂时限制了匿名检索。请稍后重试，或在浏览器打开。');
   }
-  if (response.status === 422) throw new Error('GitHub 无法处理这条检索。请缩短关键词或检查检索条件。');
+  if (response.status === 422) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error('GitHub 无法处理这条检索。请缩短关键词或检查检索条件。');
+  }
   if (!response.ok) {
     await response.body?.cancel?.().catch(() => {});
     throw new Error('GitHub 检索暂时不可用，可在浏览器打开。');
@@ -111,7 +115,7 @@ export async function searchPublicSource(id, query, request = fetch) {
 }
 
 function compactResult(result) {
-  const text = result.content?.filter(item => item.type === 'text').map(item => item.text).join('\n') || '';
+  const text = result?.content?.filter(item => item.type === 'text').map(item => item.text).join('\n') || '';
   let data = result.structuredContent;
   if (!data && text) {
     try { data = JSON.parse(text); } catch { /* A plain-text result is also valid. */ }
@@ -169,14 +173,14 @@ export async function useResearchSource(config, query, cancellation) {
     return compactResult(result);
   } catch (error) {
     cancellation?.throwIfAborted();
-    if (timeout.aborted || /timed out/i.test(error.message)) throw new Error('连接超时。请检查 MCP 地址和网络。');
+    if (timeout.aborted || /timed out/i.test(error?.message || '')) throw new Error('连接超时。请检查 MCP 地址和网络。');
     if (error instanceof UnauthorizedError ||
         error instanceof StreamableHTTPError && [401, 403].includes(error.code) ||
-        /\b(?:401|403)\b|unauthorized/i.test(error.message)) {
+        /\b(?:401|403)\b|unauthorized/i.test(error?.message || '')) {
       throw new Error(config.token ? '连接未获授权。请检查访问令牌和搜索权限。' :
         '此 MCP 服务需要授权。请在连接设置中填写访问令牌。');
     }
-    if (/^(服务没有|搜索工具)/.test(error.message)) throw error;
+    if (/^(服务没有|搜索工具)/.test(error?.message || '')) throw error;
     throw new Error('MCP 连接失败。请检查地址、权限和服务协议。');
   } finally {
     await client.close().catch(() => {});

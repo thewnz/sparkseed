@@ -21,7 +21,10 @@ async function metadata(url, signal, request) {
     }
     if (response?.ok) return response;
     if (response) {
-      if (attempt || ![408, 502, 503, 504].includes(response.status)) throw new Error('HTTP ' + response.status);
+      if (attempt || ![408, 502, 503, 504].includes(response.status)) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new Error('HTTP ' + response.status);
+      }
       await response.body?.cancel().catch(() => {});
     }
     await delay(300, undefined, { signal: deadline });

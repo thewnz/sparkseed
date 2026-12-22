@@ -7,7 +7,8 @@ const cleanList = (value, limit = 6, maxLen = 80) => {
   const seen = new Set();
   const out = [];
   for (const raw of value) {
-    const item = cleanStr(String(raw ?? ''), maxLen);
+    if (typeof raw !== 'string' && typeof raw !== 'number') continue;
+    const item = cleanStr(String(raw), maxLen);
     if (!item) continue;
     const key = item.toLowerCase();
     if (seen.has(key)) continue;
@@ -157,7 +158,7 @@ function countTermHits(haystack, term) {
   if (!needle) return 0;
   if (/^[a-z0-9+.-]+$/i.test(needle) && needle.length <= 4) {
     const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`\\b${escaped}\\b`, 'i').test(haystack) ? 1 : 0;
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(haystack) ? 1 : 0;
   }
   return haystack.includes(needle) ? 1 : 0;
 }
@@ -348,13 +349,15 @@ export function rankPapersByCriterionHeuristic(papers, criterion, currentYear = 
 
     let score = (Number(paper?.relevanceScore) || 50) * 0.45;
 
-    if (wantsRecent && paper.year) {
-      const age = Math.max(0, currentYear - paper.year);
+    const paperYear = Number(paper.year);
+    const hasYear = Number.isInteger(paperYear) && paperYear >= 1800 && paperYear <= currentYear + 1;
+    if (wantsRecent && hasYear) {
+      const age = Math.max(0, currentYear - paperYear);
       const boost = Math.max(0, 28 - age * 5);
       score += boost;
-      if (age <= 2) reasons.push(`${paper.year} 年新近发表`);
-    } else if (paper.year) {
-      score += Math.max(0, 10 - Math.max(0, currentYear - paper.year) * 1.5);
+      if (age <= 2) reasons.push(`${paperYear} 年新近发表`);
+    } else if (hasYear) {
+      score += Math.max(0, 10 - Math.max(0, currentYear - paperYear) * 1.5);
     }
 
     if (wantsClassic) {

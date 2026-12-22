@@ -261,7 +261,7 @@ export function createWorkStore(db) {
       db.exec('BEGIN IMMEDIATE');
       try {
         for (const group of Array.isArray(groups) ? groups : []) {
-          const ids = Array.isArray(group?.ids) ? group.ids.filter(id => typeof id === 'string') : [];
+          const ids = [...new Set(Array.isArray(group?.ids) ? group.ids.filter(id => typeof id === 'string') : [])];
           const text = typeof group?.text === 'string' ? group.text.trim().slice(0, 1000) : '';
           if (ids.length < 2 || !text || ids.some(id => used.has(id))) continue;
           const rows = ids.map(id => db.prepare('SELECT * FROM memory_entries WHERE id = ?').get(id)).filter(Boolean);
@@ -286,6 +286,7 @@ export function createWorkStore(db) {
     },
     addManualMemory(text) {
       const clean = String(text || '').trim();
+      if (!clean || clean.length > 1000) throw new Error('记忆内容须为 1–1000 字符。');
       const existing = db.prepare('SELECT * FROM memory_entries WHERE text = ? ORDER BY rowid DESC LIMIT 1').get(clean);
       if (existing) {
         this.setMemoryStatus(existing.id, 'active');

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
+import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
 import './paper-search.css';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = [
   ['openalex', 'OpenAlex', '2.5亿+ 跨学科文献与权威引用通道'],
   ['crossref', 'Crossref', '1.6亿+ 正式发表题录与 DOI'],
@@ -266,7 +267,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [capturing, setCapturing] = useState(false);
 
   const [history, setHistory] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+    try {
+      const parsed = JSON.parse(safeGet(HISTORY_KEY, '[]') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch { return []; }
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -280,6 +284,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [keyNotice, setKeyNotice] = useState('');
   const request = useRef('');
   const searchEpoch = useRef(0);
+  const highlightTimer = useRef(null);
   const input = useRef(null);
   const aiInput = useRef(null);
 
@@ -310,7 +315,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     return () => { live = false; offBrowser?.(); };
   }, []);
 
-  useEffect(() => () => { if (request.current) void api.cancelPaperSearch?.(request.current)?.catch(() => {}); }, []);
+  useEffect(() => () => {
+    clearTimeout(highlightTimer.current);
+    if (request.current) void api.cancelPaperSearch?.(request.current)?.catch(() => {});
+  }, []);
 
   function toggleSource(id) {
     const next = selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id];
@@ -439,7 +447,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
     });
-    setTimeout(() => setHighlightedId(prev => prev === targetId ? '' : prev), 2200);
+    clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightedId(prev => prev === targetId ? '' : prev), 2200);
   }
 
   async function openInAcademicBrowser(url) {
@@ -484,15 +493,18 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       const item = await api.captureAcademicBrowser();
       if (item?.title) {
         setResults(prev => {
-          const exists = prev.some(r => (item.doi && r.doi === item.doi) || r.id === item.id);
+          const exists = prev.some(r => (item.doi && r.doi === item.doi) || (item.id && r.id === item.id));
           return exists ? prev : [item, ...prev];
         });
-        setExpanded(item.id);
-        setHighlightedId(item.id);
+        if (item.id) {
+          setExpanded(item.id);
+          setHighlightedId(item.id);
+          clearTimeout(highlightTimer.current);
+          highlightTimer.current = setTimeout(() => setHighlightedId(prev => prev === item.id ? '' : prev), 2200);
+        }
         setNotice(item.openAccess
           ? `已从学术浏览器采集开放文献《${item.title}》并加入列表。`
           : `已从学术浏览器采集《${item.title}》的名称与官方链接地址（未抓取受保护正文）。`);
-        setTimeout(() => setHighlightedId(prev => prev === item.id ? '' : prev), 2200);
       }
     } catch (err) {
       setError(errorText(err));
@@ -508,7 +520,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     if (overrideQuery !== undefined) setQuery(overrideQuery);
     const nextHistory = [text, ...history.filter(item => item !== text)].slice(0, 6);
     setHistory(nextHistory);
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory)); } catch { /* ignore */ }
+    safeSet(HISTORY_KEY, JSON.stringify(nextHistory));
 
     setBusy(true);
     setError('');
@@ -639,7 +651,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
 
   function removeCoreTerm(term) {
     if (!domainPlan) return;
-    setDomainPlan(prev => ({ ...prev, coreTerms: prev.coreTerms.filter(t => t !== term) }));
+    setDomainPlan(prev => ({ ...prev, coreTerms: (prev.coreTerms || []).filter(t => t !== term) }));
     setDomainDirty(true);
   }
 
@@ -647,8 +659,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     event.preventDefault();
     const t = newCoreTerm.trim();
     if (!t || !domainPlan) return;
-    if (!domainPlan.coreTerms.some(item => item.toLowerCase() === t.toLowerCase())) {
-      setDomainPlan(prev => ({ ...prev, coreTerms: [...prev.coreTerms, t].slice(0, 8) }));
+    if (!(domainPlan.coreTerms || []).some(item => item.toLowerCase() === t.toLowerCase())) {
+      setDomainPlan(prev => ({ ...prev, coreTerms: [...(prev.coreTerms || []), t].slice(0, 8) }));
       setDomainDirty(true);
     }
     setNewCoreTerm('');
@@ -666,6 +678,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     const candidates = displayedResults.length ? displayedResults : results;
     if (!text || !candidates.length || aiRankBusy) return;
     if (overrideCriterion !== undefined) setAiCriterion(overrideCriterion);
+    const epoch = searchEpoch.current;
     setShowAiSortBar(true);
     setAiRankBusy(true);
     setError('');
@@ -683,6 +696,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         relevanceScore: r.relevanceScore,
       }));
       const res = await api.aiRankPapers({ query: query.trim(), criterion: text, papers: payload });
+      if (epoch !== searchEpoch.current) return;
       const map = new Map();
       const order = [];
       for (const item of res?.rankings || []) {
@@ -700,9 +714,9 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       });
       setResultSort('ai');
     } catch (err) {
-      setError(errorText(err));
+      if (epoch === searchEpoch.current) setError(errorText(err));
     } finally {
-      setAiRankBusy(false);
+      if (epoch === searchEpoch.current) setAiRankBusy(false);
     }
   }
 
@@ -806,7 +820,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           onClick={() => void search(null, term)}>{term}</button>)}
         <button type="button" className="quiet search-history-clear" onClick={() => {
           setHistory([]);
-          try { localStorage.removeItem(HISTORY_KEY); } catch { /* ignore */ }
+          safeRemove(HISTORY_KEY);
         }}>清空</button>
       </div>}
 
@@ -872,7 +886,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 placeholder={hasKeys.brave ? '已保存，留空继续使用' : '官方网页搜索接口备选'}
                 onChange={event => setKeys({ ...keys, brave: event.target.value })} />
             </label>
-            <button className="primary"
+            <button className="primary" type="submit"
               disabled={!keys.semantic && !keys.openalex && !keys.pubmed && !keys.tavily && !keys.brave}>
               保存 Key
             </button>
@@ -899,7 +913,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         <div className="browser-engine-chips">
           {ENGINE_LINKS.map(([label, makeUrl]) => (
             <button key={label} type="button" className="filter-pill"
-              onClick={() => void openInAcademicBrowser(makeUrl(query.trim() || 'Koopman operator control'))}>
+              onClick={() => {
+                const q = query.trim();
+                const target = q ? makeUrl(q) : new URL(makeUrl('paper')).origin;
+                void openInAcademicBrowser(target);
+              }}>
               {label}
             </button>
           ))}
@@ -1045,7 +1063,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                     <strong>{theme.label}</strong>
                     <span>{theme.detail}</span>
                     <div className="citation-jump-chips">
-                      {theme.citations.map(idx => (
+                      {(theme.citations || []).map(idx => (
                         <button key={idx} type="button" className="citation-jump"
                           title="点击定位到对应文献卡片"
                           onClick={() => jumpToCitation(idx)}>[{idx}]</button>
@@ -1117,7 +1135,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         <div className="search-sort-bar" role="tablist" aria-label="排序方式">
           {SORT_OPTIONS.map(([key, label]) => (
             <button key={key} type="button" role="tab"
-              aria-selected={resultSort === key || (key === 'ai' && showAiSortBar && resultSort !== 'ai')}
+              aria-selected={resultSort === key}
+              data-panel-open={key === 'ai' && showAiSortBar ? 'true' : undefined}
               className={`sort-pill ${key === 'ai' ? 'is-ai' : ''}`}
               onClick={() => handleSelectSort(key)}>
               {key === 'ai' && <Icon name="spark" />}
@@ -1212,7 +1231,16 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                   <tr key={item.id} id={'sr-' + encodeURIComponent(item.id)} data-highlighted={highlightedId === item.id || undefined}>
                     <td className="tabular-val muted">{idx + 1}</td>
                     <td className="matrix-title-cell">
-                      <button type="button" className="matrix-title-btn" onClick={() => { setViewMode('cards'); setExpanded(item.id); setHighlightedId(item.id); }}>
+                      <button type="button" className="matrix-title-btn" onClick={() => {
+                        setViewMode('cards');
+                        setExpanded(item.id);
+                        setHighlightedId(item.id);
+                        requestAnimationFrame(() => requestAnimationFrame(() => {
+                          document.getElementById('sr-' + encodeURIComponent(item.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }));
+                        clearTimeout(highlightTimer.current);
+                        highlightTimer.current = setTimeout(() => setHighlightedId(prev => prev === item.id ? '' : prev), 2200);
+                      }}>
                         {item.title}
                       </button>
                       <div className="matrix-sub muted">

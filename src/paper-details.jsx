@@ -501,11 +501,12 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     }
   }
 
-  async function defineTerm(text) {
+  async function defineTerm(text, targetPage = page) {
     if (!text?.trim()) return;
+    const usePage = Number.isInteger(targetPage) && targetPage > 0 ? targetPage : page;
     setError('');
     try {
-      await api.defineGlossary({ paperId: paper.id, page, term: text.trim().slice(0, 80) });
+      await api.defineGlossary({ paperId: paper.id, page: usePage, term: text.trim().slice(0, 80) });
       setGlossaryVersion(previous => previous + 1);
       setGlossaryFocus(previous => previous + 1);
       setDeckTab('understand');
@@ -870,9 +871,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               }}
               onPageChange={handleScrollPageChange}
               onSelect={setSelection} onCreate={createAnnotation} onAnnotationClick={openAnnotation}
-              onDefineTerm={text => void defineTerm(text)}
-              onTranslate={text => { if (readingView === 'original') switchReadingView('parallel'); void translate('selection', text); }}
-              onAttach={use ? attach : undefined}
+              onDefineTerm={(text, targetPage) => void defineTerm(text, targetPage)}
+              onTranslate={(text, targetPage) => { if (readingView === 'original') switchReadingView('parallel'); void translate('selection', text, targetPage); }}
+              onAttach={use ? (text, targetPage) => attach(text, '', targetPage) : undefined}
               onBindEvidence={evidenceClaim ? setEvidenceSelection : undefined} />
             {evidenceClaim && !evidenceSelection && <p className="evidence-reader-hint">划选原文文字，在弹出工具条点击「绑定证据」</p>}
             {evidenceClaim && evidenceSelection && <EvidenceConfirmation claim={evidenceClaim} paper={paper}

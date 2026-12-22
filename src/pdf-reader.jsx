@@ -230,6 +230,7 @@ export function PdfPage({
   const [anchor, setAnchor] = useState(null);
   const [visiblePage, setVisiblePage] = useState(page);
   const programmaticScroll = useRef(false);
+  const programmaticScrollTimer = useRef(null);
   const scrollReportTimer = useRef(null);
   const totalPages = pdf?.numPages || 0;
   const renderWidth = Math.max(200, width - 48);
@@ -276,6 +277,7 @@ export function PdfPage({
     const slot = stack.current?.querySelector(`.pdf-sheet-slot[data-page="${targetPage}"]`);
     if (!container || !slot) return;
     programmaticScroll.current = true;
+    clearTimeout(programmaticScrollTimer.current);
     const containerRect = container.getBoundingClientRect();
     const slotRect = slot.getBoundingClientRect();
     let targetTop = container.scrollTop + (slotRect.top - containerRect.top) - 12;
@@ -283,7 +285,7 @@ export function PdfPage({
       targetTop += rect.y * slot.clientHeight - container.clientHeight * 0.3;
     }
     container.scrollTo({ top: Math.max(0, targetTop), behavior: smooth ? 'smooth' : 'auto' });
-    setTimeout(() => { programmaticScroll.current = false; }, smooth ? 420 : 80);
+    programmaticScrollTimer.current = setTimeout(() => { programmaticScroll.current = false; }, smooth ? 420 : 80);
   }
 
   useEffect(() => {
@@ -329,7 +331,10 @@ export function PdfPage({
     }, 90);
   }
 
-  useEffect(() => () => clearTimeout(scrollReportTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(scrollReportTimer.current);
+    clearTimeout(programmaticScrollTimer.current);
+  }, []);
 
   function selectionPayload() {
     const selected = window.getSelection();
@@ -345,6 +350,7 @@ export function PdfPage({
     const sheetPage = Number(sheet.dataset.page) || latest.current.page;
     const range = selected.getRangeAt(0);
     const bounds = sheet.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
     const rawRects = Array.from(range.getClientRects()).map(rect => ({
       x: (rect.left - bounds.left) / bounds.width, y: (rect.top - bounds.top) / bounds.height,
       w: rect.width / bounds.width, h: rect.height / bounds.height,
@@ -385,6 +391,7 @@ export function PdfPage({
     if (!sheet) return null;
     const sheetPage = Number(sheet.dataset.page);
     const bounds = sheet.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
     const px = (event.clientX - bounds.left) / bounds.width;
     const py = (event.clientY - bounds.top) / bounds.height;
     return latest.current.annotations.find(annotation => annotation.page === sheetPage && annotation.target !== 'translation' &&
@@ -412,6 +419,7 @@ export function PdfPage({
     const sheet = event?.target?.closest?.('.pdf-sheet');
     if (sheet && Array.isArray(sheet._sparkBlocks)) {
       const bounds = sheet.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
       const px = (event.clientX - bounds.left) / bounds.width;
       const py = (event.clientY - bounds.top) / bounds.height;
       const hit = sheet._sparkBlocks.find(b => b.bbox && px >= b.bbox.x && px <= b.bbox.x + b.bbox.w && py >= b.bbox.y && py <= b.bbox.y + b.bbox.h);
@@ -450,13 +458,13 @@ export function PdfPage({
             onClick={() => { setAnchor(null); onCreate?.('highlight', { ...anchor, color: swatch.color }); }} />
         ))}
       </span>
-      <button onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('underline', anchor); }}>下划线</button>
-      <button onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('note', anchor); }}>批注</button>
-      <button onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('question', anchor); }}>问题</button>
-      <button onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onDefineTerm?.(anchor.quote); }}>术语</button>
-      <button onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onTranslate?.(anchor.quote); }}>翻译</button>
-      {onAttach && <button onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onAttach(anchor.quote); }}>引用</button>}
-      {onBindEvidence && <button onPointerDown={event => event.preventDefault()} onClick={() => {
+      <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('underline', anchor); }}>下划线</button>
+      <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('note', anchor); }}>批注</button>
+      <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('question', anchor); }}>问题</button>
+      <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onDefineTerm?.(anchor.quote, anchor.page); }}>术语</button>
+      <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onTranslate?.(anchor.quote, anchor.page); }}>翻译</button>
+      {onAttach && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onAttach(anchor.quote, anchor.page); }}>引用</button>}
+      {onBindEvidence && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => {
         const { page: p, quote, prefix, suffix, rects } = anchor;
         setAnchor(null);
         onBindEvidence({ page: p, quote, prefix, suffix, rects });

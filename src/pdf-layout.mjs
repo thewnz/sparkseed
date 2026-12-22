@@ -169,16 +169,18 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       } else if (current.lines.length <= 2 && text.length <= 120 && formulaHintPattern.test(text) && (text.match(/[a-zA-Z]{4,}/g) || []).length <= 4) {
         kind = 'formula';
       }
+      const bx = Math.max(0, current.x - 0.006);
+      const by = Math.max(0, current.y - 0.004);
       blocks.push({
         id: `p${pageNumber}-b${blocks.length}`,
         page: pageNumber,
         kind,
         text,
         bbox: {
-          x: Math.max(0, current.x - 0.006),
-          y: Math.max(0, current.y - 0.004),
-          w: Math.min(1, current.right - current.x + 0.012),
-          h: Math.min(1, current.bottom - current.y + 0.008),
+          x: bx,
+          y: by,
+          w: Math.max(0, Math.min(1 - bx, current.right - current.x + 0.012)),
+          h: Math.max(0, Math.min(1 - by, current.bottom - current.y + 0.008)),
         },
       });
     }
@@ -250,15 +252,16 @@ export function attachCroppedFigures(blocks, canvas) {
       if (cropY !== null && cropH !== null && cropH > 0.05) {
         try {
           const padX = 0.04;
-          const sx = Math.floor(padX * canvas.width);
-          const sy = Math.floor(cropY * canvas.height);
-          const sw = Math.max(40, Math.floor((1 - padX * 2) * canvas.width));
-          const sh = Math.max(40, Math.floor(cropH * canvas.height));
+          const sx = Math.max(0, Math.min(canvas.width - 1, Math.floor(padX * canvas.width)));
+          const sy = Math.max(0, Math.min(canvas.height - 1, Math.floor(cropY * canvas.height)));
+          const sw = Math.max(1, Math.min(canvas.width - sx, Math.floor((1 - padX * 2) * canvas.width)));
+          const sh = Math.max(1, Math.min(canvas.height - sy, Math.floor(cropH * canvas.height)));
           const off = document.createElement('canvas');
           const scale = Math.min(1, 960 / sw);
           off.width = Math.max(1, Math.round(sw * scale));
           off.height = Math.max(1, Math.round(sh * scale));
           const ctx = off.getContext('2d');
+          if (!ctx) continue;
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, off.width, off.height);
           ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, off.width, off.height);

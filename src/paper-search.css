@@ -625,14 +625,17 @@
   }
 }
 
-.sort-pill[aria-pressed="true"] {
+.sort-pill[aria-pressed="true"],
+.sort-pill[aria-selected="true"] {
   color: var(--accent);
   background: var(--wash);
   border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
   font-weight: calc(560 + var(--type-emphasis));
 }
 
-.sort-pill.is-ai[aria-pressed="true"] {
+.sort-pill.is-ai[aria-pressed="true"],
+.sort-pill.is-ai[aria-selected="true"],
+.sort-pill.is-ai[data-panel-open="true"] {
   color: var(--paper);
   background: var(--accent);
   border-color: var(--accent);

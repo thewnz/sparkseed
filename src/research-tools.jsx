@@ -64,7 +64,7 @@ export function ResearchTools({ onUse }) {
           operation === 'test' ? 'mcp' : mode);
         if (operation === 'test') setNotice('连接可用 · ' + value.tool);
         else {
-          setResult({ ...value, query: query.trim(), source: value.source || source.label + ' · MCP' });
+          setResult({ ...value, query: query.trim(), source: value.source || (source?.label || '外部源') + ' · MCP' });
           if (value.notice) setNotice(value.notice);
         }
       }

@@ -112,7 +112,7 @@ export function DeskQuiz({ paperId, onGo }) {
 
   return <section className="desk-quiz" aria-label="自测复习" onKeyDown={event => {
     if (!card || busy) return;
-    if ((event.key === ' ' || event.key === 'Enter') && !revealed && event.target.tagName !== 'BUTTON') {
+    if ((event.key === ' ' || event.key === 'Enter') && !revealed && !event.target.closest?.('button')) {
       event.preventDefault();
       setRevealed(true);
     } else if (revealed && ['1', '2', '3', '4'].includes(event.key)) {

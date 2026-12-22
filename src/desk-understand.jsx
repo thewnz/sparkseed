@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
-const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const criticalGroups = [
   ['批判四问', [['who', '谁在提出该主张？'], ['why', '动机与出发点是什么？'], ['evidence', '核心实验依据是什么？'], ['holds', '推导与证据站得住吗？']]],
   ['综合五问', [['consensus', '领域共识是什么？'], ['debate', '核心争议点在哪里？'], ['method', '偏理论、定性还是定量？'], ['ignored', '哪些边界情境被忽略？'], ['mine', '对我的课题有何启发？']]],
@@ -25,12 +25,17 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   paperIdRef.current = paper.id;
   const [confirmTermId, setConfirmTermId] = useState('');
   const confirmTermTimer = useRef(null);
+  const savedNoteTimer = useRef(null);
+  const plainSeqRef = useRef(0);
   const [error, setError] = useState('');
   const { saved, result, progress, onTranslate, onStop, onAttach, currentText } = translation;
   const picked = result?.page === page ? result : null;
   const pageTranslation = saved?.page === page ? saved.text : '';
 
-  useEffect(() => () => clearTimeout(confirmTermTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(confirmTermTimer.current);
+    clearTimeout(savedNoteTimer.current);
+  }, []);
 
   function flushCritical() {
     clearTimeout(criticalSaver.current);
@@ -72,6 +77,8 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
 
   useEffect(() => {
     let live = true;
+    plainSeqRef.current += 1;
+    setPlainBusy(false);
     setPlain(null);
     setError('');
     void api.getPlain(paper.id, page).then(value => { if (live) setPlain(value); }, () => {});
@@ -87,11 +94,19 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
 
   async function generatePlain(refresh = false) {
     if (plainBusy) return;
+    const reqPaperId = paper.id;
+    const reqPage = page;
+    const seq = ++plainSeqRef.current;
     setPlainBusy(true);
     setError('');
-    try { setPlain(await api.generatePlain(paper.id, page, refresh)); }
-    catch (err) { setError(errorText(err)); }
-    finally { setPlainBusy(false); }
+    try {
+      const value = await api.generatePlain(reqPaperId, reqPage, refresh);
+      if (plainSeqRef.current === seq) setPlain(value);
+    } catch (err) {
+      if (plainSeqRef.current === seq) setError(errorText(err));
+    } finally {
+      if (plainSeqRef.current === seq) setPlainBusy(false);
+    }
   }
 
   async function removeTerm(id) {
@@ -102,14 +117,17 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
       confirmTermTimer.current = setTimeout(() => setConfirmTermId(curr => curr === id ? '' : curr), 3200);
       return;
     }
+    const reqPaperId = paper.id;
     setConfirmTermId('');
     setBusy(id);
     setError('');
     try {
       await api.removeGlossary(id);
-      setGlossary(previous => previous.filter(item => item.id !== id));
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+      if (paperIdRef.current === reqPaperId) {
+        setGlossary(previous => previous.filter(item => item.id !== id));
+      }
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   async function savePlainToNote() {
@@ -127,7 +145,10 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
       await api.savePaperNote(targetPaperId, { text: nextText, html: (existing?.html || '') + htmlBlock });
       if (paperIdRef.current === targetPaperId) {
         setSavedNote(true);
-        setTimeout(() => setSavedNote(false), 1600);
+        clearTimeout(savedNoteTimer.current);
+        savedNoteTimer.current = setTimeout(() => {
+          if (paperIdRef.current === targetPaperId) setSavedNote(false);
+        }, 1600);
       }
     } catch (err) { if (paperIdRef.current === targetPaperId) setError(errorText(err)); }
   }
