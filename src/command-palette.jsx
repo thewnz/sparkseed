@@ -80,6 +80,13 @@ export function CommandPalette({
         run: () => onVoiceCapture(),
       },
       {
+        id: 'nav:agent', scope: 'actions', group: '切换工作区', icon: 'agent',
+        title: '打开 Agent 工作台', subtitle: '对话模式与本地工作模式（MCP / 技能 / 电脑操控）',
+        previewTitle: 'Agent 工作台',
+        previewBody: '在纯对话与具备 MCP 工具、技能及可选桌面操控的工作模式之间无缝切换。',
+        run: () => onNavigate('agent'),
+      },
+      {
         id: 'nav:library', scope: 'actions', group: '切换工作区', icon: 'constellation',
         title: '打开灵感库', subtitle: `卡片画廊、清单与关联星图 · 共 ${ideas.length} 条`,
         previewTitle: '灵感库',

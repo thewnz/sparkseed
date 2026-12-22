@@ -109,6 +109,7 @@ contextBridge.exposeInMainWorld('recorder', {
   searchPaper: (id, query) => ipcRenderer.invoke('papers:search', id, query),
   retryPaper: id => ipcRenderer.invoke('papers:retry', id),
   openPaper: id => ipcRenderer.invoke('papers:open', id),
+  removePaper: id => ipcRenderer.invoke('papers:remove', id),
   onPapersChanged: callback => listen('papers:changed', callback),
   rateIdea: (id, field, rating) => ipcRenderer.invoke('ideas:rate', id, field, rating),
   pinIdea: (id, pinned) => ipcRenderer.invoke('ideas:pin', id, pinned),

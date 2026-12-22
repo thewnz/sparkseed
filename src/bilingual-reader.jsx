@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { alignLegacyTranslationToBlocks, extractReferenceMap } from './pdf-layout.mjs';
+import { safeSet } from './safe-storage.mjs';
 
 const swatches = [
   { color: '#e6b93d', label: '明黄高亮' },
@@ -317,11 +318,11 @@ export function BilingualReader({
                   <button type="button" className="quiet" title={translationLayout === 'side' ? '切换为上下分栏' : '切换为左右分栏'} onClick={() => {
                     const value = translationLayout === 'side' ? 'stacked' : 'side';
                     setTranslationLayout(value);
-                    localStorage.setItem('sparkseed:paper-translation-layout', value);
+                    safeSet('sparkseed:paper-translation-layout', value);
                   }}>{translationLayout === 'side' ? '上下' : '左右'}</button>
                   <button type="button" className="quiet" title="交换原文与译文栏位" onClick={() => {
                     setTranslationFirst(!translationFirst);
-                    localStorage.setItem('sparkseed:paper-translation-first', String(!translationFirst));
+                    safeSet('sparkseed:paper-translation-first', String(!translationFirst));
                   }}>换序</button>
                 </>
               )}

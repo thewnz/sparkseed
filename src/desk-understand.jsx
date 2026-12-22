@@ -21,19 +21,32 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   const latestCritical = useRef(critical);
   latestCritical.current = critical;
   const criticalDirty = useRef(false);
+  const paperIdRef = useRef(paper.id);
+  paperIdRef.current = paper.id;
+  const [confirmTermId, setConfirmTermId] = useState('');
+  const confirmTermTimer = useRef(null);
   const [error, setError] = useState('');
   const { saved, result, progress, onTranslate, onStop, onAttach, currentText } = translation;
   const picked = result?.page === page ? result : null;
   const pageTranslation = saved?.page === page ? saved.text : '';
 
+  useEffect(() => () => clearTimeout(confirmTermTimer.current), []);
+
   function flushCritical() {
     clearTimeout(criticalSaver.current);
     if (!criticalDirty.current) return;
+    const targetPaperId = paper.id;
+    const payload = latestCritical.current;
     criticalDirty.current = false;
     void api.saveInsight({
-      paperId: paper.id, page: 1, kind: 'critical',
-      text: JSON.stringify(latestCritical.current), citations: [], supported: true,
-    }).catch(err => { criticalDirty.current = true; setError(errorText(err)); });
+      paperId: targetPaperId, page: 1, kind: 'critical',
+      text: JSON.stringify(payload), citations: [], supported: true,
+    }).catch(err => {
+      if (paperIdRef.current === targetPaperId) {
+        criticalDirty.current = true;
+        setError(errorText(err));
+      }
+    });
   }
 
   useEffect(() => { if (focusGlossary) setTab('glossary'); }, [focusGlossary]);
@@ -83,6 +96,13 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
 
   async function removeTerm(id) {
     if (busy) return;
+    if (confirmTermId !== id) {
+      setConfirmTermId(id);
+      clearTimeout(confirmTermTimer.current);
+      confirmTermTimer.current = setTimeout(() => setConfirmTermId(curr => curr === id ? '' : curr), 3200);
+      return;
+    }
+    setConfirmTermId('');
     setBusy(id);
     setError('');
     try {
@@ -94,18 +114,22 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
 
   async function savePlainToNote() {
     if (!plain?.text) return;
+    const targetPaperId = paper.id;
+    const targetPage = page;
+    const snippet = plain.text.trim();
     try {
-      const existing = await api.getPaperNote(paper.id);
+      const existing = await api.getPaperNote(targetPaperId);
       const rawText = (existing?.text || '').trim();
-      const snippet = plain.text.trim();
-      const block = `### 第 ${page} 页白话导读\n${snippet}`;
+      const block = `### 第 ${targetPage} 页白话导读\n${snippet}`;
       const nextText = rawText ? `${rawText}\n\n${block}` : block;
       const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const htmlBlock = `<p><strong>第 ${page} 页白话导读</strong></p><p>${esc(snippet).replace(/\n/g, '<br/>')}</p>`;
-      await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + htmlBlock });
-      setSavedNote(true);
-      setTimeout(() => setSavedNote(false), 1600);
-    } catch (err) { setError(errorText(err)); }
+      const htmlBlock = `<p><strong>第 ${targetPage} 页白话导读</strong></p><p>${esc(snippet).replace(/\n/g, '<br/>')}</p>`;
+      await api.savePaperNote(targetPaperId, { text: nextText, html: (existing?.html || '') + htmlBlock });
+      if (paperIdRef.current === targetPaperId) {
+        setSavedNote(true);
+        setTimeout(() => setSavedNote(false), 1600);
+      }
+    } catch (err) { if (paperIdRef.current === targetPaperId) setError(errorText(err)); }
   }
 
   const filteredGlossary = useMemo(() => {
@@ -200,8 +224,10 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
         {filteredGlossary.map(item => <article key={item.id}>
           <header>
             <strong>{item.term}</strong>
-            <button type="button" className="quiet icon-only-btn" disabled={busy === item.id}
-              onClick={() => void removeTerm(item.id)} title="删除术语"><Icon name="trash" /></button>
+            <button type="button" className={confirmTermId === item.id ? 'quiet error' : 'quiet icon-only-btn'} disabled={busy === item.id}
+              onClick={() => void removeTerm(item.id)} title={confirmTermId === item.id ? '再次点击确认删除术语' : '删除术语'}>
+              {confirmTermId === item.id ? '删?' : <Icon name="trash" />}
+            </button>
           </header>
           <p>{item.definition}</p>
           {item.quote && <button type="button" className="quiet desk-term-source" onClick={() => onGo(item.page)}>

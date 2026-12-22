@@ -26,6 +26,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
     setScope(initialScope);
     setDraft(null);
     setFound(null);
+    setRemoving('');
     setError('');
     setNotice('');
   }, [initialScope, setDraft]);
@@ -52,7 +53,7 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
       {!onScopeChange && <div className="library-views segmented-pills" role="group" aria-label="技能用途">
         {[['research','科研讨论'], ['studio','图文生成']].map(([id,label]) => <button key={id} type="button" className="quiet"
           disabled={Boolean(draft) || Boolean(busy)} aria-pressed={scope === id}
-          onClick={() => { setScope(id); setFound(null); setError(''); setNotice(''); }}>{label}</button>)}
+          onClick={() => { setScope(id); setFound(null); setRemoving(''); setError(''); setNotice(''); }}>{label}</button>)}
       </div>}
     </div>
     {!draft && <div className="inline-actions">
@@ -109,7 +110,10 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
         placeholder="写下适用条件、工作步骤和检查项。" {...field('text')} /></label>
       {overLimit && <p className="error">原文有 {draft.text.length.toLocaleString()} 字符，精简到 {limit.toLocaleString()} 字符以内即可保存。</p>}
       <label className="choice"><input type="checkbox" checked={draft.enabled === true} disabled={Boolean(busy)}
-        onChange={event => setDraft({ ...draft, enabled: event.target.checked })} />保存后启用</label>
+        onChange={event => {
+          const enabled = event.target.checked;
+          setDraft(previous => previous ? { ...previous, enabled } : previous);
+        }} />保存后启用</label>
       <div className="actions"><button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => setDraft(null)}>取消编辑</button>
         <button className="primary" disabled={Boolean(busy) || overLimit}>{busy === 'save' ? '正在保存…' : '保存技能'}</button></div>
     </form> : <div className="skill-list">

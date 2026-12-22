@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { createStudioDrafts } from './studio-drafts.mjs';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import { Icon } from './icons.jsx';
 import { ideaDates, ideaTitle } from './idea-text.mjs';
 import { FigureEditor, FigureReview, figureExample } from './scientific-figure.jsx';
@@ -515,7 +516,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       if (!active) return;
       setShelf(result);
       setSettings(config);
-      const saved = localStorage.getItem(storedProject);
+      const saved = safeGet(storedProject);
       activeProject.current = result.projects.find(item => item.id === saved)?.id || result.projects.find(item => !item.archived)?.id || '';
       setActiveId(activeProject.current);
     }, failure => { if (active) { setFailedRead('initial'); setError(errorText(failure)); } });
@@ -590,7 +591,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     setFigureFormat('svg');
     setError('');
     setNotice('');
-    if (id) localStorage.setItem(storedProject, id);
+    if (id) safeSet(storedProject, id);
   }
 
   async function run(action, operation) {
@@ -890,7 +891,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 onToggleVisionRefine={setVisionRefine}
                 artifact={selectedArtifact}
                 onConfigure={() => setDialog(imageProvider ? 'image-settings' : 'settings')}
-                onCancel={() => void api.cancelStudio()}
+                onCancel={() => void api.cancelStudio().catch(() => {})}
               />
             )}
             {!expanded && !current.archived && figureProject && !illustration &&
@@ -953,12 +954,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     else edit(changes);
                   }}
                   locked={generationLocked} model={settings?.figureAgent} openSettings={() => setDialog('settings')}
-                  cancel={() => void api.cancelStudio()} act={assembleFlow} onPreview={setWorkflowPreview} />
+                  cancel={() => void api.cancelStudio().catch(() => {})} act={assembleFlow} onPreview={setWorkflowPreview} />
                 : conceptVisible ? <FigureConcept draft={current.draft.concept || ''} change={concept => edit({ concept })}
                   layout={current.draft.conceptLayout} setLayout={conceptLayout => edit({ conceptLayout })}
                   engine={conceptEngine} enabled={canGenerate} providerLabel={generatorLabel}
                   openSettings={() => setDialog(conceptEngine === 'gpt' ? 'image-settings' : 'settings')} active={generatingHere}
-                  locked={generationLocked} cancel={() => void api.cancelStudio()}
+                  locked={generationLocked} cancel={() => void api.cancelStudio().catch(() => {})}
                   generate={() => generate(conceptEngine === 'gpt' ? 'concept' : 'concept-vector')}
                   useSteps={((current.draft.flowFigure || (current.draft.figure?.kind === 'diagram' ? current.draft.figure : null))?.data || '').trim()
                     ? () => edit({ concept: (current.draft.flowFigure || current.draft.figure).data.slice(0, 3000) })
@@ -975,7 +976,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   generate={engine => generate(undefined, false, engine)}
                   onLivePreview={pictureType === 'data' ? setLiveDataPreview : undefined}
                   model={settings?.figureAgent} openSettings={() => setDialog('settings')} busy={generatingHere}
-                  cancel={() => void api.cancelStudio()} disabled={generationLocked}
+                  cancel={() => void api.cancelStudio().catch(() => {})} disabled={generationLocked}
                   review={settings?.canReviewFigure && briefComplete ? () => api.reviewStudioFigure({ ...current.draft, figure: material }) : null} />}
               </section>}
 
@@ -1019,7 +1020,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   <button className="primary icon-label" disabled={generationLocked || !canGenerate || (!prompt.trim() && !hasIdea)}>
                     <Icon name="stars" />{generatingHere ? '正在生成…' : copy.action}
                   </button>
-                  {(generating === activeId || busy === 'generate') && <button type="button" className="quiet" onClick={() => void api.cancelStudio()}>停止</button>}
+                  {(generating === activeId || busy === 'generate') && <button type="button" className="quiet" onClick={() => void api.cancelStudio().catch(() => {})}>停止</button>}
                 </div>
               </div>
             </form>}

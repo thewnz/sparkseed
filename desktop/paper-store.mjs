@@ -631,6 +631,30 @@ export function createPaperStore(db) {
         ORDER BY page LIMIT 40
       `).all(query, id, query);
     },
+    remove(id) {
+      if (typeof id !== 'string' || !id) throw new Error('论文不存在。');
+      const existing = db.prepare('SELECT id, filename, status FROM papers WHERE id = ?').get(id);
+      if (!existing) throw new Error('论文不存在。');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const table of [
+          'paper_pages', 'paper_translations', 'paper_block_translations',
+          'paper_category_links', 'paper_annotations', 'paper_notes',
+          'paper_triage', 'glossary_terms', 'paper_insights',
+          'review_cards', 'citation_edges', 'citation_meta',
+        ]) {
+          db.prepare(`DELETE FROM ${table} WHERE paper_id = ?`).run(id);
+        }
+        db.prepare(`DELETE FROM paper_comparisons WHERE paper_ids = ? OR paper_ids LIKE ? OR paper_ids LIKE ? OR paper_ids LIKE ?`)
+          .run(id, id + '|%', '%|' + id, '%|' + id + '|%');
+        db.prepare('DELETE FROM papers WHERE id = ?').run(id);
+        db.exec('COMMIT');
+        return existing;
+      } catch (error) {
+        if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
+        throw error;
+      }
+    },
     finish(id, status, error = null) {
       db.prepare('UPDATE papers SET status = ?, error = ? WHERE id = ?').run(status, error, id);
     },

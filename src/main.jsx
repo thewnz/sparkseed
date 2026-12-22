@@ -1,6 +1,7 @@
 import { Question } from './question.jsx';
 import { Component, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useDictation } from './use-dictation.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons.jsx';
 import '@fontsource-variable/geist';
@@ -829,7 +830,7 @@ function IdeaConversation({
             <span className="pulse-dot" aria-hidden="true" />
             <span>{labels[idea.status]}…</span>
           </span>
-          <button className="quiet" onClick={() => void api.cancel(idea.id)}>停止</button>
+          <button className="quiet" onClick={() => void api.cancel(idea.id).catch(() => {})}>停止</button>
         </div>}
         {!pending && !waitingForAnswer && (idea.status === 'failed' || idea.error) && <div className="status-line error-retry-bar">
           <span>{idea.error || '上次请求未完成'}</span>
@@ -878,7 +879,7 @@ function IdeaConversation({
           </div>
         </header>
         <div className="research-dock-scroll">
-          <ResearchPanel docked idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
+          <ResearchPanel key={idea.id} docked idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
             targetJob={targetJob} useRevision={revision => {
               setReplyDraft(previous => [previous, '根据论文查证，想进一步修改 Idea。\n' + revision].filter(Boolean).join('\n\n')
                 .slice(0, waitingForAnswer ? 1500 : 8000));
@@ -903,7 +904,7 @@ function ResearchWorkspace({ appearance }) {
   const [active, setActive] = useState('');
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('inbox');
-  const [sessionRailOpen, setSessionRailOpen] = useState(() => localStorage.getItem('sparkseed:session-rail') !== 'false');
+  const [sessionRailOpen, setSessionRailOpen] = useState(() => safeGet('sparkseed:session-rail') !== 'false');
   const [notebookMode, setNotebookMode] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
@@ -911,7 +912,7 @@ function ResearchWorkspace({ appearance }) {
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
 
   useEffect(() => {
-    localStorage.setItem('sparkseed:session-rail', String(sessionRailOpen));
+    safeSet('sparkseed:session-rail', String(sessionRailOpen));
   }, [sessionRailOpen]);
 
   const isDialogueMode = ['inbox', 'new'].includes(mode);

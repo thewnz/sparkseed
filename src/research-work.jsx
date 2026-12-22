@@ -338,7 +338,13 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
 
       {selectable && <form className="work-followup" onSubmit={event => {
         event.preventDefault();
-        void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'deep', focus, job.id)));
+        const question = focus.trim();
+        if (!question) return;
+        void run(async () => {
+          setStartedJob(await api.startResearchWork(idea.id, 'deep', question, job.id));
+          setFocus('');
+          setFocusJob('');
+        });
       }}>
         {report.questions.length > 0 && <h4>选择深入查证的具体问题</h4>}
         {report.questions.map(question => <button type="button" className="quiet followup-option" key={question} disabled={busy}

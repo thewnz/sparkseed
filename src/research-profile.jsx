@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { researchLimits } from '../desktop/research-limits.mjs';
 import { memoryKindLabels } from '../desktop/memory-summary.mjs';
 import { Icon } from './icons.jsx';
+import { safeSessionGet, safeSessionSet } from './safe-storage.mjs';
 
 const api = window.recorder;
 const modules = {
@@ -392,7 +393,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   }
 
   function requestEdit(text = document.text) {
-    if (sessionStorage.getItem('sparkseed:research-edit-ack') === 'true') {
+    if (safeSessionGet('sparkseed:research-edit-ack') === 'true') {
       edit(text);
     } else {
       setPendingSection({ section, text });
@@ -499,7 +500,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
       </footer>
     </form>}
     {pendingSection && <EditWarning module={modules[pendingSection.section]} cancel={() => setPendingSection('')} proceed={() => {
-      sessionStorage.setItem('sparkseed:research-edit-ack', 'true');
+      safeSessionSet('sparkseed:research-edit-ack', 'true');
       const nextText = pendingSection.text;
       setPendingSection('');
       edit(nextText);

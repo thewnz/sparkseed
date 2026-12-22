@@ -337,6 +337,9 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
         event.preventDefault();
         toggleListCollapsed();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void pending.flush();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'e') {
         event.preventDefault();
         const order = ['edit', 'split', 'preview'];
@@ -518,7 +521,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   async function handleWikiLinkClick(targetTitle) {
     const existing = notesByTitle.get(targetTitle.trim().toLowerCase());
     if (existing) {
-      await pending.flush();
+      try { await pending.flush(); } catch { /* allow navigation even if pending save errored */ }
       openNote(existing.id);
       return;
     }
@@ -649,7 +652,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   function jumpToHeading(heading) {
     if (viewMode !== 'edit') {
-      previewRef.current?.querySelector(`#${heading.id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+      const target = heading?.id ? previewRef.current?.querySelector(`#${CSS.escape(heading.id)}`) : null;
+      target?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     }
     if (viewMode !== 'preview' && editorRef.current) {
       const lines = markdown.split(/\r?\n/);

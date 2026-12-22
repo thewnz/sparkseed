@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import './evidence.css';
 
@@ -63,6 +63,8 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const ideaIdRef = useRef(ideaId);
+  ideaIdRef.current = ideaId;
 
 
   const formOpen = composing || Boolean(editing) || (!loading && !rows.length);
@@ -98,15 +100,18 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   }, [ideaId, visible]);
 
   async function change(input, done) {
+    const reqIdeaId = ideaId;
     setBusy(true);
     setError('');
     try {
-      await api.changeEvidence(ideaId, input);
+      await api.changeEvidence(reqIdeaId, input);
+      if (ideaIdRef.current !== reqIdeaId) return;
       done?.();
-      const updated = await api.listEvidence(ideaId);
+      const updated = await api.listEvidence(reqIdeaId);
+      if (ideaIdRef.current !== reqIdeaId) return;
       setRows(Array.isArray(updated) ? updated : Array.isArray(updated?.claims) ? updated.claims : []);
-    } catch (failure) { setError(errorText(failure)); }
-    finally { setBusy(false); }
+    } catch (failure) { if (ideaIdRef.current === reqIdeaId) setError(errorText(failure)); }
+    finally { if (ideaIdRef.current === reqIdeaId) setBusy(false); }
   }
 
   const stats = useMemo(() => {
@@ -249,8 +254,8 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
             <button type="button" className="quiet icon-label evidence-bind-trigger" onClick={event => onBind(claim, event.currentTarget)}>
               <Icon name="plus" />添加论文证据
             </button>
-            <button type="button" className="quiet" disabled={busy} onClick={() => { setEditing(claim.id); setText(claim.text); }}>编辑结论</button>
-            <button type="button" className="quiet evidence-remove-trigger" disabled={busy} onClick={() => setRemove(claim.id)}>删除</button>
+            <button type="button" className="quiet" disabled={busy} onClick={() => { setRemove(''); setEditing(claim.id); setText(claim.text); }}>编辑结论</button>
+            <button type="button" className="quiet evidence-remove-trigger" disabled={busy} onClick={() => { setEditing(''); setRemove(claim.id); }}>删除</button>
           </div>
 
           {remove === claim.id && <div className="evidence-delete-confirm">

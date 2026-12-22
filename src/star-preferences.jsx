@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 
 const storageKey = 'sparkseed.star.preferences';
 const qualities = { performance: '流畅', balanced: '精细', cinematic: '电影' };
@@ -8,7 +9,7 @@ const defaults = { quality: 'cinematic', brightness: 1, motion: true, links: tru
 
 export function loadStarPreferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const saved = JSON.parse(safeGet(storageKey) || 'null');
     return {
       quality: Object.hasOwn(qualities, saved?.quality) ? saved.quality : defaults.quality,
       brightness: Number.isFinite(saved?.brightness) ? Math.max(.3, Math.min(1.5, saved.brightness)) : 1,
@@ -19,7 +20,7 @@ export function loadStarPreferences() {
 }
 
 export function saveStarPreferences(value) {
-  localStorage.setItem(storageKey, JSON.stringify(value));
+  safeSet(storageKey, JSON.stringify(value));
 }
 
 export function StarPreferences({ value, onChange, close, info, reducedMotion }) {

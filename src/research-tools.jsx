@@ -82,9 +82,9 @@ export function ResearchTools({ onUse }) {
         disabled={Boolean(busy)} aria-pressed={item.id === selected} onClick={() => {
           setSelected(item.id); setMode('public'); setEditing(false); setResult(null); setError(''); setNotice('');
         }}>
-        <span className="connection-icon"><Icon name={sources[item.id].icon} /></span>
+        <span className="connection-icon"><Icon name={sources[item.id]?.icon || 'search'} /></span>
         <strong>{item.label}</strong>
-        <span>{sources[item.id].description}</span>
+        <span>{sources[item.id]?.description || '自定义学术检索源'}</span>
         <span>免登录搜索{item.configured && ' · 已配置 MCP'}</span>
       </button>)}
     </div>
@@ -121,7 +121,7 @@ export function ResearchTools({ onUse }) {
             {busy === 'search' ? '检索中…' : '检索'}</button>
         </form>
         <button type="button" className="quiet" disabled={Boolean(busy) || !query.trim()}
-          onClick={() => void run('browser')}>{sources[selected].browser}</button>
+          onClick={() => void run('browser')}>{sources[selected]?.browser || '在浏览器搜索'}</button>
       </>}
     </div>}
     {notice && <p role="status" className="success">{notice}</p>}

@@ -488,6 +488,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [confirmMcpId, setConfirmMcpId] = useState('');
   const confirmTimerRef = useRef(null);
   const confirmMcpTimerRef = useRef(null);
+  const modeSeqRef = useRef(0);
 
   function toggleLeftOpen(nextVal) {
     setLeftOpen(prev => {
@@ -546,7 +547,9 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   );
 
   async function refreshSessions(targetMode = wbMode, pickId) {
+    const seq = ++modeSeqRef.current;
     const list = await api.listAgentSessions(targetMode);
+    if (seq !== modeSeqRef.current) return;
     setSessions(list || []);
     const desired = pickId !== undefined
       ? pickId
@@ -554,6 +557,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     setActiveSessionId(desired);
     if (desired) {
       const full = await api.getAgentSession(desired);
+      if (seq !== modeSeqRef.current) return;
       setActiveSession(full);
       setPlanTasks(extractLatestPlan(full));
     } else {

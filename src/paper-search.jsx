@@ -310,7 +310,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     return () => { live = false; offBrowser?.(); };
   }, []);
 
-  useEffect(() => () => { if (request.current) void api.cancelPaperSearch?.(request.current); }, []);
+  useEffect(() => () => { if (request.current) void api.cancelPaperSearch?.(request.current)?.catch(() => {}); }, []);
 
   function toggleSource(id) {
     const next = selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id];
@@ -631,7 +631,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   }
 
   function cancel() {
-    if (request.current) void api.cancelPaperSearch?.(request.current);
+    if (request.current) void api.cancelPaperSearch?.(request.current)?.catch(() => {});
     request.current = '';
     setBusy(false);
     setStage('');
@@ -920,7 +920,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <Icon name="import" />{capturing ? '采集中…' : '一键采集题录'}
           </button>
           {browserState.open && (
-            <button type="button" className="quiet" onClick={() => void api.closeAcademicBrowser?.()}>关闭</button>
+            <button type="button" className="quiet" onClick={() => void api.closeAcademicBrowser?.()?.catch(() => {})}>关闭</button>
           )}
         </form>
         {browserState.title && <p className="browser-current-title muted">当前页面：{browserState.title}</p>}

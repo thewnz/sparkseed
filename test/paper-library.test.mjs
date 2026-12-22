@@ -82,3 +82,31 @@ test('分类建议只保留已知名称、去重并限制三条', () => {
   assert.match(classifyInstructions(['机器学习']), /机器学习/);
   assert.match(classifyInstructions([]), /暂无/);
 });
+
+test('删除论文会级联清理关联数据与包含该论文的对比缓存，且不影响其他论文', () => {
+  const store = openStore(':memory:');
+  try {
+    store.papers.createLinked({ id: 'p1', title: 'Paper One' });
+    store.papers.createLinked({ id: 'p2', title: 'Paper Two' });
+    store.papers.createLinked({ id: 'p3', title: 'Paper Three' });
+    const cats = store.papers.categories.save({ name: 'NLP' });
+    store.papers.categories.assign('p1', cats[0].id, true);
+    store.papers.categories.assign('p2', cats[0].id, true);
+    store.papers.annotations.save({ paperId: 'p1', kind: 'highlight', page: 1, quote: 'hello' });
+    store.papers.notes.save('p1', { html: '<p>note</p>', text: 'note' });
+    store.papers.glossary.save({ paperId: 'p1', term: 'RAG', definition: 'Retrieval Augmented Generation' });
+    store.papers.comparison.save('p1|p2', ['p1', 'p2'], [{ metric: 'a' }]);
+    store.papers.comparison.save('p2|p3', ['p2', 'p3'], [{ metric: 'b' }]);
+
+    const removed = store.papers.remove('p1');
+    assert.equal(removed.id, 'p1');
+    assert.equal(store.papers.get('p1'), undefined);
+    assert.equal(store.papers.annotations.list('p1').length, 0);
+    assert.equal(store.papers.notes.get('p1').text, '');
+    assert.equal(store.papers.glossary.list('p1').length, 0);
+    assert.equal(store.papers.comparison.get('p1|p2'), null);
+    assert.ok(store.papers.comparison.get('p2|p3'));
+    assert.deepEqual(store.papers.categories.forPaper('p2'), [cats[0].id]);
+    assert.throws(() => store.papers.remove('missing'), /论文不存在/);
+  } finally { store.close(); }
+});

@@ -240,6 +240,21 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     });
   }
 
+  async function removePaper(id) {
+    setError('');
+    try {
+      await api.removePaper(id);
+      setPapers(previous => previous.filter(row => row.id !== id));
+      setCompareIds(previous => previous.filter(item => item !== id));
+      setSelectedId(previous => previous === id ? '' : previous);
+      setReading(previous => previous?.id === id ? null : previous);
+      setNotice('已从本地文献库移除该论文（若关联了已绑定证据，引文快照仍保留）。');
+    } catch (err) {
+      setError(errorText(err));
+      throw err;
+    }
+  }
+
   async function assign(paperId, categoryId, value) {
     try {
       await api.assignPaperCategory(paperId, categoryId, value);
@@ -588,6 +603,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
             onToggleCompare={() => toggleCompare(paper.id)} onClose={toggleDetailPanel}
             onRead={openReading} onRate={rate} onFavorite={favorite} onReadStatus={readStatus}
             onAssign={assign} onApplySuggestions={applySuggestions} onJournal={journal}
+            onRemove={removePaper}
             onReload={async () => setPapers(await api.listPapers())} />}
         </div>}
 

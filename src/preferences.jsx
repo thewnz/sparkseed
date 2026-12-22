@@ -520,7 +520,7 @@ function AgentSettings({ data, reload }) {
       <div className="connection-grid">
         {data.entries.filter(isLocal).map(item => <ConnectionCard key={item.id} entry={item}
           primary={data.provider === item.id} local pending={pending[item.id]}
-          onTest={() => void test(item.id)} onStop={() => void api.stopConnectionTest(item.id)}
+          onTest={() => void test(item.id)} onStop={() => void api.stopConnectionTest(item.id).catch(() => {})}
           onDefault={() => void choose(item.id)} onEdit={() => setEditing(item.id)}
           onModel={() => setModelEditing(item.id)} />)}
       </div>
@@ -571,7 +571,7 @@ function AgentSettings({ data, reload }) {
             <span className="api-configured-status" data-status={item.test?.status}>{statusText(item)}</span>
             <span className="api-configured-actions">
               {pending[item.id] || item.test?.status === 'running'
-                ? <button className="quiet" onClick={() => void api.stopConnectionTest(item.id)}>停止</button>
+                ? <button className="quiet" onClick={() => void api.stopConnectionTest(item.id).catch(() => {})}>停止</button>
                 : <button className="quiet" onClick={() => void test(item.id)}>测试</button>}
               {data.provider !== item.id && <button className="quiet" disabled={switching} onClick={() => void choose(item.id)}>设为默认</button>}
               <button className="quiet" onClick={() => setModelEditing(item.id)}>模型</button>
@@ -587,7 +587,7 @@ function AgentSettings({ data, reload }) {
                   }
                   setConfirmRemoveId('');
                   setError('');
-                  try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); await reload(); }
+                  try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); if (modelEditing === item.id) setModelEditing(''); await reload(); }
                   catch (err) { setError(errorText(err)); }
                 }}>{confirmRemoveId === item.id ? '确认删除?' : '删除'}</button>}
             </span>
@@ -622,7 +622,7 @@ function ReleaseSettings({ data }) {
     finally { setChecking(false); }
   }}>
     <h3>版本检查与更新源</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.1.0-beta'}</p>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.5.0'}</p>
     <label>更新清单地址 (updates.json)
       <input type="url" maxLength={2048} required disabled={checking} value={source}
         placeholder="https://…/updates.json" onChange={event => { setSource(event.target.value); setResult(null); setError(''); }} />
@@ -671,7 +671,7 @@ function GeneralSettings({ data, reload }) {
       </label>
       {!data.shortcut && <p className="error" role="alert">当前快捷键被其他软件占用，请切换另一组组合键。</p>}
       <p className="muted">{data.voiceShortcut ? `全局语音快记热键：${data.voiceShortcut}（说完自动落库保存）。` : '也可从系统托盘菜单随时唤起语音快记。'}</p>
-      <p className="muted">应用内快捷键：<kbd>Ctrl+K</kbd> 全域指令面板 · <kbd>Ctrl+N</kbd> 新建思辨 · <kbd>Ctrl+/</kbd> 折叠会话栏。</p>
+      <p className="muted">应用内快捷键：<kbd>Ctrl+K</kbd> 全域指令面板 · <kbd>Ctrl+N</kbd> 新建思辨 · <kbd>Ctrl+/</kbd> 折叠会话栏 · <kbd>Ctrl+B</kbd> 折叠导航。</p>
     </section>
 
     <section className="preference-group">

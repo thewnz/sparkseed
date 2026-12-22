@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray } from 'electron';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
@@ -137,6 +137,7 @@ function appSignal(timeoutMs, extraSignal) {
 
 let mcpHub = null;
 const activeAgentRuns = new Map();
+const activeAgentRunProviders = new Map();
 const activeAgentSessionRuns = new Map();
 const pendingApprovals = new Map();
 
@@ -2619,6 +2620,22 @@ function installHandlers() {
     if (!paper) throw new Error('这份 PDF 已不可用。');
     if (await shell.openPath(paperPath(paperDirectory, paper.id))) throw new Error('无法打开 PDF，请检查本机 PDF 阅读器。');
   });
+  handle('papers:remove', workspace, async id => {
+    const safeId = clean(id, 80);
+    if (!safeId) throw new Error('论文不存在。');
+    for (const [reqId, entry] of translations.entries()) {
+      if (entry.paperId === safeId) {
+        entry.controller.abort();
+        translations.delete(reqId);
+      }
+    }
+    const removed = store.papers.remove(safeId);
+    if (removed && removed.status !== 'linked') {
+      await rm(paperPath(paperDirectory, safeId), { force: true }).catch(() => {});
+    }
+    sendToMain('papers:changed');
+    return true;
+  });
   handle('ideas:rate', workspace, (id, field, rating) => {
     store.rateIdea(clean(id, 80), field, rating);
     publish();
@@ -3266,12 +3283,17 @@ function installHandlers() {
   handle('settings:custom-api-remove', workspace, rawId => {
     const id = clean(rawId, 80);
     if (!isCustomApiId(id) || !customApiEntry(id)) throw new Error('找不到该自定义服务。');
-    if (connectionTests.has(id) || active?.provider === id || researchUsesProvider(id)) {
+    const agentRunning = [...activeAgentRunProviders.values()].includes(id);
+    if (connectionTests.has(id) || active?.provider === id || researchUsesProvider(id) || agentRunning) {
       throw new Error('该服务正在执行任务或测试，请先停止后再删除。');
     }
     store.set('customApiProviders', customApiList().filter(item => item.id !== id));
     store.set(id, undefined);
     connectionResults.delete(id);
+    const studioOptions = store.setting('studio:options');
+    if (studioOptions && typeof studioOptions === 'object' && studioOptions.provider === id) {
+      store.set('studio:options', { ...studioOptions, provider: '' });
+    }
     if (store.setting('provider') === id) {
       store.set('provider', '');
       publish();
@@ -3437,6 +3459,7 @@ function installHandlers() {
     const runId = clean(input?.runId, 80) || randomUUID();
     const controller = new AbortController();
     activeAgentRuns.set(runId, controller);
+    activeAgentRunProviders.set(runId, provider);
     let sessionRunSet = activeAgentSessionRuns.get(session.id);
     if (!sessionRunSet) {
       sessionRunSet = new Set();
@@ -3552,6 +3575,7 @@ function installHandlers() {
       return { runId, session: store.agentWorkbench.getSession(session.id), stopped: controller.signal.aborted, error: text };
     } finally {
       activeAgentRuns.delete(runId);
+      activeAgentRunProviders.delete(runId);
       const runSet = activeAgentSessionRuns.get(session.id);
       if (runSet) {
         runSet.delete(runId);
@@ -3652,6 +3676,7 @@ else {
     automationController?.abort();
     for (const controller of activeAgentRuns.values()) controller.abort();
     activeAgentRuns.clear();
+    activeAgentRunProviders.clear();
     for (const pending of pendingApprovals.values()) pending.resolve(false);
     pendingApprovals.clear();
     void mcpHub?.closeAll();

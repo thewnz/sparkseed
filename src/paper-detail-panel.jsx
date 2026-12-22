@@ -41,6 +41,7 @@ export function PaperDetailPanel({
   inCompare = false,
   onToggleCompare,
   onJournal,
+  onRemove,
   onReload,
 }) {
   const [inspectorTab, setInspectorTab] = useState('overview'); // 'overview' | 'taxonomy' | 'network'
@@ -57,7 +58,13 @@ export function PaperDetailPanel({
   const [networkError, setNetworkError] = useState('');
   const [networkNotice, setNetworkNotice] = useState('');
   const [networkExpanded, setNetworkExpanded] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const confirmRemoveTimer = useRef(null);
   const networkReq = useRef(0);
+  const paperIdRef = useRef(paper.id);
+  paperIdRef.current = paper.id;
+
+  useEffect(() => () => clearTimeout(confirmRemoveTimer.current), []);
 
   const assigned = new Set(paper.categoryIds || []);
   const rows = flatten(categories);
@@ -75,60 +82,68 @@ export function PaperDetailPanel({
     setNetworkError('');
     setNetworkNotice('');
     setNetworkExpanded(false);
+    setConfirmRemove(false);
+    clearTimeout(confirmRemoveTimer.current);
     try { setJournal(paper.journal_rating ? JSON.parse(paper.journal_rating) : null); }
     catch { setJournal(null); }
   }, [paper.id, paper.journal_rating]);
 
   async function classify() {
     if (busy) return;
+    const reqPaperId = paper.id;
     setBusy('classify');
     setError('');
     try {
-      const value = await api.classifyPaper(paper.id);
+      const value = await api.classifyPaper(reqPaperId);
+      if (paperIdRef.current !== reqPaperId) return;
       setSuggestions(value.categories || []);
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   async function applySuggestions() {
     if (busy) return;
+    const reqPaperId = paper.id;
     setBusy('apply');
     setError('');
     try {
-      await onApplySuggestions(paper.id, suggestions);
-      setSuggestions([]);
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+      await onApplySuggestions(reqPaperId, suggestions);
+      if (paperIdRef.current === reqPaperId) setSuggestions([]);
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   async function queryJournal(refresh) {
     if (busy) return;
+    const reqPaperId = paper.id;
     setBusy('journal');
     setError('');
     try {
-      const value = await onJournal(paper.id, refresh);
-      if (value) setJournal(value);
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+      const value = await onJournal(reqPaperId, refresh);
+      if (paperIdRef.current === reqPaperId && value) setJournal(value);
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   async function retryDownload() {
     if (busy || !isTrustedOaPdf(paper.pdf_url)) return;
+    const reqPaperId = paper.id;
     setBusy('retry');
     setError('');
     try {
       const value = await api.importSearchResult({
         retry: true,
-        paperId: paper.id,
+        paperId: reqPaperId,
         result: {
           title: paper.title, doi: paper.doi, arxiv: paper.arxiv_id, year: paper.year, venue: paper.venue,
           abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url, openAccess: true,
         },
       });
+      if (paperIdRef.current !== reqPaperId) return;
       if (value.downloaded) onReload?.();
       else setError(value.reason || '暂时无法下载 PDF。');
-    } catch (err) { setError(errorText(err)); }
-    finally { setBusy(''); }
+    } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }
 
   async function openNetwork(refresh = false, paperId = paper.id, direction = networkTab) {
@@ -153,6 +168,7 @@ export function PaperDetailPanel({
 
   async function importCandidate(row) {
     if (networkBusy) return;
+    const reqPaperId = paper.id;
     setNetworkBusy(row.key);
     setNetworkError('');
     setNetworkNotice('');
@@ -168,6 +184,7 @@ export function PaperDetailPanel({
           authors: row.author ? row.author.split(',').map(name => name.trim()).filter(Boolean) : [],
         },
       });
+      if (paperIdRef.current !== reqPaperId) { void onReload?.(); return; }
       setNetwork(previous => previous ? {
         ...previous,
         [networkTab]: previous[networkTab].map(item => item.key === row.key
@@ -175,8 +192,8 @@ export function PaperDetailPanel({
       } : previous);
       setNetworkNotice(value.downloaded ? '已收录并下载 PDF。' : value.reason || '已收录题录信息。');
       void onReload?.();
-    } catch (err) { setNetworkError(errorText(err)); }
-    finally { setNetworkBusy(''); }
+    } catch (err) { if (paperIdRef.current === reqPaperId) setNetworkError(errorText(err)); }
+    finally { if (paperIdRef.current === reqPaperId) setNetworkBusy(''); }
   }
 
   const networkRows = network ? (network[networkTab] || []) : [];
@@ -246,6 +263,25 @@ export function PaperDetailPanel({
           title: paper.title, page: 1, excerpt: paper.abstract || paper.title,
         })}>
           <Icon name="excerpt" />带入讨论
+        </button>}
+        {onRemove && <button className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'} type="button"
+          disabled={busy === 'remove'}
+          title={confirmRemove ? '再次点击确认永久移出本地库（含批注与译文）' : '从文献库删除这篇论文'}
+          onClick={async () => {
+            if (!confirmRemove) {
+              setConfirmRemove(true);
+              clearTimeout(confirmRemoveTimer.current);
+              confirmRemoveTimer.current = setTimeout(() => setConfirmRemove(false), 3200);
+              return;
+            }
+            setConfirmRemove(false);
+            clearTimeout(confirmRemoveTimer.current);
+            setBusy('remove');
+            setError('');
+            try { await onRemove(paper.id); }
+            catch (err) { if (paperIdRef.current === paper.id) { setError(errorText(err)); setBusy(''); } }
+          }}>
+          <Icon name="trash" />{busy === 'remove' ? '删除中…' : confirmRemove ? '确认删除?' : '删除'}
         </button>}
       </div>
       {(paper.source_url || (isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked')) && <div className="paper-detail-links">
