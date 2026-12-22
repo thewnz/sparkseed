@@ -51,6 +51,7 @@ export function openStore(path) {
   const noteStore = createNoteStore(db);
   const paperStore = createPaperStore(db);
   const evidence = createEvidenceStore(db);
+  const automation = createAutomationStore(db);
   const legacyNotebook = db.prepare("SELECT value FROM settings WHERE key = 'notebook'").get();
   if (legacyNotebook) {
     try {
@@ -118,7 +119,7 @@ export function openStore(path) {
     work: createWorkStore(db),
     studio: createStudioProjects(db, set),
     notes: noteStore,
-    automation: createAutomationStore(db),
+    automation,
     agentWorkbench: createAgentWorkbenchStore(db),
     get,
     list: () => db.prepare(selectIdeas + ' ORDER BY ideas.pinned_at DESC, ideas.created DESC, ideas.rowid DESC').all().map(decode),
@@ -181,6 +182,7 @@ export function openStore(path) {
         db.prepare('DELETE FROM idea_relations WHERE first_id = ? OR second_id = ?').run(id, id);
         db.prepare("UPDATE memory_entries SET idea_id = '', reason = reason || ' · 来源 Idea 已删除' WHERE idea_id = ?").run(id);
         evidence.removeIdea(id);
+        automation.removeSubject('idea', id);
         db.prepare('DELETE FROM ideas WHERE id = ?').run(id);
       });
     },
@@ -190,6 +192,10 @@ export function openStore(path) {
         if (endpointChanged) {
           db.prepare("UPDATE ideas SET status = 'failed', error = ? WHERE status = 'queued' AND provider = ?")
             .run('API 地址已更换，确认新地址后可重试。', provider);
+          const pausedJobs = db.prepare("SELECT id FROM research_work WHERE provider = ? AND status = 'queued'").all(provider);
+          for (const job of pausedJobs) {
+            db.prepare("DELETE FROM work_effect WHERE kind = 'launch' AND key = ?").run(job.id);
+          }
           this.work.pauseProvider(provider);
         }
       });

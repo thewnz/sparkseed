@@ -115,6 +115,26 @@ export function createPaperStore(db) {
     doi, arxiv_id, year, venue, abstract, source_url, pdf_url,
     favorite, rating, read_status, journal_rating, journal_rating_at, citation_count FROM papers`;
   const linkQuery = db.prepare('SELECT paper_id, category_id FROM paper_category_links');
+  function runTx(fn) {
+    const nested = db.isTransaction;
+    const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+    db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+    try {
+      const value = fn();
+      db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
+      return value;
+    } catch (error) {
+      try {
+        if (nested) {
+          db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+          db.exec(`RELEASE SAVEPOINT ${sp}`);
+        } else if (db.isTransaction) {
+          db.exec('ROLLBACK');
+        }
+      } catch {}
+      throw error;
+    }
+  }
   function withCategories(rows) {
     const links = linkQuery.all();
     const byPaper = new Map();
@@ -260,12 +280,10 @@ export function createPaperStore(db) {
           }
         }
         const marks = ids.map(() => '?').join(',');
-        db.exec('BEGIN IMMEDIATE');
-        try {
+        runTx(() => {
           db.prepare(`DELETE FROM paper_category_links WHERE category_id IN (${marks})`).run(...ids);
           db.prepare(`DELETE FROM paper_categories WHERE id IN (${marks})`).run(...ids);
-          db.exec('COMMIT');
-        } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
+        });
         return this.list();
       },
       assign(paperId, categoryId, assigned) {
@@ -393,11 +411,14 @@ export function createPaperStore(db) {
         const page = Number(input.page) >= 1 ? Math.round(Number(input.page)) : 1;
         const quote = cleanText(input.quote, 600).trim();
         const now = new Date().toISOString();
+        if (input.id && !db.prepare("SELECT id FROM glossary_terms WHERE id = ? AND (paper_id = ? OR paper_id = '')").get(input.id, paperId)) {
+          throw new Error('术语不存在。');
+        }
         const existing = db.prepare('SELECT id FROM glossary_terms WHERE paper_id = ? AND lower(term) = lower(?)').get(paperId, term);
         const id = input.id || existing?.id || randomUUID();
         db.prepare(`INSERT INTO glossary_terms (id, paper_id, term, definition, page, quote, created, updated)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET definition=excluded.definition, page=excluded.page,
+          ON CONFLICT(id) DO UPDATE SET term=excluded.term, definition=excluded.definition, page=excluded.page,
             quote=excluded.quote, updated=excluded.updated`)
           .run(id, paperId, term, definition, page, quote, now, now);
         return db.prepare('SELECT * FROM glossary_terms WHERE id = ?').get(id);
@@ -450,6 +471,9 @@ export function createPaperStore(db) {
         const question = cleanText(input.question, 500).trim();
         const answer = cleanText(input.answer, 1200).trim();
         if (!question || !answer) throw new Error('自测题与答案不能为空。');
+        if (input.id && !db.prepare('SELECT id FROM review_cards WHERE id = ? AND paper_id = ?').get(input.id, paperId)) {
+          throw new Error('自测卡片不存在。');
+        }
         const id = input.id || randomUUID();
         const now = new Date().toISOString();
         db.prepare(`INSERT INTO review_cards (id, paper_id, question, answer, source_page, source_quote,
@@ -526,8 +550,7 @@ export function createPaperStore(db) {
           }
         };
         const errors = (Array.isArray(graph.errors) ? graph.errors : []).join('\n').slice(0, 2000);
-        db.exec('BEGIN IMMEDIATE');
-        try {
+        runTx(() => {
           db.prepare('DELETE FROM citation_edges WHERE paper_id = ?').run(paperId);
           write((graph.references || []).map(row => ({ ...row, direction: 'references' })));
           write((graph.citations || []).map(row => ({ ...row, direction: 'citations' })));
@@ -540,8 +563,7 @@ export function createPaperStore(db) {
               citation_error=excluded.citation_error`)
             .run(paperId, now, now, cleanText(graph.referenceSource, 60), cleanText(graph.citationSource, 60),
               errors, errors);
-          db.exec('COMMIT');
-        } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
+        });
         return this.get(paperId);
       },
       coCited() {
@@ -642,8 +664,7 @@ export function createPaperStore(db) {
       if (typeof id !== 'string' || !id) throw new Error('论文不存在。');
       const existing = db.prepare('SELECT id, filename, status FROM papers WHERE id = ?').get(id);
       if (!existing) throw new Error('论文不存在。');
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      return runTx(() => {
         for (const table of [
           'paper_pages', 'paper_translations', 'paper_block_translations',
           'paper_category_links', 'paper_annotations', 'paper_notes',
@@ -655,12 +676,8 @@ export function createPaperStore(db) {
         db.prepare(`DELETE FROM paper_comparisons WHERE paper_ids = ? OR paper_ids LIKE ? OR paper_ids LIKE ? OR paper_ids LIKE ?`)
           .run(id, id + '|%', '%|' + id, '%|' + id + '|%');
         db.prepare('DELETE FROM papers WHERE id = ?').run(id);
-        db.exec('COMMIT');
         return existing;
-      } catch (error) {
-        if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
-        throw error;
-      }
+      });
     },
     finish(id, status, error = null) {
       db.prepare('UPDATE papers SET status = ?, error = ? WHERE id = ?').run(status, error, id);

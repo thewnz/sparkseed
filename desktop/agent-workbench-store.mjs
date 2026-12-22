@@ -132,7 +132,7 @@ export function createAgentWorkbenchStore(db) {
       const now = new Date().toISOString();
       const existing = input?.id ? db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(input.id) : null;
       const id = existing?.id || randomUUID();
-      const urlChanged = Boolean(existing && input.transport === 'http' && existing.url !== (input.url || ''));
+      const urlChanged = Boolean(existing && (existing.transport !== input.transport || (input.transport === 'http' && existing.url !== (input.url || ''))));
       const secret = input?.clearToken
         ? ''
         : (sealedSecret !== undefined ? sealedSecret : (urlChanged ? '' : (existing?.secret || '')));

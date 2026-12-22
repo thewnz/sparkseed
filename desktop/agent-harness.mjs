@@ -14,13 +14,16 @@ export const DEFAULT_MAX_PARALLEL = 4;
  * models and local CLI agents (Codex, Claude Code, Kimi Code, Antigravity).
  */
 export function stripThinkingBlocks(raw) {
-  return String(raw ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  return String(raw ?? '')
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')
+    .replace(/^[\s\S]*<\/think(?:ing)?>/i, '')
+    .trim();
 }
 
 export function compactHistory(history = [], maxChars = 7200) {
   if (!Array.isArray(history) || !history.length) return '';
-  const lines = history.slice(-14).map(item =>
-    `${item.role === 'user' ? '用户' : '助手'}: ${String(item.content || '').slice(0, 1000)}`
+  const lines = history.slice(-14).filter(Boolean).map(item =>
+    `${item?.role === 'user' ? '用户' : '助手'}: ${String(item?.content || '').slice(0, 1000)}`
   );
   let total = lines.reduce((sum, l) => sum + l.length, 0);
   let dropped = 0;
@@ -38,19 +41,24 @@ export function parseHarnessResponse(raw) {
   const parsed = parseJsonObject(text);
   if (parsed) {
     if (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length > 0) {
-      return {
-        thought: typeof parsed.thought === 'string' ? parsed.thought.trim() : '',
-        message: typeof parsed.message === 'string' ? parsed.message.trim() : '',
-        toolCalls: parsed.tool_calls
-          .filter(item => item && typeof item.name === 'string' && item.name.trim())
-          .map((item, idx) => ({
-            id: typeof item.id === 'string' && item.id ? item.id : `call_${Date.now()}_${idx}`,
-            name: item.name.trim(),
-            args: item.args && typeof item.args === 'object' && !Array.isArray(item.args)
-              ? item.args
-              : (item.arguments && typeof item.arguments === 'object' && !Array.isArray(item.arguments) ? item.arguments : {}),
-          })),
-      };
+      const toolCalls = parsed.tool_calls
+        .filter(item => item && typeof item.name === 'string' && item.name.trim())
+        .map((item, idx) => ({
+          id: typeof item.id === 'string' && item.id ? item.id : `call_${Date.now()}_${idx}`,
+          name: item.name.trim(),
+          args: item.args && typeof item.args === 'object' && !Array.isArray(item.args)
+            ? item.args
+            : (item.arguments && typeof item.arguments === 'object' && !Array.isArray(item.arguments) ? item.arguments : {}),
+        }));
+      if (toolCalls.length > 0) {
+        return {
+          thought: typeof parsed.thought === 'string' ? parsed.thought.trim() : '',
+          message: typeof parsed.message === 'string' ? parsed.message.trim() : '',
+          toolCalls,
+        };
+      }
+      const fallback = (typeof parsed.final === 'string' ? parsed.final : typeof parsed.message === 'string' ? parsed.message : text).trim();
+      return { thought: typeof parsed.thought === 'string' ? parsed.thought.trim() : '', final: fallback, toolCalls: [] };
     }
     if (typeof parsed.final === 'string') {
       return {

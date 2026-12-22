@@ -72,6 +72,26 @@ export function createWorkStore(db) {
   db.exec("UPDATE memory_entries SET last_seen = created WHERE last_seen IS NULL");
   const unpack = row => row && { ...row, input: safeJson(row.input, {}), progress: safeJson(row.progress, {}),
     mandate: safeJson(row.mandate, null), policyNotice: safeJson(row.policy_notice, null) };
+  function runTx(fn) {
+    const nested = db.isTransaction;
+    const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+    db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+    try {
+      const value = fn();
+      db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
+      return value;
+    } catch (error) {
+      try {
+        if (nested) {
+          db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+          db.exec(`RELEASE SAVEPOINT ${sp}`);
+        } else if (db.isTransaction) {
+          db.exec('ROLLBACK');
+        }
+      } catch {}
+      throw error;
+    }
+  }
   const get = id => unpack(db.prepare("SELECT * FROM research_work WHERE id = ? AND status <> 'deleted'").get(id));
   return {
     get,
@@ -151,11 +171,10 @@ export function createWorkStore(db) {
     remove(id) {
       const job = get(id);
       if (!job) return undefined;
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      return runTx(() => {
         const latest = job.kind === 'synthesis' && job.status === 'ready' && db.prepare(`SELECT id FROM research_work
           WHERE idea_id = ? AND kind = 'synthesis' AND status = 'ready' ORDER BY rowid DESC LIMIT 1`).get(job.idea_id);
-        db.prepare(`UPDATE research_work SET status = 'deleted', input = '{}', progress = '{}', error = NULL, requested_at = NULL
+        db.prepare(`UPDATE research_work SET status = 'deleted', input = '{}', progress = '{}', error = NULL, requested_at = NULL, mandate = NULL, policy_notice = NULL
           WHERE id = ?`).run(job.id);
         this.effects.complete('launch', job.id);
         this.effects.complete('deliver', job.id);
@@ -165,9 +184,8 @@ export function createWorkStore(db) {
           if (Array.isArray(observations)) this.learn(previous, observations);
           else db.prepare('DELETE FROM learned_research WHERE idea_id = ?').run(job.idea_id);
         }
-        db.exec('COMMIT');
         return job;
-      } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
+      });
     },
     retry(id, provider) {
       db.prepare(`UPDATE research_work SET provider = ?, status = 'queued', error = NULL, requested_at = ?
@@ -188,15 +206,16 @@ export function createWorkStore(db) {
         .run(job.idea_id, JSON.stringify(observations), new Date().toISOString());
     },
     setMemoryStatus(id, status) {
-      db.prepare('UPDATE memory_entries SET status = ? WHERE id = ?').run(status, id);
+      if (!['active', 'withdrawn'].includes(status)) throw new Error('未知的记忆状态。');
+      const changed = db.prepare('UPDATE memory_entries SET status = ? WHERE id = ?').run(status, id).changes;
+      if (!changed) throw new Error('这条记忆已不存在。');
     },
     editMemory(id, text) {
       const previous = db.prepare('SELECT * FROM memory_entries WHERE id = ?').get(id);
       if (!previous) throw new Error('这条记忆已不存在。');
       if (!text?.trim() || text.length > 1000) throw new Error('记忆内容须为 1–1000 字符。');
       if (previous.text === text.trim()) return;
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      runTx(() => {
         db.prepare("UPDATE memory_entries SET status = 'withdrawn' WHERE id = ?").run(id);
         const now = new Date().toISOString();
         db.prepare(`INSERT INTO memory_entries
@@ -204,8 +223,7 @@ export function createWorkStore(db) {
           VALUES (?, ?, ?, ?, 'active', ?, ?, ?, 1, ?, ?, '[]')`)
           .run(randomUUID(), text.trim(), '用户编辑记忆；旧条目已撤回', previous.idea_id, now,
             previous.kind || 'fact', Math.max(1, previous.strength || 1), now, previous.pinned ? 1 : 0);
-        db.exec('COMMIT');
-      } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
+      });
     },
     addMemory(job, proposal) {
       const text = typeof proposal.text === 'string' ? proposal.text.trim() : '';
@@ -221,12 +239,15 @@ export function createWorkStore(db) {
         this.reinforceMemory(similar.id, 0.15);
         return similar.id;
       }
-      const id = job.id || randomUUID();
+      let id = job.id || randomUUID();
       const now = new Date().toISOString();
-      db.prepare(`INSERT OR IGNORE INTO memory_entries
+      const insert = db.prepare(`INSERT OR IGNORE INTO memory_entries
         (id, text, reason, idea_id, status, created, kind, strength, hits, last_seen, pinned, merged_from)
-        VALUES (?, ?, ?, ?, 'active', ?, ?, 1, 1, ?, 0, '[]')`)
-        .run(id, text, proposal.reason || '', job.idea_id || '', now, proposal.kind || 'fact', now);
+        VALUES (?, ?, ?, ?, 'active', ?, ?, 1, 1, ?, 0, '[]')`);
+      if (!insert.run(id, text, proposal.reason || '', job.idea_id || '', now, proposal.kind || 'fact', now).changes) {
+        id = randomUUID();
+        insert.run(id, text, proposal.reason || '', job.idea_id || '', now, proposal.kind || 'fact', now);
+      }
       return id;
     },
     reinforceMemory(id, amount = 0.2) {
@@ -258,8 +279,7 @@ export function createWorkStore(db) {
     consolidateMemory(groups, reason = 'Agent 整理：合并重复记忆') {
       const now = new Date().toISOString();
       const used = new Set();
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      runTx(() => {
         for (const group of Array.isArray(groups) ? groups : []) {
           const ids = [...new Set(Array.isArray(group?.ids) ? group.ids.filter(id => typeof id === 'string') : [])];
           const text = typeof group?.text === 'string' ? group.text.trim().slice(0, 1000) : '';
@@ -280,8 +300,7 @@ export function createWorkStore(db) {
             .run(randomUUID(), text, reason, rows[0].idea_id || '', now, group.kind || rows[0].kind || 'fact',
               strength, hits, now, pinned, JSON.stringify(mergedFrom));
         }
-        db.exec('COMMIT');
-      } catch (error) { if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {} throw error; }
+      });
       return this.memories();
     },
     addManualMemory(text) {
@@ -329,16 +348,11 @@ export function createWorkStore(db) {
         .run(first, second, kind, reason, status);
     },
     resolveMemory(job, decision, saveMemory) {
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      runTx(() => {
         saveMemory();
         job.progress.result.memory.decision = decision;
         this.update(job.id, job.status, job.progress, job.error);
-        db.exec('COMMIT');
-      } catch (error) {
-        if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
-        throw error;
-      }
+      });
     },
     pauseProvider(provider) {
       db.prepare("UPDATE research_work SET status = 'paused', error = ? WHERE provider = ? AND status = 'queued'")

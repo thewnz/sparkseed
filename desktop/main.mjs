@@ -2468,7 +2468,7 @@ function installHandlers() {
     if (!paper?.arxiv) throw new Error('当前来源没有可收录的开放 PDF。');
     const data = await fetchArxivPdf(paper.arxiv, appSignal(25000));
     if (quitting) return null;
-    const result = await importPaperBytes(store.papers, paperDirectory, paper.arxiv.replace('/', '-') + '.pdf', data);
+    const result = await importPaperBytes(store.papers, paperDirectory, paper.arxiv.replace(/[^\w.-]+/g, '-') + '.pdf', data);
     if (!quitting) {
       sendToMain('papers:changed');
       paperQueue.run();
@@ -3378,12 +3378,14 @@ function installHandlers() {
     setDefaultAgent: provider => applyDefaultAgent(provider),
     updateAutomation: patch => applyAutomationPatch(patch),
     toggleSkill: (id, enabled) => {
-      const target = listSkills(store).find(s => s.id === id || s.name === id);
+      const all = listSkills(store);
+      const target = all.find(s => s.id === id) || all.find(s => s.name === id);
       if (!target) throw new Error('找不到技能：' + id);
       return saveSkill(store, { ...target, enabled: Boolean(enabled) });
     },
     toggleMcpServer: (id, enabled) => {
-      const target = store.agentWorkbench.listMcpServers().find(s => s.id === id || s.name === id);
+      const all = store.agentWorkbench.listMcpServers();
+      const target = all.find(s => s.id === id) || all.find(s => s.name === id);
       if (!target) throw new Error('找不到 MCP 服务：' + id);
       const updated = store.agentWorkbench.setMcpEnabled(target.id, Boolean(enabled));
       if (!enabled) void mcpHub?.disconnect(target.id);

@@ -485,6 +485,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [confirmMcpId, setConfirmMcpId] = useState('');
   const confirmTimerRef = useRef(null);
   const confirmMcpTimerRef = useRef(null);
+  const deletingSessionRef = useRef(false);
+  const deletingMcpRef = useRef(false);
   const skipRenameBlurRef = useRef(false);
   const modeSeqRef = useRef(0);
 
@@ -760,18 +762,23 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   async function removeSession(id, event) {
     event.stopPropagation();
     if (running && id === activeSessionId) return;
+    if (deletingSessionRef.current) return;
     if (confirmDeleteId !== id) {
       setConfirmDeleteId(id);
       clearTimeout(confirmTimerRef.current);
       confirmTimerRef.current = setTimeout(() => setConfirmDeleteId(curr => curr === id ? '' : curr), 3200);
       return;
     }
+    clearTimeout(confirmTimerRef.current);
     setConfirmDeleteId('');
+    deletingSessionRef.current = true;
     try {
       await api.removeAgentSession(id);
       await refreshSessions(wbMode, id === activeSessionId ? '' : activeSessionId);
     } catch (err) {
       setError(err?.message || String(err));
+    } finally {
+      deletingSessionRef.current = false;
     }
   }
 
@@ -874,13 +881,16 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }
 
   async function handleDeleteMcp(id) {
+    if (deletingMcpRef.current) return;
     if (confirmMcpId !== id) {
       setConfirmMcpId(id);
       clearTimeout(confirmMcpTimerRef.current);
       confirmMcpTimerRef.current = setTimeout(() => setConfirmMcpId(curr => curr === id ? '' : curr), 3200);
       return;
     }
+    clearTimeout(confirmMcpTimerRef.current);
     setConfirmMcpId('');
+    deletingMcpRef.current = true;
     try {
       await api.removeMcpServer(id);
       setMcpServers(prev => prev.filter(item => item.id !== id));
@@ -893,6 +903,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       if (expandedToolsId === id) setExpandedToolsId('');
     } catch (err) {
       setError(err?.message || String(err));
+    } finally {
+      deletingMcpRef.current = false;
     }
   }
 

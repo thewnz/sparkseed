@@ -24,7 +24,7 @@ export function saveSkill(store, input) {
   }
   const item = {
     id: existing?.id || randomUUID(), name, description, text,
-    enabled: input?.enabled === true, origin: existing?.origin || input?.origin || '',
+    enabled: input?.enabled === undefined ? Boolean(existing?.enabled) : input.enabled === true, origin: existing?.origin || input?.origin || '',
     source: existing?.source || githubSkillLocation(input?.source)?.href || '',
     scope,
     category: existing?.category || input?.category || '',

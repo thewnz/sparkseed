@@ -90,7 +90,7 @@ export function createAutomationStore(db) {
     dismiss(id) {
       const job = this.get(id);
       if (!job) throw new Error('自动化任务不存在。');
-      return this.update(id, { status: 'ended', stage: '已忽略', requires_attention: false, result: { dismissed: true } });
+      return this.update(id, { status: 'ended', stage: '已忽略', requires_attention: false, error: null, result: { dismissed: true } });
     },
     removeSubject(subjectType, subjectId) {
       return db.prepare('DELETE FROM automation_jobs WHERE subject_type = ? AND subject_id = ?')

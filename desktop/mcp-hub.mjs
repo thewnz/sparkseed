@@ -173,7 +173,8 @@ export function createMcpHub({ listServers, unsealToken }) {
   }
 
   async function listServerTools(id) {
-    const server = listServers().find(s => s.id === id || s.name === id);
+    const servers = listServers();
+    const server = servers.find(s => s.id === id) || servers.find(s => s.name === id);
     if (!server) throw new Error('未找到 MCP 服务：' + id);
     if (!server.enabled) throw new Error('该 MCP 服务当前已停用。');
     const entry = await connect(server);
@@ -181,7 +182,8 @@ export function createMcpHub({ listServers, unsealToken }) {
   }
 
   async function callServerTool(id, toolName, args = {}) {
-    const server = listServers().find(s => s.id === id || s.name === id);
+    const servers = listServers();
+    const server = servers.find(s => s.id === id) || servers.find(s => s.name === id);
     if (!server) throw new Error('未找到 MCP 服务：' + id);
     if (!server.enabled) throw new Error('该 MCP 服务当前已停用。');
     const entry = await connect(server);
@@ -200,7 +202,8 @@ export function createMcpHub({ listServers, unsealToken }) {
     const text = (result?.content || [])
       .map(part => part.type === 'text' ? part.text : `[${part.type}]`)
       .join('\n');
-    return text || JSON.stringify(result?.structuredContent ?? result ?? '');
+    const body = text || JSON.stringify(result?.structuredContent ?? result ?? '');
+    return result?.isError ? `[工具返回错误] ${body}` : body;
   }
 
   async function closeAll() {

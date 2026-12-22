@@ -90,13 +90,22 @@ export function createStudioProjects(db, setSetting) {
   const now = () => new Date().toISOString();
 
   function transaction(operation) {
-    db.exec('BEGIN IMMEDIATE');
+    const nested = db.isTransaction;
+    const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+    db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
     try {
       const result = operation();
-      db.exec('COMMIT');
+      db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
       return result;
     } catch (error) {
-      if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
+      try {
+        if (nested) {
+          db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+          db.exec(`RELEASE SAVEPOINT ${sp}`);
+        } else if (db.isTransaction) {
+          db.exec('ROLLBACK');
+        }
+      } catch {}
       throw error;
     }
   }

@@ -83,3 +83,56 @@ test('新 revision 的初查会取代旧的 waiting 初查', () => {
     assert.equal(store.work.get(second.id).status, 'queued');
   } finally { store.close(); }
 });
+
+test('Pass 11: 存储层删除级联、事务嵌套、术语重命名与状态校验', async () => {
+  const { saveSkill } = await import('../desktop/skills.mjs');
+  const store = openStore(':memory:');
+  try {
+    const idea = store.create({ body: '级联删除测试', excerpt: '', paper: '', page: '' });
+    const job = store.work.enqueue({ ideaId: idea.id, kind: 'initial', revision: 'rev-1', provider: 'codex', input: {} });
+    store.work.effects.enqueue('launch', job.id, { jobId: job.id });
+    const autoJob = store.automation.enqueue({ kind: 'summary', subjectType: 'idea', subjectId: idea.id, title: 'Auto' });
+    store.automation.update(autoJob.id, { status: 'failed', error: '临时错误' });
+    const dismissed = store.automation.dismiss(autoJob.id);
+    assert.equal(dismissed.error, null);
+
+    // 切换 API 地址暂停排队任务并清理启动副作用
+    store.saveConnection('codex', { base: 'https://new.example.com' }, true);
+    assert.equal(store.work.get(job.id).status, 'paused');
+    assert.equal(store.work.effects.pending('launch'), 0);
+
+    // removeIdea 级联删除 idea 关联的 automation 任务
+    store.removeIdea(idea.id);
+    assert.equal(store.automation.get(autoJob.id), undefined);
+
+    // work.setMemoryStatus 校验状态与存在性
+    assert.throws(() => store.work.setMemoryStatus('missing', 'active'), /不存在/);
+    const memId1 = store.work.addMemory({ id: 'same-job', idea_id: '' }, { text: '第一条独立记忆', reason: 'r1' });
+    const memId2 = store.work.addMemory({ id: 'same-job', idea_id: '' }, { text: '第二条完全不同的记忆内容', reason: 'r2' });
+    assert.notEqual(memId1, memId2);
+    assert.throws(() => store.work.setMemoryStatus(memId1, 'bogus'), /未知/);
+
+    // evidence.change 拒绝不存在的关联 ID
+    const idea2 = store.create({ body: '证据校验', excerpt: '', paper: '', page: '' });
+    const { id: claimId } = store.evidence.change(idea2.id, { action: 'create', text: '结论 A' });
+    assert.throws(() => store.evidence.change(idea2.id, { action: 'unlink', claimId, linkId: 'nope' }), /找不到/);
+    assert.throws(() => store.evidence.change(idea2.id, { action: 'edit', claimId, linkId: 'nope', relation: 'support', note: '' }), /找不到/);
+
+    // glossary.save 支持重命名 term 且拒绝跨论文/不存在 ID
+    store.papers.create({ id: 'pg1', hash: 'hp1', filename: 'a.pdf', title: 'A' });
+    store.papers.create({ id: 'pg2', hash: 'hp2', filename: 'b.pdf', title: 'B' });
+    const term = store.papers.glossary.save({ paperId: 'pg1', term: 'OldTerm', definition: 'def', page: 1 });
+    const renamed = store.papers.glossary.save({ id: term.id, paperId: 'pg1', term: 'NewTerm', definition: 'def2', page: 1 });
+    assert.equal(renamed.term, 'NewTerm');
+    assert.throws(() => store.papers.glossary.save({ id: term.id, paperId: 'pg2', term: 'X', definition: 'd', page: 1 }), /不存在/);
+
+    // review.save 拒绝跨论文覆盖
+    const card = store.papers.review.save({ paperId: 'pg1', question: 'Q1', answer: 'A1' });
+    assert.throws(() => store.papers.review.save({ id: card.id, paperId: 'pg2', question: 'Q2', answer: 'A2' }), /不存在/);
+
+    // saveSkill 编辑未传 enabled 时保留原启用状态
+    const [createdSkill] = saveSkill(store, { name: 'S1', description: 'd', text: 'body', enabled: true });
+    const [updatedSkill] = saveSkill(store, { id: createdSkill.id, name: 'S1', description: 'd2', text: 'body2' });
+    assert.equal(updatedSkill.enabled, true);
+  } finally { store.close(); }
+});

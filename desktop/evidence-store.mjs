@@ -24,6 +24,26 @@ export function createEvidenceStore(db) {
     try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; }
     catch { return []; }
   };
+  function runTx(fn) {
+    const nested = db.isTransaction;
+    const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+    db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+    try {
+      const value = fn();
+      db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
+      return value;
+    } catch (error) {
+      try {
+        if (nested) {
+          db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+          db.exec(`RELEASE SAVEPOINT ${sp}`);
+        } else if (db.isTransaction) {
+          db.exec('ROLLBACK');
+        }
+      } catch {}
+      throw error;
+    }
+  }
   const list = ideaId => db.prepare('SELECT * FROM evidence_claims WHERE idea_id = ? ORDER BY created, rowid').all(ideaId)
     .map(claim => ({ ...claim, links: linksFor.all(claim.id).map(link => {
       const paper = paperFor.get(link.paper_id);
@@ -54,28 +74,25 @@ export function createEvidenceStore(db) {
       }
       if (typeof claimId !== 'string' || !claimFor.get(ideaId, claimId)) throw new Error('找不到此讨论中的结论。');
       if (action === 'delete') {
-        db.exec('BEGIN IMMEDIATE');
-        try {
+        runTx(() => {
           removeLinks.run(claimId);
           db.prepare('DELETE FROM evidence_claims WHERE id = ?').run(claimId);
-          db.exec('COMMIT');
-        } catch (error) {
-          if (db.isTransaction) try { db.exec('ROLLBACK'); } catch {}
-          throw error;
-        }
+        });
       } else if (action === 'rename') {
         const value = clean(input.text, 2000);
         if (!value) throw new Error('请输入结论。');
         db.prepare('UPDATE evidence_claims SET text = ?, updated = ? WHERE id = ?').run(value, now, claimId);
       } else if (action === 'unlink') {
-        db.prepare('DELETE FROM evidence_links WHERE claim_id = ? AND id = ?').run(claimId, clean(linkId, 80));
+        const changed = db.prepare('DELETE FROM evidence_links WHERE claim_id = ? AND id = ?').run(claimId, clean(linkId, 80)).changes;
+        if (!changed) throw new Error('找不到这条证据关联。');
       } else if (action === 'bind' || action === 'edit') {
         const relation = input.relation;
         if (!relations.has(relation)) throw new Error('请选择证据关系。');
         const note = clean(input.note, 2000);
         if (action === 'edit') {
-          db.prepare('UPDATE evidence_links SET relation = ?, note = ?, updated = ? WHERE claim_id = ? AND id = ?')
-            .run(relation, note, now, claimId, clean(linkId, 80));
+          const changed = db.prepare('UPDATE evidence_links SET relation = ?, note = ?, updated = ? WHERE claim_id = ? AND id = ?')
+            .run(relation, note, now, claimId, clean(linkId, 80)).changes;
+          if (!changed) throw new Error('找不到这条证据关联。');
         } else {
           const paper = paperFor.get(clean(input.paperId, 100));
           const { page } = input;

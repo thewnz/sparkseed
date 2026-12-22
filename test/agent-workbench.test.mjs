@@ -365,3 +365,32 @@ test('harness contains preview() errors and strips base64 dataUrl from prompt tr
   assert.equal(result.steps[0].calls[0].status, 'error');
   assert.match(result.steps[0].calls[0].result, /坐标超出/);
 });
+
+test('Pass 11: scrubSecrets catches suffixed keys, stripThinkingBlocks handles <thinking>, and switching MCP transport wipes secret', () => {
+  const masked = scrubSecrets({
+    semanticKey: 's-secret',
+    openalexKey: 'oa-secret',
+    tavilyKey: 'tv-secret',
+    refreshToken: 'rt-secret',
+    keyboard: 'default',
+    hasToken: true,
+  });
+  assert.equal(masked.semanticKey, undefined);
+  assert.equal(masked.openalexKey, undefined);
+  assert.equal(masked.tavilyKey, undefined);
+  assert.equal(masked.refreshToken, undefined);
+  assert.equal(masked.hasKey, true);
+  assert.equal(masked.keyboard, 'default');
+  assert.equal(masked.hasToken, true);
+
+  assert.equal(stripThinkingBlocks('<thinking>chain</thinking>{"final":"ok"}'), '{"final":"ok"}');
+  assert.equal(parseHarnessResponse(JSON.stringify({ tool_calls: [{ name: '' }], message: 'fallback msg' })).final, 'fallback msg');
+
+  const db = new DatabaseSync(':memory:');
+  const wb = createAgentWorkbenchStore(db);
+  const http = wb.saveMcpServer({ name: 'srv', transport: 'http', url: 'https://a.example.com/mcp', enabled: true, clearToken: false }, 'SEALED');
+  assert.equal(http.hasToken, true);
+  const stdio = wb.saveMcpServer({ id: http.id, name: 'srv', transport: 'stdio', command: 'node', args: ['srv.js'], enabled: true, clearToken: false });
+  assert.equal(stdio.hasToken, false);
+  db.close();
+});

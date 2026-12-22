@@ -2,16 +2,26 @@
 // Grants full read visibility (with secrets strictly scrubbed) and
 // user-confirmed write access to every Sparkseed setting & module.
 
-const ALLOWED_APPEARANCE_KEYS = new Set(['mode', 'light', 'dark', 'accent', 'glass', 'typeface', 'fontSize', 'bold', 'openings']);
+const ALLOWED_APPEARANCE_KEYS = new Set(['mode', 'light', 'dark', 'accent', 'glass', 'typeface', 'fontSize', 'bold']);
+const APPEARANCE_ENUMS = {
+  mode: new Set(['system', 'light', 'paper', 'graphite', 'black']),
+  light: new Set(['light', 'paper']),
+  dark: new Set(['graphite', 'black']),
+  accent: new Set(['iris', 'blue', 'jade', 'amber']),
+  typeface: new Set(['studio', 'system', 'serif']),
+};
 const ALLOWED_BOOL_SETTINGS = new Set(['automaticResearch', 'researchNotifications']);
 const ALLOWED_NAV_TARGETS = new Set(['new', 'inbox', 'library', 'papers', 'notes', 'tasks', 'studio', 'agent', 'settings', 'guide']);
+
+const SECRET_KEY_RE = /^(?:key|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|token|secret|password|authorization|cookie|credential|bearer|x-api-key)$|(?:ApiKey|Key|Token|Secret|Password)$/i;
+const NON_SECRET_KEY_RE = /^(?:hasKey|hasToken|keyboard|keybindings?|hotkeys?|publicKey|primaryKey|sortKey|groupKey|shortcutKey|cacheKey|workKey|sourceKey)$/i;
 
 export function scrubSecrets(obj) {
   if (!obj || typeof obj !== 'object') return obj;
   if (Array.isArray(obj)) return obj.map(scrubSecrets);
   const out = {};
   for (const [key, value] of Object.entries(obj)) {
-    if (/^(key|api[_-]?key|access[_-]?token|client[_-]?secret|token|secret|password|authorization|cookie|credential|bearer)$/i.test(key)) {
+    if (!NON_SECRET_KEY_RE.test(key) && SECRET_KEY_RE.test(key)) {
       out.hasKey = Boolean(out.hasKey || value);
       continue;
     }
@@ -99,6 +109,11 @@ export function createAppControlTools(ctx) {
             if (Number.isFinite(num) && num >= 13 && num <= 18) patch.fontSize = num;
             continue;
           }
+          if (k === 'glass' || k === 'bold') {
+            if (typeof v === 'boolean') patch[k] = v;
+            continue;
+          }
+          if (APPEARANCE_ENUMS[k] && !APPEARANCE_ENUMS[k].has(v)) continue;
           patch[k] = v;
         }
         return {
@@ -116,6 +131,11 @@ export function createAppControlTools(ctx) {
             if (Number.isFinite(num) && num >= 13 && num <= 18) patch.fontSize = num;
             continue;
           }
+          if (k === 'glass' || k === 'bold') {
+            if (typeof v === 'boolean') patch[k] = v;
+            continue;
+          }
+          if (APPEARANCE_ENUMS[k] && !APPEARANCE_ENUMS[k].has(v)) continue;
           patch[k] = v;
         }
         if (!Object.keys(patch).length) throw new Error('未提供有效的外观字段。');
@@ -174,6 +194,7 @@ export function createAppControlTools(ctx) {
         if (['off', 'record', 'act'].includes(args?.mode)) patch.mode = args.mode;
         if (typeof args?.autoPlain === 'boolean') patch.autoPlain = args.autoPlain;
         if (typeof args?.autoQuiz === 'boolean') patch.autoQuiz = args.autoQuiz;
+        if (!Object.keys(patch).length) throw new Error('未提供有效的自动化规则字段。');
         const next = await ctx.updateAutomation(patch);
         return { ok: true, mode: next?.mode, autoPlain: next?.autoPlain, autoQuiz: next?.autoQuiz };
       },
@@ -192,7 +213,7 @@ export function createAppControlTools(ctx) {
       },
       async preview(args) {
         const list = await ctx.listSkills();
-        const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        const target = list.find(s => s.id === args?.id) || list.find(s => s.name === args?.id);
         if (!target) throw new Error('找不到技能：' + args?.id);
         return {
           summary: `${args?.enabled ? '启用' : '停用'}技能：${target.name}`,
@@ -202,7 +223,7 @@ export function createAppControlTools(ctx) {
       },
       async execute(args) {
         const list = await ctx.listSkills();
-        const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        const target = list.find(s => s.id === args?.id) || list.find(s => s.name === args?.id);
         if (!target) throw new Error('找不到技能：' + args?.id);
         await ctx.toggleSkill(target.id, Boolean(args?.enabled));
         return { ok: true, id: target.id, enabled: Boolean(args?.enabled) };
@@ -222,7 +243,7 @@ export function createAppControlTools(ctx) {
       },
       async preview(args) {
         const list = await ctx.listMcpServers();
-        const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        const target = list.find(s => s.id === args?.id) || list.find(s => s.name === args?.id);
         if (!target) throw new Error('找不到 MCP 服务：' + args?.id);
         return {
           summary: `${args?.enabled ? '启用' : '停用'} MCP 服务：${target.name}`,
@@ -232,7 +253,7 @@ export function createAppControlTools(ctx) {
       },
       async execute(args) {
         const list = await ctx.listMcpServers();
-        const target = list.find(s => s.id === args?.id || s.name === args?.id);
+        const target = list.find(s => s.id === args?.id) || list.find(s => s.name === args?.id);
         if (!target) throw new Error('找不到 MCP 服务：' + args?.id);
         await ctx.toggleMcpServer(target.id, Boolean(args?.enabled));
         return { ok: true, id: target.id, enabled: Boolean(args?.enabled) };
