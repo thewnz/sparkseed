@@ -431,6 +431,72 @@ export async function searchAll(query, { sources, signal, request = fetch, seman
   return { results: mergeResults(rows), sources: statuses };
 }
 
+const venueMetricsCache = new Map();
+const VENUE_CACHE_TTL = 12 * 60 * 60 * 1000;
+const SKIP_VENUE_RE = /^(arxiv|biorxiv|medrxiv|ssrn|research square|preprints|网页)$/i;
+const BARE_HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+
+export async function fetchOpenAlexVenueMetrics(venues, { request = fetch, signal, openalexKey = '' } = {}) {
+  const unique = [...new Set((Array.isArray(venues) ? venues : [])
+    .map(normalizeText)
+    .filter(v => v.length >= 2 && v.length <= 160 && !SKIP_VENUE_RE.test(v) && !BARE_HOST_RE.test(v)))].slice(0, 18);
+  const out = {};
+  const pending = [];
+
+  for (const venue of unique) {
+    const key = venue.toLowerCase();
+    const cached = venueMetricsCache.get(key);
+    if (cached && Date.now() - cached.at < VENUE_CACHE_TTL) {
+      if (cached.value) out[venue] = cached.value;
+      continue;
+    }
+    pending.push(venue);
+  }
+
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < pending.length) {
+      if (signal?.aborted) break;
+      const venue = pending[cursor++];
+      const key = venue.toLowerCase();
+      try {
+        const url = new URL('https://api.openalex.org/sources');
+        url.search = new URLSearchParams({ search: venue, 'per-page': '1' });
+        if (openalexKey) url.searchParams.set('api_key', openalexKey);
+        const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000);
+        const response = await request(url, requestOptions({ signal: deadline, headers: { Accept: 'application/json' } }));
+        if (!response.ok) {
+          venueMetricsCache.set(key, { at: Date.now() - VENUE_CACHE_TTL + 60_000, value: null });
+          continue;
+        }
+        const data = await response.json();
+        const top = data?.results?.[0];
+        const stats = top?.summary_stats || {};
+        const mean2yr = Number(stats['2yr_mean_citedness']);
+        const hIndex = Number(stats.h_index);
+        if (Number.isFinite(mean2yr) && mean2yr > 0) {
+          const rounded = Math.round(mean2yr * 100) / 100;
+          const value = {
+            impactFactor: rounded,
+            hIndex: Number.isFinite(hIndex) ? Math.round(hIndex) : null,
+            rankLabel: `2yr均引 ${rounded}`,
+            source: 'OpenAlex',
+          };
+          venueMetricsCache.set(key, { at: Date.now(), value });
+          out[venue] = value;
+        } else {
+          venueMetricsCache.set(key, { at: Date.now(), value: null });
+        }
+      } catch {
+        // Ignore single-venue lookup failures gracefully
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(4, pending.length) }, () => worker()));
+  return out;
+}
+
 const privateIPv4 = host => {
   const parts = host.split('.').map(Number);
   if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false;

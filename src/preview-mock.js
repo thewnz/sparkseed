@@ -113,17 +113,36 @@ const searchResults = [
     year: 2024, venue: 'IEEE Transactions on Automatic Control', doi: '10.1000/koopman', arxiv: '2401.00001',
     abstract: 'We review Koopman operator methods and their use in data-driven control, with an emphasis on finite-dimensional approximations and spectral convergence.',
     url: 'https://doi.org/10.1000/koopman', pdfUrl: 'https://arxiv.org/pdf/2401.00001', source: 'arXiv',
-    sources: ['Crossref', 'arXiv'], citationCount: 42, openAccess: true },
+    sources: ['Crossref', 'arXiv'], citationCount: 42, openAccess: true,
+    relevanceScore: 95, matchedTerms: ['Koopman', 'operator', 'control', 'spectral'], citationRate: 14.0,
+    impactFactor: 8.2, rankLabel: 'SCI Q1' },
   { id: 'doi:10.1000/timeseries', title: 'Deep Learning for Time Series Forecasting: A Survey', authors: ['Bryan Lim', 'Stefan Zohren'],
     year: 2021, venue: 'International Journal of Forecasting', doi: '10.1000/timeseries', arxiv: '',
     abstract: 'A survey of deep learning architectures for time series forecasting, including evaluation protocols and common pitfalls.',
     url: 'https://doi.org/10.1000/timeseries', pdfUrl: '', source: 'OpenAlex', sources: ['OpenAlex', 'Crossref'],
-    citationCount: 218, openAccess: false },
+    citationCount: 218, openAccess: false,
+    relevanceScore: 71, matchedTerms: ['time series', 'forecasting', 'survey'], citationRate: 36.33,
+    impactFactor: 7.9, rankLabel: 'SCI Q1' },
+  { id: 'doi:10.1000/edmd-nature', title: 'Data-Driven Discovery of Nonlinear Dynamical Systems via Extended DMD', authors: ['Steven L. Brunton', 'J. Nathan Kutz'],
+    year: 2022, venue: 'Nature Communications', doi: '10.1000/edmd-nature', arxiv: '2203.01924',
+    abstract: 'A comprehensive tutorial and open-source benchmark for Koopman embeddings and sparse identification of dynamical systems with reproducible Python code.',
+    url: 'https://doi.org/10.1000/edmd-nature', pdfUrl: 'https://arxiv.org/pdf/2203.01924', source: 'OpenAlex',
+    sources: ['OpenAlex', 'arXiv', 'Semantic Scholar'], citationCount: 386, openAccess: true,
+    relevanceScore: 88, matchedTerms: ['Koopman', 'dynamical systems', 'open-source'], citationRate: 77.2,
+    impactFactor: 14.7, rankLabel: '中科院 1区' },
+  { id: 'doi:10.1000/mpc-2025', title: 'Lightweight Koopman Model Predictive Control for Edge Robotics', authors: ['Lin Zhou', 'Wei Chen'],
+    year: 2025, venue: 'Automatica', doi: '10.1000/mpc-2025', arxiv: '2502.04412',
+    abstract: 'We design a lightweight real-time Koopman MPC controller deployable on embedded microcontrollers with verifiable stability guarantees.',
+    url: 'https://doi.org/10.1000/mpc-2025', pdfUrl: 'https://arxiv.org/pdf/2502.04412', source: 'Crossref',
+    sources: ['Crossref', 'arXiv'], citationCount: 19, openAccess: true,
+    relevanceScore: 91, matchedTerms: ['Koopman', 'MPC', 'lightweight', 'control'], citationRate: 9.5,
+    impactFactor: 6.4, rankLabel: 'SCI Q1' },
   { id: 'url:https://example.org/blog/koopman', title: 'Understanding Koopman operators without the jargon',
     authors: [], year: null, venue: 'example.org', doi: '', arxiv: '',
     abstract: 'A blog post that builds intuition for Koopman operators with small examples.',
     url: 'https://example.org/blog/koopman', pdfUrl: '', source: '网页', sources: ['网页'],
-    citationCount: null, openAccess: false },
+    citationCount: null, openAccess: false,
+    relevanceScore: 62, matchedTerms: ['Koopman'], citationRate: null },
 ];
 
 window.recorder = {
@@ -171,15 +190,71 @@ window.recorder = {
   getFilePath: file => file?.path || '',
   getPaperSearchConfig: async () => ({ sources: ['crossref', 'arxiv', 'openalex', 'semantic', 'europepmc', 'web'] }),
   savePaperSearchConfig: async () => {},
-  searchPapers: async () => {
+  analyzePaperDomain: async input => {
+    await wait();
+    const q = String(input?.query || '').trim() || 'Koopman operator control';
+    return {
+      domain: q.length > 18 ? q.slice(0, 18) + '…' : q,
+      summary: '聚焦核心理论建模、有限维逼近与数据驱动控制，优先匹配含实证或开源复现的高质量文献。',
+      coreTerms: ['Koopman operator', 'data-driven control', 'spectral convergence', 'EDMD'],
+      subTopics: ['模型预测控制 MPC', '轻量实时部署', '综述与基准', '非线性系统辨识'],
+      expandedQueries: ['Koopman operator data-driven control', 'extended dynamic mode decomposition survey'],
+      excludeTerms: ['stock market', 'quantum biology'],
+      venueHints: ['IEEE TAC', 'Automatica', 'Nature Communications'],
+      aiUsed: true,
+    };
+  },
+  enrichPaperMetrics: async input => {
+    await wait();
+    const known = {
+      'IEEE Transactions on Automatic Control': { impactFactor: 8.2, hIndex: 288, rankLabel: 'SCI Q1', source: 'easyScholar' },
+      'International Journal of Forecasting': { impactFactor: 7.9, hIndex: 132, rankLabel: 'SCI Q1', source: 'easyScholar' },
+      'Nature Communications': { impactFactor: 14.7, hIndex: 492, rankLabel: '中科院 1区', source: 'easyScholar' },
+      'Automatica': { impactFactor: 6.4, hIndex: 245, rankLabel: 'SCI Q1', source: 'OpenAlex' },
+    };
+    const out = {};
+    for (const v of input?.venues || []) {
+      if (known[v]) out[v] = known[v];
+    }
+    return out;
+  },
+  aiRankPapers: async input => {
+    await wait();
+    const criterion = String(input?.criterion || '').toLowerCase();
+    const list = Array.isArray(input?.papers) ? input.papers : searchResults;
+    const isSurvey = /综述|survey|review|入门/.test(criterion);
+    const isRecent = /近年|最新|2024|2025|边缘|轻量/.test(criterion);
+    const isImpact = /顶刊|影响因子|if|高分/.test(criterion);
+    const scored = list.map(p => {
+      let score = Number(p.relevanceScore) || 60;
+      let reason = '核心主题匹配度高';
+      if (isSurvey && /survey|review|tutorial/i.test(`${p.title} ${p.abstract}`)) {
+        score += 24; reason = '包含领域综述与系统基准';
+      } else if (isRecent && (p.year || 0) >= 2024) {
+        score += 25; reason = `${p.year} 年新近发表且贴合主题`;
+      } else if (isImpact && (p.impactFactor || 0) >= 10) {
+        score += 26; reason = `高影响因子（IF ${p.impactFactor}）且开放获取`;
+      } else if (/开源|代码|复现/.test(criterion) && p.openAccess) {
+        score += 22; reason = '开放获取并附可复现实验';
+      }
+      return { id: p.id, score: Math.min(99, Math.round(score)), reason };
+    }).sort((a, b) => b.score - a.score);
+    return {
+      summary: `已依据「${input?.criterion || '综合优先级'}」完成预览重排。`,
+      rankings: scored,
+      aiUsed: true,
+    };
+  },
+  searchPapers: async input => {
     await wait();
     return {
       requestId: 'preview',
       results: searchResults,
+      expandedQueriesUsed: input?.domainPlan?.expandedQueries?.slice(0, 2) || [],
       sources: [
         { id: 'crossref', label: 'Crossref', status: 'ok', count: 3 },
-        { id: 'arxiv', label: 'arXiv', status: 'ok', count: 1 },
-        { id: 'openalex', label: 'OpenAlex', status: 'ok', count: 2 },
+        { id: 'arxiv', label: 'arXiv', status: 'ok', count: 3 },
+        { id: 'openalex', label: 'OpenAlex', status: 'ok', count: 3 },
         { id: 'semantic', label: 'Semantic Scholar', status: 'error', count: 0, message: '预览模式：模拟限流' },
         { id: 'europepmc', label: 'Europe PMC', status: 'empty', count: 0 },
         { id: 'web', label: '网页', status: 'ok', count: 1 },

@@ -24,7 +24,8 @@ import { packagedPaths } from './runtime-paths.mjs';
 import { checkRelease, updateUrl } from './release-check.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
-import { downloadPdf, resultMeta, searchAll, SOURCE_IDS } from './paper-search.mjs';
+import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, SOURCE_IDS } from './paper-search.mjs';
+import { buildAiRankPrompt, buildDomainParsePrompt, computeCitationRate, computeRelevanceScore, extractImpactFactorFromRank, normalizeAiRankings, normalizeDomainPlan, parseDomainQueryHeuristic, rankPapersByCriterionHeuristic } from './paper-domain-search.mjs';
 import { fetchCitationGraph, workKey } from './citation-graph.mjs';
 import { comparisonCacheKey, comparisonInstructions, comparisonPayload, metadataRows, normalizeComparison } from './paper-compare.mjs';
 import { fetchJournalRank } from './journal-rank.mjs';
@@ -1903,21 +1904,129 @@ function installHandlers() {
     if (input?.clearOpenAlexKey) store.set('openalexKey', '');
     else if (clean(input?.openalexKey, 200)) store.set('openalexKey', seal(clean(input.openalexKey, 200)));
   });
+  handle('papers:analyze-domain', workspace, async input => {
+    const query = clean(input?.query, 300);
+    if (!query) throw new Error('请先输入检索主题。');
+    const fallback = parseDomainQueryHeuristic(query);
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) return fallback;
+    try {
+      const output = await requestResearchJson(
+        provider,
+        configFor(provider),
+        buildDomainParsePrompt(query),
+        { query },
+        appSignal(18000),
+        1200,
+      );
+      return normalizeDomainPlan(output, query);
+    } catch {
+      return { ...fallback, notice: 'AI 领域解析暂时不可用，已切换为本地词法解析。' };
+    }
+  });
   handle('papers:search-sources', workspace, async input => {
     const requestId = clean(input?.requestId, 80) || randomUUID();
+    const queryText = clean(input?.query, 300);
     const requested = Array.isArray(input?.sources) ? input.sources.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
+    const domainPlan = input?.domainPlan && typeof input.domainPlan === 'object' ? input.domainPlan : null;
     searchControllers.get(requestId)?.abort();
     const controller = new AbortController();
     searchControllers.set(requestId, controller);
     try {
-      const value = await searchAll(clean(input?.query, 300), {
-        sources: requested, signal: appSignal(0, controller.signal),
-        semanticKey: unseal(store.setting('semanticScholarKey')),
-        openalexKey: unseal(store.setting('openalexKey')),
+      const semanticKey = unseal(store.setting('semanticScholarKey'));
+      const openalexKey = unseal(store.setting('openalexKey'));
+      const combinedSignal = appSignal(0, controller.signal);
+      const primary = await searchAll(queryText, {
+        sources: requested, signal: combinedSignal, semanticKey, openalexKey,
       });
-      return { ...value, requestId };
+
+      let allRows = primary.results;
+      const expanded = Array.isArray(domainPlan?.expandedQueries)
+        ? domainPlan.expandedQueries
+          .map(q => clean(q, 140))
+          .filter(q => q && q.toLowerCase() !== queryText.toLowerCase())
+          .slice(0, 2)
+        : [];
+      const expandSources = requested.filter(id => ['openalex', 'crossref', 'semantic', 'europepmc'].includes(id));
+
+      if (expanded.length && expandSources.length && !combinedSignal.aborted) {
+        const extraRuns = await Promise.all(expanded.map(eq =>
+          searchAll(eq, { sources: expandSources, signal: combinedSignal, semanticKey, openalexKey })
+            .catch(() => ({ results: [], sources: [] })),
+        ));
+        allRows = mergeResults([...allRows, ...extraRuns.flatMap(run => run.results)]);
+      }
+
+      const currentYear = new Date().getFullYear();
+      const decorated = allRows.map(row => {
+        const rel = computeRelevanceScore(row, domainPlan, queryText);
+        return {
+          ...row,
+          relevanceScore: rel.score,
+          matchedTerms: rel.matchedTerms,
+          citationRate: computeCitationRate(row.citationCount, row.year, currentYear),
+        };
+      }).sort((a, b) => (b.relevanceScore - a.relevanceScore) || ((b.citationCount || 0) - (a.citationCount || 0)));
+
+      return { results: decorated, sources: primary.sources, requestId, expandedQueriesUsed: expanded };
     } finally {
       if (searchControllers.get(requestId) === controller) searchControllers.delete(requestId);
+    }
+  });
+  handle('papers:enrich-metrics', workspace, async input => {
+    const venues = Array.isArray(input?.venues) ? input.venues.map(v => clean(v, 160)).filter(Boolean).slice(0, 18) : [];
+    if (!venues.length) return {};
+    const openalexKey = unseal(store.setting('openalexKey'));
+    const easySecret = unseal(store.setting('easyScholarSecret'));
+    const metrics = await fetchOpenAlexVenueMetrics(venues, { signal: appSignal(12000), openalexKey });
+
+    if (easySecret) {
+      const targets = venues.filter(v => !/^(arxiv|biorxiv|medrxiv|网页)$/i.test(v)).slice(0, 8);
+      await Promise.all(targets.map(async venue => {
+        try {
+          const rank = await fetchJournalRank(venue, easySecret, { signal: appSignal(6000) });
+          const parsed = extractImpactFactorFromRank(rank);
+          if (parsed.impactFactor !== null || parsed.rankLabel) {
+            metrics[venue] = {
+              impactFactor: parsed.impactFactor ?? metrics[venue]?.impactFactor ?? null,
+              hIndex: metrics[venue]?.hIndex ?? null,
+              rankLabel: parsed.rankLabel || metrics[venue]?.rankLabel || '',
+              source: parsed.impactFactor !== null ? 'easyScholar' : (metrics[venue]?.source || 'easyScholar'),
+            };
+          }
+        } catch {
+          // Keep OpenAlex fallback silently on individual failure
+        }
+      }));
+    }
+    return metrics;
+  });
+  handle('papers:ai-rank', workspace, async input => {
+    const query = clean(input?.query, 240);
+    const criterion = clean(input?.criterion, 300);
+    const list = Array.isArray(input?.papers) ? input.papers.slice(0, 40) : [];
+    if (!criterion) throw new Error('请输入你希望 AI 遵循的排序依据。');
+    if (!list.length) return { summary: '没有可排序的论文。', rankings: [], aiUsed: false };
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) {
+      return rankPapersByCriterionHeuristic(list, criterion);
+    }
+    try {
+      const output = await requestResearchJson(
+        provider,
+        configFor(provider),
+        buildAiRankPrompt({ query, criterion, papers: list }),
+        { query, criterion, count: list.length },
+        appSignal(25000),
+        2200,
+      );
+      const normalized = normalizeAiRankings(output, list);
+      if (!normalized.rankings.length) {
+        return { ...rankPapersByCriterionHeuristic(list, criterion), notice: 'AI 未返回有效顺序，已使用本地规则重排。' };
+      }
+      return normalized;
+    } catch {
+      return { ...rankPapersByCriterionHeuristic(list, criterion), notice: 'AI 排序暂时不可用，已切换为本地规则重排。' };
     }
   });
   handle('papers:search-cancel', workspace, requestId => {

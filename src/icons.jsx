@@ -180,6 +180,10 @@ const glyphs = {
   star: <path d="m12 4.2 2.3 4.8 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2-3.8-3.7 5.2-.7L12 4.2Z" fill="currentColor" fillOpacity="0.18" />,
   tag: <path d="M4.5 5h7.2l7.8 7.8-6.7 6.7L4.5 11.2V5Zm3.5 3.5h.01" />,
   bolt: <path d="M13 3.5 5.8 13.5h5.7l-.8 7 7.5-10h-5.7l.5-7Z" fill="currentColor" fillOpacity="0.2" />,
+  spark: <>
+    <path d="m12 3.4 1.85 5.15L19 10.4l-5.15 1.85L12 17.4l-1.85-5.15L5 10.4l5.15-1.85L12 3.4Z" fill="currentColor" fillOpacity="0.2" />
+    <path d="m18.4 15.8.65 1.85 1.85.65-1.85.65-.65 1.85-.65-1.85-1.85-.65 1.85-.65.65-1.85Z" fill="currentColor" fillOpacity="0.28" />
+  </>,
   command: <path d="M7.5 4.5a2.5 2.5 0 1 0 2.5 2.5V4.5H7.5Zm9 0A2.5 2.5 0 1 1 14 7V4.5h2.5ZM7.5 19.5A2.5 2.5 0 1 1 10 17v2.5H7.5Zm9 0A2.5 2.5 0 1 0 14 17v2.5h2.5ZM10 7h4v10h-4V7Z" />,
   grid: <>
     <rect x="4.5" y="4.5" width="6.2" height="6.2" rx="1.2" />
