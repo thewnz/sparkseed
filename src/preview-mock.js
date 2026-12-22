@@ -898,3 +898,210 @@ window.recorder.getAutomation = async () => {
 if (!('workHealth' in window.recorder)) {
   window.recorder.workHealth = async () => ({ effects: [], receipts: [] });
 }
+
+/* 对话与工作 Agent Workbench + 双传输 MCP 预览 Mock */
+(() => {
+  const agentListeners = new Set();
+  const navListeners = new Set();
+  const emitAgent = event => { for (const cb of agentListeners) cb(event); };
+
+  const previewAgentSessions = [
+    {
+      id: 'as-chat-1',
+      mode: 'chat',
+      title: '外观与默认引擎检查',
+      cwd: '',
+      created: '2026-12-22T09:00:00.000Z',
+      updated: '2026-12-22T09:05:00.000Z',
+      messages: [
+        { id: 'am-1', sessionId: 'as-chat-1', role: 'user', content: '帮我看看当前外观设置和默认 Agent。', steps: [], status: 'done', created: '2026-12-22T09:00:00.000Z' },
+        {
+          id: 'am-2', sessionId: 'as-chat-1', role: 'assistant', status: 'done', created: '2026-12-22T09:01:00.000Z',
+          content: '已读取当前配置：外观为 **清透（light）+ 鸢尾紫强调色**，玻璃质感已开启，默认 Agent 为 **Codex CLI**。如需修改配色、默认引擎或开关，直接告诉我，我会先生成确认卡片由你批准后生效。',
+          steps: [{
+            index: 0,
+            thought: '读取外观与全局非涉密设置',
+            calls: [
+              { id: 'pc-1', name: 'app_get_appearance', args: {}, status: 'ok', durationMs: 6, result: { mode: 'light', accent: 'iris', glass: true } },
+              { id: 'pc-2', name: 'app_get_settings', args: {}, status: 'ok', durationMs: 8, result: { provider: 'codex', automaticResearch: true } },
+            ],
+          }],
+        },
+      ],
+    },
+    {
+      id: 'as-work-1',
+      mode: 'work',
+      title: '检查实验脚本与文献 MCP',
+      cwd: 'C:\\Users\\demo\\research-project',
+      created: '2026-12-22T09:10:00.000Z',
+      updated: '2026-12-22T09:15:00.000Z',
+      messages: [
+        { id: 'aw-1', sessionId: 'as-work-1', role: 'user', content: '列出工作区文件并检查已启用的 MCP 服务。', steps: [], status: 'done', created: '2026-12-22T09:10:00.000Z' },
+        {
+          id: 'aw-2', sessionId: 'as-work-1', role: 'assistant', status: 'done', created: '2026-12-22T09:11:00.000Z',
+          content: '已列出工作目录中的主要文件，并检测到 2 个已启用的 MCP 服务（1 个本地 Stdio 文件服务、1 个远程 StreamableHTTP 检索服务）。如需修改代码或调用外部工具，会在执行前弹出 Diff 确认卡。',
+          steps: [{
+            index: 0,
+            thought: '并行查看目录结构与 MCP 列表',
+            calls: [
+              { id: 'pw-1', name: 'list_dir', args: { path: '.' }, status: 'ok', durationMs: 12, result: [{ name: 'src', type: 'dir' }, { name: 'notes.md', type: 'file' }, { name: 'train.py', type: 'file' }] },
+              { id: 'pw-2', name: 'mcp_list_servers', args: {}, status: 'ok', durationMs: 5, result: [{ name: 'filesystem', transport: 'stdio' }, { name: 'semantic-scholar', transport: 'http' }] },
+            ],
+          }],
+        },
+      ],
+    },
+  ];
+
+  const previewMcpServers = [
+    {
+      id: 'mcp-1',
+      name: 'filesystem',
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-filesystem', '.'],
+      env: {},
+      url: '',
+      hasToken: false,
+      enabled: true,
+      created: '2026-12-22T08:00:00.000Z',
+      updated: '2026-12-22T08:00:00.000Z',
+      status: { connected: true, toolCount: 7, updatedAt: '2026-12-22T09:00:00.000Z' },
+    },
+    {
+      id: 'mcp-2',
+      name: 'semantic-scholar',
+      transport: 'http',
+      command: '',
+      args: [],
+      env: {},
+      url: 'https://mcp.example.org/scholar',
+      hasToken: true,
+      enabled: true,
+      created: '2026-12-22T08:05:00.000Z',
+      updated: '2026-12-22T08:05:00.000Z',
+      status: { connected: false, toolCount: 0, updatedAt: '' },
+    },
+  ];
+
+  const approvals = new Map();
+  const pickSummary = s => ({ id: s.id, mode: s.mode, title: s.title, cwd: s.cwd, created: s.created, updated: s.updated });
+
+  Object.assign(window.recorder, {
+    listAgentSessions: async mode => previewAgentSessions.filter(s => !mode || s.mode === mode).map(pickSummary),
+    getAgentSession: async id => structuredClone(previewAgentSessions.find(s => s.id === id) || null),
+    createAgentSession: async ({ mode = 'chat', title = '', cwd = '' } = {}) => {
+      const now = new Date().toISOString();
+      const s = { id: 'as-' + Date.now(), mode: mode === 'work' ? 'work' : 'chat', title: title || (mode === 'work' ? '新工作会话' : '新对话'), cwd, created: now, updated: now, messages: [] };
+      previewAgentSessions.unshift(s);
+      return structuredClone(s);
+    },
+    updateAgentSession: async (id, patch = {}) => {
+      const s = previewAgentSessions.find(item => item.id === id);
+      if (s) Object.assign(s, patch, { updated: new Date().toISOString() });
+      return s ? pickSummary(s) : null;
+    },
+    removeAgentSession: async id => {
+      const idx = previewAgentSessions.findIndex(item => item.id === id);
+      if (idx >= 0) previewAgentSessions.splice(idx, 1);
+    },
+    pickAgentCwd: async () => 'C:\\Users\\demo\\research-project',
+    onAgentEvent: cb => { agentListeners.add(cb); return () => agentListeners.delete(cb); },
+    onAppNavigate: cb => { navListeners.add(cb); return () => navListeners.delete(cb); },
+    approveAgentAction: async (approvalId, approved) => {
+      const fn = approvals.get(approvalId);
+      if (!fn) return false;
+      approvals.delete(approvalId);
+      fn(Boolean(approved));
+      return true;
+    },
+    stopAgentRun: async () => true,
+    sendAgentMessage: async ({ sessionId, mode = 'chat', message, cwd = '' }) => {
+      let s = previewAgentSessions.find(item => item.id === sessionId);
+      if (!s) {
+        s = await window.recorder.createAgentSession({ mode, title: message.slice(0, 28), cwd });
+        s = previewAgentSessions.find(item => item.id === s.id);
+      }
+      const userMsg = { id: 'u-' + Date.now(), sessionId: s.id, role: 'user', content: message, steps: [], status: 'done', created: new Date().toISOString() };
+      s.messages.push(userMsg);
+      const runId = 'run-' + Date.now();
+      emitAgent({ type: 'run_start', runId, sessionId: s.id, mode: s.mode, userMessage: userMsg });
+      let approved = null;
+      const shouldConfirm = /外观|主题|切换|修改|写入|运行|执行/.test(message);
+      if (shouldConfirm) {
+        const approvalId = runId + ':demo';
+        emitAgent({
+          type: 'approval_request', runId, sessionId: s.id, approvalId, id: 'demo',
+          name: s.mode === 'work' ? 'write_file' : 'app_update_appearance',
+          args: s.mode === 'work' ? { path: 'summary.md', content: '# 预览摘要\n已完成整理。' } : { accent: 'jade', glass: true },
+          preview: s.mode === 'work'
+            ? { summary: '写入文件：summary.md', before: '（新文件）', after: '# 预览摘要\n已完成整理。' }
+            : { summary: '修改外观与排版设置', before: { accent: 'iris', glass: true }, after: { accent: 'jade', glass: true } },
+        });
+        approved = await new Promise(resolve => approvals.set(approvalId, resolve));
+      }
+      const assistantMsg = {
+        id: 'a-' + Date.now(), sessionId: s.id, role: 'assistant', status: 'done', created: new Date().toISOString(),
+        content: approved === false
+          ? '已按你的选择取消本次变更，未修改任何设置或文件。'
+          : approved === true
+            ? '预览模式：已收到你的确认，变更已应用（桌面端将实时写入 SQLite 与系统配置）。'
+            : `预览模式收到：「${message}」。在桌面端将通过你连接的 Agent 执行真实工具调用与确认流程。`,
+        steps: shouldConfirm ? [{
+          index: 0,
+          thought: '等待用户确认变更卡片',
+          calls: [{ id: 'demo', name: s.mode === 'work' ? 'write_file' : 'app_update_appearance', args: {}, status: approved ? 'ok' : 'rejected', durationMs: 420, result: approved ? '已确认执行（预览）' : '用户已拒绝本次修改。' }],
+        }] : [],
+      };
+      s.messages.push(assistantMsg);
+      s.updated = assistantMsg.created;
+      emitAgent({ type: 'run_end', runId, sessionId: s.id, assistantMessage: assistantMsg, stopped: false, stepCount: 1 });
+      return { runId, session: structuredClone(s), stopped: false };
+    },
+    listMcpServers: async () => structuredClone(previewMcpServers),
+    saveMcpServer: async input => {
+      const idx = previewMcpServers.findIndex(s => s.id === input.id);
+      const next = {
+        id: input.id || 'mcp-' + Date.now(),
+        name: input.name || 'custom-mcp',
+        transport: input.transport === 'http' ? 'http' : 'stdio',
+        command: input.command || '',
+        args: Array.isArray(input.args) ? input.args : String(input.args || '').split(/\s+/).filter(Boolean),
+        env: input.env || {},
+        url: input.url || '',
+        hasToken: Boolean(input.token || (idx >= 0 && previewMcpServers[idx].hasToken && !input.clearToken)),
+        enabled: input.enabled !== false,
+        created: idx >= 0 ? previewMcpServers[idx].created : new Date().toISOString(),
+        updated: new Date().toISOString(),
+        status: { connected: false, toolCount: 0, updatedAt: '' },
+      };
+      if (idx >= 0) previewMcpServers[idx] = next;
+      else previewMcpServers.unshift(next);
+      return structuredClone(next);
+    },
+    toggleMcpServer: async (id, enabled) => {
+      const s = previewMcpServers.find(item => item.id === id);
+      if (s) s.enabled = Boolean(enabled);
+      return structuredClone(s);
+    },
+    removeMcpServer: async id => {
+      const idx = previewMcpServers.findIndex(item => item.id === id);
+      if (idx >= 0) previewMcpServers.splice(idx, 1);
+      return true;
+    },
+    diagnoseMcpServer: async id => {
+      const s = previewMcpServers.find(item => item.id === id);
+      return {
+        id, name: s?.name || '', transport: s?.transport || 'stdio', ok: true, latencyMs: s?.transport === 'http' ? 128 : 46,
+        toolCount: s?.transport === 'http' ? 4 : 7,
+        tools: [{ name: 'search', description: '检索相关内容' }, { name: 'fetch', description: '读取详情' }],
+        error: '',
+      };
+    },
+    listMcpServerTools: async id => {
+      const s = previewMcpServers.find(item => item.id === id);
+      return { id, server: s?.name || '', transport: s?.transport || 'stdio', tools: [{ name: 'search', description: '检索相关内容' }] };
+    },
+  });
+})();

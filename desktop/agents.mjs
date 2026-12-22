@@ -583,7 +583,7 @@ export function parseQuestion(text) {
   return { question: item.question.trim(), options };
 }
 
-async function requestAgent(name, config, prompt, cancellation, maxTokens = 1024, onStart, onStage, images = []) {
+export async function requestAgent(name, config, prompt, cancellation, maxTokens = 1024, onStart, onStage, images = []) {
   // 推理模型（如 MiniMax-M3）单块绘制常超过 120 秒；统一给 240 秒，带图请求同样适用。
   const timeoutSignal = AbortSignal.timeout(240_000);
   const signal = cancellation ? AbortSignal.any([cancellation, timeoutSignal]) : timeoutSignal;

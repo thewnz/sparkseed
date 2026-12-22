@@ -227,6 +227,7 @@ export function Sidebar({
   quickCapture,
   openTasks,
   openStudio,
+  openAgent,
   openNotes,
   openGuide,
 }) {
@@ -240,13 +241,21 @@ export function Sidebar({
       id: 'dialogue',
       active: mode === 'inbox' || mode === 'new',
       icon: 'socratic',
-      label: '对话',
-      title: '研究对话与追问',
+      label: '思辨',
+      title: '思辨-灵感 · 追问式灵感获取联合工作',
       dot: waitingCount > 0,
       onClick: () => {
         if (ideas.length && mode !== 'inbox') openDiscussion(active && ideas.some(row => row.id === active) ? active : ideas[0].id);
         else openNew();
       },
+    },
+    {
+      id: 'agent',
+      active: mode === 'agent',
+      icon: 'agent',
+      label: 'Agent',
+      title: '对话与工作 · 直连 Agent / 本地 Stdio 与远程 HTTP MCP / SKILL.md',
+      onClick: openAgent,
     },
     {
       id: 'library',

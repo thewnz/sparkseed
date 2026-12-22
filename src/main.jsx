@@ -23,6 +23,7 @@ import { UserGuide } from './user-guide.jsx';
 import { StartupSplash } from './startup-splash.jsx';
 import { SpaceBackground } from './space-background.jsx';
 import { Studio, StudioAttachment } from './studio.jsx';
+import { AgentWorkbench } from './agent-workbench.jsx';
 import { CommandPalette } from './command-palette.jsx';
 import {
   draftDiscussionSkill,
@@ -75,8 +76,9 @@ const agentNames = {
 };
 
 const modeNames = {
-  inbox: '对话',
-  new: '新对话',
+  inbox: '思辨-灵感',
+  new: '新思辨',
+  agent: '对话与工作',
   library: '灵感库',
   papers: '文献库',
   notes: '笔记库',
@@ -1167,6 +1169,11 @@ function ResearchWorkspace({ appearance }) {
   }
 
   useEffect(() => api.onOpenResearchWork(openResearchJob), []);
+  useEffect(() => api.onAppNavigate?.(target => {
+    if (target === 'settings') openSettings('appearance');
+    else if (target === 'new') openNew();
+    else if (target) openWorkspacePage(target);
+  }), []);
 
   function usePaper(material) {
     const attach = previous => ({
@@ -1300,6 +1307,7 @@ function ResearchWorkspace({ appearance }) {
       openNotes={() => openWorkspacePage('notes')}
       openTasks={() => openWorkspacePage('tasks')}
       openStudio={() => openWorkspacePage('studio')}
+      openAgent={() => openWorkspacePage('agent')}
       openDiscussion={openDiscussion}
       openSettings={() => openSettings('appearance')}
       quickCapture={openQuickCapture}
@@ -1346,6 +1354,8 @@ function ResearchWorkspace({ appearance }) {
           : mode === 'tasks' ? <ResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} />
           : mode === 'studio' ? <Studio ideas={ideas} defaultIdea={idea?.id} entries={settings?.entries || []}
               insert={attachStudio} openAgents={() => openSettings('agents')} />
+          : mode === 'agent' ? <AgentWorkbench entries={settings?.entries || []} provider={settings?.provider}
+              onOpenSettings={nextSection => openSettings(nextSection || 'agents')} />
 
           : idea && mode !== 'new' ? <IdeaConversation key={idea.id} visible={!quickOpen && !paperPicker}
               idea={idea} ideas={ideas} openIdea={openDiscussion} openPaper={openEvidencePaper}

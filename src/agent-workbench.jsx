@@ -1,0 +1,844 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon } from './icons.jsx';
+import './agent-workbench.css';
+
+const api = window.recorder;
+
+const CHAT_STARTERS = [
+  '查看当前外观设置、默认 Agent 和各模块数量',
+  '帮我切换到纸张（paper）主题并开启玻璃质感',
+  '列出已安装的 SKILL.md 技能与 MCP 服务状态',
+];
+
+const WORK_STARTERS = [
+  '列出当前工作目录的文件结构',
+  '检查已启用的 MCP 服务并查看工具清单',
+  '总结当前目录中核心文件的职责',
+];
+
+function formatValue(val) {
+  if (val === null || val === undefined) return '（无）';
+  if (typeof val === 'string') return val;
+  try { return JSON.stringify(val, null, 2); } catch { return String(val); }
+}
+
+function statusMeta(status) {
+  if (status === 'ok') return { label: '完成', tone: 'ok' };
+  if (status === 'rejected') return { label: '已拒绝', tone: 'warn' };
+  if (status === 'denied') return { label: '已拦截', tone: 'warn' };
+  if (status === 'error') return { label: '失败', tone: 'error' };
+  return { label: '执行中', tone: 'info' };
+}
+
+function formatTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
+
+function ApprovalDiffCard({ approval, busy, onDecide }) {
+  const { approvalId, name, preview } = approval;
+  const hasBefore = preview?.before !== null && preview?.before !== undefined;
+  return (
+    <div className="awb-approval-card" role="region" aria-label="待确认操作">
+      <div className="awb-approval-head">
+        <span className="awb-approval-badge">
+          <Icon name="shield" />
+          需要确认后执行
+        </span>
+        <code className="awb-tool-code">{name}</code>
+      </div>
+      <div className="awb-approval-summary">{preview?.summary || `准备调用 ${name}`}</div>
+      <div className={hasBefore ? 'awb-diff-grid' : 'awb-diff-single'}>
+        {hasBefore && (
+          <div className="awb-diff-pane" data-kind="before">
+            <span className="awb-diff-label">修改前</span>
+            <pre>{formatValue(preview.before)}</pre>
+          </div>
+        )}
+        <div className="awb-diff-pane" data-kind="after">
+          <span className="awb-diff-label">{hasBefore ? '修改后 / 目标' : '参数 / 内容'}</span>
+          <pre>{formatValue(preview?.after)}</pre>
+        </div>
+      </div>
+      <div className="awb-approval-actions">
+        <button type="button" className="primary awb-btn-sm" disabled={busy} onClick={() => onDecide(approvalId, true)}>
+          <Icon name="check" />
+          确认修改
+        </button>
+        <button type="button" className="quiet awb-btn-sm" disabled={busy} onClick={() => onDecide(approvalId, false)}>
+          <Icon name="close" />
+          拒绝
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function McpServerModal({ initial, onClose, onSaved }) {
+  const dialogRef = useRef(null);
+  const [transport, setTransport] = useState(initial?.transport === 'http' ? 'http' : 'stdio');
+  const [name, setName] = useState(initial?.name || '');
+  const [command, setCommand] = useState(initial?.command || 'npx');
+  const [argsText, setArgsText] = useState(Array.isArray(initial?.args) ? initial.args.join(' ') : '');
+  const [envText, setEnvText] = useState(initial?.env && Object.keys(initial.env).length ? JSON.stringify(initial.env, null, 2) : '');
+  const [url, setUrl] = useState(initial?.url || '');
+  const [token, setToken] = useState('');
+  const [clearToken, setClearToken] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return undefined;
+    if (!el.open) el.showModal();
+    return () => {
+      if (el.open) el.close();
+    };
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+    let env = {};
+    if (transport === 'stdio' && envText.trim()) {
+      try {
+        const parsed = JSON.parse(envText);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+        env = parsed;
+      } catch {
+        setError('环境变量必须是合法的 JSON 对象，例如 {"API_KEY":"..."}');
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      const saved = await api.saveMcpServer({
+        id: initial?.id,
+        name: name.trim(),
+        transport,
+        command: transport === 'stdio' ? command.trim() : '',
+        args: transport === 'stdio' ? argsText : [],
+        env: transport === 'stdio' ? env : {},
+        url: transport === 'http' ? url.trim() : '',
+        token: transport === 'http' && token ? token : undefined,
+        clearToken: transport === 'http' ? clearToken : false,
+        enabled: initial?.enabled !== false,
+      });
+      onSaved(saved);
+      onClose();
+    } catch (err) {
+      setError(err?.message || String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <dialog ref={dialogRef} className="awb-dialog" aria-labelledby="awb-mcp-dialog-title"
+      onCancel={e => { e.preventDefault(); onClose(); }}>
+      <form className="awb-dialog-form" onSubmit={handleSubmit}>
+        <header className="awb-dialog-head">
+          <div>
+            <h3 id="awb-mcp-dialog-title">{initial?.id ? '编辑 MCP 服务' : '添加 MCP 服务'}</h3>
+            <p>支持本地 Stdio（npx / node / python）与远程 StreamableHTTP 两种传输协议</p>
+          </div>
+          <button type="button" className="quiet icon-only-btn" aria-label="关闭" onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </header>
+
+        <div className="awb-seg-row" role="tablist" aria-label="MCP 传输类型">
+          <button type="button" role="tab" aria-selected={transport === 'stdio'}
+            className={transport === 'stdio' ? 'active' : ''} onClick={() => setTransport('stdio')}>
+            <Icon name="terminal" />
+            本地 Stdio
+          </button>
+          <button type="button" role="tab" aria-selected={transport === 'http'}
+            className={transport === 'http' ? 'active' : ''} onClick={() => setTransport('http')}>
+            <Icon name="web" />
+            远程 StreamableHTTP
+          </button>
+        </div>
+
+        <label className="awb-field">
+          <span>服务名称</span>
+          <input type="text" value={name} onChange={e => setName(e.target.value)}
+            placeholder={transport === 'stdio' ? '例如：filesystem' : '例如：semantic-scholar'} required maxLength={60} />
+        </label>
+
+        {transport === 'stdio' ? (
+          <>
+            <div className="awb-field-grid">
+              <label className="awb-field">
+                <span>启动命令</span>
+                <input type="text" value={command} onChange={e => setCommand(e.target.value)}
+                  placeholder="npx / node / python" required />
+              </label>
+              <label className="awb-field">
+                <span>启动参数（空格分隔）</span>
+                <input type="text" value={argsText} onChange={e => setArgsText(e.target.value)}
+                  placeholder="-y @modelcontextprotocol/server-filesystem ." />
+              </label>
+            </div>
+            <label className="awb-field">
+              <span>环境变量（可选 JSON）</span>
+              <textarea rows={3} value={envText} onChange={e => setEnvText(e.target.value)}
+                placeholder={'{\n  "EXAMPLE_KEY": "value"\n}'} spellCheck={false} />
+            </label>
+          </>
+        ) : (
+          <>
+            <label className="awb-field">
+              <span>服务地址（HTTPS 或本机 HTTP）</span>
+              <input type="url" value={url} onChange={e => setUrl(e.target.value)}
+                placeholder="https://mcp.example.com/mcp" required />
+            </label>
+            <label className="awb-field">
+              <span>Bearer Token（可选，加密存储）</span>
+              <input type="password" value={token} onChange={e => { setToken(e.target.value); if (e.target.value) setClearToken(false); }}
+                placeholder={initial?.hasToken ? '已保存密钥；留空保留原值' : '无需鉴权可留空'} autoComplete="off" />
+            </label>
+            {initial?.hasToken && (
+              <label className="awb-checkbox">
+                <input type="checkbox" checked={clearToken} onChange={e => setClearToken(e.target.checked)} />
+                <span>清除已保存的 Token</span>
+              </label>
+            )}
+          </>
+        )}
+
+        {error && <p className="awb-inline-error" role="alert">{error}</p>}
+
+        <footer className="awb-dialog-foot">
+          <button type="button" className="quiet" onClick={onClose}>取消</button>
+          <button type="submit" className="primary" disabled={saving}>
+            {saving ? '保存中…' : '保存 MCP 服务'}
+          </button>
+        </footer>
+      </form>
+    </dialog>,
+    document.body
+  );
+}
+
+function StepCalls({ calls = [], selectedId, onSelect }) {
+  if (!calls.length) return null;
+  return (
+    <div className="awb-call-list">
+      {calls.map(call => {
+        const meta = statusMeta(call.status);
+        const active = selectedId === call.id;
+        return (
+          <button key={call.id} type="button"
+            className={`awb-call-chip${active ? ' is-selected' : ''}`}
+            data-tone={meta.tone}
+            onClick={() => onSelect(call)}>
+            <span className="awb-call-dot" aria-hidden="true" />
+            <code>{call.name}</code>
+            <span className="awb-call-badge">{meta.label}</span>
+            {typeof call.durationMs === 'number' && <span className="awb-call-ms">{call.durationMs}ms</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AgentWorkbench({ entries = [], provider = '', onOpenSettings }) {
+  const [wbMode, setWbMode] = useState('chat'); // 'chat' | 'work'
+  const [sessions, setSessions] = useState([]);
+  const [activeSessionId, setActiveSessionId] = useState('');
+  const [activeSession, setActiveSession] = useState(null);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const [running, setRunning] = useState(false);
+  const [activeRunId, setActiveRunId] = useState('');
+  const [liveStage, setLiveStage] = useState('');
+  const [liveSteps, setLiveSteps] = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [approvingId, setApprovingId] = useState('');
+  const [selectedCall, setSelectedCall] = useState(null);
+  const [mcpServers, setMcpServers] = useState([]);
+  const [mcpDialog, setMcpDialog] = useState(null); // null | { server?: obj }
+  const [diagnosingId, setDiagnosingId] = useState('');
+  const [diagResults, setDiagResults] = useState({});
+  const [skills, setSkills] = useState([]);
+  const scrollRef = useRef(null);
+  const activeSessionRef = useRef('');
+  activeSessionRef.current = activeSessionId;
+
+  const activeEntry = useMemo(
+    () => entries.find(e => e.id === provider) || null,
+    [entries, provider]
+  );
+
+  async function refreshSessions(targetMode = wbMode, pickId) {
+    const list = await api.listAgentSessions(targetMode);
+    setSessions(list || []);
+    const desired = pickId !== undefined ? pickId : (list?.some(s => s.id === activeSessionRef.current) ? activeSessionRef.current : (list?.[0]?.id || ''));
+    setActiveSessionId(desired);
+    if (desired) {
+      const full = await api.getAgentSession(desired);
+      setActiveSession(full);
+    } else {
+      setActiveSession(null);
+    }
+  }
+
+  async function refreshExtras() {
+    try {
+      const [mcps, sks] = await Promise.all([api.listMcpServers(), api.listSkills()]);
+      setMcpServers(Array.isArray(mcps) ? mcps : []);
+      setSkills(Array.isArray(sks) ? sks : []);
+    } catch {}
+  }
+
+  useEffect(() => {
+    setError('');
+    setSelectedCall(null);
+    void refreshSessions(wbMode, undefined);
+  }, [wbMode]);
+
+  useEffect(() => {
+    void refreshExtras();
+  }, []);
+
+  useEffect(() => {
+    if (!api.onAgentEvent) return undefined;
+    return api.onAgentEvent(event => {
+      if (!event) return;
+      if (event.sessionId && activeSessionRef.current && event.sessionId !== activeSessionRef.current && event.type !== 'run_start') {
+        return;
+      }
+      if (event.type === 'run_start') {
+        setActiveRunId(event.runId || '');
+        setRunning(true);
+        setLiveStage('正在规划下一步…');
+        setLiveSteps([]);
+        setPendingApprovals([]);
+      } else if (event.type === 'stage') {
+        setLiveStage(event.stage || '');
+      } else if (event.type === 'thought') {
+        setLiveStage(event.thought || `正在调用 ${event.count || 1} 个工具…`);
+        setLiveSteps(prev => {
+          const next = [...prev];
+          next[event.stepIndex] = { index: event.stepIndex, thought: event.thought || '', calls: next[event.stepIndex]?.calls || [] };
+          return next;
+        });
+      } else if (event.type === 'tool_start') {
+        setLiveSteps(prev => {
+          const next = [...prev];
+          const step = next[event.stepIndex] || { index: event.stepIndex, thought: '', calls: [] };
+          const exists = step.calls.some(c => c.id === event.id);
+          if (!exists) {
+            step.calls = [...step.calls, { id: event.id, name: event.name, args: event.args, status: 'running' }];
+          }
+          next[event.stepIndex] = step;
+          return next;
+        });
+      } else if (event.type === 'approval_request') {
+        setLiveStage('等待你确认变更…');
+        setPendingApprovals(prev => prev.some(a => a.approvalId === event.approvalId) ? prev : [...prev, event]);
+      } else if (event.type === 'tool_end') {
+        setPendingApprovals(prev => prev.filter(a => a.id !== event.call?.id));
+        setLiveSteps(prev => {
+          const next = [...prev];
+          const step = next[event.stepIndex] || { index: event.stepIndex, thought: '', calls: [] };
+          const idx = step.calls.findIndex(c => c.id === event.call?.id);
+          if (idx >= 0) step.calls[idx] = event.call;
+          else step.calls = [...step.calls, event.call];
+          next[event.stepIndex] = step;
+          return next;
+        });
+      } else if (event.type === 'run_end' || event.type === 'run_error') {
+        setRunning(false);
+        setActiveRunId('');
+        setLiveStage('');
+        setPendingApprovals([]);
+        setLiveSteps([]);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [activeSession?.messages?.length, liveSteps.length, pendingApprovals.length, running]);
+
+  async function selectSession(id) {
+    if (running) return;
+    setError('');
+    setSelectedCall(null);
+    setActiveSessionId(id);
+    const full = await api.getAgentSession(id);
+    setActiveSession(full);
+  }
+
+  async function createNewSession() {
+    if (running) return;
+    setError('');
+    setSelectedCall(null);
+    const created = await api.createAgentSession({ mode: wbMode, title: '', cwd: wbMode === 'work' ? (activeSession?.cwd || '') : '' });
+    await refreshSessions(wbMode, created.id);
+  }
+
+  async function removeSession(id, event) {
+    event.stopPropagation();
+    if (running && id === activeSessionId) return;
+    await api.removeAgentSession(id);
+    await refreshSessions(wbMode, id === activeSessionId ? '' : activeSessionId);
+  }
+
+  async function handlePickCwd() {
+    const picked = await api.pickAgentCwd();
+    if (!picked) return;
+    if (activeSession) {
+      await api.updateAgentSession(activeSession.id, { cwd: picked });
+      setActiveSession(prev => prev ? { ...prev, cwd: picked } : prev);
+      setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, cwd: picked } : s));
+    } else {
+      const created = await api.createAgentSession({ mode: 'work', title: '', cwd: picked });
+      await refreshSessions('work', created.id);
+    }
+  }
+
+  async function handleSend(textOverride) {
+    const text = (textOverride ?? draft).trim();
+    if (!text || running) return;
+    setError('');
+    setDraft('');
+    setRunning(true);
+    setLiveStage('正在连接 Agent…');
+    try {
+      let targetSession = activeSession;
+      if (!targetSession) {
+        targetSession = await api.createAgentSession({ mode: wbMode, title: text.slice(0, 28), cwd: '' });
+        setActiveSessionId(targetSession.id);
+        setActiveSession(targetSession);
+      }
+      const optimisticUser = {
+        id: 'tmp-' + Date.now(), sessionId: targetSession.id, role: 'user',
+        content: text, steps: [], status: 'done', created: new Date().toISOString(),
+      };
+      setActiveSession(prev => prev ? { ...prev, messages: [...(prev.messages || []), optimisticUser] } : { ...targetSession, messages: [optimisticUser] });
+
+      const result = await api.sendAgentMessage({
+        sessionId: targetSession.id,
+        mode: wbMode,
+        message: text,
+        cwd: targetSession.cwd || '',
+        provider,
+      });
+      if (result?.session) {
+        setActiveSession(result.session);
+        setActiveSessionId(result.session.id);
+      }
+      if (result?.error && !result.stopped) setError(result.error);
+      await refreshSessions(wbMode, result?.session?.id || targetSession.id);
+    } catch (err) {
+      setError(err?.message || String(err));
+    } finally {
+      setRunning(false);
+      setActiveRunId('');
+      setLiveStage('');
+      setPendingApprovals([]);
+      setLiveSteps([]);
+    }
+  }
+
+  async function handleStop() {
+    if (!activeRunId) return;
+    await api.stopAgentRun(activeRunId);
+  }
+
+  async function handleDecideApproval(approvalId, approved) {
+    setApprovingId(approvalId);
+    try {
+      await api.approveAgentAction(approvalId, approved);
+      setPendingApprovals(prev => prev.filter(a => a.approvalId !== approvalId));
+    } finally {
+      setApprovingId('');
+    }
+  }
+
+  async function handleToggleMcp(server) {
+    const next = await api.toggleMcpServer(server.id, !server.enabled);
+    setMcpServers(prev => prev.map(item => item.id === server.id ? next : item));
+  }
+
+  async function handleDeleteMcp(id) {
+    await api.removeMcpServer(id);
+    setMcpServers(prev => prev.filter(item => item.id !== id));
+  }
+
+  async function handleDiagnoseMcp(server) {
+    setDiagnosingId(server.id);
+    try {
+      const report = await api.diagnoseMcpServer(server.id);
+      setDiagResults(prev => ({ ...prev, [server.id]: report }));
+      await refreshExtras();
+    } catch (err) {
+      setDiagResults(prev => ({ ...prev, [server.id]: { ok: false, error: err?.message || String(err), latencyMs: 0, toolCount: 0 } }));
+    } finally {
+      setDiagnosingId('');
+    }
+  }
+
+  async function handleToggleSkill(skill) {
+    await api.saveSkill({ ...skill, enabled: !skill.enabled });
+    await refreshExtras();
+  }
+
+  const allCalls = useMemo(() => {
+    const list = [];
+    for (const msg of activeSession?.messages || []) {
+      for (const step of msg.steps || []) {
+        for (const call of step.calls || []) list.push(call);
+      }
+    }
+    for (const step of liveSteps) {
+      for (const call of step.calls || []) list.push(call);
+    }
+    return list;
+  }, [activeSession?.messages, liveSteps]);
+
+  const callStats = useMemo(() => ({
+    total: allCalls.length,
+    ok: allCalls.filter(c => c.status === 'ok').length,
+    rejected: allCalls.filter(c => c.status === 'rejected' || c.status === 'denied').length,
+    error: allCalls.filter(c => c.status === 'error').length,
+  }), [allCalls]);
+
+  const starters = wbMode === 'work' ? WORK_STARTERS : CHAT_STARTERS;
+  const messages = activeSession?.messages || [];
+
+  return (
+    <section className="agent-wb" data-wb-mode={wbMode} aria-label="对话与工作 Agent 工作台">
+      <header className="agent-wb-bar">
+        <div className="awb-bar-left">
+          <span className="awb-brand-icon"><Icon name="agent" /></span>
+          <strong className="awb-brand-title">对话与工作</strong>
+          <button type="button" className="awb-provider-pill" title="切换或配置默认 Agent"
+            onClick={() => onOpenSettings?.('agents')}>
+            <span className={`awb-dot${activeEntry?.ready ? ' is-ready' : ''}`} aria-hidden="true" />
+            <span>{activeEntry?.label || '未选择 Agent'}</span>
+          </button>
+        </div>
+
+        <div className="awb-mode-switch" role="tablist" aria-label="工作台模式切换">
+          <button type="button" role="tab" aria-selected={wbMode === 'chat'}
+            className={wbMode === 'chat' ? 'is-active' : ''}
+            onClick={() => { if (!running) setWbMode('chat'); }}>
+            <Icon name="discussion" />
+            对话
+          </button>
+          <button type="button" role="tab" aria-selected={wbMode === 'work'}
+            className={wbMode === 'work' ? 'is-active' : ''}
+            onClick={() => { if (!running) setWbMode('work'); }}>
+            <Icon name="terminal" />
+            工作
+          </button>
+        </div>
+
+        <div className="awb-bar-right">
+          <button type="button" className="quiet awb-btn-sm" onClick={() => setLeftOpen(v => !v)}
+            title={leftOpen ? '收起侧栏' : '展开侧栏'}>
+            <Icon name="sidebar" />
+            <span>{wbMode === 'work' ? '工作栏' : '会话'}</span>
+          </button>
+          {wbMode === 'work' && (
+            <button type="button" className="quiet awb-btn-sm" onClick={() => setInspectorOpen(v => !v)}
+              title={inspectorOpen ? '收起检查器' : '展开检查器'}>
+              <Icon name="sliders" />
+              <span>检查器</span>
+            </button>
+          )}
+          <button type="button" className="quiet awb-btn-sm" disabled={running} onClick={createNewSession}>
+            <Icon name="plus" />
+            <span>新会话</span>
+          </button>
+          {running && (
+            <button type="button" className="awb-stop-btn awb-btn-sm" onClick={handleStop}>
+              <Icon name="pause" />
+              <span>停止</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="awb-body" data-left={leftOpen ? 'open' : 'closed'} data-inspector={wbMode === 'work' && inspectorOpen ? 'open' : 'closed'}>
+        {leftOpen && (
+          <aside className="awb-left-rail" aria-label={wbMode === 'work' ? '工作区与 MCP 栏' : '会话列表'}>
+            <div className="awb-rail-section">
+              <div className="awb-rail-head">
+                <span>{wbMode === 'work' ? '工作会话' : '对话会话'}</span>
+                <button type="button" className="quiet awb-icon-xs" title="新建会话" onClick={createNewSession}>
+                  <Icon name="plus" />
+                </button>
+              </div>
+              <div className="awb-session-list">
+                {!sessions.length ? (
+                  <p className="awb-rail-empty">暂无历史会话，发送第一条消息即可开始。</p>
+                ) : sessions.map(s => (
+                  <div key={s.id} role="button" tabIndex={0}
+                    className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
+                    onClick={() => selectSession(s.id)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') selectSession(s.id); }}>
+                    <span className="awb-session-title">{s.title}</span>
+                    <span className="awb-session-meta">{formatTime(s.updated)}</span>
+                    <button type="button" className="quiet awb-session-del" title="删除会话"
+                      onClick={e => removeSession(s.id, e)}>
+                      <Icon name="trash" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {wbMode === 'work' && (
+              <>
+                <div className="awb-rail-section">
+                  <div className="awb-rail-head">
+                    <span>工作目录</span>
+                    <button type="button" className="quiet awb-link-xs" onClick={handlePickCwd}>选择</button>
+                  </div>
+                  <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
+                    {activeSession?.cwd || '尚未绑定目录（点击选择）'}
+                  </div>
+                </div>
+
+                <div className="awb-rail-section">
+                  <div className="awb-rail-head">
+                    <span>MCP 服务（{mcpServers.length}）</span>
+                    <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({})}>
+                      + 添加
+                    </button>
+                  </div>
+                  <div className="awb-mcp-list">
+                    {!mcpServers.length ? (
+                      <p className="awb-rail-empty">支持添加本地 Stdio（npx / node / python）或远程 StreamableHTTP MCP。</p>
+                    ) : mcpServers.map(server => {
+                      const diag = diagResults[server.id];
+                      const ok = diag ? diag.ok : server.status?.connected;
+                      return (
+                        <div key={server.id} className="awb-mcp-card">
+                          <div className="awb-mcp-top">
+                            <span className={`awb-dot${ok ? ' is-ready' : (diag && !diag.ok ? ' is-err' : '')}`} />
+                            <strong className="awb-mcp-name">{server.name}</strong>
+                            <span className="awb-mcp-badge">{server.transport === 'http' ? 'HTTP' : 'Stdio'}</span>
+                          </div>
+                          <div className="awb-mcp-target" title={server.transport === 'http' ? server.url : `${server.command} ${(server.args || []).join(' ')}`}>
+                            {server.transport === 'http' ? server.url : `${server.command} ${(server.args || []).join(' ')}`}
+                          </div>
+                          {diag && (
+                            <div className={`awb-mcp-diag${diag.ok ? ' is-ok' : ' is-err'}`}>
+                              {diag.ok
+                                ? `健康 · ${diag.latencyMs}ms · ${diag.toolCount} 个工具`
+                                : `连接失败：${diag.error}`}
+                            </div>
+                          )}
+                          <div className="awb-mcp-actions">
+                            <button type="button" className="quiet awb-link-xs" onClick={() => handleToggleMcp(server)}>
+                              {server.enabled ? '已启用' : '已停用'}
+                            </button>
+                            <button type="button" className="quiet awb-link-xs" disabled={diagnosingId === server.id}
+                              onClick={() => handleDiagnoseMcp(server)}>
+                              {diagnosingId === server.id ? '诊断中…' : '诊断'}
+                            </button>
+                            <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({ server })}>编辑</button>
+                            <button type="button" className="quiet awb-link-xs awb-danger" onClick={() => handleDeleteMcp(server.id)}>删除</button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="awb-rail-section">
+                  <div className="awb-rail-head">
+                    <span>SKILL.md（{skills.filter(s => s.enabled).length}/{skills.length}）</span>
+                    <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('skills')}>管理</button>
+                  </div>
+                  <div className="awb-skill-list">
+                    {skills.slice(0, 8).map(skill => (
+                      <label key={skill.id} className="awb-skill-row">
+                        <input type="checkbox" checked={Boolean(skill.enabled)} onChange={() => handleToggleSkill(skill)} />
+                        <span>{skill.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </aside>
+        )}
+
+        <main className="awb-stream-pane">
+          <div className="awb-stream-scroll" ref={scrollRef}>
+            <div className="awb-context-banner" data-mode={wbMode}>
+              <Icon name={wbMode === 'work' ? 'terminal' : 'shield'} />
+              {wbMode === 'work' ? (
+                <span>工作模式 · 可调用工作目录文件/命令工具、本地 Stdio / 远程 HTTP MCP 与 SKILL.md 技能，所有写入与外部调用需确认生效。</span>
+              ) : (
+                <span>应用设置权限 · 需确认生效 · 直连当前 Agent，与左侧「思辨-灵感」追问流程完全独立。</span>
+              )}
+            </div>
+
+            {!messages.length && !running ? (
+              <div className="awb-empty">
+                <div className="awb-empty-icon"><Icon name={wbMode === 'work' ? 'layers' : 'agent'} /></div>
+                <h2>{wbMode === 'work' ? '在工作区中协同执行任务' : '直接对话并管理 Sparkseed'}</h2>
+                <p>{wbMode === 'work'
+                  ? '结合本地文件工具、双传输 MCP 与 SKILL.md 规范，分步规划并经你批准后执行修改。'
+                  : '可以直接查询应用状态、外观、技能与 MCP；提出修改要求后，会先生成 Diff 确认卡供你批准。'}</p>
+                <div className="awb-starters">
+                  {starters.map(text => (
+                    <button key={text} type="button" className="awb-starter-btn" onClick={() => handleSend(text)}>
+                      <span>{text}</span>
+                      <Icon name="forward" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="awb-messages">
+                {messages.map(msg => (
+                  <article key={msg.id} className={`awb-msg awb-msg-${msg.role}`}>
+                    <div className="awb-msg-role">{msg.role === 'user' ? '你' : (activeEntry?.label || 'Agent')}</div>
+                    {msg.role === 'assistant' && Array.isArray(msg.steps) && msg.steps.length > 0 && (
+                      <div className="awb-steps-block">
+                        {msg.steps.map((step, i) => (
+                          <div key={i} className="awb-step-row">
+                            <span className="awb-step-index">Step {i + 1}</span>
+                            {step.thought && <span className="awb-step-thought">{step.thought}</span>}
+                            <StepCalls calls={step.calls} selectedId={selectedCall?.id} onSelect={call => { setSelectedCall(call); if (wbMode === 'work') setInspectorOpen(true); }} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="awb-msg-content">{msg.content}</div>
+                  </article>
+                ))}
+
+                {running && (
+                  <article className="awb-msg awb-msg-assistant is-live">
+                    <div className="awb-msg-role">
+                      <span className="awb-pulse" aria-hidden="true" />
+                      {activeEntry?.label || 'Agent'} · {liveStage || '思考中…'}
+                    </div>
+                    {liveSteps.map((step, i) => step && (
+                      <div key={i} className="awb-step-row">
+                        <span className="awb-step-index">Step {i + 1}</span>
+                        {step.thought && <span className="awb-step-thought">{step.thought}</span>}
+                        <StepCalls calls={step.calls} selectedId={selectedCall?.id} onSelect={call => { setSelectedCall(call); if (wbMode === 'work') setInspectorOpen(true); }} />
+                      </div>
+                    ))}
+                  </article>
+                )}
+
+                {pendingApprovals.map(approval => (
+                  <ApprovalDiffCard key={approval.approvalId} approval={approval}
+                    busy={approvingId === approval.approvalId} onDecide={handleDecideApproval} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="awb-composer-wrap">
+            {error && <p className="awb-inline-error" role="alert">{error}</p>}
+            <form className="awb-composer" onSubmit={e => { e.preventDefault(); void handleSend(); }}>
+              <textarea
+                rows={2}
+                value={draft}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                placeholder={wbMode === 'work'
+                  ? '描述你要执行的任务（Enter 发送，Shift+Enter 换行）…'
+                  : '直接向 Agent 提问，或让它帮你检查/修改 Sparkseed 设置…'}
+                disabled={running}
+              />
+              <div className="awb-composer-foot">
+                <span className="awb-composer-hint">
+                  {wbMode === 'work'
+                    ? `工具已就绪 · MCP ${mcpServers.filter(s => s.enabled).length} 个 · 技能 ${skills.filter(s => s.enabled).length} 个`
+                    : '所有设置修改都会先展示 Diff 确认卡'}
+                </span>
+                {running ? (
+                  <button type="button" className="awb-stop-btn awb-btn-sm" onClick={handleStop}>
+                    <Icon name="pause" />
+                    停止
+                  </button>
+                ) : (
+                  <button type="submit" className="primary awb-btn-sm" disabled={!draft.trim()}>
+                    <Icon name="send" />
+                    发送
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </main>
+
+        {wbMode === 'work' && inspectorOpen && (
+          <aside className="awb-inspector" aria-label="工具执行检查器">
+            <div className="awb-rail-head">
+              <span>检查器</span>
+              <button type="button" className="quiet awb-icon-xs" onClick={() => setInspectorOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="awb-stat-grid">
+              <div><strong>{callStats.total}</strong><span>总调用</span></div>
+              <div data-tone="ok"><strong>{callStats.ok}</strong><span>成功</span></div>
+              <div data-tone="warn"><strong>{callStats.rejected}</strong><span>拒绝</span></div>
+              <div data-tone="error"><strong>{callStats.error}</strong><span>失败</span></div>
+            </div>
+            {selectedCall ? (
+              <div className="awb-inspector-detail">
+                <div className="awb-inspector-title">
+                  <code>{selectedCall.name}</code>
+                  <span className="awb-call-badge" data-tone={statusMeta(selectedCall.status).tone}>
+                    {statusMeta(selectedCall.status).label}
+                  </span>
+                </div>
+                <div className="awb-detail-block">
+                  <span>调用参数</span>
+                  <pre>{formatValue(selectedCall.args)}</pre>
+                </div>
+                <div className="awb-detail-block">
+                  <span>输出结果</span>
+                  <pre>{formatValue(selectedCall.result)}</pre>
+                </div>
+              </div>
+            ) : (
+              <p className="awb-rail-empty">点击任意工具调用标签，在此查看完整参数与返回结果。</p>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {mcpDialog && (
+        <McpServerModal
+          initial={mcpDialog.server}
+          onClose={() => setMcpDialog(null)}
+          onSaved={async saved => {
+            await refreshExtras();
+            if (saved?.id) setDiagResults(prev => ({ ...prev, [saved.id]: undefined }));
+          }}
+        />
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,215 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { resolve } from 'node:path';
+import { parseHarnessResponse, runAgentTurn } from '../desktop/agent-harness.mjs';
+import { resolveSafePath } from '../desktop/workspace-tools.mjs';
+import { scrubSecrets } from '../desktop/app-control-tools.mjs';
+import { validateMcpServerInput } from '../desktop/mcp-hub.mjs';
+import { createAgentWorkbenchStore } from '../desktop/agent-workbench-store.mjs';
+
+test('parseHarnessResponse handles tool calls, final, message, and plain text', () => {
+  const withTools = parseHarnessResponse('{"thought":"check","tool_calls":[{"name":"list_dir","args":{"path":"."}}]}');
+  assert.equal(withTools.thought, 'check');
+  assert.equal(withTools.toolCalls.length, 1);
+  assert.equal(withTools.toolCalls[0].name, 'list_dir');
+  assert.deepEqual(withTools.toolCalls[0].args, { path: '.' });
+
+  const withFinal = parseHarnessResponse('```json\n{"thought":"done","final":"全部完成"}\n```');
+  assert.equal(withFinal.final, '全部完成');
+  assert.equal(withFinal.toolCalls.length, 0);
+
+  const withMsg = parseHarnessResponse('{"message":"收到请求"}');
+  assert.equal(withMsg.final, '收到请求');
+
+  const plain = parseHarnessResponse('直接输出普通文本');
+  assert.equal(plain.final, '直接输出普通文本');
+  assert.equal(plain.toolCalls.length, 0);
+});
+
+test('runAgentTurn auto-runs read tool and pauses write tool behind approval', async () => {
+  let readCalls = 0;
+  let writeCalls = 0;
+  let turn = 0;
+  const events = [];
+  const tools = [
+    {
+      name: 'read_info',
+      description: 'read',
+      requiresApproval: false,
+      execute: async () => { readCalls += 1; return { mode: 'light' }; },
+    },
+    {
+      name: 'write_info',
+      description: 'write',
+      requiresApproval: true,
+      preview: async args => ({ summary: '修改外观', before: { mode: 'light' }, after: args }),
+      execute: async () => { writeCalls += 1; return { ok: true }; },
+    },
+  ];
+  const invokeModel = async () => {
+    turn += 1;
+    if (turn === 1) return JSON.stringify({ thought: 'read first', tool_calls: [{ name: 'read_info', args: {} }] });
+    if (turn === 2) return JSON.stringify({ thought: 'request write', tool_calls: [{ name: 'write_info', args: { mode: 'paper' } }] });
+    return JSON.stringify({ final: 'done' });
+  };
+
+  const approved = await runAgentTurn({
+    systemRole: 'test',
+    tools,
+    userMessage: 'test',
+    invokeModel,
+    hooks: {
+      onEvent: e => events.push(e.type),
+      requestApproval: async () => true,
+    },
+  });
+  assert.equal(readCalls, 1);
+  assert.equal(writeCalls, 1);
+  assert.equal(approved.final, 'done');
+  assert.ok(events.includes('approval_required'));
+
+  turn = 0;
+  writeCalls = 0;
+  const rejected = await runAgentTurn({
+    systemRole: 'test',
+    tools,
+    userMessage: 'test',
+    invokeModel,
+    hooks: { requestApproval: async () => false },
+  });
+  assert.equal(writeCalls, 0);
+  assert.equal(rejected.steps[1].calls[0].status, 'rejected');
+});
+
+test('runAgentTurn respects abort signal and maxSteps cap', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const stopped = await runAgentTurn({
+    systemRole: 'test',
+    tools: [],
+    userMessage: 'test',
+    signal: controller.signal,
+    invokeModel: async () => { throw new Error('should not call'); },
+  });
+  assert.equal(stopped.stopped, true);
+
+  let count = 0;
+  const capped = await runAgentTurn({
+    systemRole: 'test',
+    tools: [{ name: 'ping', description: 'p', requiresApproval: false, execute: async () => 'pong' }],
+    userMessage: 'loop',
+    maxSteps: 2,
+    invokeModel: async () => {
+      count += 1;
+      return JSON.stringify({ tool_calls: [{ name: 'ping', args: {} }] });
+    },
+  });
+  assert.equal(count, 2);
+  assert.equal(capped.stepCount, 2);
+  assert.match(capped.final, /最大执行步数/);
+});
+
+test('resolveSafePath confines file operations inside workspace root', () => {
+  const root = resolve('/tmp/sparkseed-safe-root');
+  assert.equal(resolveSafePath(root, 'src/index.js'), resolve(root, 'src/index.js'));
+  assert.throws(() => resolveSafePath(root, '../secret.txt'), /禁止访问/);
+  assert.throws(() => resolveSafePath(root, resolve('/etc/passwd')), /禁止访问/);
+  assert.throws(() => resolveSafePath('', 'a.txt'), /工作目录/);
+});
+
+test('scrubSecrets masks sensitive fields and preserves hasKey', () => {
+  const scrubbed = scrubSecrets({
+    provider: 'openai',
+    apiKey: 'sk-123456',
+    token: '',
+    nested: [{ secret: 'topsecret', name: 'x' }, { password: 'pwd' }],
+    authorization: 'Bearer abc',
+  });
+  assert.equal(scrubbed.provider, 'openai');
+  assert.equal(scrubbed.apiKey, undefined);
+  assert.equal(scrubbed.token, undefined);
+  assert.equal(scrubbed.authorization, undefined);
+  assert.equal(scrubbed.hasKey, true);
+  assert.equal(scrubbed.nested[0].secret, undefined);
+  assert.equal(scrubbed.nested[0].hasKey, true);
+  assert.equal(scrubbed.nested[0].name, 'x');
+  assert.equal(scrubbed.nested[1].password, undefined);
+  assert.equal(scrubbed.nested[1].hasKey, true);
+});
+
+test('validateMcpServerInput validates dual-transport stdio and http configs', () => {
+  const stdio = validateMcpServerInput({
+    name: 'filesystem',
+    transport: 'stdio',
+    command: 'npx',
+    args: '-y @modelcontextprotocol/server-filesystem .',
+    env: { FOO: 'bar', 'BAD-KEY': 'nope' },
+  });
+  assert.equal(stdio.transport, 'stdio');
+  assert.equal(stdio.command, 'npx');
+  assert.deepEqual(stdio.args, ['-y', '@modelcontextprotocol/server-filesystem', '.']);
+  assert.deepEqual(stdio.env, { FOO: 'bar' });
+
+  assert.throws(() => validateMcpServerInput({ name: 'bad', transport: 'stdio', command: '' }));
+  assert.throws(() => validateMcpServerInput({ name: 'bad', transport: 'stdio', command: 'npx\nrm' }));
+
+  const httpsMcp = validateMcpServerInput({ name: 'remote', transport: 'http', url: 'https://mcp.example.com/v1', token: 'tok' });
+  assert.equal(httpsMcp.transport, 'http');
+  assert.equal(httpsMcp.url, 'https://mcp.example.com/v1');
+  assert.equal(httpsMcp.token, 'tok');
+
+  const localMcp = validateMcpServerInput({ name: 'local', transport: 'http', url: 'http://127.0.0.1:8787/mcp' });
+  assert.equal(localMcp.transport, 'http');
+
+  assert.throws(() => validateMcpServerInput({ name: 'insecure', transport: 'http', url: 'http://example.com/mcp' }));
+  assert.throws(() => validateMcpServerInput({ name: 'creds', transport: 'http', url: 'https://user:pass@example.com/mcp' }));
+});
+
+test('createAgentWorkbenchStore handles sessions, messages, cascade delete, and MCP secret isolation', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON;');
+  const wb = createAgentWorkbenchStore(db);
+
+  const chat = wb.createSession({ mode: 'chat', title: '测试对话' });
+  const work = wb.createSession({ mode: 'work', title: '测试工作', cwd: 'C:\\work' });
+  assert.equal(wb.listSessions('chat').length, 1);
+  assert.equal(wb.listSessions('work').length, 1);
+
+  wb.appendMessage(chat.id, { role: 'user', content: '你好' });
+  wb.appendMessage(chat.id, { role: 'assistant', content: '你好！', steps: [{ index: 0, thought: 't', calls: [] }] });
+  const loaded = wb.getSession(chat.id);
+  assert.equal(loaded.messages.length, 2);
+  assert.equal(loaded.messages[1].steps.length, 1);
+
+  wb.updateSession(work.id, { cwd: 'D:\\repo' });
+  assert.equal(wb.getSession(work.id).cwd, 'D:\\repo');
+
+  wb.removeSession(chat.id);
+  assert.equal(wb.getSession(chat.id), null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM agent_messages WHERE session_id = ?').get(chat.id).n, 0);
+
+  const mcp = wb.saveMcpServer({
+    name: 'scholar',
+    transport: 'http',
+    url: 'https://mcp.example.com/scholar',
+    enabled: true,
+    clearToken: false,
+  }, 'SEALED_SECRET');
+  assert.equal(mcp.hasToken, true);
+  assert.equal(mcp.secret, undefined);
+
+  const pubList = wb.listMcpServers();
+  assert.equal(pubList[0].secret, undefined);
+  assert.equal(pubList[0].hasToken, true);
+
+  const secList = wb.listMcpServers({ includeSecrets: true });
+  assert.equal(secList[0].secret, 'SEALED_SECRET');
+
+  wb.setMcpEnabled(mcp.id, false);
+  assert.equal(wb.listMcpServers()[0].enabled, false);
+
+  wb.removeMcpServer(mcp.id);
+  assert.equal(wb.listMcpServers().length, 0);
+  db.close();
+});

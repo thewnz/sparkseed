@@ -4,7 +4,11 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'n
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diagnoseAgent, diagnosticMessage, draftSkillFromDiscussion, findCli, generateQuestion, listApiModels, listCliModels, listImageModels, normalizeCliModel, providers, requestResearchJson, translatePaperText } from './agents.mjs';
+import { diagnoseAgent, diagnosticMessage, draftSkillFromDiscussion, findCli, generateQuestion, listApiModels, listCliModels, listImageModels, normalizeCliModel, providers, requestAgent, requestResearchJson, translatePaperText } from './agents.mjs';
+import { runAgentTurn } from './agent-harness.mjs';
+import { createWorkspaceTools } from './workspace-tools.mjs';
+import { createAppControlTools } from './app-control-tools.mjs';
+import { createMcpHub, validateMcpServerInput } from './mcp-hub.mjs';
 import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
@@ -125,6 +129,10 @@ function appSignal(timeoutMs, extraSignal) {
   if (extraSignal) parts.push(extraSignal);
   return parts.length === 1 ? parts[0] : AbortSignal.any(parts);
 }
+
+let mcpHub = null;
+const activeAgentRuns = new Map();
+const pendingApprovals = new Map();
 
 function sendToMain(channel, ...args) {
   if (!quitting && main && !main.isDestroyed() && !main.webContents.isDestroyed()) {
@@ -2403,7 +2411,7 @@ function installHandlers() {
     notification.show();
     return true;
   });
-  handle('settings:get', workspace, () => ({
+  const buildSettingsSnapshot = () => ({
     provider: store.setting('provider') || '',
     automaticResearch: store.setting('automaticResearch') !== false,
     researchNotifications: store.setting('researchNotifications') !== false,
@@ -2459,7 +2467,8 @@ function installHandlers() {
         };
       }),
     ],
-  }));
+  });
+  handle('settings:get', workspace, buildSettingsSnapshot);
   handle('notifications:research', workspace, enabled => store.set('researchNotifications', enabled === true));
   handle('updates:check', workspace, async source => {
     const url = updateUrl(source);
@@ -2585,7 +2594,7 @@ function installHandlers() {
       attention: attentionOf(job, 'automation'), canRetry: ['waiting', 'failed'].includes(job.status) })),
   });
   handle('automation:get', workspace, automationState);
-  handle('automation:save', workspace, input => {
+  const applyAutomationPatch = input => {
     const before = currentWorkPolicy();
     if (['off', 'record', 'act'].includes(input?.mode)) store.set('automationMode', input.mode);
     if (input?.autoPlain !== undefined) store.set('autoPlain', input.autoPlain === true);
@@ -2595,7 +2604,8 @@ function installHandlers() {
     applyWorkPolicyChange(before, currentWorkPolicy());
     publishAutomation();
     return automationState();
-  });
+  };
+  handle('automation:save', workspace, applyAutomationPatch);
   handle('automation:scan', workspace, () => {
     schedulePaperAutomation({ manual: true });
     return automationState();
@@ -2838,6 +2848,12 @@ function installHandlers() {
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('无法打开此来源链接。');
     return shell.openExternal(url.href);
   });
+  const applyAppearancePatch = choice => {
+    const merged = choice && typeof choice === 'object' ? { ...(store.setting('appearance') || {}), ...choice } : choice;
+    store.set('appearance', normalizeAppearance(merged));
+    applyAppearance();
+    return appearance();
+  };
   handle('appearance:save', workspace, choice => {
     store.set('appearance', normalizeAppearance(choice));
     applyAppearance();
@@ -2852,14 +2868,15 @@ function installHandlers() {
     }
     store.set('shortcut', next);
   });
-  handle('settings:default', workspace, provider => {
+  const applyDefaultAgent = provider => {
     if (!knownProvider(provider) && provider !== '') throw new Error('未知 Agent。');
     if (isApiProvider(provider) && !store.setting(provider)) throw new Error('请先保存 API 配置。');
     if (provider && !isApiProvider(provider) && !findCli(provider)) throw new Error('尚未找到这个 CLI。');
     store.set('provider', provider);
     publish();
     schedulePaperAutomation();
-  });
+  };
+  handle('settings:default', workspace, applyDefaultAgent);
   handle('settings:configure', workspace, (provider, input) => {
     if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择 API 协议。');
     if (connectionTests.has(provider)) throw new Error('此连接正在测试，请等待测试结束。');
@@ -2975,6 +2992,217 @@ function installHandlers() {
     }
   });
   handle('settings:stop-test', workspace, provider => { connectionTests.get(provider)?.abort(); });
+
+  const buildWorkbenchAppTools = () => createAppControlTools({
+    getOverview: () => ({
+      ideas: store.list().length,
+      papers: store.papers.list().length,
+      notes: store.notes.list().length,
+      tasks: store.work.dashboard().length,
+      skills: listSkills(store).length,
+      mcpServers: store.agentWorkbench.listMcpServers().length,
+      provider: store.setting('provider') || '',
+    }),
+    getAppearance: () => appearance(),
+    getSettings: () => buildSettingsSnapshot(),
+    listSkills: () => listSkills(store),
+    listMcpServers: () => store.agentWorkbench.listMcpServers().map(s => ({ ...s, status: mcpHub?.statusOf(s.id) || { connected: false, toolCount: 0 } })),
+    getAutomation: () => automationState(),
+    updateAppearance: patch => applyAppearancePatch(patch),
+    setDefaultAgent: provider => applyDefaultAgent(provider),
+    updateAutomation: patch => applyAutomationPatch(patch),
+    toggleSkill: (id, enabled) => {
+      const target = listSkills(store).find(s => s.id === id || s.name === id);
+      if (!target) throw new Error('找不到技能：' + id);
+      return saveSkill(store, { ...target, enabled: Boolean(enabled) });
+    },
+    toggleMcpServer: (id, enabled) => {
+      const target = store.agentWorkbench.listMcpServers().find(s => s.id === id || s.name === id);
+      if (!target) throw new Error('找不到 MCP 服务：' + id);
+      const updated = store.agentWorkbench.setMcpEnabled(target.id, Boolean(enabled));
+      if (!enabled) void mcpHub?.disconnect(target.id);
+      return updated;
+    },
+    setFlag: (key, value) => {
+      if (key === 'automaticResearch') store.set('automaticResearch', value === true);
+      if (key === 'researchNotifications') store.set('researchNotifications', value === true);
+      publish();
+    },
+    navigate: target => { sendToMain('app:navigate', target); },
+  });
+
+  handle('agent:sessions', workspace, mode => store.agentWorkbench.listSessions(mode === 'work' ? 'work' : mode === 'chat' ? 'chat' : undefined));
+  handle('agent:session', workspace, id => store.agentWorkbench.getSession(clean(id, 80)));
+  handle('agent:session-create', workspace, input => store.agentWorkbench.createSession({
+    mode: input?.mode === 'work' ? 'work' : 'chat',
+    title: clean(input?.title, 80),
+    cwd: clean(input?.cwd, 1000),
+  }));
+  handle('agent:session-update', workspace, (id, patch) => store.agentWorkbench.updateSession(clean(id, 80), {
+    title: typeof patch?.title === 'string' ? clean(patch.title, 80) : undefined,
+    cwd: typeof patch?.cwd === 'string' ? clean(patch.cwd, 1000) : undefined,
+  }));
+  handle('agent:session-remove', workspace, id => store.agentWorkbench.removeSession(clean(id, 80)));
+  handle('agent:pick-cwd', workspace, async () => {
+    const picked = await dialog.showOpenDialog(main, { title: '选择工作目录', properties: ['openDirectory', 'createDirectory'] });
+    return picked.canceled ? '' : (picked.filePaths[0] || '');
+  });
+  handle('agent:stop', workspace, runId => {
+    const id = clean(runId, 80);
+    const controller = activeAgentRuns.get(id);
+    if (controller) controller.abort();
+    for (const [approvalId, pending] of pendingApprovals.entries()) {
+      if (!id || pending.runId === id) {
+        pendingApprovals.delete(approvalId);
+        pending.resolve(false);
+      }
+    }
+    return Boolean(controller);
+  });
+  handle('agent:approve', workspace, (approvalId, approved) => {
+    const id = clean(approvalId, 120);
+    const pending = pendingApprovals.get(id);
+    if (!pending) return false;
+    pendingApprovals.delete(id);
+    pending.resolve(approved === true);
+    return true;
+  });
+  handle('agent:send', workspace, async input => {
+    const sessionId = clean(input?.sessionId, 80);
+    const message = String(input?.message ?? '').trim();
+    if (!message) throw new Error('请输入要发送的内容。');
+    const provider = clean(input?.provider, 80) || store.setting('provider') || '';
+    if (!provider || !knownProvider(provider)) throw new Error('请先在偏好设置中选择并连接一个可用的 Agent。');
+    if (isApiProvider(provider) && !store.setting(provider)) throw new Error('请先在偏好设置中保存该 API 配置。');
+    if (!isApiProvider(provider) && !findCli(provider)) throw new Error('未检测到当前 CLI 工具，请先安装或切换其他 Agent。');
+
+    let session = sessionId ? store.agentWorkbench.getSession(sessionId) : null;
+    if (!session) {
+      session = store.agentWorkbench.createSession({
+        mode: input?.mode === 'work' ? 'work' : 'chat',
+        title: message.slice(0, 32),
+        cwd: clean(input?.cwd, 1000),
+      });
+    }
+    if (session.title === '新对话' || session.title === '新工作会话') {
+      store.agentWorkbench.updateSession(session.id, { title: message.replace(/\s+/g, ' ').slice(0, 32) });
+    }
+    const history = (session.messages || []).map(m => ({ role: m.role, content: m.content }));
+    const userMsg = store.agentWorkbench.appendMessage(session.id, { role: 'user', content: message, steps: [], status: 'done' });
+    const runId = clean(input?.runId, 80) || randomUUID();
+    const controller = new AbortController();
+    activeAgentRuns.set(runId, controller);
+
+    const isWork = session.mode === 'work';
+    const appTools = buildWorkbenchAppTools();
+    const tools = isWork
+      ? [...createWorkspaceTools(() => store.agentWorkbench.getSession(session.id)?.cwd || ''), ...(mcpHub?.createProxyTools() || []), ...appTools]
+      : appTools;
+    const skillsText = isWork ? skillGuidanceFor(store, 'all', 4000) : '';
+    const systemRole = isWork
+      ? '你是 Sparkseed「工作」模式的智能体助手。你可以协同调用本地工作区文件/命令工具、已接入的本地 Stdio 或远程 StreamableHTTP MCP 服务，以及 Sparkseed 应用控制工具，并遵循已启用的 SKILL.md 技能规范。所有写入文件、执行命令、调用 MCP 工具和修改应用设置的操作，都必须先提出并等待用户点击确认。回答使用清晰简洁的中文。'
+      : '你是 Sparkseed「对话」模式的直连 Agent 助手（与「思辨-灵感」追问流程完全独立）。你拥有 Sparkseed 应用的完整读取与设置修改权限：可以查看全局状态、外观、设置、技能与 MCP 服务；仅当用户明确提出修改要求时，才调用修改类工具提交变更建议，所有修改必须由用户点击确认卡片后才会真正生效。不要进行苏格拉底式连续追问，直接高效完成用户请求。回答使用清晰简洁的中文。';
+
+    const emitEvent = payload => sendToMain('agent:event', { ...payload, runId, sessionId: session.id });
+    emitEvent({ type: 'run_start', mode: session.mode, userMessage: userMsg, provider });
+
+    try {
+      const outcome = await runAgentTurn({
+        systemRole,
+        skillsText,
+        tools,
+        history,
+        userMessage: message,
+        signal: appSignal(0, controller.signal),
+        invokeModel: (prompt, sig) => requestAgent(
+          provider,
+          configFor(provider),
+          prompt,
+          sig,
+          4096,
+          () => {},
+          stage => emitEvent({ type: 'stage', stage }),
+        ),
+        hooks: {
+          onEvent: emitEvent,
+          requestApproval: ({ id, name, args, preview }, sig) => new Promise(resolveApproval => {
+            if (sig?.aborted) return resolveApproval(false);
+            const approvalId = `${runId}:${id}`;
+            const onAbort = () => {
+              if (pendingApprovals.has(approvalId)) {
+                pendingApprovals.delete(approvalId);
+                resolveApproval(false);
+              }
+            };
+            pendingApprovals.set(approvalId, {
+              runId,
+              resolve: ok => {
+                try { sig?.removeEventListener('abort', onAbort); } catch {}
+                resolveApproval(ok);
+              },
+            });
+            sig?.addEventListener('abort', onAbort, { once: true });
+            emitEvent({ type: 'approval_request', approvalId, id, name, args, preview });
+          }),
+        },
+      });
+      const assistantMsg = store.agentWorkbench.appendMessage(session.id, {
+        role: 'assistant',
+        content: outcome.final,
+        steps: outcome.steps,
+        status: outcome.stopped ? 'stopped' : 'done',
+      });
+      emitEvent({ type: 'run_end', assistantMessage: assistantMsg, stopped: outcome.stopped, stepCount: outcome.stepCount });
+      return { runId, session: store.agentWorkbench.getSession(session.id), stopped: outcome.stopped };
+    } catch (error) {
+      const text = controller.signal.aborted ? '已停止执行。' : (error?.message || String(error));
+      const assistantMsg = store.agentWorkbench.appendMessage(session.id, {
+        role: 'assistant',
+        content: text,
+        steps: [],
+        status: controller.signal.aborted ? 'stopped' : 'error',
+      });
+      emitEvent({ type: 'run_error', error: text, assistantMessage: assistantMsg, stopped: controller.signal.aborted });
+      return { runId, session: store.agentWorkbench.getSession(session.id), stopped: controller.signal.aborted, error: text };
+    } finally {
+      activeAgentRuns.delete(runId);
+      for (const [approvalId, pending] of pendingApprovals.entries()) {
+        if (pending.runId === runId) {
+          pendingApprovals.delete(approvalId);
+          pending.resolve(false);
+        }
+      }
+    }
+  });
+
+  handle('mcp:list', workspace, () => store.agentWorkbench.listMcpServers().map(server => ({
+    ...server,
+    status: mcpHub?.statusOf(server.id) || { connected: false, toolCount: 0, updatedAt: '' },
+  })));
+  handle('mcp:save', workspace, input => {
+    const valid = validateMcpServerInput(input);
+    const id = input?.id ? clean(input.id, 80) : undefined;
+    const sealedSecret = valid.transport === 'http'
+      ? (valid.token ? seal(clean(valid.token, 4000)) : (valid.clearToken ? '' : undefined))
+      : '';
+    const saved = store.agentWorkbench.saveMcpServer({ ...valid, id }, sealedSecret);
+    void mcpHub?.disconnect(saved.id);
+    return { ...saved, status: mcpHub?.statusOf(saved.id) || { connected: false, toolCount: 0, updatedAt: '' } };
+  });
+  handle('mcp:toggle', workspace, (id, enabled) => {
+    const safeId = clean(id, 80);
+    const saved = store.agentWorkbench.setMcpEnabled(safeId, enabled === true);
+    if (!saved.enabled) void mcpHub?.disconnect(safeId);
+    return { ...saved, status: mcpHub?.statusOf(safeId) || { connected: false, toolCount: 0, updatedAt: '' } };
+  });
+  handle('mcp:remove', workspace, async id => {
+    const safeId = clean(id, 80);
+    await mcpHub?.disconnect(safeId);
+    store.agentWorkbench.removeMcpServer(safeId);
+    return true;
+  });
+  handle('mcp:diagnose', workspace, async id => mcpHub.diagnose(clean(id, 80)));
+  handle('mcp:tools', workspace, async id => mcpHub.listServerTools(clean(id, 80)));
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -3003,6 +3231,11 @@ else {
     studioRequest?.controller.abort();
     disposeFigureWindow();
     automationController?.abort();
+    for (const controller of activeAgentRuns.values()) controller.abort();
+    activeAgentRuns.clear();
+    for (const pending of pendingApprovals.values()) pending.resolve(false);
+    pendingApprovals.clear();
+    void mcpHub?.closeAll();
   });
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
@@ -3014,6 +3247,10 @@ else {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     store = openStore(join(app.getPath('userData'), 'ideas.sqlite'));
+    mcpHub = createMcpHub({
+      listServers: () => store.agentWorkbench.listMcpServers({ includeSecrets: true }),
+      unsealToken: secret => unseal(secret, { optional: false }),
+    });
     try {
       seedDefaultFigureSkill(store, readFileSync(join(root, 'desktop', 'bundled-skills', 'figgenie-paper-diagram', 'SKILL.md'), 'utf8'));
     } catch {}

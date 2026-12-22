@@ -8,6 +8,7 @@ import { createStudioProjects } from './studio-projects.mjs';
 import { createNoteStore } from './note-store.mjs';
 import { createAutomationStore } from './automation-store.mjs';
 import { createEvidenceStore } from './evidence-store.mjs';
+import { createAgentWorkbenchStore } from './agent-workbench-store.mjs';
 
 const safeJson = (value, fallback) => {
   try { return JSON.parse(value); } catch { return fallback; }
@@ -118,6 +119,7 @@ export function openStore(path) {
     studio: createStudioProjects(db, set),
     notes: noteStore,
     automation: createAutomationStore(db),
+    agentWorkbench: createAgentWorkbenchStore(db),
     get,
     list: () => db.prepare(selectIdeas + ' ORDER BY ideas.pinned_at DESC, ideas.created DESC, ideas.rowid DESC').all().map(decode),
     queued: () => db.prepare("SELECT id FROM ideas WHERE status = 'queued' ORDER BY created, rowid").all(),
