@@ -565,15 +565,15 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                   </div>}
               {visible.length <= 4 && !query.trim() && <div className="paper-drop-hint-strip">
                 <Icon name="import" />
-                <span>支持将本地 PDF 直接拖入窗口批量入库，或前往六源检索一键拉取开放全文</span>
-                <button type="button" className="quiet" onClick={() => setTab('search')}>去多源检索 →</button>
+                <span>支持将本地 PDF 直接拖入窗口批量入库，或前往十大开放学术库一键检索</span>
+                <button type="button" className="quiet" onClick={() => setTab('search')}>去在线检索 →</button>
               </div>}
             </>
               : <div className="page-empty-state" role="status">
                   <Icon name="book" />
                   <h2>{loading ? '正在读取文献馆藏…' : papers.length ? '没有匹配的文献' : '你的学术馆藏还是空的'}</h2>
                   {!loading && <p className="muted">{papers.length
-                    ? '换一个关键词、分类或清除顶部快筛。' : '导入本地 PDF，或在「多源检索」从 arXiv / Crossref / OpenAlex 一键收录。'}</p>}
+                    ? '换一个关键词、分类或清除顶部快筛。' : '导入本地 PDF，或在「在线检索」从 OpenAlex / Crossref / PubMed / DBLP 等十大学术库一键收录。'}</p>}
                   {!loading && (!papers.length
                     ? <div className="inline-actions">
                         <button type="button" className="primary icon-label" onClick={() => void importFiles()}><Icon name="import" />导入本地 PDF</button>

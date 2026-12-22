@@ -6,6 +6,12 @@ const api = window.recorder;
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 
+const TRUSTED_OA_PDF_RE = /^https?:\/\/(?:www\.)?(?:arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com)\//i;
+
+function isTrustedOaPdf(url) {
+  return Boolean(url && TRUSTED_OA_PDF_RE.test(String(url)));
+}
+
 function escapeBibtex(value) {
   return String(value ?? '')
     .replaceAll('\\', '\\\\')
@@ -107,7 +113,7 @@ export function PaperDetailPanel({
   }
 
   async function retryDownload() {
-    if (busy) return;
+    if (busy || !isTrustedOaPdf(paper.pdf_url)) return;
     setBusy('retry');
     setError('');
     try {
@@ -116,7 +122,7 @@ export function PaperDetailPanel({
         paperId: paper.id,
         result: {
           title: paper.title, doi: paper.doi, arxiv: paper.arxiv_id, year: paper.year, venue: paper.venue,
-          abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url,
+          abstract: paper.abstract, url: paper.source_url, pdfUrl: paper.pdf_url, openAccess: true,
         },
       });
       if (value.downloaded) onReload?.();
@@ -151,10 +157,14 @@ export function PaperDetailPanel({
     setNetworkError('');
     setNetworkNotice('');
     try {
+      const canDownloadOa = Boolean(row.openAccess === true || isTrustedOaPdf(row.pdfUrl));
       const value = await api.importSearchResult({
         result: {
           title: row.title, doi: row.doi, arxiv: row.arxiv, year: row.year, venue: row.venue,
-          abstract: row.abstract, url: row.url, pdfUrl: row.pdfUrl,
+          abstract: canDownloadOa ? row.abstract : '',
+          url: row.url,
+          pdfUrl: canDownloadOa ? row.pdfUrl : '',
+          openAccess: canDownloadOa,
           authors: row.author ? row.author.split(',').map(name => name.trim()).filter(Boolean) : [],
         },
       });
@@ -238,14 +248,14 @@ export function PaperDetailPanel({
           <Icon name="excerpt" />带入讨论
         </button>}
       </div>
-      {(paper.source_url || (paper.pdf_url && paper.status === 'linked')) && <div className="paper-detail-links">
+      {(paper.source_url || (isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked')) && <div className="paper-detail-links">
         {paper.source_url && <button className="quiet icon-label" type="button"
           onClick={() => void api.openSourceLink(paper.source_url).catch(err => setError(errorText(err)))}>
-          <Icon name="external" />原文
+          <Icon name="external" />{isTrustedOaPdf(paper.pdf_url) ? '原文' : '去官网/校园网'}
         </button>}
-        {paper.pdf_url && paper.status === 'linked' && <button className="quiet icon-label" type="button"
+        {isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked' && <button className="quiet icon-label" type="button"
           disabled={Boolean(busy)} onClick={() => void retryDownload()}>
-          <Icon name="refresh" />{busy === 'retry' ? '下载中…' : '下载 PDF'}
+          <Icon name="refresh" />{busy === 'retry' ? '下载中…' : '下载开放 PDF'}
         </button>}
       </div>}
 
