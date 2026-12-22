@@ -7,7 +7,7 @@
 <img src="docs/media/v040/hero_banner_en.png" alt="Sparkseed — Local-First Research Multi-Agent Workspace" width="100%" />
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.4.0-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="v0.4.0" />
+  <img src="https://img.shields.io/badge/Release-v0.5.0-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="v0.5.0" />
   <img src="https://img.shields.io/badge/Platform-Windows%20Desktop-3B49DF?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
   <img src="https://img.shields.io/badge/Built--in%20Skills-7%20High--Star%20Academic-176B52?style=for-the-badge&logo=sparkles&logoColor=white" alt="7 Skills" />
   <img src="https://img.shields.io/badge/CLI%20Agents-4%20Local%20CLIs%20%2B%20Custom-7C3AED?style=for-the-badge&logo=gnubash&logoColor=white" alt="4 CLIs" />
@@ -15,14 +15,14 @@
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-F59E0B?style=for-the-badge&logo=sqlite&logoColor=white" alt="100% Local" />
 </p>
 
-[**📦 Download Windows Release**](https://github.com/thewnz/sparkseed/releases/tag/v0.4.0)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
+[**📦 Download Windows Release**](https://github.com/thewnz/sparkseed/releases/tag/v0.5.0)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
 
 </div>
 
 ---
 
 > [!TIP]
-> ### ✨ What's New in `v0.4.0`
+> ### ✨ What's New in `v0.5.0`
 > - 📖 **4-View Layout-Aware Bilingual PDF Reader**: Semantic block extraction (1-column & 2-column layouts, cropped figures re-embedded in reading order, watermark/header/footer filtering), instant switching across **Original / Side-by-Side Bilingual / Paragraph Reflow / Translation-Only**, smooth continuous multi-page scrolling, **bidirectional hover bounding-box sync** on the original PDF, shared multi-color annotations & inline note cards on both source and translation, plus inline citation preview.
 > - 🗂️ **3-Pane Collapsible Bidirectional Markdown Vault**: Multi-tab editing, instant **Edit / Split / Reading** (`Ctrl+E`) switching, `[[wikilink]]` autocomplete & click-to-jump/create, live right-hand **Outline** & **Backlinks** panels, `/` slash commands, Callout blocks, interactive checklists, and `#tag` aggregation.
 > - 🤖 **4 Local CLIs + Streamlined/Custom APIs + 7 Built-in Academic Skills**: Added auto-detected **Antigravity CLI (`agy`)** alongside Codex, Claude Code, and Kimi Code; streamlined 6 mainstream cloud providers + campus compute slot + unlimited custom OpenAI/Anthropic-compatible endpoints; preloaded **7 high-star open-source academic skills** to guarantee strong output quality even on lightweight models.
@@ -34,7 +34,7 @@
 
 Unify five fragmented research steps—**AI chat, reference manager, translation plugin, linked notes, and figure drafting**—inside one calm, local-first desktop studio:
 
-| Core Research Stage | 🔥 Sparkseed `v0.4.0` Native Loop | Generic Chat AI | Classic Reference Apps | Generic Linked Notes |
+| Core Research Stage | 🔥 Sparkseed `v0.5.0` Native Loop | Generic Chat AI | Classic Reference Apps | Generic Linked Notes |
 | :--- | :--- | :---: | :---: | :---: |
 | ⚡ **Offline Quick Capture** | `Ctrl+Shift+Space` text/voice saved locally | ▲ Requires web & network | × No capture hotkey | ▲ No research framing |
 | 🧠 **Socratic Refinement** | `1–5` rapid choices + 4 reasoning frameworks | ▲ Long unfocused essays | × Not supported | × Static text |

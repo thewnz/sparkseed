@@ -6267,11 +6267,11 @@ button.score-step-btn[aria-pressed="true"] {
     flex-wrap: wrap;
     gap: 6px;
   }
-  .preferences-nav-group {
+  .preferences-nav .preferences-nav-group {
     flex-direction: row;
     flex-wrap: wrap;
-    border-top: 0 !important;
-    padding-top: 0 !important;
+    border-top: 0;
+    padding-top: 0;
   }
   .preferences-nav-group .paper-side-section-label {
     display: none;

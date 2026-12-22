@@ -746,7 +746,7 @@ export function Preferences({
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="appearance" /></span>
         <h1>偏好设置</h1>
-        <span className="preferences-engine-pill">v{data.appVersion || '0.4.0'} · {activeAgentLabel}</span>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.5.0'} · {activeAgentLabel}</span>
       </div>
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>

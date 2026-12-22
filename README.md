@@ -7,7 +7,7 @@
 <img src="docs/media/v040/hero_banner_zh.png" alt="Sparkseed 火种 · 开源本地科研多智能体工作台" width="100%" />
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.4.0-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="v0.4.0" />
+  <img src="https://img.shields.io/badge/Release-v0.5.0-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="v0.5.0" />
   <img src="https://img.shields.io/badge/Platform-Windows%20Desktop-3B49DF?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
   <img src="https://img.shields.io/badge/Built--in%20Skills-7%20High--Star%20Academic-176B52?style=for-the-badge&logo=sparkles&logoColor=white" alt="7 Skills" />
   <img src="https://img.shields.io/badge/CLI%20Agents-4%20Local%20CLIs%20%2B%20Custom-7C3AED?style=for-the-badge&logo=gnubash&logoColor=white" alt="4 CLIs" />
@@ -15,14 +15,14 @@
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-F59E0B?style=for-the-badge&logo=sqlite&logoColor=white" alt="100% Local" />
 </p>
 
-[**📦 下载最新 Windows 版**](https://github.com/thewnz/sparkseed/releases/tag/v0.4.0)　·　[**🗂️ 全部历史版本**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
+[**📦 下载最新 Windows 版**](https://github.com/thewnz/sparkseed/releases/tag/v0.5.0)　·　[**🗂️ 全部历史版本**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
 
 </div>
 
 ---
 
 > [!TIP]
-> ### ✨ `v0.4.0` 重大更新亮点
+> ### ✨ `v0.5.0` 重大更新亮点
 > - 📖 **全新四视图双语精排 PDF 研读引擎**：版面感知分块（自动识别单栏/双栏、图表原位裁剪嵌回、自动过滤竖排水印与页眉页脚）、**原文 / 双语对照 / 逐段重排 / 纯译文** 四视图秒切、36 页长文连续平滑滚动、悬停译文**双向框选原文对应段**、原文与译文**双端共享多色标注 & 内联批注卡**、文内引文预览与返回跳转。
 > - 🗂️ **全新三栏可折叠 Markdown 双链知识库**：支持多标签页并行、**编辑 / 分屏 / 阅读**（`Ctrl+E`）即时切换、`[[双向链接]]` 自动联想与点击跳转/新建、右侧实时大纲与反向链接（Backlinks）、`/` 斜杠命令、Callout 提示块、可勾选待办清单与 `#标签` 索引。
 > - 🤖 **4 大本机 CLI + 主流/无限自定义模型 + 7 项高星科研技能托底**：新增 **Antigravity CLI（`agy`）** 免填密钥自动检测；精简保留 6 家主流模型 + 校园算力预留位 + 无限自定义 OpenAI/Anthropic 兼容接口；内置 **7 项 GitHub 高星开源科研技能** 默认启用，稳稳抬高轻量模型的能力下限。
@@ -34,7 +34,7 @@
 
 把原本分散在**对话 AI、文献软件、翻译插件、双链笔记、科研绘图工具**里的五个割裂步骤，收进同一个温润克制的本地桌面工作台：
 
-| 核心科研环节 | 🔥 Sparkseed `v0.4.0` 原生闭环 | 通用对话 AI | 传统文献软件 | 通用双链笔记 |
+| 核心科研环节 | 🔥 Sparkseed `v0.5.0` 原生闭环 | 通用对话 AI | 传统文献软件 | 通用双链笔记 |
 | :--- | :--- | :---: | :---: | :---: |
 | ⚡ **全局离线快记** | `Ctrl+Shift+Space` 文字/语音瞬存本机 | ▲ 需切网页且联网 | × 无快记入口 | ▲ 缺科研引导 |
 | 🧠 **苏格拉底追问** | 数字键 `1–5` 速选 + 4 套科研思辨框架 | ▲ 长篇泛谈缺追问 | × 不支持 | × 静态文本 |
