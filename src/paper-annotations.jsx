@@ -21,6 +21,7 @@ export function PaperAnnotations({
   onGo,
   currentPage,
   onBookmark,
+  onAttach,
 }) {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -127,9 +128,14 @@ export function PaperAnnotations({
         <header className="annotation-card-head">
           <button type="button" className="annotation-jump" onClick={() => onGo(annotation.page, annotation.id)}>
             <span className="annotation-kind">{labels[annotation.kind] || annotation.kind}</span>
+            {annotation.target === 'translation' && <span className="annotation-target-tag">译文</span>}
             <span className="tabular-val">第 {annotation.page} 页</span>
           </button>
           <span className="annotation-actions">
+            {onAttach && (annotation.quote || annotation.note) && <button type="button" title="带入思辨讨论"
+              onClick={() => onAttach(annotation)}>
+              <Icon name="excerpt" />
+            </button>}
             {(annotation.quote || annotation.note) && <button type="button" title="复制摘录"
               onClick={() => void copyQuote(annotation)}>
               <Icon name={copiedId === annotation.id ? 'check' : 'copy'} />
@@ -147,8 +153,17 @@ export function PaperAnnotations({
 
         {editing?.id === annotation.id
           ? <form className="annotation-edit" onSubmit={event => { event.preventDefault(); void save(annotation); }}>
-              <textarea autoFocus rows={3} maxLength={6000} value={draft} placeholder="记录你的批注、质疑或推导…"
-                onChange={event => setDraft(event.target.value)} />
+              <textarea autoFocus rows={3} maxLength={6000} value={draft} placeholder="记录你的批注、质疑或推导（Ctrl+Enter 保存，Esc 取消）…"
+                onChange={event => setDraft(event.target.value)}
+                onKeyDown={event => {
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                    event.preventDefault();
+                    void save(annotation);
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setEditingId('');
+                  }
+                }} />
               <div className="inline-actions">
                 <button className="primary" disabled={busy === annotation.id}>{busy === annotation.id ? '正在保存…' : '保存'}</button>
                 <button type="button" className="quiet" onClick={() => setEditingId('')}>取消</button>

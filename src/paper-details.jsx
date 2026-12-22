@@ -121,7 +121,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [evidenceSelection, setEvidenceSelection] = useState(null);
   const [readingView, setReadingView] = useState(() => {
     const value = localStorage.getItem('sparkseed:paper-reading-view');
-    return evidenceClaim || evidenceLink || !['original', 'parallel', 'translated'].includes(value) ? 'original' : value;
+    return evidenceClaim || evidenceLink || !['original', 'parallel', 'reflow', 'translated'].includes(value) ? 'original' : value;
   });
   const [translationLayout, setTranslationLayout] = useState(() =>
     localStorage.getItem('sparkseed:paper-translation-layout') === 'stacked' ? 'stacked' : 'side');
@@ -603,17 +603,25 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }, [page, total, readingView, outlineOpen, outlinePinned, selection, annotations, leftCollapsed, deckOpen]);
 
   async function cycleReadStatus() {
+    const prev = readStatus;
     const next = (readStatusMeta[readStatus] || readStatusMeta.unread).next;
     setReadStatus(next);
     try { await api.setPaperReadStatus?.(paper.id, next); }
-    catch (err) { setError(errorText(err)); }
+    catch (err) {
+      setReadStatus(prev);
+      setError(errorText(err));
+    }
   }
 
   async function toggleFavorite() {
+    const prev = favorite;
     const next = !favorite;
     setFavorite(next);
     try { await api.setPaperFavorite?.(paper.id, next); }
-    catch (err) { setError(errorText(err)); }
+    catch (err) {
+      setFavorite(prev);
+      setError(errorText(err));
+    }
   }
 
   function toggleOutlinePin() {
@@ -642,10 +650,13 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     if (!text?.trim()) return;
     try {
       const existing = await api.getPaperNote(paper.id);
-      const block = `\n\n> **第 ${page} 页译文摘录**\n${text.trim()}`;
-      const nextText = (existing?.text || '').trim() + block;
-      const escaped = block.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
-      await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + escaped });
+      const rawText = (existing?.text || '').trim();
+      const snippet = text.trim();
+      const block = `> 第 ${page} 页摘录\n${snippet}`;
+      const nextText = rawText ? `${rawText}\n\n${block}` : block;
+      const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const htmlBlock = `<blockquote><p><strong>第 ${page} 页摘录</strong><br/>${escape(snippet).replace(/\n/g, '<br/>')}</p></blockquote>`;
+      await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + htmlBlock });
       setCopiedPara(key);
       setTimeout(() => setCopiedPara(''), 1600);
     } catch (err) { setError(errorText(err)); }
@@ -1008,7 +1019,12 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               <PaperAnnotations annotations={annotations} activeId={activeAnnotation}
                 editingId={editingAnnotation} setEditingId={setEditingAnnotation} onSave={saveAnnotation}
                 onRemove={removeAnnotation} onGo={(target, id) => go(target, id)} currentPage={page}
-                onBookmark={() => void togglePageBookmark()} />
+                onBookmark={() => void togglePageBookmark()}
+                onAttach={use ? annotation => use({
+                  title: paper.title,
+                  page: annotation.page,
+                  excerpt: [annotation.quote, annotation.note && `批注：${annotation.note}`].filter(Boolean).join('\n').slice(0, 8000),
+                }) : undefined} />
             </div>
             <div hidden={annotationTab !== 'note'}>
               <PaperNote paperId={paper.id} annotations={annotations} />

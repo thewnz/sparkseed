@@ -16,6 +16,7 @@ export function PaperNote({ paperId, annotations }) {
   const [saveState, setSaveState] = useState('正在读取…');
   const [charCount, setCharCount] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -88,11 +89,11 @@ export function PaperNote({ paperId, annotations }) {
 
   function excerpt() {
     const rows = annotations.filter(annotation => annotation.kind !== 'bookmark' && annotation.quote);
-    if (!rows.length) { setError('还没有可摘录的划线或批注。'); return; }
+    if (!rows.length) { setNotice('还没有可摘录的划线或批注。'); setError(''); return; }
     const existing = editor.current.innerText || '';
     const lines = rows.filter(annotation => !existing.includes('「' + annotation.quote + '」')).map(annotation =>
       '• 「' + annotation.quote + '」' + (annotation.note ? ' — 批注：' + annotation.note : '') + '（P.' + annotation.page + '）');
-    if (!lines.length) { setError('所有批注都已汇总到笔记中。'); return; }
+    if (!lines.length) { setNotice('所有批注都已汇总到笔记中。'); setError(''); return; }
     editor.current.focus();
     const range = document.createRange();
     range.selectNodeContents(editor.current);
@@ -102,6 +103,8 @@ export function PaperNote({ paperId, annotations }) {
     current.addRange(range);
     document.execCommand('insertText', false, (existing.trim() ? '\n\n' : '') + lines.join('\n'));
     setError('');
+    setNotice(`已汇总 ${lines.length} 条新批注`);
+    setTimeout(() => setNotice(''), 2600);
     queueSave();
   }
 
@@ -159,7 +162,7 @@ export function PaperNote({ paperId, annotations }) {
 
     <footer className="paper-note-status" role="status">
       <span className="muted tabular-val">{charCount} 字</span>
-      <span>{copied ? '已复制到剪贴板' : saveState}</span>
+      <span>{copied ? '已复制到剪贴板' : (notice || saveState)}</span>
     </footer>
     {error && <p className="error" role="alert">{error}</p>}
   </section>;

@@ -235,6 +235,15 @@
   font-weight: 580;
 }
 
+.annotation-target-tag {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--info-bg);
+  color: var(--info);
+  font-size: 0.69rem;
+  font-weight: 560;
+}
+
 .annotation-actions {
   display: inline-flex;
   gap: 2px;

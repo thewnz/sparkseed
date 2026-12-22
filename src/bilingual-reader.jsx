@@ -121,6 +121,7 @@ export function BilingualReader({
   const [citePopover, setCitePopover] = useState(null);
   const [zoomFigure, setZoomFigure] = useState(null);
   const [savingPopover, setSavingPopover] = useState(false);
+  const [popoverError, setPopoverError] = useState('');
   const alignTimer = useRef(null);
 
   const isReflow = readingView === 'reflow';
@@ -216,6 +217,7 @@ export function BilingualReader({
     const left = Math.max(12, Math.min(elRect.left - paneRect.left, Math.max(12, paneRect.width - 320)));
     setSelectionBubble(null);
     setCitePopover(null);
+    setPopoverError('');
     setInlinePopover({ mark, top, left, note: mark.note || '', color: mark.color || '#e6b93d' });
   }
 
@@ -234,9 +236,12 @@ export function BilingualReader({
   async function saveInlineEdit() {
     if (!inlinePopover || savingPopover) return;
     setSavingPopover(true);
+    setPopoverError('');
     try {
       await onSaveAnnotation({ ...inlinePopover.mark, note: inlinePopover.note, color: inlinePopover.color, target: 'translation' });
       setInlinePopover(null);
+    } catch (err) {
+      setPopoverError(err?.message?.replace(/^Error invoking remote method '[^']+': Error: /, '') || '保存批注失败，请重试。');
     } finally {
       setSavingPopover(false);
     }
@@ -546,8 +551,12 @@ export function BilingualReader({
             <div className="inline-actions">
               <button type="button" className="quiet" onClick={() => { onOpenAnnotation?.(inlinePopover.mark); setInlinePopover(null); }}>侧栏查看</button>
               <button type="button" className="quiet" onClick={async () => {
-                await onRemoveAnnotation(inlinePopover.mark.id);
-                setInlinePopover(null);
+                try {
+                  await onRemoveAnnotation(inlinePopover.mark.id);
+                  setInlinePopover(null);
+                } catch (err) {
+                  setPopoverError(err?.message?.replace(/^Error invoking remote method '[^']+': Error: /, '') || '删除失败，请重试。');
+                }
               }}>删除</button>
             </div>
           </div>
@@ -555,9 +564,16 @@ export function BilingualReader({
           <textarea
             rows={3}
             value={inlinePopover.note}
-            placeholder="写下你的批注、质疑或灵感…"
+            placeholder="写下你的批注、质疑或灵感（Ctrl+Enter 保存）…"
             onChange={e => setInlinePopover(prev => prev && { ...prev, note: e.target.value })}
+            onKeyDown={e => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void saveInlineEdit();
+              }
+            }}
           />
+          {popoverError && <p className="error" role="alert">{popoverError}</p>}
           <div className="neo-popover-actions">
             <button type="button" className="quiet" onClick={() => setInlinePopover(null)}>取消</button>
             <button type="button" className="primary" disabled={savingPopover} onClick={() => void saveInlineEdit()}>
