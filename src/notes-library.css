@@ -305,6 +305,10 @@ h4.ob-md-heading { font-size: 1em; }
   align-items: start;
   list-style: none;
   padding-left: 0;
+  margin-left: 0;
+}
+.ob-list > .ob-task-item,
+.ob-list > li:has(> input[type="checkbox"]) {
   margin-left: -20px;
 }
 .ob-task-item input { flex: none; margin: .45em 0 0; width: 16px; height: 16px; accent-color: var(--accent); }

@@ -25,10 +25,12 @@ export function DeskTriage({ paperId, onDecision }) {
   latest.current = { value, seconds };
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
+  const loadedPaperRef = useRef('');
 
   useEffect(() => {
     let live = true;
     setLoaded(false);
+    loadedPaperRef.current = '';
     setRunning(false);
     void api.getTriage(paperId).then(row => {
       if (!live) return;
@@ -37,6 +39,7 @@ export function DeskTriage({ paperId, onDecision }) {
         contributions: row.contributions, clarity: row.clarity, decision: row.decision,
       });
       setSeconds(row.seconds || 0);
+      loadedPaperRef.current = paperId;
       setLoaded(true);
     }, err => { if (live) setError(errorText(err)); });
     return () => { live = false; clearInterval(timer.current); clearTimeout(saver.current); };
@@ -74,7 +77,7 @@ export function DeskTriage({ paperId, onDecision }) {
   }, [running, loaded, paperId]);
 
   useEffect(() => () => {
-    if (!loadedRef.current) return;
+    if (!loadedRef.current || loadedPaperRef.current !== paperId) return;
     void api.saveTriage(paperId, { ...latest.current.value, seconds: latest.current.seconds }).catch(() => {});
   }, [paperId]);
 

@@ -1716,6 +1716,12 @@
   font-size: 0.85rem;
 }
 
+.compare-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .compare-table th,
 .compare-table td {
   padding: 12px 14px;

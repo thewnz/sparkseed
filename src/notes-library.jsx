@@ -147,7 +147,13 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
         </button>;
       }
       if (tok.type === 'link') {
-        return <a key={k} href={tok.href} target="_blank" rel="noreferrer" className="ob-ext-link">{tok.label}</a>;
+        return <a key={k} href={tok.href} target="_blank" rel="noreferrer" className="ob-ext-link"
+          onClick={event => {
+            if (api.openSourceLink) {
+              event.preventDefault();
+              void api.openSourceLink(tok.href).catch(() => {});
+            }
+          }}>{tok.label}</a>;
       }
       return null;
     });

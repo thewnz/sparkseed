@@ -38,7 +38,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     }).finally(() => {
       if (request === version.current) setBusy('');
     });
-  }, [selectionKey, papers]);
+    return () => { /* version guard prevents stale updates */ };
+  }, [selectionKey]);
 
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();

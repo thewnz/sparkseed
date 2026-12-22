@@ -22,6 +22,11 @@ export function DeskQuiz({ paperId, onGo }) {
 
   useEffect(() => {
     let live = true;
+    setCards([]);
+    setQueue([]);
+    setIndex(0);
+    setRevealed(false);
+    setError('');
     void api.listQuiz(paperId).then(rows => {
       if (!live) return;
       setCards(rows);
@@ -62,6 +67,7 @@ export function DeskQuiz({ paperId, onGo }) {
       });
       setIndex(previous => previous + 1);
       setRevealed(false);
+      requestAnimationFrame(() => cardRef.current?.focus({ preventScroll: true }));
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(''); }
   }

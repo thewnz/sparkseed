@@ -1,13 +1,14 @@
 /* 6-Source Academic Search & Linked Paper Fallback */
 
 .paper-search-page .paper-search {
-  max-width: 960px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 20px clamp(16px, 3vw, 32px) 44px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   font-family: var(--font-ui);
+  min-width: 0;
 }
 
 .search-hero-box {
@@ -258,6 +259,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-size: 0.78rem;
   color: var(--ink-secondary);
 }
@@ -469,6 +471,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .domain-insight-summary {
@@ -834,6 +837,7 @@
 
 .search-result-text {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1118,6 +1122,12 @@
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: middle;
+}
+
+.search-matrix-table :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .search-matrix-table thead th {
