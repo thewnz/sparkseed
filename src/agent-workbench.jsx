@@ -439,12 +439,10 @@ function MessageSteps({ steps, defaultOpen, selectedId, onSelectCall }) {
 
   return (
     <div className="awb-steps-block">
-      {!defaultOpen && (
-        <button type="button" className="awb-steps-toggle-head" onClick={() => setOpen(false)}>
-          <Icon name="chevronDown" />
-          <span>执行轨迹（{steps.length} 步 / {totalCalls} 项工具）</span>
-        </button>
-      )}
+      <button type="button" className="awb-steps-toggle-head" onClick={() => setOpen(false)}>
+        <Icon name="chevronDown" />
+        <span>执行轨迹（{steps.length} 步 / {totalCalls} 项工具）· 收起</span>
+      </button>
       {steps.map((step, i) => (
         <div key={i} className="awb-step-row">
           <div className="awb-step-head">
@@ -477,8 +475,42 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [activeSession, setActiveSession] = useState(null);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(() => {
+    try { return localStorage.getItem('sparkseed:awb-left-open') !== 'false'; } catch { return true; }
+  });
+  const [inspectorOpen, setInspectorOpen] = useState(() => {
+    try { return localStorage.getItem('sparkseed:awb-inspector-open') !== 'false'; } catch { return true; }
+  });
+  const [sessionListOpen, setSessionListOpen] = useState(true);
+  const [sessionQuery, setSessionQuery] = useState('');
+  const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const confirmTimerRef = useRef(null);
+
+  function toggleLeftOpen(nextVal) {
+    setLeftOpen(prev => {
+      const next = typeof nextVal === 'boolean' ? nextVal : !prev;
+      try { localStorage.setItem('sparkseed:awb-left-open', String(next)); } catch {}
+      return next;
+    });
+  }
+
+  function toggleInspectorOpen(nextVal) {
+    setInspectorOpen(prev => {
+      const next = typeof nextVal === 'boolean' ? nextVal : !prev;
+      try { localStorage.setItem('sparkseed:awb-inspector-open', String(next)); } catch {}
+      return next;
+    });
+  }
+
+  function toggleMsgCollapse(id) {
+    setCollapsedMsgs(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
@@ -545,8 +577,25 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     setError('');
     setSelectedCall(null);
     setPlanTasks([]);
+    setCollapsedMsgs(new Set());
+    setConfirmDeleteId('');
+    setSessionQuery('');
     void refreshSessions(wbMode, undefined);
   }, [wbMode]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '[') { e.preventDefault(); toggleLeftOpen(); }
+      else if (e.key === ']' && wbMode === 'work') { e.preventDefault(); toggleInspectorOpen(); }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [wbMode]);
+
+  useEffect(() => () => clearTimeout(confirmTimerRef.current), []);
 
   useEffect(() => {
     void refreshExtras();
@@ -657,36 +706,62 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (running || renamingId === id) return;
     setError('');
     setSelectedCall(null);
+    setCollapsedMsgs(new Set());
+    setConfirmDeleteId('');
     setActiveSessionId(id);
-    const full = await api.getAgentSession(id);
-    setActiveSession(full);
-    setPlanTasks(extractLatestPlan(full));
+    try {
+      const full = await api.getAgentSession(id);
+      setActiveSession(full);
+      setPlanTasks(extractLatestPlan(full));
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function createNewSession() {
     if (running) return;
     setError('');
     setSelectedCall(null);
+    setCollapsedMsgs(new Set());
     setPlanTasks([]);
-    const created = await api.createAgentSession({ mode: wbMode, title: '', cwd: wbMode === 'work' ? (activeSession?.cwd || '') : '' });
-    await refreshSessions(wbMode, created.id);
-    requestAnimationFrame(() => composerRef.current?.focus());
+    try {
+      const created = await api.createAgentSession({ mode: wbMode, title: '', cwd: wbMode === 'work' ? (activeSession?.cwd || '') : '' });
+      await refreshSessions(wbMode, created.id);
+      requestAnimationFrame(() => composerRef.current?.focus());
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function commitRename(id) {
     const nextTitle = renameDraft.trim();
     setRenamingId('');
     if (!nextTitle) return;
-    await api.updateAgentSession(id, { title: nextTitle });
-    setSessions(prev => prev.map(s => s.id === id ? { ...s, title: nextTitle } : s));
-    setActiveSession(prev => prev?.id === id ? { ...prev, title: nextTitle } : prev);
+    try {
+      await api.updateAgentSession(id, { title: nextTitle });
+      setSessions(prev => prev.map(s => s.id === id ? { ...s, title: nextTitle } : s));
+      setActiveSession(prev => prev?.id === id ? { ...prev, title: nextTitle } : prev);
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function removeSession(id, event) {
     event.stopPropagation();
     if (running && id === activeSessionId) return;
-    await api.removeAgentSession(id);
-    await refreshSessions(wbMode, id === activeSessionId ? '' : activeSessionId);
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setConfirmDeleteId(curr => curr === id ? '' : curr), 3200);
+      return;
+    }
+    setConfirmDeleteId('');
+    try {
+      await api.removeAgentSession(id);
+      await refreshSessions(wbMode, id === activeSessionId ? '' : activeSessionId);
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
 
   async function handleCopyMessage(msg) {
@@ -745,6 +820,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       if (result?.error && !result.stopped) setError(result.error);
       await refreshSessions(wbMode, result?.session?.id || targetSession.id);
     } catch (err) {
+      setDraft(prev => prev || text);
       setError(err?.message || String(err));
     } finally {
       setRunning(false);
@@ -845,6 +921,15 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
 
   const starters = wbMode === 'work' ? WORK_STARTERS : CHAT_STARTERS;
   const messages = activeSession?.messages || [];
+  const filteredSessions = useMemo(() => {
+    const q = sessionQuery.trim().toLowerCase();
+    return q ? sessions.filter(s => String(s.title || '').toLowerCase().includes(q)) : sessions;
+  }, [sessions, sessionQuery]);
+  const allMsgsCollapsed = messages.length > 0 && messages.every(m => collapsedMsgs.has(m.id));
+  function toggleCollapseAll() {
+    if (allMsgsCollapsed) setCollapsedMsgs(new Set());
+    else setCollapsedMsgs(new Set(messages.map(m => m.id)));
+  }
 
   return (
     <section className="agent-wb" data-wb-mode={wbMode} aria-label="对话与工作 Agent 工作台">
@@ -877,16 +962,16 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
         <div className="awb-bar-right">
           <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
             aria-pressed={leftOpen}
-            onClick={() => setLeftOpen(v => !v)}
-            title={leftOpen ? '收起侧栏' : '展开侧栏'}>
+            onClick={() => toggleLeftOpen()}
+            title={leftOpen ? '收起会话栏 ([)' : '展开会话栏 ([)'}>
             <Icon name="sidebar" />
             <span>{wbMode === 'work' ? '工作栏' : '会话'}</span>
           </button>
           {wbMode === 'work' && (
             <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
               aria-pressed={inspectorOpen}
-              onClick={() => setInspectorOpen(v => !v)}
-              title={inspectorOpen ? '收起检查器' : '展开检查器'}>
+              onClick={() => toggleInspectorOpen()}
+              title={inspectorOpen ? '收起检查器 (])' : '展开检查器 (])'}>
               <Icon name="sliders" />
               <span>检查器</span>
             </button>
@@ -905,19 +990,44 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       </header>
 
       <div className="awb-body" data-left={leftOpen ? 'open' : 'closed'} data-inspector={wbMode === 'work' && inspectorOpen ? 'open' : 'closed'}>
+        {!leftOpen && (
+          <button type="button" className="awb-edge-restore" title="展开会话栏 ([)" aria-label="展开会话栏"
+            onClick={() => toggleLeftOpen(true)}>
+            <Icon name="sidebar" />
+          </button>
+        )}
         {leftOpen && (
           <aside className="awb-left-rail" aria-label={wbMode === 'work' ? '工作区与 MCP 栏' : '会话列表'}>
             <div className="awb-rail-section">
               <div className="awb-rail-head">
-                <span>{wbMode === 'work' ? '工作会话' : '对话会话'}</span>
-                <button type="button" className="quiet awb-icon-xs" title="新建会话" onClick={createNewSession}>
-                  <Icon name="plus" />
+                <button type="button" className="awb-rail-fold-btn" aria-expanded={sessionListOpen}
+                  onClick={() => setSessionListOpen(v => !v)}>
+                  <Icon name={sessionListOpen ? 'chevronDown' : 'chevronRight'} />
+                  <span>{wbMode === 'work' ? '工作会话' : '对话会话'}（{sessions.length}）</span>
                 </button>
+                <span className="awb-rail-head-actions">
+                  <button type="button" className="quiet awb-icon-xs" title="新建会话" onClick={createNewSession}>
+                    <Icon name="plus" />
+                  </button>
+                  <button type="button" className="quiet awb-icon-xs" title="收起侧栏 ([)" aria-label="收起侧栏"
+                    onClick={() => toggleLeftOpen(false)}>
+                    <Icon name="back" />
+                  </button>
+                </span>
               </div>
-              <div className="awb-session-list">
-                {!sessions.length ? (
-                  <p className="awb-rail-empty">暂无历史会话，发送第一条消息即可开始。</p>
-                ) : sessions.map(s => (
+              {sessionListOpen && <>
+                {sessions.length >= 4 && (
+                  <div className="awb-session-search">
+                    <Icon name="search" />
+                    <input value={sessionQuery} placeholder="筛选会话…" onChange={e => setSessionQuery(e.target.value)} />
+                    {sessionQuery && <button type="button" className="quiet awb-icon-xs" aria-label="清空"
+                      onClick={() => setSessionQuery('')}><Icon name="close" /></button>}
+                  </div>
+                )}
+                <div className="awb-session-list">
+                {!filteredSessions.length ? (
+                  <p className="awb-rail-empty">{sessions.length ? '没有匹配的会话。' : '暂无历史会话，发送第一条消息即可开始。'}</p>
+                ) : filteredSessions.map(s => (
                   <div key={s.id} role="button" tabIndex={0}
                     className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
                     onClick={() => selectSession(s.id)}
@@ -947,13 +1057,15 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                       </span>
                     )}
                     <span className="awb-session-meta">{formatTime(s.updated)}</span>
-                    <button type="button" className="quiet awb-session-del" title="删除会话"
-                      onClick={e => removeSession(s.id, e)}>
-                      <Icon name="trash" />
+                    <button type="button" className={`quiet awb-session-del${confirmDeleteId === s.id ? ' is-confirm' : ''}`}
+                      title={confirmDeleteId === s.id ? '再次点击确认删除' : '删除会话'}
+                      onClick={e => void removeSession(s.id, e)}>
+                      {confirmDeleteId === s.id ? <span>确认</span> : <Icon name="trash" />}
                     </button>
                   </div>
                 ))}
-              </div>
+                </div>
+              </>}
             </div>
 
             {wbMode === 'work' && (
@@ -1095,6 +1207,14 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                   : '完整应用设置读写权限 · 与「思辨-灵感」完全独立'}
               </span>
               <span className="awb-context-chip">写操作需确认</span>
+              {messages.length > 0 && (
+                <button type="button" className="quiet awb-collapse-all-btn"
+                  title={allMsgsCollapsed ? '展开全部对话消息' : '收起全部对话消息以便快速浏览'}
+                  onClick={toggleCollapseAll}>
+                  <Icon name={allMsgsCollapsed ? 'chevronRight' : 'chevronDown'} />
+                  <span>{allMsgsCollapsed ? '展开全部' : '收起全部'}</span>
+                </button>
+              )}
             </div>
 
             {handoffNotice && (
@@ -1135,8 +1255,11 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
               </div>
             ) : (
               <div className="awb-messages">
-                {messages.map(msg => (
-                  <article key={msg.id} className={`awb-msg awb-msg-${msg.role}`}>
+                {messages.map(msg => {
+                  const isCollapsed = collapsedMsgs.has(msg.id);
+                  const previewLine = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 72);
+                  return (
+                  <article key={msg.id} className={`awb-msg awb-msg-${msg.role}${isCollapsed ? ' is-collapsed' : ''}`}>
                     <div className="awb-msg-head">
                       <span className="awb-msg-role">
                         {msg.role === 'assistant' && (
@@ -1146,27 +1269,45 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                         )}
                         {msg.role === 'user' ? '你' : (activeEntry?.label || 'Agent')}
                       </span>
-                      {msg.role === 'assistant' && msg.content && (
-                        <button type="button" className="quiet awb-copy-btn" title="复制回复"
-                          onClick={() => handleCopyMessage(msg)}>
-                          <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                          <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                      <span className="awb-msg-head-actions">
+                        <button type="button" className="quiet awb-copy-btn"
+                          title={isCollapsed ? '展开此条对话' : '收起此条对话'}
+                          onClick={() => toggleMsgCollapse(msg.id)}>
+                          <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
+                          <span>{isCollapsed ? '展开' : '收起'}</span>
                         </button>
-                      )}
+                        {msg.role === 'assistant' && msg.content && (
+                          <button type="button" className="quiet awb-copy-btn" title="复制回复"
+                            onClick={() => handleCopyMessage(msg)}>
+                            <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
+                            <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                          </button>
+                        )}
+                      </span>
                     </div>
-                    {msg.role === 'assistant' && Array.isArray(msg.steps) && msg.steps.length > 0 && (
-                      <MessageSteps
-                        steps={msg.steps}
-                        defaultOpen={wbMode === 'work'}
-                        selectedId={effectiveCall?.id}
-                        onSelectCall={call => { setSelectedCall(call); if (wbMode === 'work') setInspectorOpen(true); }}
-                      />
+                    {isCollapsed ? (
+                      <button type="button" className="awb-msg-collapsed-preview" onClick={() => toggleMsgCollapse(msg.id)}>
+                        <span>{previewLine || '（已收起）'}{(msg.content || '').length > 72 ? '…' : ''}</span>
+                        <small>{(msg.content || '').length} 字</small>
+                      </button>
+                    ) : (
+                      <>
+                        {msg.role === 'assistant' && Array.isArray(msg.steps) && msg.steps.length > 0 && (
+                          <MessageSteps
+                            steps={msg.steps}
+                            defaultOpen={wbMode === 'work'}
+                            selectedId={effectiveCall?.id}
+                            onSelectCall={call => { setSelectedCall(call); if (wbMode === 'work') toggleInspectorOpen(true); }}
+                          />
+                        )}
+                        <div className="awb-msg-content">
+                          {msg.role === 'assistant' ? <MarkdownText text={msg.content} /> : msg.content}
+                        </div>
+                      </>
                     )}
-                    <div className="awb-msg-content">
-                      {msg.role === 'assistant' ? <MarkdownText text={msg.content} /> : msg.content}
-                    </div>
                   </article>
-                ))}
+                  );
+                })}
 
                 {running && (
                   <article className="awb-msg awb-msg-assistant is-live" aria-live="polite">
@@ -1242,7 +1383,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
           <aside className="awb-inspector" aria-label="工具执行检查器">
             <div className="awb-rail-head">
               <span>检查器</span>
-              <button type="button" className="quiet awb-icon-xs" onClick={() => setInspectorOpen(false)}>
+              <button type="button" className="quiet awb-icon-xs" title="收起检查器 (])" onClick={() => toggleInspectorOpen(false)}>
                 <Icon name="close" />
               </button>
             </div>
