@@ -788,6 +788,10 @@
 
 .neo-trans-title {
   display: flex;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   align-items: baseline;
   gap: 6px;
   min-width: 0;

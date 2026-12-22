@@ -295,7 +295,7 @@ export function attachCroppedFigures(blocks, canvas) {
 
 /**
  * Aligns a legacy whole-page translation string onto structured page blocks so previously
- * translated pages immediately benefit from bbox hover sync and NeoRead typesetting.
+ * translated pages immediately benefit from bbox hover sync and structured bilingual typesetting.
  */
 export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
   const paras = String(legacyText || '').split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
