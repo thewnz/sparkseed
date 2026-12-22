@@ -186,6 +186,9 @@ export function createPaperStore(db) {
     saveJournalRating(id, value) {
       if (!this.get(id)) throw new Error('论文不存在。');
       const normalized = value && typeof value === 'object' ? {
+        ...Object.fromEntries(Object.entries(value)
+          .filter(([k]) => !['raw', 'venue', 'source', 'fetchedAt', 'rank', 'quartile', 'impactFactor', 'tags'].includes(k))
+          .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 600) : v])),
         venue: cleanText(value.venue, 300),
         source: cleanText(value.source, 60),
         fetchedAt: cleanText(value.fetchedAt, 60),
@@ -194,9 +197,6 @@ export function createPaperStore(db) {
         impactFactor: value.impactFactor ?? null,
         tags: Array.isArray(value.tags) ? value.tags.slice(0, 20).map(t => cleanText(String(t), 80)) : undefined,
         raw: typeof value.raw === 'object' && value.raw !== null ? undefined : cleanText(value.raw, 500),
-        ...Object.fromEntries(Object.entries(value)
-          .filter(([k]) => !['raw'].includes(k))
-          .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 600) : v])),
       } : {};
       let serialized = JSON.stringify(normalized);
       if (serialized.length > 12000) {

@@ -14,6 +14,15 @@ const readLabels = { unread: '未读', reading: '在读', done: '已读' };
 const nextReadState = { unread: 'reading', reading: 'done', done: 'unread' };
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 
+function escapeBibtex(value) {
+  return String(value ?? '')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('{', '\\{')
+    .replaceAll('}', '\\}')
+    .replaceAll('%', '\\%')
+    .replaceAll('&', '\\&');
+}
+
 function matches(paper, query) {
   const text = query.trim().toLowerCase();
   return !text || [paper.title, paper.author, paper.venue, paper.filename, paper.doi, paper.abstract]
@@ -145,6 +154,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   const readingPaper = papers.find(row => row.id === reading?.id);
 
   useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(''), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
     if (reading || tab !== 'mine') return;
     function onKeyDown(event) {
       const tag = event.target?.tagName;
@@ -152,11 +167,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (event.key === '[') { event.preventDefault(); toggleLibrarySidebar(); }
         else if (event.key === ']' && paper) { event.preventDefault(); toggleDetailPanel(); }
+        else if (event.key === 'Escape' && selectedId) { setSelectedId(''); }
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [reading, tab, paper]);
+  }, [reading, tab, paper, selectedId]);
 
   const progressStats = useMemo(() => ({
     done: papers.filter(row => row.read_status === 'done').length,
@@ -198,18 +214,30 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }
 
   function rate(id, value) {
+    const prev = papers.find(row => row.id === id)?.rating ?? null;
     setPapers(previous => previous.map(row => row.id === id ? { ...row, rating: value } : row));
-    void api.setPaperRating(id, value).catch(err => setError(errorText(err)));
+    void api.setPaperRating(id, value).catch(err => {
+      setPapers(previous => previous.map(row => row.id === id ? { ...row, rating: prev } : row));
+      setError(errorText(err));
+    });
   }
 
   function favorite(id, value) {
+    const prev = papers.find(row => row.id === id)?.favorite ?? 0;
     setPapers(previous => previous.map(row => row.id === id ? { ...row, favorite: value ? 1 : 0 } : row));
-    void api.setPaperFavorite(id, value).catch(err => setError(errorText(err)));
+    void api.setPaperFavorite(id, value).catch(err => {
+      setPapers(previous => previous.map(row => row.id === id ? { ...row, favorite: prev } : row));
+      setError(errorText(err));
+    });
   }
 
   function readStatus(id, value) {
+    const prev = papers.find(row => row.id === id)?.read_status || 'unread';
     setPapers(previous => previous.map(row => row.id === id ? { ...row, read_status: value } : row));
-    void api.setPaperReadStatus(id, value).catch(err => setError(errorText(err)));
+    void api.setPaperReadStatus(id, value).catch(err => {
+      setPapers(previous => previous.map(row => row.id === id ? { ...row, read_status: prev } : row));
+      setError(errorText(err));
+    });
   }
 
   async function assign(paperId, categoryId, value) {
@@ -231,24 +259,38 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }
 
   async function removeCategory(id) {
+    const removedIds = descendantIds(categories, id);
     const list = await api.removePaperCategory(id);
     setCategories(list);
-    setFilter(previous => previous === 'cat:' + id ? 'all' : previous);
-    setPapers(previous => previous.map(row => ({ ...row, categoryIds: (row.categoryIds || []).filter(item => item !== id) })));
+    setFilter(previous => previous.startsWith('cat:') && removedIds.has(previous.slice(4)) ? 'all' : previous);
+    setPapers(previous => previous.map(row => ({
+      ...row,
+      categoryIds: (row.categoryIds || []).filter(item => !removedIds.has(item)),
+    })));
   }
 
   async function applySuggestions(paperId, names) {
     let list = categories;
-    for (const name of names) {
-      if (!list.some(row => row.name.toLowerCase() === name.toLowerCase())) list = await api.savePaperCategory({ name });
+    try {
+      for (const name of names) {
+        const cleanName = String(name || '').trim();
+        if (!cleanName) continue;
+        if (!list.some(row => row.name.toLowerCase() === cleanName.toLowerCase())) {
+          list = await api.savePaperCategory({ name: cleanName });
+        }
+      }
+      for (const name of names) {
+        const cleanName = String(name || '').trim();
+        const category = list.find(row => row.name.toLowerCase() === cleanName.toLowerCase());
+        if (category) await api.assignPaperCategory(paperId, category.id, true);
+      }
+    } finally {
+      try {
+        const [freshCats, freshPapers] = await Promise.all([api.listPaperCategories(), api.listPapers()]);
+        setCategories(freshCats);
+        setPapers(freshPapers);
+      } catch {}
     }
-    for (const name of names) {
-      const category = list.find(row => row.name.toLowerCase() === name.toLowerCase());
-      if (category) await api.assignPaperCategory(paperId, category.id, true);
-    }
-    setCategories(list);
-    const rows = await api.listPapers();
-    setPapers(rows);
   }
 
   async function journal(id, refresh) {
@@ -325,13 +367,13 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       const firstAuthor = (row.author || 'ref').split(/[,，、;；]/)[0].trim().replace(/\s+/g, '') || 'ref';
       const key = `${firstAuthor}${row.year || ''}_${idx + 1}`.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_]/g, '');
       const fields = [
-        row.title && `  title={${row.title}}`,
-        row.author && `  author={${row.author}}`,
+        row.title && `  title={${escapeBibtex(row.title)}}`,
+        row.author && `  author={${escapeBibtex(row.author)}}`,
         row.year && `  year={${row.year}}`,
-        row.venue && `  journal={${row.venue}}`,
-        row.doi && `  doi={${row.doi}}`,
-        row.arxiv_id && `  eprint={${row.arxiv_id}}`,
-        row.source_url && `  url={${row.source_url}}`,
+        row.venue && `  journal={${escapeBibtex(row.venue)}}`,
+        row.doi && `  doi={${escapeBibtex(row.doi)}}`,
+        row.arxiv_id && `  eprint={${escapeBibtex(row.arxiv_id)}}`,
+        row.source_url && `  url={${escapeBibtex(row.source_url)}}`,
       ].filter(Boolean);
       return `@article{${key || 'paper_' + (idx + 1)},\n${fields.join(',\n')}\n}`;
     });
@@ -482,15 +524,23 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                   aria-pressed={quickKind === id} onClick={() => setQuickKind(id)}>{label}</button>)}
               </div>
 
-              <label className="paper-sort-select">
-                <span className="visually-hidden">排序</span>
-                <select value={sort.key} onChange={event => changeSort(event.target.value)}>
-                  <option value="imported">最近导入</option>
-                  <option value="year">发表年份</option>
-                  <option value="rating">个人评分</option>
-                  <option value="title">题名字母</option>
-                </select>
-              </label>
+              <div className="paper-sort-group">
+                <label className="paper-sort-select">
+                  <span className="visually-hidden">排序</span>
+                  <select value={sort.key} onChange={event => changeSort(event.target.value)}>
+                    <option value="imported">最近导入</option>
+                    <option value="year">发表年份</option>
+                    <option value="rating">个人评分</option>
+                    <option value="title">题名字母</option>
+                  </select>
+                </label>
+                <button type="button" className="quiet icon-only-btn paper-sort-dir"
+                  title={sort.dir === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'}
+                  aria-label={sort.dir === 'asc' ? '切换为降序' : '切换为升序'}
+                  onClick={() => setSort(prev => ({ ...prev, dir: prev.dir === 'asc' ? 'desc' : 'asc' }))}>
+                  {sort.dir === 'asc' ? '↑' : '↓'}
+                </button>
+              </div>
 
               <span className="pill-counter">{visible.length} / {papers.length}</span>
 
@@ -542,8 +592,14 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         </div>}
 
     {(notice || error) && <div className="paper-library-notices">
-      {notice && <p className="success" role="status">{notice}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      <div className="paper-notice-copy">
+        {notice && <p className="success" role="status">{notice}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+      <button type="button" className="quiet icon-only-btn paper-notice-close"
+        aria-label="关闭提示" onClick={() => { setNotice(''); setError(''); }}>
+        <Icon name="close" />
+      </button>
     </div>}
   </section>;
 }
@@ -570,7 +626,7 @@ function PaperRow({ paper, categories, shelf = false, active, inCompare = false,
       onClick={event => { event.stopPropagation(); onReadStatus(paper.id, nextReadState[readKey] || 'reading'); }}>
       {readLabels[readKey] || '未读'}
     </button>
-    <span className="row-status" data-status={paper.status}>{labels[paper.status]}</span>
+    <span className="row-status" data-status={paper.status}>{labels[paper.status] || '已收录'}</span>
   </div>;
   const actionsCluster = <div className="row-actions-cluster">
     <PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} />
@@ -669,7 +725,7 @@ function PaperTable({ rows, categories, sort, changeSort, active, onSelect, onOp
           </button>
         </td>
         <td><PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} /></td>
-        <td><span className="row-status" data-status={paper.status}>{labels[paper.status]}</span></td>
+        <td><span className="row-status" data-status={paper.status}>{labels[paper.status] || '已收录'}</span></td>
         <td><button type="button" className="row-open" title="打开研读" onClick={event => { event.stopPropagation(); onOpen(paper.id); }}>
           <Icon name="book" /></button></td>
       </tr>;

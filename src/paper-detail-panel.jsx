@@ -6,6 +6,15 @@ const api = window.recorder;
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 
+function escapeBibtex(value) {
+  return String(value ?? '')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('{', '\\{')
+    .replaceAll('}', '\\}')
+    .replaceAll('%', '\\%')
+    .replaceAll('&', '\\&');
+}
+
 function flatten(categories, parentId = null, depth = 0) {
   return categories.filter(category => (category.parentId || null) === parentId)
     .flatMap(category => [{ ...category, depth }, ...flatten(categories, category.id, depth + 1)]);
@@ -132,9 +141,9 @@ export function PaperDetailPanel({
 
   useEffect(() => {
     if (inspectorTab === 'network') {
-      void openNetwork(false, paper.id, 'references');
+      void openNetwork(false, paper.id, networkTab);
     }
-  }, [inspectorTab, paper.id]);
+  }, [inspectorTab, paper.id, networkTab]);
 
   async function importCandidate(row) {
     if (networkBusy) return;
@@ -170,13 +179,13 @@ export function PaperDetailPanel({
     const firstAuthor = (paper.author || 'unknown').split(/[,，、;；]/)[0].trim().replace(/\s+/g, '') || 'ref';
     const key = `${firstAuthor}${paper.year || ''}`.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
     const fields = [
-      paper.title && `  title={${paper.title}}`,
-      paper.author && `  author={${paper.author}}`,
+      paper.title && `  title={${escapeBibtex(paper.title)}}`,
+      paper.author && `  author={${escapeBibtex(paper.author)}}`,
       paper.year && `  year={${paper.year}}`,
-      paper.venue && `  journal={${paper.venue}}`,
-      paper.doi && `  doi={${paper.doi}}`,
-      paper.arxiv_id && `  eprint={${paper.arxiv_id}}`,
-      paper.source_url && `  url={${paper.source_url}}`,
+      paper.venue && `  journal={${escapeBibtex(paper.venue)}}`,
+      paper.doi && `  doi={${escapeBibtex(paper.doi)}}`,
+      paper.arxiv_id && `  eprint={${escapeBibtex(paper.arxiv_id)}}`,
+      paper.source_url && `  url={${escapeBibtex(paper.source_url)}}`,
     ].filter(Boolean);
     return `@article{${key || 'paper'},\n${fields.join(',\n')}\n}`;
   }
