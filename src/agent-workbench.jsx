@@ -875,13 +875,17 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
         </div>
 
         <div className="awb-bar-right">
-          <button type="button" className="quiet awb-btn-sm" onClick={() => setLeftOpen(v => !v)}
+          <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
+            aria-pressed={leftOpen}
+            onClick={() => setLeftOpen(v => !v)}
             title={leftOpen ? '收起侧栏' : '展开侧栏'}>
             <Icon name="sidebar" />
             <span>{wbMode === 'work' ? '工作栏' : '会话'}</span>
           </button>
           {wbMode === 'work' && (
-            <button type="button" className="quiet awb-btn-sm" onClick={() => setInspectorOpen(v => !v)}
+            <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
+              aria-pressed={inspectorOpen}
+              onClick={() => setInspectorOpen(v => !v)}
               title={inspectorOpen ? '收起检查器' : '展开检查器'}>
               <Icon name="sliders" />
               <span>检查器</span>
@@ -937,7 +941,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                         }}
                       />
                     ) : (
-                      <span className="awb-session-title" title="双击可重命名">{s.title}</span>
+                      <span className="awb-session-title-row">
+                        <Icon name={wbMode === 'work' ? 'terminal' : 'discussion'} className="awb-session-ico" />
+                        <span className="awb-session-title" title="双击可重命名">{s.title}</span>
+                      </span>
                     )}
                     <span className="awb-session-meta">{formatTime(s.updated)}</span>
                     <button type="button" className="quiet awb-session-del" title="删除会话"
@@ -1131,7 +1138,14 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                 {messages.map(msg => (
                   <article key={msg.id} className={`awb-msg awb-msg-${msg.role}`}>
                     <div className="awb-msg-head">
-                      <span className="awb-msg-role">{msg.role === 'user' ? '你' : (activeEntry?.label || 'Agent')}</span>
+                      <span className="awb-msg-role">
+                        {msg.role === 'assistant' && (
+                          <span className="awb-role-crest" aria-hidden="true">
+                            <Icon name={wbMode === 'work' ? 'terminal' : 'agent'} />
+                          </span>
+                        )}
+                        {msg.role === 'user' ? '你' : (activeEntry?.label || 'Agent')}
+                      </span>
                       {msg.role === 'assistant' && msg.content && (
                         <button type="button" className="quiet awb-copy-btn" title="复制回复"
                           onClick={() => handleCopyMessage(msg)}>
@@ -1283,7 +1297,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                 </div>
               </div>
             ) : (
-              <p className="awb-rail-empty">点击任意工具调用标签，在此查看完整参数与返回结果。</p>
+              <div className="awb-inspector-empty">
+                <span className="awb-inspector-empty-icon"><Icon name="sliders" /></span>
+                <p>点击任意工具调用标签，在此查看完整参数与返回结果。</p>
+              </div>
             )}
           </aside>
         )}

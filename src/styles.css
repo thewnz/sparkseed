@@ -1582,22 +1582,26 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   padding: 13px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: var(--paper);
+  background: color-mix(in srgb, var(--paper) 90%, var(--surface-subtle));
+  box-shadow: var(--card-rim), var(--shadow-xs);
   text-align: left;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: transform 180ms var(--ease-spring, ease), border-color 0.14s ease, background-color 0.14s ease, box-shadow 180ms ease;
 }
 
 @media (hover: hover) {
   .starter-bento-card:hover:not(:disabled) {
-    border-color: var(--edge-strong);
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--tone, var(--accent)) 36%, var(--edge));
     background: var(--surface-elevated);
+    box-shadow: var(--card-rim), var(--shadow-sm);
   }
   .starter-bento-card:hover:not(:disabled) .starter-card-icon {
-    border-color: color-mix(in srgb, var(--tone) 30%, transparent);
+    border-color: color-mix(in srgb, var(--tone) 34%, transparent);
   }
   .starter-bento-card:hover:not(:disabled) .starter-card-arrow {
-    opacity: 0.82;
-    color: var(--ink);
+    opacity: 0.9;
+    transform: translateX(2px);
+    color: var(--tone, var(--ink));
   }
 }
 
