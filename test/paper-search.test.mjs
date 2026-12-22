@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   downloadPdf, mergeResults, normalizeQuery, resultMeta, searchAll, searchArxiv, searchCrossref,
-  searchEuropePmc, searchOpenAlex, searchSemantic, searchWeb, validateDownloadUrl,
+  searchDblp, searchDoaj, searchEuropePmc, searchOpenAire, searchOpenAlex, searchPubMed,
+  searchSemantic, searchWeb, SOURCE_IDS, validateDownloadUrl,
 } from '../desktop/paper-search.mjs';
 
 const json = value => ({ ok: true, status: 200, json: async () => value, text: async () => JSON.stringify(value) });
@@ -231,4 +232,118 @@ test('下载地址拦截 IPv4 映射 IPv6 与重定向到私网', async () => {
 test('单源超时能主动结束而不是拖住整页', async () => {
   const { withTimeout } = await import('../desktop/paper-search.mjs');
   await assert.rejects(() => withTimeout(new Promise(() => {}), 20, '该来源响应超时。'), /超时/);
+});
+
+test('PubMed 检索合并 esearch 与 esummary 并提取 DOI 与 PMCID', async () => {
+  const rows = await searchPubMed('crop disease', {
+    pubmedKey: 'ncbi-test',
+    request: async url => {
+      const s = String(url);
+      if (s.includes('esearch.fcgi')) {
+        assert.match(s, /api_key=ncbi-test/);
+        return json({ esearchresult: { idlist: ['40123456'] } });
+      }
+      return json({
+        result: {
+          '40123456': {
+            title: 'Leaf disease detection',
+            authors: [{ name: 'Wang H' }],
+            pubdate: '2025 Feb',
+            fulljournalname: 'Plant Phenomics',
+            articleids: [
+              { idtype: 'doi', value: '10.1000/PLANT' },
+              { idtype: 'pmc', value: 'PMC987654' },
+            ],
+          },
+        },
+      });
+    },
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].source, 'PubMed');
+  assert.equal(rows[0].doi, '10.1000/plant');
+  assert.equal(rows[0].year, 2025);
+  assert.equal(rows[0].pmcid, 'PMC987654');
+  assert.equal(rows[0].openAccess, true);
+  assert.equal(rows[0].pdfUrl, 'https://europepmc.org/articles/PMC987654?pdf=render');
+});
+
+test('DBLP、DOAJ 与 OpenAIRE 结果归一化', async () => {
+  const dblp = await searchDblp('koopman', {
+    request: async () => json({
+      result: { hits: { hit: [{
+        info: {
+          key: 'conf/nips/2025', title: 'Koopman Attention.',
+          authors: { author: [{ text: 'Ada Lovelace' }] },
+          year: '2025', venue: 'NeurIPS', doi: '10.1000/DBLP',
+          ee: 'https://arxiv.org/abs/2501.12345',
+        },
+      }] } },
+    }),
+  });
+  assert.equal(dblp[0].source, 'DBLP');
+  assert.equal(dblp[0].title, 'Koopman Attention');
+  assert.equal(dblp[0].pdfUrl, 'https://arxiv.org/pdf/2501.12345');
+
+  const doaj = await searchDoaj('smart farming', {
+    request: async () => json({
+      results: [{
+        id: 'dj-1',
+        bibjson: {
+          title: 'Open Smart Farming',
+          author: [{ name: 'Grace Hopper' }],
+          year: '2024',
+          journal: { title: 'Agronomy' },
+          abstract: 'Open benchmark.',
+          identifier: [{ type: 'doi', id: '10.1000/DOAJ' }],
+          link: [{ type: 'fulltext', url: 'https://example.org/farm.pdf' }],
+        },
+      }],
+    }),
+  });
+  assert.equal(doaj[0].source, 'DOAJ');
+  assert.equal(doaj[0].openAccess, true);
+  assert.equal(doaj[0].pdfUrl, 'https://example.org/farm.pdf');
+
+  const openaire = await searchOpenAire('spectral operator', {
+    request: async () => json({
+      response: { results: { result: [{
+        metadata: { 'oaf:entity': { 'oaf:result': {
+          title: { $: 'Spectral Stability' },
+          creator: { $: 'Clara Hoffmann' },
+          dateofacceptance: { $: '2023-06-01' },
+          journal: { $: 'SIAM Journal' },
+          description: { $: 'Error bounds.' },
+          pid: { '@classid': 'doi', $: '10.1000/OAIRE' },
+          bestaccessright: { '@classname': 'Open Access' },
+          children: { instance: { webresource: { url: { $: 'https://example.org/oaire.pdf' } } } },
+        } } },
+      }] } },
+    }),
+  });
+  assert.equal(openaire[0].source, 'OpenAIRE');
+  assert.equal(openaire[0].doi, '10.1000/oaire');
+  assert.equal(openaire[0].year, 2023);
+  assert.equal(openaire[0].openAccess, true);
+  assert.ok(SOURCE_IDS.length >= 10);
+});
+
+test('searchAll 深度扩搜传递页码与上限并返回原始召回计数', async () => {
+  const urls = [];
+  const res = await searchAll('koopman', {
+    sources: ['openalex', 'crossref'],
+    depth: 'deep',
+    page: 2,
+    request: async url => {
+      urls.push(String(url));
+      if (String(url).includes('openalex')) {
+        return json({ results: [{ id: 'https://openalex.org/W1', title: 'Alpha', publication_year: 2025 }] });
+      }
+      return json({ message: { items: [{ title: ['Beta'], published: { 'date-parts': [[2025]] } }] } });
+    },
+  });
+  assert.ok(urls.some(u => u.includes('per-page=50') && u.includes('page=2')));
+  assert.ok(urls.some(u => u.includes('rows=50') && u.includes('offset=50')));
+  assert.equal(res.rawCount, 2);
+  assert.equal(res.results.length, 2);
 });

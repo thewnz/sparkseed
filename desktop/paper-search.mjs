@@ -4,10 +4,21 @@ import { setTimeout as delay } from 'node:timers/promises';
 const USER_AGENT = 'Sparkseed/0.1 (research workspace)';
 const BROWSER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
-export const SOURCE_IDS = ['crossref', 'arxiv', 'openalex', 'semantic', 'europepmc', 'web'];
+export const SOURCE_IDS = [
+  'openalex', 'crossref', 'semantic', 'pubmed', 'europepmc',
+  'dblp', 'doaj', 'openaire', 'arxiv', 'web',
+];
 export const SOURCE_LABELS = {
-  crossref: 'Crossref', arxiv: 'arXiv', openalex: 'OpenAlex',
-  semantic: 'Semantic Scholar', europepmc: 'Europe PMC', web: '网页',
+  openalex: 'OpenAlex',
+  crossref: 'Crossref',
+  semantic: 'Semantic Scholar',
+  pubmed: 'PubMed',
+  europepmc: 'Europe PMC',
+  dblp: 'DBLP',
+  doaj: 'DOAJ',
+  openaire: 'OpenAIRE',
+  arxiv: 'arXiv',
+  web: '网页',
 };
 let previousArxiv = 0;
 
@@ -58,10 +69,17 @@ function requestOptions(options = {}) {
   };
 }
 
-export async function searchCrossref(query, { request = fetch, signal } = {}) {
+const clampInt = (value, min, max, fallback) => {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+};
+
+export async function searchCrossref(query, { request = fetch, signal, limit = 30, page = 1 } = {}) {
+  const rowsCount = clampInt(limit, 1, 50, 30);
+  const offset = (clampInt(page, 1, 10, 1) - 1) * rowsCount;
   const url = new URL('https://api.crossref.org/works');
   url.search = new URLSearchParams({
-    'query.bibliographic': query, rows: '12',
+    'query.bibliographic': query, rows: String(rowsCount), offset: String(offset),
     select: 'DOI,title,abstract,published,type,author,container-title,is-referenced-by-count,URL,link',
   });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
@@ -85,12 +103,16 @@ export async function searchCrossref(query, { request = fetch, signal } = {}) {
   });
 }
 
-export async function searchArxiv(query, { request = fetch, signal } = {}) {
+export async function searchArxiv(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
   const words = (query.match(/[\p{L}\p{N}-]+/gu) || []).slice(0, 8);
   if (!words.length) return [];
+  const maxResults = clampInt(limit, 1, 50, 25);
+  const start = (clampInt(page, 1, 10, 1) - 1) * maxResults;
   const url = new URL('https://export.arxiv.org/api/query');
   url.search = new URLSearchParams({
-    search_query: words.map(word => 'all:"' + word + '"').join(' AND '), max_results: '12',
+    search_query: words.map(word => 'all:"' + word + '"').join(' AND '),
+    start: String(start),
+    max_results: String(maxResults),
   });
   const response = await (async () => {
     const wait = Math.max(0, previousArxiv + 3100 - Date.now());
@@ -131,9 +153,11 @@ function invertedAbstract(index) {
   return plain(words.filter(Boolean).join(' ')).slice(0, 2400);
 }
 
-export async function searchOpenAlex(query, { request = fetch, signal, openalexKey = '' } = {}) {
+export async function searchOpenAlex(query, { request = fetch, signal, openalexKey = '', limit = 35, page = 1 } = {}) {
+  const perPage = clampInt(limit, 1, 50, 35);
+  const pageNum = clampInt(page, 1, 10, 1);
   const url = new URL('https://api.openalex.org/works');
-  url.search = new URLSearchParams({ search: query, 'per-page': '12' });
+  url.search = new URLSearchParams({ search: query, 'per-page': String(perPage), page: String(pageNum) });
   if (openalexKey) url.searchParams.set('api_key', openalexKey);
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
   if (response.status === 429) throw new Error('OpenAlex 匿名额度已用尽，可在检索设置中填写 API Key。');
@@ -158,10 +182,13 @@ export async function searchOpenAlex(query, { request = fetch, signal, openalexK
   });
 }
 
-export async function searchSemantic(query, { request = fetch, signal, semanticKey = '' } = {}) {
+export async function searchSemantic(query, { request = fetch, signal, semanticKey = '', limit = 30, page = 1 } = {}) {
+  const count = clampInt(limit, 1, 50, 30);
+  const offset = (clampInt(page, 1, 10, 1) - 1) * count;
   const url = new URL('https://api.semanticscholar.org/graph/v1/paper/search');
   url.search = new URLSearchParams({
-    query, limit: '12', fields: 'title,abstract,year,venue,authors,externalIds,openAccessPdf,citationCount,url',
+    query, limit: String(count), offset: String(offset),
+    fields: 'title,abstract,year,venue,authors,externalIds,openAccessPdf,citationCount,url',
   });
   const headers = { Accept: 'application/json' };
   if (semanticKey) headers['x-api-key'] = semanticKey;
@@ -188,12 +215,15 @@ export async function searchSemantic(query, { request = fetch, signal, semanticK
   });
 }
 
-export async function searchEuropePmc(query, { request = fetch, signal } = {}) {
+export async function searchEuropePmc(query, { request = fetch, signal, limit = 30, page = 1 } = {}) {
   const cleaned = query.replace(/[^\p{L}\p{N}\s-]/gu, ' ').trim();
   if (!cleaned) return [];
+  const pageSize = clampInt(limit, 1, 50, 30);
+  const pageNum = clampInt(page, 1, 10, 1);
   const url = new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
   url.search = new URLSearchParams({
-    query: '(' + cleaned + ') AND OPEN_ACCESS:Y', format: 'json', resultType: 'core', pageSize: '12',
+    query: cleaned, format: 'json', resultType: 'core',
+    pageSize: String(pageSize), page: String(pageNum),
   });
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
   if (!response.ok) throw new Error('Europe PMC 返回 HTTP ' + response.status);
@@ -205,14 +235,199 @@ export async function searchEuropePmc(query, { request = fetch, signal } = {}) {
     const doi = doiOf(row.doi);
     const url = pmcid ? 'https://europepmc.org/articles/' + pmcid
       : row.pmid ? 'https://europepmc.org/article/MED/' + row.pmid : 'https://doi.org/' + encodeURI(doi);
+    const isOa = row.isOpenAccess === 'Y' || Boolean(pmcid);
     return [{
-      id: pmcid || doi ? (pmcid ? pmcid : 'doi:' + doi) : 'epmc:' + row.id,
+      id: pmcid || doi ? (pmcid ? pmcid : 'doi:' + doi) : 'epmc:' + (row.pmid || row.id),
       title, authors: (row.authorList?.author || []).map(author => plain(author.fullName)).filter(Boolean).slice(0, 20),
       year: yearOf(row.pubYear), venue: plain(row.journalTitle || row.journalInfo?.journal?.title),
       abstract: plain(row.abstractText).slice(0, 2400), doi, arxiv: '', pmcid,
       url, pdfUrl: pmcid ? 'https://europepmc.org/articles/' + pmcid + '?pdf=render' : '',
       source: 'Europe PMC',
-      citationCount: Number.isFinite(row.citedByCount) ? row.citedByCount : null, openAccess: true,
+      citationCount: Number.isFinite(row.citedByCount) ? row.citedByCount : null, openAccess: isOa,
+    }];
+  });
+}
+
+export async function searchPubMed(query, { request = fetch, signal, pubmedKey = '', limit = 30, page = 1 } = {}) {
+  const term = normalizeText(query);
+  if (!term) return [];
+  const retmax = clampInt(limit, 1, 50, 30);
+  const retstart = (clampInt(page, 1, 10, 1) - 1) * retmax;
+  const searchUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi');
+  searchUrl.search = new URLSearchParams({
+    db: 'pubmed', term, retmode: 'json', retmax: String(retmax), retstart: String(retstart), sort: 'relevance',
+  });
+  if (pubmedKey) searchUrl.searchParams.set('api_key', pubmedKey);
+  const searchResp = await request(searchUrl, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (searchResp.status === 429) throw new Error('PubMed 请求限流，可填写 NCBI Key 或稍后重试。');
+  if (!searchResp.ok) throw new Error('PubMed 返回 HTTP ' + searchResp.status);
+  const searchData = await searchResp.json();
+  const idList = (searchData?.esearchresult?.idlist || []).filter(id => /^\d+$/.test(String(id))).slice(0, retmax);
+  if (!idList.length) return [];
+
+  const summaryUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi');
+  summaryUrl.search = new URLSearchParams({ db: 'pubmed', id: idList.join(','), retmode: 'json' });
+  if (pubmedKey) summaryUrl.searchParams.set('api_key', pubmedKey);
+  const sumResp = await request(summaryUrl, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!sumResp.ok) throw new Error('PubMed 摘要接口返回 HTTP ' + sumResp.status);
+  const sumData = await sumResp.json();
+  const records = sumData?.result || {};
+
+  return idList.flatMap(pmid => {
+    const row = records[pmid];
+    if (!row || typeof row !== 'object') return [];
+    const title = plain(row.title);
+    if (!title) return [];
+    const articleIds = Array.isArray(row.articleids) ? row.articleids : [];
+    const doi = doiOf(articleIds.find(a => a.idtype === 'doi')?.value || '');
+    const pmcRaw = String(articleIds.find(a => a.idtype === 'pmc')?.value || '').trim();
+    const pmcid = /^PMC\d+$/.test(pmcRaw) ? pmcRaw : '';
+    const pubDate = String(row.pubdate || row.sortpubdate || '');
+    const yearMatch = /\b(19|20)\d{2}\b/.exec(pubDate);
+    return [{
+      id: doi ? 'doi:' + doi : 'pmid:' + pmid,
+      title,
+      authors: (Array.isArray(row.authors) ? row.authors : []).map(a => plain(a?.name)).filter(Boolean).slice(0, 20),
+      year: yearMatch ? yearOf(yearMatch[0]) : null,
+      venue: plain(row.fulljournalname || row.source),
+      abstract: '',
+      doi,
+      arxiv: '',
+      pmcid,
+      url: doi ? 'https://doi.org/' + encodeURI(doi) : 'https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/',
+      pdfUrl: pmcid ? 'https://europepmc.org/articles/' + pmcid + '?pdf=render' : '',
+      source: 'PubMed',
+      citationCount: null,
+      openAccess: Boolean(pmcid),
+    }];
+  });
+}
+
+export async function searchDblp(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const count = clampInt(limit, 1, 50, 25);
+  const first = (clampInt(page, 1, 10, 1) - 1) * count;
+  const url = new URL('https://dblp.org/search/publ/api');
+  url.search = new URLSearchParams({
+    q: query, format: 'json', h: String(count), f: String(first),
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) throw new Error('DBLP 返回 HTTP ' + response.status);
+  const data = await response.json();
+  const hits = data?.result?.hits?.hit || [];
+  return (Array.isArray(hits) ? hits : [hits]).flatMap(hit => {
+    const info = hit?.info;
+    const title = plain(info?.title).replace(/\.$/, '');
+    if (!title) return [];
+    const authorField = info?.authors?.author;
+    const authorList = Array.isArray(authorField) ? authorField : authorField ? [authorField] : [];
+    const authors = authorList.map(a => plain(typeof a === 'string' ? a : a?.text)).filter(Boolean).slice(0, 20);
+    const doi = doiOf(info?.doi);
+    const ee = urlOf(typeof info?.ee === 'string' ? info.ee : Array.isArray(info?.ee) ? info.ee[0] : '');
+    const arxiv = arxivOf(ee);
+    const pdfUrl = arxiv ? 'https://arxiv.org/pdf/' + arxiv : /\.pdf(?:$|\?)/i.test(ee) ? ee : '';
+    return [{
+      id: doi ? 'doi:' + doi : arxiv ? 'arxiv:' + arxiv.toLowerCase() : 'dblp:' + slug(info?.key || title),
+      title,
+      authors,
+      year: yearOf(info?.year),
+      venue: plain(info?.venue),
+      abstract: '',
+      doi,
+      arxiv,
+      url: doi ? 'https://doi.org/' + encodeURI(doi) : (ee || urlOf(info?.url)),
+      pdfUrl,
+      source: 'DBLP',
+      citationCount: null,
+      openAccess: Boolean(pdfUrl),
+    }];
+  });
+}
+
+export async function searchDoaj(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const pageSize = clampInt(limit, 1, 50, 25);
+  const pageNum = clampInt(page, 1, 10, 1);
+  const url = new URL('https://doaj.org/api/search/articles/' + encodeURIComponent(query));
+  url.search = new URLSearchParams({ pageSize: String(pageSize), page: String(pageNum) });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) throw new Error('DOAJ 返回 HTTP ' + response.status);
+  const data = await response.json();
+  return (data?.results || []).flatMap(row => {
+    const bib = row?.bibjson;
+    const title = plain(bib?.title);
+    if (!title) return [];
+    const identifiers = Array.isArray(bib?.identifier) ? bib.identifier : [];
+    const doi = doiOf(identifiers.find(item => String(item?.type || '').toLowerCase() === 'doi')?.id || '');
+    const links = Array.isArray(bib?.link) ? bib.link : [];
+    const fulltext = urlOf(links.find(l => l?.type === 'fulltext')?.url || links[0]?.url || '');
+    const pdfUrl = /\.pdf(?:$|\?)/i.test(fulltext) ? fulltext : '';
+    return [{
+      id: doi ? 'doi:' + doi : 'doaj:' + (row.id || slug(title)),
+      title,
+      authors: (Array.isArray(bib?.author) ? bib.author : []).map(a => plain(a?.name)).filter(Boolean).slice(0, 20),
+      year: yearOf(bib?.year),
+      venue: plain(bib?.journal?.title),
+      abstract: plain(bib?.abstract).slice(0, 2400),
+      doi,
+      arxiv: '',
+      url: doi ? 'https://doi.org/' + encodeURI(doi) : fulltext,
+      pdfUrl,
+      source: 'DOAJ',
+      citationCount: null,
+      openAccess: true,
+    }];
+  });
+}
+
+const asArray = value => Array.isArray(value) ? value : value ? [value] : [];
+const dollarText = value => {
+  if (typeof value === 'string') return plain(value);
+  if (value && typeof value === 'object') return plain(value.$ ?? value._ ?? '');
+  return '';
+};
+
+export async function searchOpenAire(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const size = clampInt(limit, 1, 50, 25);
+  const pageNum = clampInt(page, 1, 10, 1);
+  const url = new URL('https://api.openaire.eu/search/publications');
+  url.search = new URLSearchParams({
+    keywords: query, size: String(size), page: String(pageNum), format: 'json',
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) throw new Error('OpenAIRE 返回 HTTP ' + response.status);
+  const data = await response.json();
+  const records = asArray(data?.response?.results?.result);
+  return records.flatMap(entry => {
+    const result = entry?.metadata?.['oaf:entity']?.['oaf:result'];
+    if (!result) return [];
+    const title = dollarText(asArray(result.title)[0]);
+    if (!title) return [];
+    const pids = asArray(result.pid);
+    const doiRaw = pids.find(p => String(p?.['@classid'] || p?.classid || '').toLowerCase() === 'doi');
+    const doi = doiOf(dollarText(doiRaw));
+    const authors = asArray(result.creator).map(dollarText).filter(Boolean).slice(0, 20);
+    const dateStr = dollarText(result.dateofacceptance);
+    const yearMatch = /\b(19|20)\d{2}\b/.exec(dateStr);
+    const venue = dollarText(result.journal) || dollarText(asArray(result.publisher)[0]);
+    const abstract = dollarText(asArray(result.description)[0]).slice(0, 2400);
+    const instances = asArray(result.children?.instance);
+    const webLinks = instances.flatMap(inst => asArray(inst?.webresource?.url).map(dollarText)).filter(urlOf);
+    const pdfUrl = webLinks.find(u => /\.pdf(?:$|\?)/i.test(u)) || '';
+    const bestUrl = doi ? 'https://doi.org/' + encodeURI(doi) : (webLinks[0] || '');
+    const access = dollarText(result.bestaccessright?.['@classname'] || result.bestaccessright);
+    return [{
+      id: doi ? 'doi:' + doi : 'openaire:' + slug(title) + '-' + (yearMatch?.[0] || ''),
+      title,
+      authors,
+      year: yearMatch ? yearOf(yearMatch[0]) : null,
+      venue,
+      abstract,
+      doi,
+      arxiv: '',
+      url: bestUrl,
+      pdfUrl,
+      source: 'OpenAIRE',
+      citationCount: null,
+      openAccess: /open/i.test(access) || Boolean(pdfUrl),
     }];
   });
 }
@@ -325,8 +540,16 @@ export async function searchWeb(query, { request = fetch, signal } = {}) {
 }
 
 const runners = {
-  crossref: searchCrossref, arxiv: searchArxiv, openalex: searchOpenAlex,
-  semantic: searchSemantic, europepmc: searchEuropePmc, web: searchWeb,
+  openalex: searchOpenAlex,
+  crossref: searchCrossref,
+  semantic: searchSemantic,
+  pubmed: searchPubMed,
+  europepmc: searchEuropePmc,
+  dblp: searchDblp,
+  doaj: searchDoaj,
+  openaire: searchOpenAire,
+  arxiv: searchArxiv,
+  web: searchWeb,
 };
 
 function identity(row) {
@@ -382,24 +605,33 @@ export function withTimeout(promise, ms, message) {
   });
 }
 
-export async function searchAll(query, { sources, signal, request = fetch, semanticKey = '', openalexKey = '' } = {}) {
+export async function searchAll(query, {
+  sources, signal, request = fetch, semanticKey = '', openalexKey = '', pubmedKey = '',
+  limit, page = 1, depth = 'standard',
+} = {}) {
   const text = normalizeQuery(query);
   const selected = (Array.isArray(sources) && sources.length ? sources : SOURCE_IDS).filter(id => Object.hasOwn(runners, id));
   if (!selected.length) throw new Error('请至少选择一个检索来源。');
+  const isDeep = depth === 'deep';
+  const perSourceLimit = clampInt(limit ?? (isDeep ? 50 : 30), 5, 50, isDeep ? 50 : 30);
+  const pageNum = clampInt(page, 1, 10, 1);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), isDeep ? 30000 : 24000);
   const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   const statuses = selected.map(id => ({ id, label: SOURCE_LABELS[id], status: 'running', count: 0 }));
   const rows = [];
   await Promise.all(selected.map(async (id, index) => {
-    const sourceTimeout = id === 'web' ? 12000 : 8000;
+    const sourceTimeout = id === 'web' ? 12000 : isDeep ? 12000 : 10000;
     const runOnce = async () => {
       const perSource = new AbortController();
       const perTimer = setTimeout(() => perSource.abort(new Error('该来源响应超时。')), sourceTimeout);
       const sourceSignal = AbortSignal.any([combined, perSource.signal]);
       try {
         return await withTimeout(
-          runners[id](text, { request, signal: sourceSignal, semanticKey, openalexKey }),
+          runners[id](text, {
+            request, signal: sourceSignal, semanticKey, openalexKey, pubmedKey,
+            limit: perSourceLimit, page: pageNum,
+          }),
           sourceTimeout,
           '该来源响应超时。',
         );
@@ -428,7 +660,7 @@ export async function searchAll(query, { sources, signal, request = fetch, seman
     }
   }));
   clearTimeout(timer);
-  return { results: mergeResults(rows), sources: statuses };
+  return { results: mergeResults(rows), sources: statuses, rawCount: rows.length };
 }
 
 const venueMetricsCache = new Map();

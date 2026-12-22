@@ -1891,18 +1891,33 @@ function installHandlers() {
   handle('papers:list', workspace, () => store.papers.list());
   handle('papers:search-config', workspace, () => {
     const saved = store.setting('paperSearchSources');
-    return { sources: Array.isArray(saved) ? saved.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS,
+    const upgraded = Boolean(store.setting('paperSearchSourcesV2'));
+    let sources = Array.isArray(saved) ? saved.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
+    if (!upgraded && Array.isArray(saved)) {
+      const added = ['pubmed', 'dblp', 'doaj', 'openaire'];
+      sources = [...new Set([...sources, ...added])].filter(id => SOURCE_IDS.includes(id));
+      store.set('paperSearchSources', sources);
+      store.set('paperSearchSourcesV2', true);
+    }
+    if (!sources.length) sources = SOURCE_IDS;
+    return {
+      sources,
       hasSemanticKey: Boolean(store.setting('semanticScholarKey')),
-      hasOpenAlexKey: Boolean(store.setting('openalexKey')) };
+      hasOpenAlexKey: Boolean(store.setting('openalexKey')),
+      hasPubMedKey: Boolean(store.setting('pubmedKey')),
+    };
   });
   handle('papers:search-config-save', workspace, input => {
     const sources = Array.isArray(input?.sources) ? input.sources.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
     if (!sources.length) throw new Error('请至少保留一个检索来源。');
     store.set('paperSearchSources', sources);
+    store.set('paperSearchSourcesV2', true);
     if (input?.clearSemanticKey) store.set('semanticScholarKey', '');
     else if (clean(input?.semanticKey, 200)) store.set('semanticScholarKey', seal(clean(input.semanticKey, 200)));
     if (input?.clearOpenAlexKey) store.set('openalexKey', '');
     else if (clean(input?.openalexKey, 200)) store.set('openalexKey', seal(clean(input.openalexKey, 200)));
+    if (input?.clearPubMedKey) store.set('pubmedKey', '');
+    else if (clean(input?.pubmedKey, 200)) store.set('pubmedKey', seal(clean(input.pubmedKey, 200)));
   });
   handle('papers:analyze-domain', workspace, async input => {
     const query = clean(input?.query, 300);
@@ -1929,31 +1944,41 @@ function installHandlers() {
     const queryText = clean(input?.query, 300);
     const requested = Array.isArray(input?.sources) ? input.sources.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
     const domainPlan = input?.domainPlan && typeof input.domainPlan === 'object' ? input.domainPlan : null;
+    const depth = input?.depth === 'deep' ? 'deep' : 'standard';
+    const pageNum = Math.max(1, Math.min(10, Math.floor(Number(input?.page) || 1)));
     searchControllers.get(requestId)?.abort();
     const controller = new AbortController();
     searchControllers.set(requestId, controller);
     try {
       const semanticKey = unseal(store.setting('semanticScholarKey'));
       const openalexKey = unseal(store.setting('openalexKey'));
+      const pubmedKey = unseal(store.setting('pubmedKey'));
       const combinedSignal = appSignal(0, controller.signal);
       const primary = await searchAll(queryText, {
-        sources: requested, signal: combinedSignal, semanticKey, openalexKey,
+        sources: requested, signal: combinedSignal, semanticKey, openalexKey, pubmedKey,
+        depth, page: pageNum,
       });
 
       let allRows = primary.results;
-      const expanded = Array.isArray(domainPlan?.expandedQueries)
+      let rawCount = Number(primary.rawCount) || allRows.length;
+      const maxExpanded = depth === 'deep' ? 3 : 2;
+      const expanded = pageNum === 1 && Array.isArray(domainPlan?.expandedQueries)
         ? domainPlan.expandedQueries
           .map(q => clean(q, 140))
           .filter(q => q && q.toLowerCase() !== queryText.toLowerCase())
-          .slice(0, 2)
+          .slice(0, maxExpanded)
         : [];
-      const expandSources = requested.filter(id => ['openalex', 'crossref', 'semantic', 'europepmc'].includes(id));
+      const expandSources = requested.filter(id =>
+        ['openalex', 'crossref', 'semantic', 'pubmed', 'europepmc', 'openaire'].includes(id));
 
       if (expanded.length && expandSources.length && !combinedSignal.aborted) {
         const extraRuns = await Promise.all(expanded.map(eq =>
-          searchAll(eq, { sources: expandSources, signal: combinedSignal, semanticKey, openalexKey })
-            .catch(() => ({ results: [], sources: [] })),
+          searchAll(eq, {
+            sources: expandSources, signal: combinedSignal, semanticKey, openalexKey, pubmedKey,
+            depth, page: 1, limit: depth === 'deep' ? 40 : 25,
+          }).catch(() => ({ results: [], sources: [], rawCount: 0 })),
         ));
+        rawCount += extraRuns.reduce((sum, run) => sum + (Number(run.rawCount) || 0), 0);
         allRows = mergeResults([...allRows, ...extraRuns.flatMap(run => run.results)]);
       }
 
@@ -1968,7 +1993,15 @@ function installHandlers() {
         };
       }).sort((a, b) => (b.relevanceScore - a.relevanceScore) || ((b.citationCount || 0) - (a.citationCount || 0)));
 
-      return { results: decorated, sources: primary.sources, requestId, expandedQueriesUsed: expanded };
+      return {
+        results: decorated,
+        sources: primary.sources,
+        requestId,
+        rawCount,
+        page: pageNum,
+        depth,
+        expandedQueriesUsed: expanded,
+      };
     } finally {
       if (searchControllers.get(requestId) === controller) searchControllers.delete(requestId);
     }

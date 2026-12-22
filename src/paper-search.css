@@ -136,6 +136,26 @@
   border-color: var(--accent);
 }
 
+.source-toggle.depth-toggle[aria-pressed="true"] {
+  color: var(--info);
+  background: var(--info-bg);
+  border-color: var(--info-edge);
+}
+
+.search-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+
+.search-load-more button {
+  min-height: 36px;
+  padding: 6px 18px;
+  border: 1px solid var(--edge-strong);
+  background: var(--paper);
+  color: var(--ink-secondary);
+}
+
 .domain-insight-card {
   padding: 13px 16px;
   border-radius: var(--radius-md);

@@ -5,12 +5,16 @@ import './paper-search.css';
 const api = window.recorder;
 const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = [
-  ['crossref', 'Crossref', '正式发表题录与 DOI'],
-  ['arxiv', 'arXiv', '预印本与开放 PDF'],
-  ['openalex', 'OpenAlex', '跨学科覆盖与被引统计'],
-  ['semantic', 'Semantic Scholar', '摘要、引用与开放 PDF'],
-  ['europepmc', 'Europe PMC', '生物医学开放全文'],
-  ['web', '公开网页', '学术主页与公开报告'],
+  ['openalex', 'OpenAlex', '2.5亿+ 跨学科文献与引用图谱'],
+  ['crossref', 'Crossref', '1.6亿+ 正式发表题录与 DOI'],
+  ['semantic', 'Semantic Scholar', '2.2亿+ 摘要、引用与开放 PDF'],
+  ['pubmed', 'PubMed', '3700万+ 农学、生物、医学权威库'],
+  ['europepmc', 'Europe PMC', '4300万+ MEDLINE/PMC 全库'],
+  ['dblp', 'DBLP', '700万+ 计算机/AI 顶会期刊'],
+  ['doaj', 'DOAJ', '1000万+ 同行评审开放获取期刊'],
+  ['openaire', 'OpenAIRE', '1.7亿+ 论文、学位论文与报告'],
+  ['arxiv', 'arXiv', '250万+ 预印本与开放 PDF'],
+  ['web', '公开网页', '学术主页、机构库与公开报告'],
 ];
 const defaults = sources.map(([id]) => id);
 const statusText = row => row.status === 'ok' ? row.count + ' 条' : row.status === 'empty' ? '0 条'
@@ -147,6 +151,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(defaults);
   const [useAiDomain, setUseAiDomain] = useState(true);
+  const [searchDepth, setSearchDepth] = useState('standard'); // 'standard' | 'deep'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rawHitCount, setRawHitCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [domainPlan, setDomainPlan] = useState(null);
   const [domainDirty, setDomainDirty] = useState(false);
   const [domainExpanded, setDomainExpanded] = useState(true);
@@ -173,8 +182,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [expanded, setExpanded] = useState('');
   const [importing, setImporting] = useState('');
   const [collectedIds, setCollectedIds] = useState(() => new Map());
-  const [keys, setKeys] = useState({ semantic: '', openalex: '' });
-  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false });
+  const [keys, setKeys] = useState({ semantic: '', openalex: '', pubmed: '' });
+  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false });
   const [keyNotice, setKeyNotice] = useState('');
   const request = useRef('');
   const input = useRef(null);
@@ -185,7 +194,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     void api.getPaperSearchConfig?.().then(value => {
       if (!live) return;
       if (value?.sources?.length) setSelected(value.sources);
-      setHasKeys({ semantic: Boolean(value?.hasSemanticKey), openalex: Boolean(value?.hasOpenAlexKey) });
+      setHasKeys({
+        semantic: Boolean(value?.hasSemanticKey),
+        openalex: Boolean(value?.hasOpenAlexKey),
+        pubmed: Boolean(value?.hasPubMedKey),
+      });
     }, () => {});
     input.current?.focus();
     return () => { live = false; };
@@ -208,12 +221,14 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         sources: selected,
         ...(keys.semantic ? { semanticKey: keys.semantic } : {}),
         ...(keys.openalex ? { openalexKey: keys.openalex } : {}),
+        ...(keys.pubmed ? { pubmedKey: keys.pubmed } : {}),
       });
       setHasKeys(previous => ({
         semantic: previous.semantic || Boolean(keys.semantic),
         openalex: previous.openalex || Boolean(keys.openalex),
+        pubmed: previous.pubmed || Boolean(keys.pubmed),
       }));
-      setKeys({ semantic: '', openalex: '' });
+      setKeys({ semantic: '', openalex: '', pubmed: '' });
       setKeyNotice('Key 已加密保存，下次检索生效。');
     } catch (err) { setKeyNotice(errorText(err)); }
   }
@@ -263,6 +278,9 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     setExpanded('');
     setAiRankState(null);
     setMetricsLoaded(false);
+    setCurrentPage(1);
+    setRawHitCount(0);
+    setHasMore(false);
     if (resultSort === 'ai') setResultSort('relevance');
 
     const id = crypto.randomUUID();
@@ -294,16 +312,22 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         query: text,
         sources: selected,
         requestId: id,
+        depth: searchDepth,
+        page: 1,
         ...(activePlan ? { domainPlan: activePlan } : {}),
       });
       if (request.current !== id) return;
-      setResults(value.results || []);
+      const rows = value.results || [];
+      setResults(rows);
       setStatuses(value.sources || []);
-      if (!value.results?.length) {
+      setRawHitCount(Number(value.rawCount) || rows.length);
+      setCurrentPage(1);
+      setHasMore(rows.length >= 6);
+      if (!rows.length) {
         const failed = (value.sources || []).filter(row => row.status === 'error');
         setError(failed.length ? '部分学术数据源暂时受限，可稍后重试或使用底部浏览器检索。' : '没有找到匹配论文，试试调整核心术语或缩短短语。');
       } else {
-        void enrichVenueMetrics(value.results, id);
+        void enrichVenueMetrics(rows, id);
       }
     } catch (err) {
       if (request.current === id) setError(errorText(err));
@@ -313,6 +337,47 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         setStage('');
         request.current = '';
       }
+    }
+  }
+
+  async function loadMore() {
+    const text = query.trim();
+    if (!text || loadingMore || busy || !hasMore) return;
+    const nextPage = currentPage + 1;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const value = await api.searchPapers({
+        query: text,
+        sources: selected.filter(id => id !== 'web'),
+        requestId: crypto.randomUUID(),
+        depth: searchDepth,
+        page: nextPage,
+        ...(domainPlan ? { domainPlan } : {}),
+      });
+      const incoming = value?.results || [];
+      let added = 0;
+      setResults(prev => {
+        const seen = new Set(prev.map(r => (r.doi ? 'doi:' + r.doi.toLowerCase() : r.id)));
+        const fresh = [];
+        for (const row of incoming) {
+          const key = row.doi ? 'doi:' + row.doi.toLowerCase() : row.id;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          fresh.push(row);
+        }
+        added = fresh.length;
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
+      setRawHitCount(prev => prev + (Number(value?.rawCount) || incoming.length));
+      setCurrentPage(nextPage);
+      setHasMore(added > 0 && nextPage < 5);
+      if (added > 0) void enrichVenueMetrics(incoming, '');
+      else setNotice('已拉取到底部，没有更多不重复的新文献。');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -495,6 +560,13 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <Icon name="spark" />
             <span>AI 领域解析</span>
           </button>
+          <button className="source-toggle depth-toggle" type="button"
+            aria-pressed={searchDepth === 'deep'}
+            title="深度扩搜：每库最多 50 条并追加 3 条 AI 扩展检索式"
+            onClick={() => setSearchDepth(d => d === 'deep' ? 'standard' : 'deep')}>
+            <Icon name="layers" />
+            <span>{searchDepth === 'deep' ? '深度扩搜' : '标准扩搜'}</span>
+          </button>
           {sources.map(([id, label, hint]) => {
             const st = statusMap.get(id);
             return <button className="source-toggle" type="button" key={id}
@@ -519,9 +591,14 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 placeholder={hasKeys.openalex ? '已保存，留空继续使用' : '公共额度不足时填写'}
                 onChange={event => setKeys({ ...keys, openalex: event.target.value })} />
             </label>
-            <button className="primary" disabled={!keys.semantic && !keys.openalex}>保存 Key</button>
+            <label>NCBI PubMed Key
+              <input type="password" autoComplete="off" value={keys.pubmed} maxLength={200}
+                placeholder={hasKeys.pubmed ? '已保存，留空继续使用' : '提升 PubMed 并发速率'}
+                onChange={event => setKeys({ ...keys, pubmed: event.target.value })} />
+            </label>
+            <button className="primary" disabled={!keys.semantic && !keys.openalex && !keys.pubmed}>保存 Key</button>
           </form>
-          <p className="muted">默认免登录即可跨库检索；配置 easyScholar 或 OpenAlex Key 可提升影响因子查询与并发额度。</p>
+          <p className="muted">10 大学术库默认免登录即可并行检索；配置 Key 可提升高频检索上限，仅加密保存在本机。</p>
           {keyNotice && <p className="success" role="status">{keyNotice}</p>}
         </details>
       </div>
@@ -612,7 +689,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       <div className="search-controls-stack">
         <div className="search-results-toolbar">
           <span className="muted tabular-val">
-            共合并 {displayedResults.length} / {results.length} 条
+            {rawHitCount > results.length ? `原始召回 ${rawHitCount} 条 · ` : ''}
+            已去重合并 {displayedResults.length} / {results.length} 条
             {metricsBusy && ' · 正在补全影响因子…'}
           </span>
           <div className="inline-actions">
@@ -722,17 +800,46 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       </div>
     )}
 
+    {displayedResults.length > 0 && hasMore && (
+      <div className="search-load-more">
+        <button type="button" className="quiet icon-label" disabled={loadingMore || busy} onClick={() => void loadMore()}>
+          <Icon name="refresh" />
+          {loadingMore ? '正在从十大学术库加载下一页…' : `加载更多结果（第 ${currentPage + 1} 页）`}
+        </button>
+      </div>
+    )}
+
     {!busy && !results.length && !error && <div className="page-empty-state" role="status">
       <Icon name="spark" />
-      <h2>AI 领域解析 · 跨六大源精准检索</h2>
-      <p className="muted">输入你的研究问题，Sparkseed 会自动拆解核心领域与英文检索式，支持按核心相关度、年均引用率、期刊影响因子，或输入自定义依据交由 AI 智能重排。</p>
+      <h2>AI 领域解析 · 十大学术巨库并行检索</h2>
+      <p className="muted">聚合 OpenAlex（2.5亿+）、Crossref（1.6亿+）、Semantic Scholar（2.2亿+）、OpenAIRE（1.7亿+）、Europe PMC、PubMed、DOAJ、DBLP、arXiv 与公开网页，支持深度扩搜、加载更多与自定义 AI 排序。</p>
     </div>}
 
     <footer className="search-external">
-      <span className="muted">外部学术引擎直达：</span>
+      <span className="muted">外部大库直达：</span>
       <button className="quiet icon-label" type="button" disabled={!query.trim()}
         onClick={() => void api.openScholar?.(query.trim()).catch(err => setError(errorText(err)))}>
         <Icon name="external" />Google Scholar
+      </button>
+      <button className="quiet icon-label" type="button" disabled={!query.trim()}
+        onClick={() => openLink('https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(query.trim()))}>
+        <Icon name="external" />PubMed
+      </button>
+      <button className="quiet icon-label" type="button" disabled={!query.trim()}
+        onClick={() => openLink('https://www.semanticscholar.org/search?q=' + encodeURIComponent(query.trim()))}>
+        <Icon name="external" />Semantic Scholar
+      </button>
+      <button className="quiet icon-label" type="button" disabled={!query.trim()}
+        onClick={() => openLink('https://kns.cnki.net/kns8s/defaultresult/index?kw=' + encodeURIComponent(query.trim()))}>
+        <Icon name="external" />知网 CNKI
+      </button>
+      <button className="quiet icon-label" type="button" disabled={!query.trim()}
+        onClick={() => openLink('https://s.wanfangdata.com.cn/paper?q=' + encodeURIComponent(query.trim()))}>
+        <Icon name="external" />万方数据
+      </button>
+      <button className="quiet icon-label" type="button" disabled={!query.trim()}
+        onClick={() => openLink('https://xueshu.baidu.com/s?wd=' + encodeURIComponent(query.trim()))}>
+        <Icon name="external" />百度学术
       </button>
       <button className="quiet icon-label" type="button" disabled={!query.trim()}
         onClick={() => openLink('https://duckduckgo.com/?q=' + encodeURIComponent(query.trim()))}>
