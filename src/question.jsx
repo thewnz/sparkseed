@@ -4,7 +4,7 @@ export function Question({ round, selected, onSelect, custom, onCustom, hint, ch
   const hintText = hint || '可多选 · 可直接补充';
   return <div className="question socratic-card">
     <div className="question-eyebrow">
-      <span className="question-tag">追问焦点</span>
+      <span className="question-tag"><Icon name="socratic" />追问焦点</span>
       <span className="question-hint">{hintText}</span>
     </div>
     <h3>{round.question}</h3>

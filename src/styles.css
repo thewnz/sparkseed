@@ -2074,9 +2074,9 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   gap: 12px;
   padding: 16px 18px;
   border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--wash) 34%, var(--paper)), var(--surface-subtle));
-  box-shadow: var(--card-rim), var(--shadow-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--wash) 38%, var(--paper)), var(--surface-subtle));
+  box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-sm);
 }
 
 .question-eyebrow {
@@ -2096,6 +2096,11 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   color: var(--accent);
   font-weight: calc(600 + var(--type-emphasis));
   letter-spacing: 0.03em;
+}
+
+.question-tag svg {
+  width: 13px;
+  height: 13px;
 }
 
 .question-hint {
@@ -2143,14 +2148,17 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--paper);
+  box-shadow: var(--card-rim);
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: transform 0.14s var(--ease-spring, ease), border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.16s ease;
 }
 
 @media (hover: hover) {
   .choice:hover {
-    border-color: var(--edge-strong);
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--edge));
     background: var(--surface-elevated);
+    box-shadow: var(--card-rim), var(--shadow-xs);
+    transform: translateY(-1px);
   }
 }
 
@@ -2330,15 +2338,23 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 }
 
 .chat-end {
+  position: relative;
   flex: 0 0 auto;
-  padding: 8px clamp(16px, 3.5cqw, 32px) 10px;
+  padding: 10px clamp(16px, 3.5cqw, 32px) 12px;
   border-top: 1px solid var(--line);
-  background: var(--paper);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 90%, transparent), var(--paper));
+  box-shadow: 0 -10px 24px -18px color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
 .reply.studio-composer-box {
   padding: 8px 12px 6px;
   gap: 6px;
+  box-shadow: var(--card-rim), var(--shadow-xs);
+}
+
+.reply.studio-composer-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--edge));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), var(--card-rim), var(--shadow-sm);
 }
 
 .reply.studio-composer-box > textarea {
