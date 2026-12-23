@@ -1940,6 +1940,29 @@
   }
 }
 
+@container workspace (max-width: 1080px) {
+  .paper-command-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "lead actions"
+      "tabs tabs";
+    align-items: center;
+    height: auto;
+    min-height: 54px;
+    row-gap: 8px;
+    padding-block: 8px;
+  }
+  .paper-command-leading { grid-area: lead; }
+  .paper-command-actions { grid-area: actions; min-width: max-content; }
+  .paper-command-bar .library-tabs {
+    grid-area: tabs;
+    justify-self: start;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
 @container workspace (max-width: 1040px) {
   .paper-library-body,
   .paper-library-body[data-detail="false"] {
@@ -1967,7 +1990,6 @@
 
 @container workspace (max-width: 780px) {
   .paper-command-bar {
-    display: flex;
     gap: 8px;
   }
   .paper-count-pill {

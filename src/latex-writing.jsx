@@ -310,7 +310,10 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         const result = await api.renderLatexPdf({ source: text, html });
         bytes = pdfBytes(result?.pdf);
         if (result?.mode === 'tex') note = `已用 ${result.engine === 'tectonic' ? 'Tectonic' : 'XeLaTeX'} 编译`;
-        else if (bytes) note = '已按当前排版生成 PDF';
+        else if (bytes) {
+          const reason = String(result?.log || '').trim();
+          note = reason && reason.length <= 80 ? reason : '已按当前排版生成 PDF';
+        }
       }
       if (!bytes) {
         const sheets = [...(sheetHost.current?.querySelectorAll('.latex-sheet') || [])];
