@@ -1,0 +1,183 @@
+const knownEnvironments = new Set(['document', 'abstract', 'equation', 'itemize', 'enumerate', 'figure', 'thebibliography']);
+
+const simpleCommands = /\\(documentclass|title|author|date|today|begin|end|maketitle|section|subsection|subsubsection|cite[tp]?|bibitem|centering|includegraphics|caption|label|textbf|textit|emph|item)\b\*?/g;
+
+export function simpleDocSupport(source) {
+  const text = String(source || '');
+  const unknown = [...text.matchAll(/\\begin\{([a-zA-Z*]+)\}/g)].map(match => match[1]).filter(name => !knownEnvironments.has(name));
+  const prose = text
+    .replace(/\\begin\{(equation|figure)\}[\s\S]*?\\end\{\1\}/g, '')
+    .replace(/\$[^$]+\$/g, '')
+    .replace(simpleCommands, '')
+    .replace(/\\\\/g, '');
+  const leftover = [...prose.matchAll(/\\([a-zA-Z]+)/g)].map(match => match[1]);
+  const commented = /(^|[^\\])%/.test(text);
+  const advanced = unknown.length > 0 || leftover.length > 0 || commented;
+  return { advanced, unknown: [...new Set([...unknown, ...leftover, ...(commented ? ['注释'] : [])])] };
+}
+
+export function parseSimpleDoc(source, references = []) {
+  const text = String(source || '');
+  const bibliography = [...text.matchAll(/\\bibitem\{([^{}]+)\}([\s\S]*?)(?=\\bibitem\{|\\end\{thebibliography\}|$)/g)].map(match => ({
+    key: match[1].trim(),
+    text: match[2].replace(/\s+/g, ' ').trim(),
+  }));
+  const body = documentBody(text);
+  const sections = [];
+  const chunks = body.split(/(?=\\(?:sub)*section\*?\{)/);
+  for (const chunk of chunks) {
+    const heading = chunk.match(/^\\(section|subsection|subsubsection)\*?\{([^{}]*)\}/);
+    if (!heading) {
+      const blocks = parseBlocks(chunk, references, bibliography);
+      if (blocks.length) sections.push({ level: 'section', title: '正文', blocks });
+      continue;
+    }
+    sections.push({
+      level: heading[1],
+      title: heading[2].trim(),
+      blocks: parseBlocks(chunk.slice(heading[0].length), references, bibliography),
+    });
+  }
+  return {
+    title: text.match(/\\title\{([^{}]*)\}/)?.[1] || '',
+    author: text.match(/\\author\{([^{}]*)\}/)?.[1] || '',
+    abstract: (text.match(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/)?.[1] || '').trim(),
+    sections,
+    bibliography,
+    support: simpleDocSupport(text),
+  };
+}
+
+export function serializeSimpleDoc(doc, references = []) {
+  const sections = (doc.sections || []).map(section => {
+    const command = section.level === 'subsection' ? 'subsection' : section.level === 'subsubsection' ? 'subsubsection' : 'section';
+    return `\\${command}{${escapeText(section.title || '未命名章节')}}\n${serializeBlocks(section.blocks || [], references, doc.bibliography || [])}`;
+  }).join('\n');
+  const bibliography = (doc.bibliography || []).length
+    ? `\\begin{thebibliography}{99}\n${doc.bibliography.map(item => `\\bibitem{${item.key}} ${item.text}`).join('\n')}\n\\end{thebibliography}\n`
+    : '';
+  const abstract = String(doc.abstract || '').trim()
+    ? `\\begin{abstract}\n${plainToLatex(doc.abstract, references, doc.bibliography || [])}\n\\end{abstract}\n\n`
+    : '';
+  return `\\documentclass[UTF8]{ctexart}
+\\title{${escapeText(doc.title || '论文题目')}}
+\\author{${escapeText(doc.author || '')}}
+\\date{\\today}
+
+\\begin{document}
+\\maketitle
+
+${abstract}${sections}
+${bibliography}\\end{document}
+`;
+}
+
+export function citationToken(key, references = [], bibliography = []) {
+  return `［${citationName(key, references, bibliography)}］`;
+}
+
+function documentBody(text) {
+  const start = text.search(/\\begin\{document\}/);
+  let body = start >= 0 ? text.slice(start).replace(/\\begin\{document\}/, '') : text;
+  body = body.replace(/\\end\{document\}[\s\S]*$/, '');
+  body = body.replace(/\\maketitle/g, '');
+  body = body.replace(/\\begin\{abstract\}[\s\S]*?\\end\{abstract\}/g, '');
+  body = body.replace(/\\begin\{thebibliography\}[\s\S]*$/, '');
+  return body.trim();
+}
+
+function parseBlocks(body, references, bibliography) {
+  const blocks = [];
+  const pattern = /\\begin\{(equation|itemize|enumerate|figure)\}[\s\S]*?\\end\{\1\}/g;
+  let cursor = 0;
+  let match;
+  while ((match = pattern.exec(body))) {
+    pushParagraphs(blocks, body.slice(cursor, match.index), references, bibliography);
+    const chunk = match[0];
+    if (match[1] === 'equation') {
+      blocks.push({ type: 'equation', text: chunk.replace(/\\begin\{equation\}|\\end\{equation\}/g, '').trim() });
+    } else if (match[1] === 'figure') {
+      blocks.push({ type: 'figure', text: chunk.match(/\\caption\{([^{}]*)\}/)?.[1] || '插图' });
+    } else {
+      blocks.push({
+        type: 'list',
+        items: chunk.split(/\\item/).slice(1).map(item => latexToPlain(item.replace(/\\end\{(?:itemize|enumerate)\}/, '').trim(), references, bibliography)),
+      });
+    }
+    cursor = match.index + chunk.length;
+  }
+  pushParagraphs(blocks, body.slice(cursor), references, bibliography);
+  return blocks;
+}
+
+function pushParagraphs(blocks, text, references, bibliography) {
+  for (const part of String(text || '').split(/\n{2,}/)) {
+    const plain = latexToPlain(part.trim(), references, bibliography);
+    if (plain) blocks.push({ type: 'p', text: plain });
+  }
+}
+
+function serializeBlocks(blocks, references, bibliography) {
+  return blocks.map(block => {
+    if (block.type === 'equation') return `\\begin{equation}\n  ${String(block.text || '').trim()}\n\\end{equation}\n`;
+    if (block.type === 'figure') return `\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{${escapeText(block.text || '插图')}}\n\\end{figure}\n`;
+    if (block.type === 'list') {
+      const items = (block.items || []).map(item => `  \\item ${plainToLatex(item, references, bibliography)}`).join('\n');
+      return `\\begin{itemize}\n${items}\n\\end{itemize}\n`;
+    }
+    return `${plainToLatex(block.text || '', references, bibliography)}\n`;
+  }).join('\n');
+}
+
+function latexToPlain(text, references, bibliography) {
+  return String(text || '')
+    .replace(/\\cite[tp]?\*?(?:\[[^\]]*\])?\{([^{}]+)\}/g, (_, keys) => keys.split(',').map(key => citationToken(key.trim(), references, bibliography)).join(''))
+    .replace(/\\textbf\{([^{}]*)\}/g, '$1')
+    .replace(/\\textit\{([^{}]*)\}/g, '$1')
+    .replace(/\\emph\{([^{}]*)\}/g, '$1')
+    .replace(/\\label\{[^{}]*\}/g, '')
+    .replace(/\\\\/g, '\n')
+    .trim();
+}
+
+function plainToLatex(text, references, bibliography) {
+  const names = citationMap(references, bibliography);
+  return String(text || '').split(/(［[^］]+］)/).map(part => {
+    const token = part.match(/^［([^］]+)］$/);
+    if (token && names.has(token[1])) return `\\cite{${names.get(token[1])}}`;
+    return escapeOutsideMath(part);
+  }).join('');
+}
+
+function citationMap(references, bibliography) {
+  const names = new Map();
+  for (const item of bibliography || []) names.set(citationName(item.key, references, bibliography), item.key);
+  for (const item of references || []) if (item?.key) names.set(citationName(item.key, references, bibliography), item.key);
+  return names;
+}
+
+function citationName(key, references, bibliography) {
+  const fromLibrary = (references || []).find(item => item.key === key);
+  if (fromLibrary?.title) return fromLibrary.title;
+  const fromBib = (bibliography || []).find(item => item.key === key);
+  if (fromBib?.text) {
+    const parts = fromBib.text.split(/[.。]/).map(part => part.trim()).filter(Boolean);
+    return (parts[1] || parts[0] || key).slice(0, 40);
+  }
+  return key;
+}
+
+function escapeOutsideMath(text) {
+  return String(text || '').split(/(\$[^$]+\$)/).map(part => part.startsWith('$') && part.endsWith('$') ? part : escapeText(part)).join('');
+}
+
+function escapeText(value) {
+  return String(value ?? '')
+    .replaceAll('\\', '\\textbackslash{}')
+    .replaceAll('{', '\\{')
+    .replaceAll('}', '\\}')
+    .replaceAll('%', '\\%')
+    .replaceAll('&', '\\&')
+    .replaceAll('#', '\\#')
+    .replaceAll('_', '\\_');
+}

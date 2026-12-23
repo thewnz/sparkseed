@@ -4,7 +4,9 @@ import {
   citedKeys, commandSuggestions, ensureEntries, entryFromPaper, formatBibtexEntry, insertCite,
   latexIssues, latexOutline, latexTemplates, parseBibtex, renderLatexPreview, writingHints,
 } from './latex-preview.mjs';
+import { citationToken, parseSimpleDoc, serializeSimpleDoc, simpleDocSupport } from './latex-simple.mjs';
 import { pdfBytes, renderPdfPages, sheetsToPdf } from './latex-pdf-client.mjs';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import 'katex/dist/katex.min.css';
 import './latex-writing.css';
 
@@ -61,7 +63,11 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const [pdfNote, setPdfNote] = useState('');
   const [pane, setPane] = useState('split');
   const [suggestIndex, setSuggestIndex] = useState(0);
+  const [writingMode, setWritingMode] = useState(() => safeGet('sparkseed.latex.mode', 'simple') === 'pro' ? 'pro' : 'simple');
+  const [simpleDoc, setSimpleDoc] = useState(null);
+  const [simpleLocked, setSimpleLocked] = useState(false);
   const caretRef = useRef(0);
+  const simpleFocus = useRef(null);
   const [library, setLibrary] = useState([]);
   const preview = useMemo(() => renderLatexPreview(source), [source]);
   const outline = useMemo(() => latexOutline(source), [source]);
@@ -70,15 +76,20 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const usedKeys = useMemo(() => citedKeys(source), [source]);
   latest.current = { id: activeId, title, source };
 
-  const references = useMemo(() => {
+  const catalog = useMemo(() => {
     const fromLibrary = papers.map(entryFromPaper);
     const merged = [...library];
     for (const entry of fromLibrary) {
       if (!merged.some(item => item.key === entry.key || (entry.paperId && item.paperId === entry.paperId))) merged.push(entry);
     }
+    return merged;
+  }, [papers, library]);
+  const references = useMemo(() => {
     const query = paperQuery.trim().toLowerCase();
-    return merged.filter(entry => !query || [entry.title, entry.author, entry.year, entry.key].some(value => String(value || '').toLowerCase().includes(query)));
-  }, [papers, library, paperQuery]);
+    return catalog.filter(entry => !query || [entry.title, entry.author, entry.year, entry.key].some(value => String(value || '').toLowerCase().includes(query)));
+  }, [catalog, paperQuery]);
+  const visibleIssues = writingMode === 'simple' ? issues.filter(item => !item.includes('\\')) : issues;
+  const visibleHints = writingMode === 'simple' ? hints.filter(item => !item.includes('\\')) : hints;
 
   async function reload(preferredId = activeId) {
     const rows = (await api.listNotes()).filter(isLatexNote);
@@ -88,14 +99,29 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       setActiveId(current.id);
       setTitle(current.title || '');
       setSource(current.text || '');
+      showSimple(current.text || '', catalog);
     } else {
       setActiveId('');
       setTitle('');
       setSource('');
+      setSimpleDoc(null);
+      setSimpleLocked(false);
     }
   }
 
+  function showSimple(text, refs = catalog) {
+    const parsed = parseSimpleDoc(text, refs);
+    setSimpleDoc(parsed);
+    setSimpleLocked(parsed.support.advanced);
+  }
+
   useEffect(() => { void reload('').catch(failure => setError(failure.message || '无法读取写作稿。')); }, []);
+
+  const catalogKey = catalog.map(item => `${item.key}:${item.title || ''}`).join('|');
+  useEffect(() => {
+    if (writingMode !== 'simple' || !latest.current.id) return;
+    showSimple(latest.current.source, catalog);
+  }, [catalogKey, writingMode, activeId]);
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -129,10 +155,27 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   function updateSource(next, caret) {
     setSource(next);
     queueSave(title, next);
+    if (writingMode === 'simple') showSimple(next);
     if (caret != null) requestAnimationFrame(() => {
       editor.current?.focus();
       editor.current?.setSelectionRange(caret, caret);
     });
+  }
+
+  function switchMode(nextMode) {
+    if (nextMode === writingMode) return;
+    if (nextMode === 'simple') showSimple(source);
+    setWritingMode(nextMode);
+    safeSet('sparkseed.latex.mode', nextMode);
+  }
+
+  function commitSimple(nextDoc, refs = catalog) {
+    if (!activeId || simpleLocked) return;
+    const tex = serializeSimpleDoc(nextDoc, refs);
+    setSimpleDoc(nextDoc);
+    setSource(tex);
+    queueSave(title, tex);
+    guideHold.current = false;
   }
 
   async function create(template = latexTemplates()[0]) {
@@ -178,14 +221,24 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
   function citeEntries(entries) {
     if (!activeId || !entries.length) return;
+    const nextLibrary = [...library];
+    for (const entry of entries) if (!nextLibrary.some(item => item.key === entry.key)) nextLibrary.push(entry);
+    setLibrary(nextLibrary);
+    const refs = mergeCatalog(papers, nextLibrary);
+    if (writingMode === 'simple' && !simpleLocked) {
+      const withBib = ensureEntries(source, entries);
+      const doc = parseSimpleDoc(withBib, refs);
+      insertSimpleCitation(doc, entries, refs, simpleFocus.current);
+      const tex = serializeSimpleDoc(doc, refs);
+      setSimpleDoc(doc);
+      setSource(tex);
+      queueSave(title, tex);
+      setCiteOpen(false);
+      return;
+    }
     const withBib = ensureEntries(source, entries);
     const caret = editor.current?.selectionStart ?? withBib.length;
     const inserted = insertCite(withBib, entries.map(entry => entry.key), caret);
-    setLibrary(previous => {
-      const next = [...previous];
-      for (const entry of entries) if (!next.some(item => item.key === entry.key)) next.push(entry);
-      return next;
-    });
     updateSource(inserted.text, inserted.caret);
     setCiteOpen(false);
   }
@@ -200,6 +253,10 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     if (/\.tex$/i.test(file.name)) {
       const row = await api.saveNote({ title: file.name.replace(/\.tex$/i, ''), text, html: '', tags: ['LaTeX'], sourceType: 'manual' });
       await reload(row.id);
+      if (simpleDocSupport(text).advanced) {
+        setWritingMode('pro');
+        safeSet('sparkseed.latex.mode', 'pro');
+      }
       setStatus('已导入文稿');
       return;
     }
@@ -218,6 +275,11 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   }
 
   function jumpTo(index) {
+    if (writingMode === 'simple') {
+      const order = outline.findIndex(item => item.index === index);
+      document.querySelector(`[data-simple-section="${Math.max(0, order)}"]`)?.scrollIntoView({ block: 'start' });
+      return;
+    }
     const field = editor.current;
     if (!field) return;
     field.focus();
@@ -287,10 +349,9 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       setGuideError('当前环境还不能调用写作指导。');
       return;
     }
-    const field = editor.current;
-    const selection = field ? source.slice(field.selectionStart, field.selectionEnd) : '';
+    const selection = writingMode === 'simple' ? simpleSelection(simpleDoc, simpleFocus.current) : selectedSource();
     if ((task === 'rewrite' || task === 'formula') && !selection.trim()) {
-      setGuideError(task === 'rewrite' ? '先在源码里选中要改写的文字。' : '先选中要整理成公式的句子。');
+      setGuideError(task === 'rewrite' ? '先选中要改写的文字。' : '先选中要整理成公式的句子。');
       return;
     }
     if (task !== 'guide') {
@@ -319,8 +380,46 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     else setError('PDF 还没有生成成功，请看右侧对照页的状态。');
   }
 
+  function addSimpleSection(level) {
+    if (!simpleDoc || simpleLocked) return;
+    const next = structuredClone(simpleDoc);
+    const focus = Math.min(simpleFocus.current.section || 0, Math.max(0, next.sections.length - 1));
+    next.sections.splice(focus + 1, 0, { level, title: level === 'section' ? '新章节' : '新小节', blocks: [{ type: 'p', text: '' }] });
+    commitSimple(next);
+  }
+
+  function addSimpleBlock(type) {
+    if (!simpleDoc || simpleLocked) return;
+    const next = structuredClone(simpleDoc);
+    if (!next.sections.length) next.sections.push({ level: 'section', title: '正文', blocks: [] });
+    const sectionIndex = Math.min(simpleFocus.current.section || 0, next.sections.length - 1);
+    const block = type === 'equation' ? { type, text: '' }
+      : type === 'list' ? { type, items: [''] }
+      : type === 'figure' ? { type, text: '插图' }
+      : { type: 'p', text: '' };
+    next.sections[sectionIndex].blocks.push(block);
+    commitSimple(next);
+  }
+
+  function selectedSource() {
+    const field = editor.current;
+    return field ? source.slice(field.selectionStart, field.selectionEnd) : '';
+  }
+
   function applySuggestion(item) {
     guideHold.current = true;
+    if (writingMode === 'simple' && simpleDoc && !simpleLocked) {
+      const next = structuredClone(simpleDoc);
+      const focus = simpleFocus.current;
+      if (item.replacement) replaceSimpleSelection(next, focus, plainSuggestion(item.replacement, catalog, next.bibliography));
+      else if (item.insert) appendSimpleInsert(next, focus, item.insert);
+      commitSimple(next);
+      setGuide(previous => previous ? {
+        ...previous,
+        suggestions: (previous.suggestions || []).map(row => row === item ? { ...row, replacement: '', insert: '', detail: `${row.detail}（已写入正文）` } : row),
+      } : previous);
+      return;
+    }
     setGuide(previous => previous ? {
       ...previous,
       suggestions: (previous.suggestions || []).map(row => row === item ? { ...row, replacement: '', insert: '', detail: `${row.detail}（已写入正文）` } : row),
@@ -380,7 +479,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           onClick={() => {
             if (saveTimer.current) clearTimeout(saveTimer.current);
             if (activeId) void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' });
-            setActiveId(note.id); setTitle(note.title || ''); setSource(note.text || ''); setConfirmDelete(false); setGuide(null);
+            setActiveId(note.id); setTitle(note.title || ''); setSource(note.text || ''); showSimple(note.text || ''); setConfirmDelete(false); setGuide(null);
           }}>
           <strong>{note.title || '未命名文稿'}</strong>
           <span>{(note.text || '').replace(/\s+/g, '').length} 字</span>
@@ -396,7 +495,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     </aside>
 
     <div className="latex-pane-switch segmented-pills" role="group" aria-label="写作视图">
-      <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>源码</button>
+      <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
       <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
       <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
     </div>
@@ -406,6 +505,10 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
           onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
         <span>{activeId ? (status || '尚未保存') : '还没有文稿'}</span>
+        <div className="segmented-pills latex-mode-switch" role="group" aria-label="写作模式">
+          <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单模式</button>
+          <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业模式</button>
+        </div>
         <button type="button" className="quiet" disabled={!activeId} aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用文献</button>
         <button type="button" className="quiet" disabled={!activeId} aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>AI 指导</button>
         <button type="button" className="quiet" disabled={!source} onClick={() => {
@@ -423,11 +526,24 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
             <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
           </>}
       </header>
-      <div className="latex-snippets" role="toolbar" aria-label="常用 LaTeX 片段">
+      {writingMode === 'pro' ? <div className="latex-snippets" role="toolbar" aria-label="常用 LaTeX 片段">
         {snippets.map(([label, snippet, placeholder, block]) => <button key={label} type="button" className="quiet" disabled={!activeId}
           onClick={() => insertAtCursor(snippet, placeholder, block)}>{label}</button>)}
-      </div>
-      {activeId ? <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="LaTeX 源码"
+      </div> : activeId && <div className="latex-snippets" role="toolbar" aria-label="简单写作">
+        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleSection('section')}>新章节</button>
+        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleSection('subsection')}>新小节</button>
+        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('p')}>加一段</button>
+        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('equation')}>公式</button>
+        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('list')}>列表</button>
+        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('figure')}>插图</button>
+      </div>}
+      {activeId && writingMode === 'simple' ? <SimpleManuscript
+        doc={simpleDoc}
+        locked={simpleLocked}
+        onChange={commitSimple}
+        onFocus={target => { simpleFocus.current = target; }}
+        onProfessional={() => switchMode('pro')}
+      /> : activeId ? <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="LaTeX 源码"
         onChange={event => { guideHold.current = false; caretRef.current = event.target.selectionStart; setSuggestIndex(0); setSource(event.target.value); queueSave(title, event.target.value); }}
         onSelect={event => { caretRef.current = event.target.selectionStart; }}
         onKeyDown={event => {
@@ -458,20 +574,20 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           event.preventDefault();
           insertAtCursor('  ');
         }} /> : <div className="latex-blank">
-        <h2>左边写 LaTeX，右边看 PDF</h2>
-        <p>从模板开始。引用文献可以直接从本地文献库插入，也可以导入 Zotero 或其它工具导出的 .bib。</p>
+        <h2>写题目和段落，右边看 PDF</h2>
+        <p>简单模式不用先学命令。引用文献可以直接从本地文献库插入，也可以导入 Zotero 或其它工具导出的 .bib。需要改源码时，再切到专业模式。</p>
         <button type="button" className="primary" onClick={() => void create()}>用论文草稿开始</button>
       </div>}
-      {caretCommand.length > 0 && suggestIndex >= 0 && <div className="latex-suggest" role="listbox" aria-label="命令补全">
+      {writingMode === 'pro' && caretCommand.length > 0 && suggestIndex >= 0 && <div className="latex-suggest" role="listbox" aria-label="命令补全">
         {caretCommand.map((item, index) => <button key={item.command} type="button" aria-selected={index === suggestIndex}
           onMouseDown={event => event.preventDefault()}
           onClick={() => acceptCommand(item.command)}>
           \{item.command}<span>{item.label}</span>
         </button>)}
       </div>}
-      {(issues.length > 0 || hints.length > 0) && <div className="latex-checks">
-        {issues.map(item => <span key={item}>{item}</span>)}
-        {hints.map(item => <span key={item}>{item}</span>)}
+      {(visibleIssues.length > 0 || visibleHints.length > 0) && <div className="latex-checks">
+        {visibleIssues.map(item => <span key={item}>{item}</span>)}
+        {visibleHints.map(item => <span key={item}>{item}</span>)}
       </div>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
@@ -499,7 +615,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         <strong>引用文献</strong>
         <button type="button" className="quiet" onClick={() => setCiteOpen(false)}>关闭</button>
       </header>
-      <p>和文献库连在一起。点一篇就插入引用，并自动写入参考文献。也可以导入 .bib。</p>
+      <p>{writingMode === 'simple' ? '点一篇就写进当前段落，并自动加入参考文献。也可以导入 .bib。' : '和文献库连在一起。点一篇就插入引用，并自动写入参考文献。也可以导入 .bib。'}</p>
       <div className="latex-drawer-actions">
         <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="搜索题名、作者或引用键" aria-label="搜索要引用的文献" />
         <label className="quiet latex-file-btn">导入 .bib
@@ -549,6 +665,168 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       </div>}
     </div>}
   </div>;
+}
+
+function mergeCatalog(papers, library) {
+  const merged = [...library];
+  for (const entry of papers.map(entryFromPaper)) {
+    if (!merged.some(item => item.key === entry.key || (entry.paperId && item.paperId === entry.paperId))) merged.push(entry);
+  }
+  return merged;
+}
+
+function insertSimpleCitation(doc, entries, references, focus) {
+  const token = entries.map(entry => citationToken(entry.key, references, doc.bibliography)).join('');
+  const target = simpleField(doc, focus);
+  if (!target) {
+    if (!doc.sections.length) doc.sections.push({ level: 'section', title: '正文', blocks: [{ type: 'p', text: '' }] });
+    const section = doc.sections[doc.sections.length - 1];
+    if (!section.blocks.length) section.blocks.push({ type: 'p', text: '' });
+    const block = [...section.blocks].reverse().find(item => item.type === 'p') || section.blocks[section.blocks.length - 1];
+    if (block.type === 'list') block.items[block.items.length - 1] = `${block.items[block.items.length - 1] || ''}${token}`;
+    else block.text = `${block.text || ''}${token}`;
+    return;
+  }
+  const start = Math.max(0, Math.min(focus.start ?? target.value.length, target.value.length));
+  const end = Math.max(start, Math.min(focus.end ?? start, target.value.length));
+  target.set(`${target.value.slice(0, start)}${token}${target.value.slice(end)}`);
+}
+
+function simpleSelection(doc, focus) {
+  return simpleField(doc, focus)?.value.slice(focus.start || 0, focus.end || 0) || '';
+}
+
+function replaceSimpleSelection(doc, focus, replacement) {
+  const target = simpleField(doc, focus);
+  if (!target) return;
+  const start = Math.max(0, Math.min(focus.start ?? 0, target.value.length));
+  const end = Math.max(start, Math.min(focus.end ?? start, target.value.length));
+  target.set(`${target.value.slice(0, start)}${replacement}${target.value.slice(end)}`);
+}
+
+function appendSimpleInsert(doc, focus, insert) {
+  const plain = plainSuggestion(insert, [], doc.bibliography);
+  if (/\\begin\{equation\}/.test(insert)) {
+    const sectionIndex = Math.min(focus.section || 0, Math.max(0, doc.sections.length - 1));
+    if (!doc.sections[sectionIndex]) doc.sections.push({ level: 'section', title: '正文', blocks: [] });
+    const math = insert.replace(/\\begin\{equation\}|\\end\{equation\}/g, '').trim();
+    doc.sections[sectionIndex].blocks.push({ type: 'equation', text: math });
+    return;
+  }
+  const target = simpleField(doc, focus);
+  if (target) target.set(`${target.value}${target.value && !target.value.endsWith('\n') ? '\n' : ''}${plain}`);
+}
+
+function plainSuggestion(text, references, bibliography) {
+  return String(text || '')
+    .replace(/\\cite[tp]?\*?\{([^{}]+)\}/g, (_, keys) => keys.split(',').map(key => citationToken(key.trim(), references, bibliography)).join(''))
+    .replace(/\\(?:textbf|textit|emph)\{([^{}]*)\}/g, '$1')
+    .trim();
+}
+
+function simpleField(doc, focus) {
+  if (!doc || !focus) return null;
+  if (focus.kind === 'title') return { get value() { return doc.title; }, set(value) { doc.title = value; } };
+  if (focus.kind === 'author') return { get value() { return doc.author; }, set(value) { doc.author = value; } };
+  if (focus.kind === 'abstract') return { get value() { return doc.abstract; }, set(value) { doc.abstract = value; } };
+  const section = doc.sections[focus.section];
+  if (!section) return null;
+  if (focus.kind === 'heading') return { get value() { return section.title; }, set(value) { section.title = value; } };
+  if (!section.blocks.length) section.blocks.push({ type: 'p', text: '' });
+  const block = section.blocks[focus.block] || section.blocks[section.blocks.length - 1];
+  if (focus.kind === 'item' && block.type === 'list') {
+    if (!block.items.length) block.items.push('');
+    const itemIndex = Math.min(focus.item || 0, block.items.length - 1);
+    return { get value() { return block.items[itemIndex]; }, set(value) { block.items[itemIndex] = value; } };
+  }
+  if (block.type === 'list') {
+    if (!block.items.length) block.items.push('');
+    return { get value() { return block.items[0]; }, set(value) { block.items[0] = value; } };
+  }
+  return { get value() { return block.text || ''; }, set(value) { block.text = value; } };
+}
+
+function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
+  if (!doc) return <div className="latex-simple"><p>正在打开文稿…</p></div>;
+  const remember = (kind, section, block, item, field) => onFocus({
+    kind, section, block, item,
+    start: field.selectionStart ?? field.value.length,
+    end: field.selectionEnd ?? field.value.length,
+  });
+  const edit = updater => {
+    if (locked) return;
+    const next = structuredClone(doc);
+    updater(next);
+    onChange(next);
+  };
+  return <div className="latex-simple" aria-label="简单模式文稿">
+    {locked && <p className="latex-simple-lock" role="status">
+      这篇文稿含有专业命令{doc.support.unknown.length ? `（${doc.support.unknown.join('、')}）` : ''}。简单模式先只查看，改稿请
+      <button type="button" className="quiet" onClick={onProfessional}>转到专业模式</button>
+    </p>}
+    <label>题目<input value={doc.title} disabled={locked} aria-label="论文题目" placeholder="论文题目"
+      onFocus={event => remember('title', 0, 0, 0, event.target)}
+      onSelect={event => remember('title', 0, 0, 0, event.target)}
+      onChange={event => { remember('title', 0, 0, 0, event.target); edit(next => { next.title = event.target.value; }); }} /></label>
+    <label>作者<input value={doc.author} disabled={locked} aria-label="作者" placeholder="作者"
+      onFocus={event => remember('author', 0, 0, 0, event.target)}
+      onSelect={event => remember('author', 0, 0, 0, event.target)}
+      onChange={event => { remember('author', 0, 0, 0, event.target); edit(next => { next.author = event.target.value; }); }} /></label>
+    <label>摘要<textarea value={doc.abstract} disabled={locked} aria-label="摘要" placeholder="用几句话说明问题、方法和结论"
+      onFocus={event => remember('abstract', 0, 0, 0, event.target)}
+      onSelect={event => remember('abstract', 0, 0, 0, event.target)}
+      onChange={event => { remember('abstract', 0, 0, 0, event.target); edit(next => { next.abstract = event.target.value; }); }} /></label>
+    {doc.sections.map((section, sectionIndex) => <section key={`${section.level}-${sectionIndex}`} className="latex-simple-section" data-simple-section={sectionIndex}>
+      <div className="latex-simple-heading">
+        <input value={section.title} disabled={locked} aria-label={`${section.level === 'section' ? '章节' : '小节'}标题`}
+          onFocus={event => remember('heading', sectionIndex, 0, 0, event.target)}
+          onSelect={event => remember('heading', sectionIndex, 0, 0, event.target)}
+          onChange={event => { remember('heading', sectionIndex, 0, 0, event.target); edit(next => { next.sections[sectionIndex].title = event.target.value; }); }} />
+        {!locked && doc.sections.length > 1 && <button type="button" className="quiet" onClick={() => edit(next => { next.sections.splice(sectionIndex, 1); })}>删除本章</button>}
+      </div>
+      {(section.blocks.length ? section.blocks : [{ type: 'p', text: '' }]).map((block, blockIndex) => <div key={blockIndex} className="latex-simple-block" data-type={block.type}>
+        {block.type === 'equation' && <label>公式<textarea value={block.text} disabled={locked} aria-label="公式" placeholder="例如 E = mc^2"
+          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+          onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} /></label>}
+        {block.type === 'figure' && <label>图题<input value={block.text} disabled={locked} aria-label="图题" placeholder="图题"
+          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+          onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} /></label>}
+        {block.type === 'list' && <div className="latex-simple-list">
+          {(block.items.length ? block.items : ['']).map((item, itemIndex) => <input key={itemIndex} value={item} disabled={locked} aria-label={`列表第 ${itemIndex + 1} 项`} placeholder="列表内容"
+            onFocus={event => remember('item', sectionIndex, blockIndex, itemIndex, event.target)}
+            onSelect={event => remember('item', sectionIndex, blockIndex, itemIndex, event.target)}
+            onChange={event => { remember('item', sectionIndex, blockIndex, itemIndex, event.target); edit(next => {
+              ensureBlock(next, sectionIndex, blockIndex, { type: 'list', items: [''] });
+              const items = next.sections[sectionIndex].blocks[blockIndex].items;
+              if (!items.length) items.push('');
+              items[itemIndex] = event.target.value;
+            }); }} />)}
+          {!locked && <button type="button" className="quiet" onClick={() => edit(next => {
+            ensureBlock(next, sectionIndex, blockIndex, { type: 'list', items: [''] });
+            next.sections[sectionIndex].blocks[blockIndex].items.push('');
+          })}>加一项</button>}
+        </div>}
+        {block.type === 'p' && <textarea value={block.text} disabled={locked} aria-label={`${section.title || '正文'}段落`} placeholder="直接写这一段。引用会显示成文献题名。"
+          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+          onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} />}
+        {!locked && block.type !== 'p' && <button type="button" className="quiet" onClick={() => edit(next => { next.sections[sectionIndex].blocks.splice(blockIndex, 1); })}>去掉</button>}
+      </div>)}
+    </section>)}
+    {!doc.bibliography.length && <p className="latex-simple-bib">还没有参考文献。点「引用文献」，从文献库选一篇。</p>}
+    {doc.bibliography.length > 0 && <section className="latex-simple-bib">
+      <h3>参考文献</h3>
+      <ol>{doc.bibliography.map(item => <li key={item.key}>{item.text || item.key}</li>)}</ol>
+    </section>}
+  </div>;
+}
+
+function ensureBlock(doc, sectionIndex, blockIndex, fallback) {
+  const section = doc.sections[sectionIndex];
+  if (!section.blocks.length) section.blocks.push(structuredClone(fallback.type === 'p' ? { type: 'p', text: '' } : fallback));
+  if (!section.blocks[blockIndex]) section.blocks[blockIndex] = structuredClone(fallback);
 }
 
 function uniqueManuscriptTitle(base, titles) {

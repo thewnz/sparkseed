@@ -149,10 +149,96 @@
   z-index: 4;
 }
 
+.latex-mode-switch.segmented-pills {
+  display: inline-flex;
+  flex: none;
+}
+
 .latex-snippets {
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
 }
+
+.latex-simple {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 18px 24px;
+}
+
+.latex-simple label,
+.latex-simple-block label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: max(12px, 0.8rem);
+}
+
+.latex-simple input,
+.latex-simple textarea,
+.latex-simple-heading input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(14px, 0.95rem);
+  line-height: 1.6;
+}
+
+.latex-simple textarea { min-height: 88px; resize: vertical; }
+.latex-simple-block[data-type="equation"] textarea { min-height: 64px; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
+
+.latex-simple-section {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper) 88%, var(--canvas));
+}
+
+.latex-simple-heading,
+.latex-simple-list,
+.latex-simple-block {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+}
+
+.latex-simple-heading { align-items: center; }
+.latex-simple-heading input { flex: 1 1 auto; min-width: 0; font-weight: 650; }
+.latex-simple-heading button,
+.latex-simple-block > button { flex: none; white-space: nowrap; }
+.latex-simple-list,
+.latex-simple-block { flex-direction: column; }
+.latex-simple-block textarea { width: 100%; }
+
+.latex-simple-lock,
+.latex-simple-bib {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: max(12px, 0.82rem);
+}
+
+.latex-simple-lock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+
+.latex-simple-bib h3 { margin: 0 0 6px; font-size: max(13px, 0.9rem); }
+.latex-simple-bib ol { margin: 0; padding-left: 1.2em; }
 
 .latex-source {
   flex: 1 1 auto;
