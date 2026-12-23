@@ -13,6 +13,7 @@ import { FIGURE_TEXT_LIMITS, normalizeFigureDraft } from '../desktop/scientific-
 import { builtInFigureSkills, overviewDetailLayout } from '../desktop/figure-workflow.mjs';
 import { pictureTypes, pictureTypeOf, pictureWorkflowOf } from '../desktop/picture-workflow.mjs';
 import { flowReferencePreviewData, getFlowReferenceProfile } from '../desktop/flow-reference-gallery.mjs';
+import { StudioDrawio } from './studio-drawio.jsx';
 import './studio.css';
 
 const api = window.recorder;
@@ -469,6 +470,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [studioSurface, setStudioSurface] = useState(() => safeGet('sparkseed.studio.surface') === 'drawio' ? 'drawio' : 'ai');
   const [draftPreviewProject, setDraftPreviewProject] = useState(null);
   const [preferLiveData, setPreferLiveData] = useState(true);
   const previewToggle = useRef(null);
@@ -778,22 +780,33 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const generatorLabel = imageProvider && rasterProvider ? rasterProvider : settings?.figureAgent;
   const outputHint = imageProvider && !rasterProvider ? '未配置可用图片服务，将使用绘图模型生成可编辑 SVG。' : '';
 
-  return <section className="studio-page" data-mode={mode} data-expanded={expanded} aria-label="图文工作台" onKeyDown={event => {
+  return <section className="studio-page" data-mode={mode} data-surface={studioSurface} data-expanded={expanded} aria-label="图文工作台" onKeyDown={event => {
     if (event.key === 'Escape' && expanded) showPreview(false);
   }}>
     <header className="studio-command-bar">
       <div className="studio-command-left">
-        {!current && <div className="studio-brand-compact">
+        {(!current || studioSurface === 'drawio') && <div className="studio-brand-compact">
           <div>
             <h1>科研制图</h1>
-            <p>数据图 · 分块流程图 · 概念示意 · 汇报文稿</p>
+            <p>{studioSurface === 'drawio' ? 'Draw.io 画板 · 与 AI 出图分开' : '数据图 · 分块流程图 · 概念示意 · 汇报文稿'}</p>
           </div>
         </div>}
 
-        <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}
-          generating={generating} loading={!shelf} create={() => setDialog('create')} />
+        <div className="studio-surface-switch segmented-pills" role="group" aria-label="制图方式">
+          <button type="button" className="quiet" aria-pressed={studioSurface === 'ai'} onClick={() => {
+            setStudioSurface('ai');
+            safeSet('sparkseed.studio.surface', 'ai');
+          }}>AI 制图</button>
+          <button type="button" className="quiet" aria-pressed={studioSurface === 'drawio'} onClick={() => {
+            setStudioSurface('drawio');
+            safeSet('sparkseed.studio.surface', 'drawio');
+          }}>Draw.io</button>
+        </div>
 
-        {current && <>
+        {studioSurface === 'ai' && <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}
+          generating={generating} loading={!shelf} create={() => setDialog('create')} />}
+
+        {studioSurface === 'ai' && current && <>
           <span className="studio-save-state" data-state={saveState?.status || 'saved'} role="status"
             title={current.archived ? '已归档 · 只读' : saveLabel}>
             {current.archived ? '只读' : saveState?.status === 'saving' ? '保存中' : saveState?.status === 'error' ? '未保存' : '已保存'}
@@ -823,7 +836,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         </>}
       </div>
 
-      {current && !current.archived && !expanded && (
+      {studioSurface === 'ai' && current && !current.archived && !expanded && (
         <div className="studio-mode-tabs segmented-pills" role="group" aria-label="作品类型">
           {Object.entries(creationTypes).map(([id, label]) => <button type="button" className="quiet icon-label" key={id}
             aria-pressed={activeCreationType === id} disabled={generationLocked}
@@ -834,15 +847,15 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       )}
 
       <div className="inline-actions studio-heading-actions">
-        {current && !current.archived && <button type="button" className="quiet studio-model-pill icon-label"
+        {studioSurface === 'ai' && current && !current.archived && <button type="button" className="quiet studio-model-pill icon-label"
           disabled={!settings} onClick={() => setDialog('settings')}>
           <span className={generatorLabel ? 'connection-dot connected' : 'connection-dot'} aria-hidden="true" />
           <span>{generatorLabel ? generatorLabel : pictureType === 'data' && mode === 'figure' ? '本地绘图引擎' : '连接生成模型'}</span>
         </button>}
-        {!current && <button type="button" className="quiet icon-label" disabled={!settings} onClick={() => setDialog('settings')}>
+        {studioSurface === 'ai' && !current && <button type="button" className="quiet icon-label" disabled={!settings} onClick={() => setDialog('settings')}>
           <Icon name="preferences" />生成设置
         </button>}
-        {flowWorkspace && <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
+        {studioSurface === 'ai' && flowWorkspace && <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
           setHistoryVisible(!historyVisible);
           setCanvasTab('preview');
           if (historyVisible) setDraftPreviewProject(activeId);
@@ -890,7 +903,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       setNotice('项目已删除。');
     }} />}
 
-    <div className="studio-layout">
+    {studioSurface === 'drawio' ? <StudioDrawio /> : <div className="studio-layout">
       <div className="studio-work" data-mode={mode} data-flow={flowWorkspace} data-history={historyVisible}
         data-layout={current && !current.archived ? 'editor' : 'single'}>
         {current ? <>
@@ -1445,7 +1458,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
           </div>}
         </div>}
       </div>
-    </div>
+    </div>}
 
     {(error || notice) && <div className={error ? 'error studio-feedback studio-toast' : 'studio-feedback studio-toast success'} role={error ? 'alert' : 'status'}>
       <span>{error || notice}</span>

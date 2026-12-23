@@ -96,7 +96,7 @@ export function CommandPalette({
       },
       {
         id: 'nav:papers', scope: 'actions', group: '切换工作区', icon: 'book',
-        title: '打开文献库', subtitle: `本地 PDF、在线检索与跨篇对比 · 共 ${papers.length} 篇`,
+        title: '打开文献库', subtitle: `本地 PDF、在线检索、跨篇对比与 LaTeX 写作 · 共 ${papers.length} 篇`,
         previewTitle: '文献库',
         previewBody: '管理本地 PDF 与题录，支持原译对照精读、划词批注、引文追踪和跨篇矩阵对比。',
         run: () => onNavigate('papers'),
@@ -117,9 +117,9 @@ export function CommandPalette({
       },
       {
         id: 'nav:studio', scope: 'actions', group: '切换工作区', icon: 'layers',
-        title: '打开科研制图', subtitle: '数据图、流程图、概念图与演示文稿',
+        title: '打开科研制图', subtitle: 'AI 出图与 Draw.io 画板',
         previewTitle: '科研制图工作台',
-        previewBody: '支持本地数据出图、分步审核流程图、概念示意图及汇报 PPTX 制作。',
+        previewBody: 'AI 制图负责数据图、流程图、概念图和演示文稿；Draw.io 画板单独分页，用来手绘和导出图稿。',
         run: () => onNavigate('studio'),
       },
       {

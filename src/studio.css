@@ -89,6 +89,21 @@
   flex: 0 1 auto;
 }
 
+.studio-surface-switch.segmented-pills {
+  flex: none;
+}
+
+.studio-surface-switch.segmented-pills > button {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: max(12px, 0.8rem);
+}
+
+.studio-page[data-surface="drawio"] > .studio-drawio {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .studio-brand-compact {
   display: flex;
   align-items: center;

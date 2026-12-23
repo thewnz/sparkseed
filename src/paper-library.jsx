@@ -5,6 +5,7 @@ import { PaperSidebar } from './paper-sidebar.jsx';
 import { PaperDetailPanel } from './paper-detail-panel.jsx';
 import { PaperRating } from './paper-rating.jsx';
 import { PaperCompare } from './paper-compare.jsx';
+import { LatexWriting } from './latex-writing.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
 import './paper-library.css';
 
@@ -478,6 +479,9 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         <button type="button" role="tab" aria-selected={tab === 'compare'} onClick={() => setTab('compare')}>
           <Icon name="split" /><span>跨篇对比</span>{compareIds.length > 0 && <em className="mini-badge">{compareIds.length}</em>}
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'write'} onClick={() => setTab('write')}>
+          <Icon name="bibtex" /><span>LaTeX 写作</span>
+        </button>
       </div>
 
       <div className="inline-actions paper-command-actions">
@@ -515,6 +519,9 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       <PaperCompare papers={papers} onOpen={openReading} selectedIds={compareIds} onSelectedChange={setCompareIds}
         onSearch={() => setTab('search')} onImport={() => void importFiles()} />
     </div>
+    {tab === 'write' && <div className="paper-write-page">
+      <LatexWriting papers={papers} />
+    </div>}
     {tab === 'mine' && <div className="paper-library-body" data-detail={showDetail} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
           {!sidebarCollapsed && <PaperSidebar papers={papers} categories={categories} filter={filter} setFilter={chooseFilter}
             onSaveCategory={saveCategory} onRemoveCategory={removeCategory} onAssign={assign}

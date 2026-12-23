@@ -1,0 +1,204 @@
+.latex-writing {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  min-height: 0;
+  height: 100%;
+  background: var(--canvas);
+}
+
+.latex-rail,
+.latex-side {
+  min-height: 0;
+  overflow: auto;
+  background: var(--paper);
+}
+
+.latex-rail { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.latex-side { border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+
+.latex-rail-head,
+.latex-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.latex-rail-head { justify-content: space-between; }
+.latex-rail strong,
+.latex-toolbar input,
+.latex-side h2,
+.latex-blank h2 { font-size: max(13px, 0.92rem); }
+
+.latex-template-row,
+.latex-snippets,
+.latex-note-list,
+.latex-paper-list,
+.latex-outline,
+.latex-issues { display: flex; flex-direction: column; gap: 6px; }
+
+.latex-template-row { flex-direction: row; flex-wrap: wrap; }
+.latex-template-row button,
+.latex-note-list button,
+.latex-paper-list button,
+.latex-snippets button,
+.latex-toolbar span,
+.latex-note-list p,
+.latex-paper-list p,
+.latex-side p,
+.latex-issues,
+.latex-blank p { font-size: max(12px, 0.8rem); }
+
+.latex-note-list button,
+.latex-paper-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.latex-note-list button[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--wash);
+}
+
+.latex-note-list span,
+.latex-paper-list span,
+.latex-toolbar span { color: var(--muted); white-space: nowrap; }
+.latex-toolbar button,
+.latex-snippets button,
+.latex-template-row button { white-space: nowrap; }
+
+.latex-editor-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.latex-toolbar {
+  flex: none;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.latex-toolbar input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.latex-snippets {
+  flex-direction: row;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.latex-source {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: auto;
+  resize: none;
+  border: 0;
+  padding: 14px 16px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: max(13px, 0.92rem);
+  line-height: 1.55;
+}
+
+.latex-blank { padding: 28px; display: grid; gap: 10px; align-content: start; }
+
+.latex-preview {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: max(13px, 0.9rem);
+  line-height: 1.6;
+  overflow: auto;
+  max-height: 42vh;
+}
+
+.latex-preview h1, .latex-preview h2, .latex-preview h3 { margin: 0.6em 0 0.3em; }
+.latex-cite { color: var(--accent); }
+.latex-side input {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.latex-outline { list-style: none; padding: 0; margin: 0; }
+.latex-outline li[data-level="subsection"] { padding-left: 12px; }
+.latex-outline li[data-level="subsubsection"] { padding-left: 22px; }
+.latex-issues { margin: 0; padding-left: 18px; color: var(--ink-secondary); }
+
+.latex-suggest {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+
+.latex-suggest button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: max(12px, 0.78rem);
+}
+
+@media (max-width: 1100px) {
+  .latex-writing {
+    display: flex;
+    flex-direction: column;
+  }
+  .latex-rail {
+    flex: 0 0 auto;
+    max-height: 176px;
+    overflow: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .latex-editor-pane {
+    flex: 1 1 auto;
+    min-height: 220px;
+  }
+  .latex-side {
+    flex: 0 0 auto;
+    max-height: 32vh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .latex-source { min-height: 0; }
+  .latex-preview { max-height: 18vh; }
+}

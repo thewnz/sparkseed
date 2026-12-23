@@ -1600,6 +1600,12 @@
 }
 
 /* Search & Cross-Paper Compare Subpages */
+.paper-write-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .paper-search-page {
   flex: 1;
   min-height: 0;
