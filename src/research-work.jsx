@@ -384,7 +384,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           const result = await api.exportMemo(idea.id);
           if (result) setFiles(result);
         })}>
-          <Icon name="import" />导出
+          <Icon name="export" />导出
         </button>
       </div>
     </header>

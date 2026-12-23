@@ -210,9 +210,9 @@ export function CommandPalette({
         : scope === 'notes' ? noteItems
           : scope === 'actions' ? actions
             : term ? [...ideaItems, ...paperItems, ...noteItems, ...actions]
-              : [...actions.slice(0, 8), ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3), ...actions.slice(8)];
+              : [...actions, ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3)];
 
-    if (!term) return scopedPool.slice(0, 28);
+    if (!term) return scopedPool.slice(0, 32);
     return scopedPool.filter(item =>
       (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta?.join(' · ') || '')).toLowerCase().includes(term)
     ).slice(0, 32);
@@ -301,7 +301,7 @@ export function CommandPalette({
 
       <div className="command-palette-body">
         <div className="command-palette-list" ref={listRef} role="listbox" aria-label="检索与命令结果">
-          {grouped.length ? grouped.map(section => <div className="command-palette-group" key={section.group}>
+          {grouped.length ? grouped.map((section, sectionIndex) => <div className="command-palette-group" key={section.group + ':' + sectionIndex}>
             <div className="command-palette-group-label">{section.group}</div>
             {section.items.map(item => {
               flatCursor += 1;

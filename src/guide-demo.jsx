@@ -14,8 +14,8 @@ const screens = {
   evidence: ['shield', '证据核验台'], translation: ['book', '研读台'], flow: ['flow', '科研制图'],
 };
 const studioTypes = [['chart', '数据图'], ['flow', '流程图'], ['constellation', '概念示意'], ['media', '自由配图'], ['document', '演示文稿']];
-const navigation = [['socratic', '对话'], ['constellation', '灵感库'], ['book', '文献'], ['document', '笔记'],
-  ['queue', '任务'], ['layers', '制图'], ['bolt', '快记'], ['preferences', '设置']];
+const navigation = [['socratic', '思辨'], ['agent', 'Agent'], ['constellation', '灵感库'], ['book', '文献'], ['document', '笔记'],
+  ['queue', '任务'], ['layers', '制图'], ['bolt', '快记'], ['guide', '指南'], ['preferences', '设置']];
 
 function DemoScreen({ name, state: s, action, typed }) {
   const target = label => action.target === label ? 'true' : undefined;

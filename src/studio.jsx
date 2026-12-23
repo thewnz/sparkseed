@@ -69,13 +69,19 @@ export function ArtifactPreview({ artifact, filmstrip = false, allowZoom = false
   </div>;
 }
 
-function PreviewPlaceholder({ mode }) {
+function PreviewPlaceholder({ mode, pictureType = 'data' }) {
   if (mode === 'slides') return <div className="studio-preview-sketch slide-sketch" aria-hidden="true">
     <div className="slide-sketch-sheet"><strong /><i /><i /><i /><span /></div>
     <div className="slide-sketch-pages"><i /><i /><i /></div>
   </div>;
-  if (mode === 'image') return <div className="studio-preview-sketch image-sketch" aria-hidden="true">
+  if (mode === 'image' || pictureType === 'illustration') return <div className="studio-preview-sketch image-sketch" aria-hidden="true">
     <div><Icon name="media" /></div>
+  </div>;
+  if (pictureType === 'flow') return <div className="studio-preview-sketch flow-sketch" aria-hidden="true">
+    <i /><span /><i /><span /><i />
+  </div>;
+  if (pictureType === 'concept') return <div className="studio-preview-sketch concept-sketch" aria-hidden="true">
+    <b /><i /><i /><i />
   </div>;
   return <div className="studio-preview-sketch figure-sketch" aria-hidden="true"><div><i /><i /><i /><i /><i /></div></div>;
 }
@@ -509,6 +515,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const figureTitle = current?.draft.figure?.title || '';
   const generatingHere = generating === activeId && Boolean(activeId) || busy === 'generate';
   const copy = promptCopy[illustration ? 'image' : mode];
+  const emptyHint = illustration ? promptCopy.image.empty
+    : mode === 'slides' ? promptCopy.slides.empty
+    : pictureType === 'flow' ? '按左侧三步完成拆解、编排与核验后，流程图会显示在这里。'
+    : pictureType === 'concept' ? '写明主题与关系并生成后，示意图会显示在这里。'
+    : pictureType === 'data' ? '配置左侧数据并生成后，可在此核对版面、迭代版本与导出矢量图。'
+    : copy.empty;
 
   useEffect(() => {
     let active = true;
@@ -1141,13 +1153,13 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                         <ArtifactPreview key={displayArtifact.id} artifact={displayArtifact} filmstrip={mode === 'slides'} allowZoom />
                       </div>
                     : <div className="studio-stage-empty">
-                          {!versionId && !generatingHere ? <PreviewPlaceholder mode={mode} /> :
+                          {!versionId && !generatingHere ? <PreviewPlaceholder mode={mode} pictureType={illustration ? 'illustration' : pictureType} /> :
                             <span className="studio-stage-symbol"><Icon name={generatingHere ? 'layers' : modeIcon[mode]} /></span>}
                           <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载画布作品…' : generatingHere ? '正在为您绘制作品…' : '画布就绪'}</p>
                           {failedRead === 'artifact' && <button type="button" onClick={() => {
                             setFailedRead(''); setError(''); setArtifactRetry(value => value + 1);
                           }}>重试加载</button>}
-                          {!versionId && !generatingHere && <small>{copy.empty}</small>}
+                          {!versionId && !generatingHere && <small>{emptyHint}</small>}
                         </div>}
                 </div>}
 
@@ -1338,7 +1350,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     <Icon name={copiedSvg ? 'check' : 'copy'} />{copiedSvg ? '已复制 SVG' : '复制 SVG'}
                   </button>
                   <button type="button" className="quiet icon-label" onClick={() => downloadLiveSvg(displayArtifact)}>
-                    <Icon name="import" />下载 SVG
+                    <Icon name="export" />下载 SVG
                   </button>
                   <button type="button" className="icon-label" disabled={generationLocked}
                     onClick={() => void generate(undefined, false, 'local')}>
@@ -1373,7 +1385,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   <button type="button" className="icon-label" disabled={Boolean(busy)} onClick={() => void run('export', async () => {
                     if (await api.exportStudio(selectedArtifact.id, selectedArtifact.figure ? effectiveFormat : undefined)) setNotice('文件已导出保存。');
                   })}>
-                    <Icon name="import" />导出{selectedArtifact.figure ? '' : selectedArtifact.type === 'slides' ? ' PPTX' : '图片'}
+                    <Icon name="export" />导出{selectedArtifact.figure ? '' : selectedArtifact.type === 'slides' ? ' PPTX' : '图片'}
                   </button>
                 </div>
                 <div className="studio-insert">

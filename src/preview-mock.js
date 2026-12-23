@@ -778,10 +778,10 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.5.0', latest: '0.5.0', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.6.0', latest: '0.6.0', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.5.0',
+    appVersion: '0.6.0',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
@@ -789,6 +789,7 @@ const previewStubs = {
       { id: 'codex', label: 'Codex', ready: true, installed: true, base: '', model: 'gpt-5', hasKey: false, test: { ok: true, message: '预览：已连接' } },
       { id: 'claude', label: 'Claude Code', ready: true, installed: true, base: '', model: 'sonnet', hasKey: false, test: null },
       { id: 'kimi', label: 'Kimi Code', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
+      { id: 'agy', label: 'Antigravity CLI', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
       { id: 'ahau-tokenshark', label: '安农 Token鲨（校园网）', api: true, preset: false, campus: true, ready: false, installed: false, base: '', model: '', hasKey: false,
         placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
         placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',

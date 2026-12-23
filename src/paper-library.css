@@ -48,8 +48,8 @@
 /* Flush 52px Literature Command Bar (Aligned with Socratic & Agent Workbench) */
 .paper-command-bar {
   flex: 0 0 auto;
-  height: 52px;
-  min-height: 52px;
+  height: 54px;
+  min-height: 54px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;

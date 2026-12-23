@@ -20,7 +20,7 @@ export const guideScenes = {
     ['capture', {}, type('第一条消息', example, '直接在输入框记下眼前的研究问题。')],
     ['capture', { body: example }, click('保存并讨论', '保存这条记录，同时进入对话继续推进。')],
     ['discussion', {}, wait('已接入 Agent 时，它会提出聚焦问题；你可随时点击「暂停追问」或切到「仅记录」。')],
-    ['discussion', {}, click('采样方法', '点选或按数字键 1–5 选择「采样方法」，把这轮对话聚焦到方法。')],
+    ['discussion', {}, click('采样方法', '点选或按数字键 1–4 选择「采样方法」，把这轮对话聚焦到方法。')],
     ['discussion', { picked: true }, click('发送', '确认选项后点击发送。')],
     ['discussion', { sent: '采样方法' }, wait('回复保存在当前对话，随时可一键「复制纪要」或从左侧继续。')],
   ],

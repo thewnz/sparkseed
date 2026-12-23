@@ -705,10 +705,10 @@ function IdeaConversation({
             </button>
             <button type="button" className="quiet icon-only-btn" title="导出讨论纪要为 Markdown (.md)"
               aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
-              <Icon name="import" />
+              <Icon name="export" />
             </button>
             {onHandoffAgent && (
-              <button type="button" className="quiet icon-label" title="带入「Agent → 工作」模式继续执行（与思辨记录完全独立）"
+              <button type="button" className="quiet icon-label" aria-label="带入 Agent 工作" title="带入「Agent → 工作」模式继续执行（与思辨记录完全独立）"
                 onClick={() => onHandoffAgent({
                   mode: 'work',
                   title: title(idea),
@@ -722,11 +722,11 @@ function IdeaConversation({
           </div>
           <span className="chat-header-divider" aria-hidden="true" />
           <div className="segmented-pills" role="group" aria-label="右侧协同面板">
-            <button type="button" className="quiet icon-label" aria-pressed={inspector === 'research'}
+            <button type="button" className="quiet icon-label" aria-label="研究" aria-pressed={inspector === 'research'}
               onClick={() => selectInspector('research')}>
               <Icon name="search" /><span>研究</span>{activeJobsCount > 0 && <em className="mini-badge">{activeJobsCount}</em>}
             </button>
-            <button ref={evidenceButton} type="button" className="quiet icon-label" aria-expanded={inspector === 'evidence'}
+            <button ref={evidenceButton} type="button" className="quiet icon-label" aria-label="证据" aria-expanded={inspector === 'evidence'}
               aria-pressed={inspector === 'evidence'}
               onPointerDown={event => { if (window.getSelection()?.toString().trim()) event.preventDefault(); }}
               onClick={() => {
@@ -749,7 +749,7 @@ function IdeaConversation({
               }}>
               <Icon name="shield" /><span>证据</span>
             </button>
-            <button type="button" className="quiet icon-label" aria-pressed={inspector === 'notebook'}
+            <button type="button" className="quiet icon-label" aria-label="随手记" aria-pressed={inspector === 'notebook'}
               onClick={() => selectInspector('notebook')}>
               <Icon name="document" /><span>随手记</span>
             </button>
@@ -906,7 +906,10 @@ function ResearchWorkspace({ appearance }) {
   const [active, setActive] = useState('');
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('inbox');
-  const [sessionRailOpen, setSessionRailOpen] = useState(() => safeGet('sparkseed:session-rail') !== 'false');
+  const [sessionRailOpen, setSessionRailOpen] = useState(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return false;
+    return safeGet('sparkseed:session-rail') !== 'false';
+  });
   const [notebookMode, setNotebookMode] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
@@ -914,8 +917,20 @@ function ResearchWorkspace({ appearance }) {
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
 
   useEffect(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return;
     safeSet('sparkseed:session-rail', String(sessionRailOpen));
   }, [sessionRailOpen]);
+
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const media = matchMedia('(max-width: 960px)');
+    const sync = () => {
+      if (media.matches) setSessionRailOpen(false);
+      else setSessionRailOpen(safeGet('sparkseed:session-rail') !== 'false');
+    };
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   const isDialogueMode = ['inbox', 'new'].includes(mode);
   const toggleNotebook = () => setNotebookMode(previous => previous ? '' : 'float');

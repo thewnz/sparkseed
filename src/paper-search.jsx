@@ -1309,8 +1309,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
 
     {!busy && !results.length && !error && <div className="page-empty-state" role="status">
       <Icon name="spark" />
-      <h2>合规 AI 检索 · 顶刊顶会双通道 + 学术浏览器联动</h2>
-      <p className="muted">并行检索 OpenAlex 权威通道及 9 大开放库，生成带 [1][2] 溯源的领域综述，或开启独立沙盒「学术浏览器」自行访问校园网并一键采集公开题录；版权受限文献一律仅列出名称与官方地址。</p>
+      <h2>输入研究问题开始检索</h2>
+      <p className="muted">可同时检索 OpenAlex 等开放学术库，并生成带出处编号的领域综述。版权受限文献只列出名称与官方地址，不会自动下载正文。</p>
     </div>}
 
     <footer className="search-external">

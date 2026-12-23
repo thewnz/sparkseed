@@ -678,6 +678,23 @@
 .figure-sketch i:nth-child(3) { height: 50%; }
 .figure-sketch i:nth-child(4) { height: 88%; opacity: 0.85; }
 .figure-sketch i:nth-child(5) { height: 70%; }
+.flow-sketch {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 18px 10px; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--paper);
+}
+.flow-sketch i { width: 28px; height: 22px; border: 1px solid var(--accent); border-radius: 4px; background: var(--wash); }
+.flow-sketch span { width: 14px; height: 1px; background: var(--accent); opacity: 0.7; }
+.concept-sketch {
+  position: relative; height: 72px; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--paper);
+}
+.concept-sketch b, .concept-sketch i {
+  position: absolute; border-radius: 50%; background: var(--wash); border: 1px solid var(--accent);
+}
+.concept-sketch b { width: 22px; height: 22px; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--accent); opacity: 0.55; }
+.concept-sketch i { width: 12px; height: 12px; opacity: 0.85; }
+.concept-sketch i:nth-child(2) { left: 18%; top: 22%; }
+.concept-sketch i:nth-child(3) { right: 16%; top: 28%; }
+.concept-sketch i:nth-child(4) { left: 42%; bottom: 16%; }
 
 /* Output Export & Insert Footer */
 .studio-output-actions {

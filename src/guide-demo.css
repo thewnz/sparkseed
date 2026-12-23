@@ -14,7 +14,7 @@
 .guide-demo-window > header span { margin-left: auto; color: var(--muted); font-size: .76rem; }
 .guide-demo svg { width: 15px; height: 15px; flex: none; color: var(--accent); vertical-align: middle; }
 .guide-demo-screen { position: relative; display: grid; align-content: start; gap: 9px;
-  padding: clamp(10px, 2cqw, 17px); min-height: 292px; font-size: .91rem; }
+  padding: clamp(10px, 2cqw, 17px); min-height: 348px; font-size: .91rem; }
 .guide-demo-screen { background: var(--paper); color: var(--ink); }
 .guide-demo-screen p, .guide-demo-screen small { color: var(--ink-secondary); line-height: 1.55; }
 .demo-stack { display: grid; align-content: start; gap: 8px; min-width: 0; }

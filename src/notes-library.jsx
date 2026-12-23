@@ -854,7 +854,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 <Icon name={copied ? 'check' : 'copy'} />
               </button>
               <button type="button" className="quiet icon-only-btn" title="导出 .md" aria-label="导出 .md"
-                onClick={exportMarkdown}><Icon name="import" /></button>
+                onClick={exportMarkdown}><Icon name="export" /></button>
               <button type="button" className="quiet icon-only-btn" disabled={pinning} aria-pressed={Boolean(selected.pinned)}
                 title={selected.pinned ? '取消置顶' : '置顶'} aria-label={selected.pinned ? '取消置顶' : '置顶'}
                 onClick={() => void togglePin()}><Icon name="pin" /></button>
