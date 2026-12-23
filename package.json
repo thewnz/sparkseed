@@ -13,11 +13,11 @@
     "start": "npm run build && electron .",
     "build": "vite build",
     "test": "node --test",
-    "pack:win": "npm run build && electron-builder --win --dir",
-    "dist:win": "npm run build:release && electron-builder --win nsis --x64",
+    "pack:win": "node scripts/ensure-win-canvas.mjs && npm run build && electron-builder --win --dir",
+    "dist:win": "node scripts/ensure-win-canvas.mjs && npm run build:release && electron-builder --win nsis --x64",
     "build:release": "npm run build -- --minify terser --sourcemap false",
     "dist:mac": "npm run build:release && electron-builder --mac dmg zip --x64 --arm64",
-    "dist:all": "npm run build:release && electron-builder --win nsis --x64 && electron-builder --mac dmg zip --x64 --arm64"
+    "dist:all": "node scripts/ensure-win-canvas.mjs && npm run build:release && electron-builder --win nsis --x64 && electron-builder --mac dmg zip --x64 --arm64"
   },
   "dependencies": {
     "@dagrejs/dagre": "3.1.3",
@@ -61,6 +61,7 @@
       "!node_modules/@napi-rs/canvas*/**"
     ],
     "asar": true,
+    "afterPack": "scripts/after-pack-canvas.mjs",
     "buildVersion": "0.6.0",
     "compression": "maximum",
     "npmRebuild": false,
@@ -87,7 +88,9 @@
         "to": "node_modules/@napi-rs",
         "filter": [
           "canvas/**/*",
-          "canvas-${platform}-${arch}*/**/*"
+          "canvas-linux-${arch}*/**/*",
+          "canvas-win32-${arch}*/**/*",
+          "canvas-darwin-${arch}*/**/*"
         ]
       }
     ],
