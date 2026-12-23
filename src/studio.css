@@ -1651,6 +1651,15 @@ dialog.studio-dialog {
   border-bottom: 1px solid var(--line);
 }
 
+.studio-delete-body {
+  display: grid;
+  gap: 6px;
+}
+.studio-delete-body p {
+  text-wrap: pretty;
+  line-height: 1.55;
+}
+
 .studio-dialog .api-form {
   padding: 0 2px 0 0;
   border: 0;
@@ -1779,7 +1788,10 @@ dialog.studio-dialog {
     overflow: visible;
   }
   .studio-results {
-    height: max(560px, 75vh);
+    height: max(620px, 78vh);
+  }
+  .studio-stage {
+    padding-bottom: 36px;
   }
   .studio-output-actions > .studio-export {
     margin-left: 0;

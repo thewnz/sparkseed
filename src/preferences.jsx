@@ -243,6 +243,14 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (!confirmDelete) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmDelete(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmDelete]);
   const templates = customTemplates[entry.id] || (entry.custom ? customTemplates.custom : []);
   function field(key) {
     return { value: form[key], onChange: event => setForm(previous => ({ ...previous, [key]: event.target.value })) };

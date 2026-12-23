@@ -597,8 +597,8 @@
 /* The map mounts its short label only for the active node. */
 .star-node:not(:has(.map-label))::after {
   content: attr(data-label);
-  opacity: 0.78;
-  text-shadow: 0 1px 4px #080b16;
+  opacity: 0.94;
+  text-shadow: 0 1px 5px #080b16, 0 0 10px rgba(8, 11, 22, 0.72);
 }
 
 .star-node:is(:hover, :focus-visible, [aria-pressed="true"])::after {
@@ -615,8 +615,8 @@
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--ink);
-  font-size: 0.74rem;
+  color: #f4f1ea;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;

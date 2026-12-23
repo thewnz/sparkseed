@@ -302,10 +302,23 @@
 }
 
 .evidence-link-actions button {
-  min-height: 26px;
+  min-height: 28px;
   padding: 2px 8px;
-  font-size: 0.76rem;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.evidence-unlink-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.evidence-link-actions .delete-confirm {
+  min-width: 72px;
+  color: var(--action-ink);
+  white-space: nowrap;
 }
 
 .evidence-subform {

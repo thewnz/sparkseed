@@ -28,10 +28,12 @@ export function ScorePips({ label, value, showValue = false }) {
   const numeric = Number(value) || 0;
   return <span className="score-pip-group" title={`${label}：${numeric ? numeric + ' / 5' : '未评分'}`}>
     {label && <small>{label}</small>}
-    <span className="score-pips" aria-hidden="true">
-      {[1, 2, 3, 4, 5].map(step => <i key={step} data-lit={step <= numeric || undefined} />)}
-    </span>
-    {showValue && <span className="score-pip-num">{numeric ? `${numeric}/5` : '—'}</span>}
+    {numeric ? <>
+      <span className="score-pips" aria-hidden="true">
+        {[1, 2, 3, 4, 5].map(step => <i key={step} data-lit={step <= numeric || undefined} />)}
+      </span>
+      {showValue && <span className="score-pip-num">{numeric}/5</span>}
+    </> : <span className="score-pip-num">未评</span>}
   </span>;
 }
 

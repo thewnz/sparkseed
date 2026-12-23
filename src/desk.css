@@ -1081,9 +1081,25 @@
 }
 
 .neo-para-hover-tools button {
-  min-height: 22px;
+  min-height: 24px;
   padding: 1px 7px;
-  font-size: 0.72rem;
+  font-size: 12px;
+}
+
+@media (hover: none) {
+  .neo-para-hover-tools {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+    width: fit-content;
+    margin: 6px 0 0 auto;
+    box-shadow: none;
+  }
+}
+
+.neo-para-row:hover .neo-para-hover-tools {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .desk-translated-page blockquote {

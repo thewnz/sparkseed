@@ -1122,6 +1122,7 @@ function ResearchWorkspace({ appearance }) {
     setOpening(current => chooseOpening(openings, current));
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     setMode('new');
   }
   shortcutState.current = { openNew, isDialogueMode };
@@ -1191,6 +1192,7 @@ function ResearchWorkspace({ appearance }) {
     setResearchTarget(null);
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     setActive(id);
     setMode('inbox');
     content.current?.focus({ preventScroll: true });
@@ -1266,6 +1268,7 @@ function ResearchWorkspace({ appearance }) {
   function openWorkspacePage(page, targetId = '') {
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     navSeqRef.current += 1;
     setNavTarget({ id: targetId, seq: navSeqRef.current });
     setMode(page);

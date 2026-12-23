@@ -167,7 +167,7 @@ export function PaperSidebar({
             })}>
             {hasChildren ? <Icon name={open ? 'chevronDown' : 'chevronRight'} /> : <span className="twisty-placeholder" />}
           </button>
-          <button className="category-main" type="button" onClick={() => setFilter('cat:' + category.id)}>
+          <button className="category-main" type="button" title={category.name} onClick={() => setFilter('cat:' + category.id)}>
             <span className="color-dot" style={{ background: category.color || 'var(--accent)' }} />
             <span className="category-name">{category.name}</span>
             <span className="category-count">{counts.get(category.id) || 0}</span>

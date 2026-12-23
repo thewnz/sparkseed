@@ -30,7 +30,8 @@
   overflow: hidden;
   background: var(--canvas);
 }
-.notes-rail { width: 288px; flex: 0 0 288px; border-right: 1px solid var(--line); }
+.notes-rail { width: 288px; flex: 0 0 288px; border-right: 1px solid var(--line); overflow: visible; }
+.notes-rail .notes-list, .notes-rail .notes-rail-controls { overflow: auto; }
 .ob-inspector { width: 264px; flex: 0 0 264px; border-left: 1px solid var(--line); }
 .ob-editor-pane { flex: 1; background: var(--paper); container: writing / inline-size; }
 .notes-rail-head, .ob-tabbar, .ob-inspector-head {

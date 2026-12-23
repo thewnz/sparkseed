@@ -40,7 +40,7 @@ function DeleteIdeaDialog({ title, deleting, deleteError, onCancel, onConfirm })
         <h2 id={id}>删除这条记录？</h2>
       </div>
       <p className="delete-idea-title">{title}</p>
-      <p className="dialog-copy">这条记录的讨论、评分和研究结果将被删除。已导入论文和已确认的记忆会保留。</p>
+      <p className="dialog-copy">这条记录的讨论、评分、研究结果、关联笔记和相关后台任务将被删除。已导入论文和已确认的记忆会保留。</p>
       {deleteError && <p className="error" role="alert">{deleteError}</p>}
       <div className="actions">
         <button type="button" autoFocus disabled={deleting} onClick={onCancel}>取消</button>

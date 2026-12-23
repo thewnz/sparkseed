@@ -108,6 +108,14 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const candidate = flow?.candidate;
   useEffect(() => { setConfirmDiscard(false); }, [flow?.id, candidate?.id]);
+  useEffect(() => {
+    if (!confirmDiscard) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmDiscard(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmDiscard]);
   const completed = (flow?.materials || []).filter(Boolean).length;
   const next = (flow?.materials || []).indexOf(null);
   const index = candidate?.index ?? selected ?? (next < 0 ? 0 : next);
@@ -387,7 +395,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
             if (!confirmDiscard) { setConfirmDiscard(true); return; }
             setConfirmDiscard(false);
             void perform('discard');
-          }}>{confirmDiscard ? '确认放弃?' : '放弃本稿'}</button>}
+          }}>{confirmDiscard ? '确认放弃' : '放弃本稿'}</button>}
         </div>
       </fieldset>
     </section>}

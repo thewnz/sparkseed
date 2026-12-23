@@ -551,10 +551,11 @@
 }
 
 .score-pips i {
-  width: 8px;
-  height: 4px;
+  width: 9px;
+  height: 5px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--muted) 22%, var(--line));
+  background: color-mix(in srgb, var(--muted) 46%, var(--line));
+  transition: background-color 180ms ease, transform 180ms ease;
 }
 
 .score-pips i[data-lit] {
@@ -564,7 +565,7 @@
 .score-pip-num {
   min-width: 24px;
   text-align: right;
-  font-size: 0.73rem;
+  font-size: 12px;
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1656,7 +1657,19 @@ select.studio-compact-select,
   .paper-count-pill, .paper-progress-meta, .paper-nav-count, .category-count,
   .star-hud-count, .map-status-count, .map-status-hint, .guide-subtitle-pill,
   .preferences-engine-pill, .theme-choice-label, .task-count, .campus-slot-badge,
-  .default-tag, .api-configured-name em
+  .default-tag, .api-configured-name em,
+  .chip-filter-bar button, .session-sort-select, .chat-subtitle-paper, .seed-source-pill,
+  .mini-badge, .mini-tag, .launchpad-kicker, .launchpad-shuffle, .composer-tools > button,
+  .library-card-actions button, .library-views button, .paper-nav-item, .paper-side-section-label,
+  .dashboard-job-meta, .work-policy-notice, .studio-spec-bar .muted, .guide-nav button,
+  .notes-template-popover button small, .message-hover-tools button, .awb-copy-btn,
+  .score-pip-num, .compact-idea-date, .compact-row-actions > button,
+  .chat-workbench-toggles .segmented-pills > button, .message-role-badge,
+  .question-tag, .question-hint, .choice-key, .choice-keycap,
+  .research-activity-lead, .research-activity-open, .research-activity .muted,
+  .reply-secondary-action, .send-cta, .send-icon, .session-card-meta, .delete-idea-title,
+  .chat-subtitle-meta, .chat-subtitle-meta span, .chat-subtitle-meta time,
+  .research-activity li, .research-activity li strong, .research-activity li .muted
 ) {
   font-size: 12px;
 }

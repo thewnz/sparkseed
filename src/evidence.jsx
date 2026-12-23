@@ -69,6 +69,19 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
 
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
+  useEffect(() => {
+    if (!remove && !confirmUnlink && !editLink) return undefined;
+    function cancel(event) {
+      if (event.key !== 'Escape' || busy) return;
+      event.stopPropagation();
+      if (editLink) setEditLink('');
+      else if (confirmUnlink) setConfirmUnlink('');
+      else if (remove) setRemove('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [remove, confirmUnlink, editLink, busy]);
+
 
   const formOpen = composing || Boolean(editing) || (!loading && !rows.length);
 
@@ -303,11 +316,11 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
                       <Icon name="eye" />查看原文
                     </button>
                     <button type="button" className="quiet" disabled={busy} onClick={() => { setConfirmUnlink(''); setEditLink(link.id); }}>编辑摘录</button>
-                    {confirmUnlink === link.id ? <>
+                    {confirmUnlink === link.id ? <span className="evidence-unlink-confirm">
                       <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
                       <button type="button" className="delete-confirm" disabled={busy}
                         onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id }, () => setConfirmUnlink(''))}>确认解绑</button>
-                    </> : <button type="button" className="quiet evidence-remove-trigger" disabled={busy}
+                    </span> : <button type="button" className="quiet evidence-remove-trigger" disabled={busy}
                       onClick={() => { setEditLink(''); setConfirmUnlink(link.id); }}>解绑</button>}
                   </div>}
               </article>)}

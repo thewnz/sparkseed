@@ -359,7 +359,8 @@ function DeleteProject({ project, close, remove }) {
   const [error, setError] = useState('');
   return <StudioDialog title="删除项目" close={() => { if (!busy) close(); }}>
     <div className="studio-delete-body">
-      <p>确定删除「{project.title}」及其草稿和 {project.versions.length} 个作品版本吗？</p>
+      <p>确定删除「{project.title}」？</p>
+      <p>草稿与 {project.versions.length} 个作品版本会一并删除。</p>
       <p className="muted">此操作无法撤销。已在思辨讨论中引用的历史作品快照仍可正常查看。</p>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="studio-dialog-actions inline-actions">
