@@ -314,18 +314,31 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
     </button>}
   </span>;
 
-  return <div className={'message ' + type} role="group" aria-label={isAgent ? 'Agent 回复' : '用户消息'}>
+  if (!isAgent) {
+    return <div className="message user-message" role="group" aria-label="用户消息">
+      <div className="message-user-stack">
+        {roleLabel && <div className="message-user-meta">
+          <span className="message-role-badge">{roleLabel}</span>
+        </div>}
+        <div className="message-card">
+          <div className="message-body">{children}</div>
+        </div>
+        {tools && <div className="message-user-actions">{tools}</div>}
+      </div>
+    </div>;
+  }
+
+  return <div className="message agent-message" role="group" aria-label="Agent 回复">
     <div className="message-card">
-      {isAgent && <div className="message-meta-row">
+      <div className="message-meta-row">
         <span className="message-role-badge" data-agent="true">
           <span className="agent-crest" aria-hidden="true"><Icon name="stars" /></span>
           {roleLabel || 'Sparkseed 追问'}
         </span>
         {tools}
-      </div>}
+      </div>
       <div className="message-body">{children}</div>
     </div>
-    {!isAgent && tools && <div className="message-user-actions">{tools}</div>}
   </div>;
 }
 

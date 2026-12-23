@@ -794,7 +794,6 @@ const previewIdeas = [
     excerpt: '', paper: '', page: '',
     created: '2026-11-11T09:00:00.000Z', updated: '2026-11-12T10:00:00.000Z', status: 'ready', provider: 'codex',
     discussion: [
-      { message: 'Koopman 算子的谱收敛性质在时间序列预测里是否可验证？' },
       { question: '你希望把验证重点放在哪一项？',
         options: ['谱收敛速度', '有限维近似的误差界', '与实际预测精度的对应'],
         answer: { options: ['有限维近似的误差界'], note: '先看有限维近似的误差界，再讨论收敛速度。', skipped: false },
@@ -810,10 +809,10 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.7.1', latest: '0.7.1', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.7.2', latest: '0.7.2', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.7.1',
+    appVersion: '0.7.2',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },

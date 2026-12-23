@@ -798,7 +798,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
           <button type="button" className="quiet" aria-pressed={studioSurface === 'drawio'} onClick={() => {
             setStudioSurface('drawio');
             safeSet('sparkseed.studio.surface', 'drawio');
-          }}>Draw.io</button>
+          }}>Draw</button>
         </div>
 
         {studioSurface === 'ai' && <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}

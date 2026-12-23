@@ -2035,10 +2035,10 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   overflow-y: auto;
   overscroll-behavior: contain;
   background: transparent;
-  padding: 22px clamp(16px, 3.5cqw, 32px) 26px;
+  padding: 28px clamp(18px, 3.5cqw, 36px) 20px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
 }
 
 .chat-feed > * {
@@ -2055,7 +2055,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .exchange {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .message {
@@ -2068,28 +2068,61 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   align-items: flex-end;
 }
 
-.message.user-message .message-card {
+.message-user-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: fit-content;
   max-width: min(82%, 580px);
-  padding: 11px 16px;
-  border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
-  background: color-mix(in srgb, var(--wash) 76%, var(--paper));
-  box-shadow: var(--card-rim), var(--shadow-xs);
+  min-width: 0;
+}
+
+.message-user-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+  margin: 0 2px 5px;
+}
+
+.message.user-message .message-card {
+  max-width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--edge) 72%, var(--line));
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-xs);
 }
 
 .message.user-message .message-card blockquote {
-  border: 0;
-  border-left: 2.5px solid var(--accent);
-  background: color-mix(in srgb, var(--paper) 60%, transparent);
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--paper) 72%, var(--surface-elevated));
+}
+
+.message.agent-message {
+  align-items: flex-start;
 }
 
 .message.agent-message .message-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 2px 0;
+  gap: 10px;
+  padding: 2px 0 0;
   border: 0;
   background: transparent;
+}
+
+.message.agent-message .message-card:not(:has(.socratic-card)) {
+  width: fit-content;
+  max-width: 100%;
+  padding: 14px 16px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--edge) 64%, var(--line));
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-xs);
 }
 
 .message-meta-row {
@@ -2125,10 +2158,9 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .agent-crest svg { width: 11px; height: 11px; }
 
 .message-user-actions {
-  display: flex;
+  display: none;
   justify-content: flex-end;
-  margin-top: 3px;
-  min-height: 22px;
+  margin-top: 4px;
   font-family: var(--font-ui);
 }
 
@@ -2145,9 +2177,17 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   opacity: 1;
 }
 
+.message:hover .message-user-actions,
+.message:focus-within .message-user-actions {
+  display: flex;
+}
+
 @media (hover: none) {
   .message-hover-tools {
     opacity: 1;
+  }
+  .message-user-actions {
+    display: flex;
   }
 }
 
@@ -2208,8 +2248,8 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .message-body blockquote {
   margin: 0;
   padding: 8px 12px;
-  border-left: 2px solid var(--edge-strong);
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   background: var(--paper);
   font-size: max(12px, 0.88rem);
   line-height: 1.66;
@@ -2228,7 +2268,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
   background: linear-gradient(180deg, color-mix(in srgb, var(--wash) 34%, var(--paper)), color-mix(in srgb, var(--surface-subtle) 58%, var(--paper)));
-  box-shadow: var(--card-rim), inset 0 2px 0 color-mix(in srgb, var(--accent) 36%, transparent), var(--shadow-sm);
+  box-shadow: var(--card-rim), var(--shadow-sm);
 }
 
 .question-eyebrow {
@@ -2437,8 +2477,9 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 .research-activity {
   padding: 10px 12px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--line);
-  background: var(--surface-subtle);
+  border: 1px solid color-mix(in srgb, var(--edge) 64%, var(--line));
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-xs);
 }
 
 .research-activity > summary {
@@ -2551,10 +2592,9 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 }
 
 .chat-idle-bar {
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--line);
+  padding: 2px 2px 0;
+  border: 0;
+  background: transparent;
 }
 
 .chat-idle-bar button {

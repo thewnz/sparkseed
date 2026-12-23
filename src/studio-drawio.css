@@ -6,6 +6,10 @@
   background: var(--canvas);
 }
 
+.studio-drawio[data-rail="collapsed"] {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
 .studio-drawio-rail {
   display: flex;
   flex-direction: column;
@@ -25,6 +29,11 @@
 }
 
 .studio-drawio-rail-head { justify-content: space-between; }
+.studio-drawio-rail-head .inline-actions { flex: none; }
+.studio-drawio[data-rail="collapsed"] .studio-drawio-rail {
+  align-items: center;
+  padding: 10px 6px;
+}
 .studio-drawio-rail-head strong,
 .studio-drawio-item strong,
 .studio-drawio-placeholder h2 { font-size: max(13px, 0.92rem); }
@@ -46,19 +55,48 @@
 
 .studio-drawio-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 2px;
   width: 100%;
-  padding: 8px 10px;
-  text-align: left;
+  padding: 4px 4px 4px 2px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-subtle);
   color: var(--ink);
 }
 
-.studio-drawio-item[aria-current="true"] {
+.studio-drawio-item[data-current="true"] {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   background: var(--wash);
+}
+
+.studio-drawio-open {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 6px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.studio-drawio-open strong,
+.studio-drawio-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-drawio-item-delete { margin-top: 2px; }
+
+.studio-drawio-item-confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 4px 4px;
 }
 
 .studio-drawio-item span,
@@ -204,7 +242,8 @@
 }
 
 @media (max-width: 860px) {
-  .studio-drawio {
+  .studio-drawio,
+  .studio-drawio[data-rail="collapsed"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
@@ -215,12 +254,17 @@
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
+  .studio-drawio[data-rail="collapsed"] .studio-drawio-rail {
+    flex-flow: row;
+    align-items: center;
+    padding: 8px 12px;
+  }
   .studio-drawio-template { width: auto; }
   .studio-drawio-list {
     flex-direction: row;
     flex: 1 1 auto;
     overflow-x: auto;
   }
-  .studio-drawio-item { width: auto; min-width: 148px; }
+  .studio-drawio-item { width: auto; min-width: 188px; }
   .studio-drawio-placeholder { padding: 24px 20px; align-content: start; }
 }

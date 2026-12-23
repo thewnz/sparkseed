@@ -1,6 +1,6 @@
 {
   "name": "idea-recorder",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "description": "Sparkseed（火种）· Windows 研究想法记录器",
   "author": "Sparkseed",
@@ -47,7 +47,7 @@
     "productName": "Sparkseed",
     "copyright": "Sparkseed",
     "directories": {
-      "output": "安装包/Sparkseed-0.7.1",
+      "output": "安装包/Sparkseed-0.7.2",
       "buildResources": "build"
     },
     "files": [
@@ -63,7 +63,7 @@
     ],
     "asar": true,
     "afterPack": "scripts/after-pack-canvas.mjs",
-    "buildVersion": "0.7.1",
+    "buildVersion": "0.7.2",
     "compression": "maximum",
     "npmRebuild": false,
     "publish": null,
@@ -106,7 +106,7 @@
       ],
       "icon": "build/icon.ico",
       "signExecutable": false,
-      "artifactName": "Sparkseed-0.7.1.${ext}"
+      "artifactName": "Sparkseed-0.7.2.${ext}"
     },
     "nsis": {
       "oneClick": false,
