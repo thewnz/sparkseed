@@ -1,6 +1,6 @@
 .studio-drawio {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   min-height: 0;
   height: 100%;
   background: var(--canvas);
@@ -103,13 +103,30 @@
   background: #fff;
 }
 
-.studio-drawio-placeholder,
-.studio-drawio-offline {
+.studio-drawio-template { width: 100%; justify-content: center; white-space: nowrap; }
+
+.studio-drawio-placeholder {
   display: grid;
   gap: 10px;
-  align-content: start;
-  padding: 28px;
+  align-content: center;
+  justify-items: center;
+  min-height: 100%;
+  padding: 36px 40px;
+  text-align: center;
 }
+
+.studio-drawio-placeholder .inline-actions { justify-content: center; }
+
+.studio-drawio-offline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 18px 18px;
+}
+
+.studio-drawio-offline > p { margin: 0; }
 
 .studio-drawio-edges {
   position: absolute;
@@ -126,6 +143,7 @@
 
 .studio-drawio-board {
   position: relative;
+  flex: 1 1 auto;
   min-height: 360px;
   border: 1px dashed var(--line);
   border-radius: 12px;
@@ -156,5 +174,6 @@
 
 @media (max-width: 860px) {
   .studio-drawio { grid-template-columns: minmax(0, 1fr); }
-  .studio-drawio-rail { max-height: 180px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .studio-drawio-rail { max-height: 196px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .studio-drawio-placeholder { padding: 24px 20px; align-content: start; }
 }

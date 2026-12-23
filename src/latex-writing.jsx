@@ -484,13 +484,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           <strong>{note.title || '未命名文稿'}</strong>
           <span>{(note.text || '').replace(/\s+/g, '').length} 字</span>
         </button>)}
-        {!notes.length && <p>还没有文稿。选一个模板，右侧会同步出现 PDF 对照。</p>}
+        {!notes.length && <p>还没有文稿。</p>}
       </div>
       <section className="latex-rail-outline">
         <h2>大纲</h2>
         {outline.length ? <ol className="latex-outline">{outline.map(item => <li key={item.index} data-level={item.level}>
           <button type="button" className="quiet" onClick={() => jumpTo(item.index)}>{item.title}</button>
-        </li>)}</ol> : <p>写出章节后，点标题就能跳到原文。</p>}
+        </li>)}</ol> : <p>写出章节后，点标题即可跳转。</p>}
       </section>
     </aside>
 
@@ -502,29 +502,31 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
     <section className="latex-editor-pane">
       <header className="latex-toolbar">
-        <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
-          onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
-        <span>{activeId ? (status || '尚未保存') : '还没有文稿'}</span>
-        <div className="segmented-pills latex-mode-switch" role="group" aria-label="写作模式">
-          <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单模式</button>
-          <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业模式</button>
+        <div className="latex-toolbar-main">
+          <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
+            onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
+          <span>{activeId ? (status || '尚未保存') : '还没有文稿'}</span>
+          <div className="segmented-pills latex-mode-switch" role="group" aria-label="写作模式">
+            <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单模式</button>
+            <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业模式</button>
+          </div>
         </div>
-        <button type="button" className="quiet" disabled={!activeId} aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用文献</button>
-        <button type="button" className="quiet" disabled={!activeId} aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>AI 指导</button>
-        <button type="button" className="quiet" disabled={!source} onClick={() => {
-          void exportPdf();
-        }}>导出 PDF</button>
-        <button type="button" className="quiet" disabled={!source} onClick={() => {
-          download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8');
-          setStatus('已导出 .tex');
-        }}>导出 .tex</button>
-        {!confirmDelete ? <button type="button" className="quiet" disabled={!activeId} onClick={() => setConfirmDelete(true)}>删除</button>
-          : <>
-            <button type="button" className="quiet" onClick={() => {
-              void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); });
-            }}>确认删除「{title || '未命名文稿'}」</button>
-            <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
-          </>}
+        {activeId && <div className="latex-toolbar-actions">
+          <button type="button" className="quiet" aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用文献</button>
+          <button type="button" className="quiet" aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>AI 指导</button>
+          <button type="button" className="quiet" disabled={!source} onClick={() => { void exportPdf(); }}>导出 PDF</button>
+          <button type="button" className="quiet" disabled={!source} onClick={() => {
+            download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8');
+            setStatus('已导出 .tex');
+          }}>导出 .tex</button>
+          {!confirmDelete ? <button type="button" className="quiet" onClick={() => setConfirmDelete(true)}>删除</button>
+            : <>
+              <button type="button" className="quiet" onClick={() => {
+                void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); });
+              }}>确认删除「{title || '未命名文稿'}」</button>
+              <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
+            </>}
+        </div>}
       </header>
       {writingMode === 'pro' ? <div className="latex-snippets" role="toolbar" aria-label="常用 LaTeX 片段">
         {snippets.map(([label, snippet, placeholder, block]) => <button key={label} type="button" className="quiet" disabled={!activeId}
@@ -574,9 +576,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           event.preventDefault();
           insertAtCursor('  ');
         }} /> : <div className="latex-blank">
-        <h2>写题目和段落，右边看 PDF</h2>
-        <p>简单模式不用先学命令。引用文献可以直接从本地文献库插入，也可以导入 Zotero 或其它工具导出的 .bib。需要改源码时，再切到专业模式。</p>
-        <button type="button" className="primary" onClick={() => void create()}>用论文草稿开始</button>
+        <p className="latex-kicker">LaTeX 写作</p>
+        <h2>先写题目和段落，右边看 PDF</h2>
+        <p>简单模式不用先学命令。引用文献可以直接从本地文献库插入，也可以导入 .bib。需要改源码时，再切到专业模式。</p>
+        <div className="latex-blank-actions">
+          <button type="button" className="primary" onClick={() => void create()}>用论文草稿开始</button>
+          {latexTemplates().slice(1).map(template => <button key={template.id} type="button" onClick={() => void create(template)}>{template.label}</button>)}
+        </div>
       </div>}
       {writingMode === 'pro' && caretCommand.length > 0 && suggestIndex >= 0 && <div className="latex-suggest" role="listbox" aria-label="命令补全">
         {caretCommand.map((item, index) => <button key={item.command} type="button" aria-selected={index === suggestIndex}
@@ -598,11 +604,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         <span>{pdfState === 'updating' ? '正在更新' : pdfNote || '写一句，右边就更新'}</span>
       </header>
       <div className="latex-pdf-scroll">
-        {pdfPages.length ? pdfPages.map((page, index) => <img key={page.slice(-24) + index} className="latex-pdf-page" alt={`PDF 第 ${index + 1} 页`} src={page} />)
+        {!source.trim() ? <div className="latex-pdf-empty-card">
+          <strong>PDF 会显示在这里</strong>
+          <p>打开文稿后，改一句，右侧就会排出分页对照。</p>
+        </div> : pdfPages.length ? pdfPages.map((page, index) => <img key={page.slice(-24) + index} className="latex-pdf-page" alt={`PDF 第 ${index + 1} 页`} src={page} />)
           : <div className="latex-sheet-stack" ref={sheetHost}>
             {sheets.map((html, index) => <article key={index} className="latex-sheet" dangerouslySetInnerHTML={{ __html: html }} />)}
           </div>}
-        {!source.trim() && <p className="latex-pdf-empty">打开文稿后，这里会显示分页 PDF。</p>}
       </div>
     </aside>
 
