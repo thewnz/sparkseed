@@ -47,7 +47,7 @@
 
 .startup-wordmark small {
   margin-left: 0.25em;
-  font-size: 0.44em;
+  font-size: max(12px, 0.44em);
   font-weight: 500;
   color: var(--muted);
   letter-spacing: 0;

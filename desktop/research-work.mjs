@@ -4,6 +4,9 @@ import { normalizeText } from './literature.mjs';
 import { relevantMemory } from './research.mjs';
 import { enabledSkills } from './skills.mjs';
 import { researchCandidates } from '../src/idea-map.mjs';
+import { confirmResearchQuestion, questionPrompt } from '../src/research-question.mjs';
+
+export { confirmResearchQuestion, questionPrompt };
 
 const text = (value, limit = 1000) => normalizeText(value).slice(0, limit);
 const list = (value, limit) => Array.isArray(value) ? value.slice(0, limit) : [];
@@ -35,21 +38,6 @@ export function recordDiscussionReply(store, idea) {
   const turns = Array.isArray(idea?.discussion) ? idea.discussion : [];
   return store.work.recordEvent({ source: 'idea', subjectType: 'idea', subjectId: idea.id, kind: 'idea:reply',
     actor: 'user', payload: { turns: turns.length, last: digest(turns.at(-1) ?? null) } });
-}
-
-export const questionPrompt = '需要先选定查证问题。';
-
-export function confirmResearchQuestion(progress, question) {
-  const focus = text(question, 300);
-  const next = { ...(progress || {}), attention: null };
-  const result = { ...(next.result || {}) };
-  const cards = Array.isArray(result.cards) ? result.cards : [];
-  const assessment = typeof result.assessment === 'string' ? result.assessment : '';
-  if (focus && !cards.length && (!assessment || assessment === questionPrompt || assessment.startsWith('已选定查证问题：'))) {
-    result.assessment = '已选定查证问题：「' + focus + '」。深查任务会继续检索和核对证据。';
-  }
-  next.result = result;
-  return next;
 }
 
 export function enqueueResearch(store, idea, provider, kind, question = '', manual = false, policy = null, originEvent = null) {

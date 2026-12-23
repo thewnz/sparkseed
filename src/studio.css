@@ -475,7 +475,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
   font-weight: 600;
 }
 
@@ -840,7 +840,7 @@
 }
 
 .studio-start-copy strong {
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
 }
 
 .studio-start-copy small {

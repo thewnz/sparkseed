@@ -109,7 +109,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
-  font-size: 0.81rem;
+  font-size: max(12px, 0.81rem);
   font-weight: calc(500 + var(--type-emphasis));
   gap: 6px;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
@@ -267,7 +267,7 @@
   border: 1px solid var(--line);
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.73rem;
+  font-size: max(12px, 0.73rem);
   white-space: nowrap;
   max-width: 220px;
   overflow: hidden;
@@ -295,7 +295,7 @@
   background: var(--wash);
   color: var(--accent);
   font-style: normal;
-  font-size: 0.7rem;
+  font-size: max(12px, 0.7rem);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -307,7 +307,7 @@
   border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -381,7 +381,7 @@
 }
 
 .workbench-pane-title h2 {
-  font-size: 0.88rem;
+  font-size: max(12px, 0.88rem);
   font-weight: calc(600 + var(--type-emphasis));
   line-height: 1.3;
   color: var(--ink);
@@ -425,13 +425,13 @@
 
 .workbench-empty-card strong {
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: max(12px, 0.88rem);
   font-weight: calc(580 + var(--type-emphasis));
 }
 
 .workbench-empty-card p {
   max-width: 34ch;
-  font-size: 0.79rem;
+  font-size: max(12px, 0.79rem);
   line-height: 1.6;
   text-wrap: pretty;
 }
@@ -463,7 +463,7 @@
 
 .page-empty-state p {
   max-width: 42ch;
-  font-size: 0.85rem;
+  font-size: max(12px, 0.85rem);
   color: var(--muted);
   line-height: 1.65;
 }
@@ -483,7 +483,7 @@
   min-width: 27px;
   min-height: 27px;
   padding: 2px 6px;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   border-radius: var(--radius-xs);
   color: var(--ink-secondary);
 }
@@ -508,7 +508,7 @@
   width: auto;
   min-height: 27px;
   padding: 2px 7px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   border-radius: var(--radius-xs);
   background: var(--paper);
 }
@@ -534,13 +534,13 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .score-pip-group small {
-  font-size: 0.71rem;
+  font-size: max(12px, 0.71rem);
   color: var(--muted);
 }
 
@@ -595,7 +595,7 @@
 .active-thinking-bar button {
   min-height: 26px;
   padding: 2px 8px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   color: var(--accent);
 }
 
@@ -672,7 +672,7 @@ kbd {
   min-width: 58px;
   padding: 2px 6px;
   min-height: 24px;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   border-radius: var(--radius-xs);
   border-color: var(--line);
   background: var(--paper);
@@ -709,7 +709,7 @@ kbd {
   border-radius: var(--radius-sm);
   color: var(--action-ink);
   font-family: var(--font-ui);
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   font-weight: calc(520 + var(--type-emphasis));
 }
 
@@ -757,14 +757,14 @@ kbd {
 
 .dossier-turn-index {
   font-family: var(--font-mono);
-  font-size: 0.71rem;
+  font-size: max(12px, 0.71rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .dossier-turn-question {
   display: block;
-  font-size: 0.86rem;
+  font-size: max(12px, 0.86rem);
   font-weight: calc(580 + var(--type-emphasis));
   line-height: 1.45;
   color: var(--ink);
@@ -772,7 +772,7 @@ kbd {
 
 .dossier-turn-copy {
   font-family: var(--typeface);
-  font-size: 0.87rem;
+  font-size: max(12px, 0.87rem);
   line-height: 1.66;
   color: var(--ink-secondary);
   text-wrap: pretty;
@@ -797,7 +797,7 @@ kbd {
   min-height: 26px;
   height: 26px;
   padding: 0 9px;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   font-variant-numeric: tabular-nums;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -824,7 +824,7 @@ kbd {
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
 }
 
 /* Job Inline Preview */
@@ -834,7 +834,7 @@ kbd {
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--canvas);
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .job-inline-preview summary {
@@ -861,7 +861,7 @@ kbd {
   align-items: center;
   gap: 5px;
   margin-top: 4px;
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   color: var(--accent);
   font-weight: 550;
 }
@@ -879,7 +879,7 @@ kbd {
 .studio-mat-switch button {
   min-height: 24px;
   padding: 2px 8px;
-  font-size: 0.73rem;
+  font-size: max(12px, 0.73rem);
   border-radius: 4px;
 }
 
@@ -890,7 +890,7 @@ kbd {
 }
 
 /* Notes Focus Mode, Sort & Templates */
-.ob-vault-shell .notes-library-body[data-focus="true"],
+.vault-shell .notes-library-body[data-focus="true"],
 .notes-library-body[data-focus="true"] {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -913,14 +913,14 @@ kbd {
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--canvas);
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
 }
 
 .notes-template-bar button {
   min-height: 26px;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
 }
 
 .notes-template-bar span {
@@ -934,7 +934,7 @@ select.notes-sort-select,
   width: auto;
   min-width: 88px;
   padding: 4px 8px;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
 }
 
 /* Paper Reader Resizer */
@@ -968,7 +968,7 @@ select.studio-compact-select,
   width: auto;
   min-width: 112px;
   padding: 6px 10px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .studio-intake-drawer {
@@ -1035,7 +1035,7 @@ select.studio-compact-select,
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
 }
 
 .flow-style-presets {
@@ -1043,7 +1043,7 @@ select.studio-compact-select,
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
 }
 
 .guide-shortcuts-grid {
@@ -1060,7 +1060,7 @@ select.studio-compact-select,
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--paper);
-  font-size: 0.82rem;
+  font-size: max(12px, 0.82rem);
 }
 
 .guide-shortcut-item kbd {
@@ -1069,7 +1069,7 @@ select.studio-compact-select,
   border-radius: 5px;
   border: 1px solid var(--edge);
   background: var(--canvas);
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
@@ -1281,7 +1281,7 @@ select.studio-compact-select,
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--canvas);
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   line-height: 1.5;
   color: var(--muted);
   white-space: pre-wrap;
@@ -1381,12 +1381,12 @@ select.studio-compact-select,
       box-shadow 220ms var(--motion-orbit), background-color 160ms ease;
   }
 
-  .active-thinking-bar, .neo-progress-bar {
+  .active-thinking-bar, .reader-progress-bar {
     position: relative;
     overflow: hidden;
   }
 
-  :is(.active-thinking-bar, .neo-progress-bar)::after {
+  :is(.active-thinking-bar, .reader-progress-bar)::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -1419,13 +1419,13 @@ select.studio-compact-select,
 
 .glass-material-toggle strong {
   display: block;
-  font-size: 0.9rem;
+  font-size: max(12px, 0.9rem);
   color: var(--ink);
 }
 
 .glass-material-toggle p {
   margin-top: 2px;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   line-height: 1.5;
 }
 
@@ -1508,7 +1508,7 @@ select.studio-compact-select,
   border: 1px solid var(--glass-edge);
   background: var(--glass-chrome);
   box-shadow: var(--glass-inner-ring);
-  font-size: 0.82rem;
+  font-size: max(12px, 0.82rem);
   color: var(--ink);
   white-space: nowrap;
   user-select: none;
@@ -1569,12 +1569,12 @@ select.studio-compact-select,
 }
 
 .notes-template-popover button strong {
-  font-size: 0.82rem;
+  font-size: max(12px, 0.82rem);
   color: var(--ink);
 }
 
 .notes-template-popover button small {
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   color: var(--muted);
 }
 
@@ -1596,13 +1596,13 @@ select.studio-compact-select,
 }
 
 .skill-empty-lead h3 {
-  font-size: 0.96rem;
+  font-size: max(12px, 0.96rem);
   color: var(--ink);
 }
 
 .skill-empty-lead p {
   margin-top: 2px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .skill-empty-actions {
@@ -1645,12 +1645,12 @@ select.studio-compact-select,
 }
 
 .skill-empty-action strong {
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
   color: var(--ink);
 }
 
 .skill-empty-action small {
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--muted);
   line-height: 1.45;
 }

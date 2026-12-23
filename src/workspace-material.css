@@ -404,7 +404,7 @@
 }
 
 .star-hud-brand h1 {
-  font-size: 0.9rem;
+  font-size: max(12px, 0.9rem);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -420,7 +420,7 @@
   border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.08);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   font-variant-numeric: tabular-nums;
 }
 
@@ -434,7 +434,7 @@
   color: var(--ink-secondary);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  font-size: 0.81rem;
+  font-size: max(12px, 0.81rem);
 }
 
 @media (hover: hover) {
@@ -453,7 +453,7 @@
   background: var(--action);
   border: 1px solid rgba(188, 200, 248, 0.28);
   color: var(--action-ink);
-  font-size: 0.81rem;
+  font-size: max(12px, 0.81rem);
   box-shadow: 0 4px 14px -4px rgba(10, 14, 34, 0.55);
 }
 
@@ -644,14 +644,14 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   color: var(--ink-secondary);
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
 }
 
 .map-empty button {
   min-height: 26px;
   padding: 2px 9px;
   border-radius: var(--radius-sm);
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   color: var(--accent);
 }
 
@@ -680,7 +680,7 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -729,7 +729,7 @@
   height: 28px;
   line-height: 28px;
   padding: 0 22px 0 2px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   width: auto;
   max-width: 168px;
   white-space: nowrap;
@@ -795,7 +795,7 @@
   min-width: 40px;
   text-align: center;
   padding: 0 4px;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -863,7 +863,7 @@
 }
 
 .map-inspector-head h2 {
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
   font-weight: calc(620 + var(--type-emphasis));
   line-height: 1.35;
   color: var(--ink);
@@ -872,7 +872,7 @@
 }
 
 .map-detail-meta {
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -881,7 +881,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   color: var(--muted);
   margin: 0;
   max-width: 100%;
@@ -933,7 +933,7 @@
 
 .map-preview {
   font-family: var(--typeface);
-  font-size: 0.87rem;
+  font-size: max(12px, 0.87rem);
   line-height: 1.68;
   color: var(--ink-secondary);
   overflow-wrap: break-word;
@@ -959,7 +959,7 @@
 }
 
 .inspector-score-label {
-  font-size: 0.77rem;
+  font-size: max(12px, 0.77rem);
   color: var(--muted);
 }
 
@@ -972,7 +972,7 @@
 }
 
 .map-nearby-label {
-  font-size: 0.73rem;
+  font-size: max(12px, 0.73rem);
   font-weight: 500;
   color: var(--muted);
 }
@@ -992,7 +992,7 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--surface-subtle);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   color: var(--ink-secondary);
   text-align: left;
 }
@@ -1081,7 +1081,7 @@
 }
 
 .star-pref-header h2 {
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1099,7 +1099,7 @@
   gap: 14px;
   padding: 11px 0;
   border-bottom: 1px solid rgba(176, 188, 228, 0.10);
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
   color: var(--ink-secondary);
 }
 
@@ -1117,7 +1117,7 @@
   min-width: 96px;
   min-height: 30px;
   padding: 3px 10px;
-  font-size: 0.81rem;
+  font-size: max(12px, 0.81rem);
   background: rgba(255, 255, 255, 0.07);
   border-color: var(--edge);
   border-radius: var(--radius-sm);
@@ -1150,7 +1150,7 @@
 .star-brightness output {
   min-width: 3.4ch;
   text-align: right;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1207,7 +1207,7 @@ input[type="checkbox"].star-switch:disabled {
 .star-pref-notice {
   margin: 0;
   padding: 0 18px 10px;
-  font-size: 0.77rem;
+  font-size: max(12px, 0.77rem);
   color: var(--muted);
 }
 
@@ -1217,7 +1217,7 @@ input[type="checkbox"].star-switch:disabled {
   border-top: 1px solid var(--line);
   background: rgba(8, 11, 22, 0.48);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }

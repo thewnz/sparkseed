@@ -6,6 +6,9 @@
   "author": "Sparkseed",
   "type": "module",
   "main": "desktop/entry.mjs",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "npm run build && electron .",
     "build": "vite build",
@@ -51,6 +54,7 @@
       "desktop/**/*",
       "src/idea-map.mjs",
       "src/work-labels.mjs",
+      "src/research-question.mjs",
       "THIRD_PARTY_NOTICES.md",
       "package.json",
       "!node_modules/pdfjs-dist/**",

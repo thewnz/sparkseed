@@ -1,3 +1,5 @@
+import { confirmResearchQuestion } from './research-question.mjs';
+
 const translatedPages = new Map();
 let previewFlowState = null;
 let previewResearchProfile = {
@@ -1007,9 +1009,7 @@ const previewStubs = {
       throw new Error('原文献初查已不可用，请从当前结果重新确认。');
     }
     if (parent) {
-      const result = { ...(parent.progress?.result || {}) };
-      if (!(result.cards || []).length) result.assessment = '已选定查证问题：「' + focus + '」。深查任务会继续检索和核对证据。';
-      parent.progress = { ...(parent.progress || {}), attention: null, result };
+      parent.progress = confirmResearchQuestion(parent.progress, focus);
       parent.attention = null;
       if (parent.status === 'waiting') {
         parent.status = 'ready';

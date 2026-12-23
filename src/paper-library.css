@@ -83,7 +83,7 @@
 .paper-picker-back {
   min-height: 30px;
   padding: 3px 8px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
   flex: 0 0 auto;
 }
 
@@ -98,14 +98,14 @@
   border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex: 0 0 auto;
 }
 
 .paper-progress-meta {
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -140,7 +140,7 @@
 .paper-bibtex-btn {
   min-height: 32px;
   padding: 4px 10px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
   white-space: nowrap;
   flex: 0 0 auto;
 }
@@ -194,7 +194,7 @@
   border-bottom: 1px solid var(--info-edge);
   background: var(--info-bg);
   color: var(--ink);
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .paper-evidence-banner svg {
@@ -208,7 +208,7 @@
   background: var(--paper);
   border: 1px solid var(--info-edge);
   color: var(--info);
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   font-weight: 600;
   white-space: nowrap;
   flex: 0 0 auto;
@@ -227,7 +227,7 @@
 
 .paper-evidence-hint {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   white-space: nowrap;
   flex: 0 0 auto;
 }
@@ -253,7 +253,7 @@
 
 .meta-mono-value {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
 }
 
 .tabular-val {
@@ -316,7 +316,7 @@
   background: transparent;
   color: var(--ink-secondary);
   text-align: left;
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
@@ -346,7 +346,7 @@
 
 .paper-nav-count {
   margin-left: auto;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -439,7 +439,7 @@
   background: transparent;
   color: var(--ink-secondary);
   text-align: left;
-  font-size: 0.83rem;
+  font-size: max(12px, 0.83rem);
 }
 
 .category-row[data-active] .category-main {
@@ -455,7 +455,7 @@
 
 .category-count {
   margin-left: auto;
-  font-size: 0.73rem;
+  font-size: max(12px, 0.73rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -574,7 +574,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   color: var(--muted);
 }
 
@@ -615,7 +615,7 @@
 
 .sidebar-empty {
   padding: 4px 8px;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   color: var(--muted);
   line-height: 1.55;
 }
@@ -624,7 +624,7 @@
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   color: var(--muted);
 }
 
@@ -646,7 +646,7 @@
 .library-category-settings:has(.easyscholar-form) summary::after {
   content: "easyScholar 分区密钥";
   margin-inline-start: 6px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .easyscholar-form {
@@ -687,7 +687,7 @@
   height: 28px;
   min-height: 28px;
   font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-size: max(12px, 0.85rem);
   border: 1px solid var(--line);
   background: var(--paper);
 }
@@ -700,7 +700,7 @@
 .paper-detail-toggle {
   min-height: 30px;
   padding: 3px 9px;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   white-space: nowrap;
 }
 
@@ -849,7 +849,7 @@
   border: 0;
   background: transparent;
   text-align: left;
-  font-size: 0.94rem;
+  font-size: max(12px, 0.94rem);
   font-weight: calc(590 + var(--type-emphasis));
   line-height: 1.42;
   color: var(--ink);
@@ -865,7 +865,7 @@
 }
 
 .paper-row .row-byline {
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   color: var(--ink-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -876,7 +876,7 @@
 .row-abstract-snippet {
   margin-top: 2px;
   font-family: var(--typeface);
-  font-size: 0.81rem;
+  font-size: max(12px, 0.81rem);
   color: var(--ink-secondary);
   line-height: 1.62;
   display: -webkit-box;
@@ -936,7 +936,7 @@
   border: 1px solid var(--line);
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   font-weight: 550;
   white-space: nowrap;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
@@ -959,7 +959,7 @@
   border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   border: 1px solid var(--line);
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -992,14 +992,14 @@
 .row-read-cta {
   min-height: 26px;
   padding: 2px 8px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   color: var(--accent);
 }
 
 .row-compare-cta {
   min-height: 26px;
   padding: 2px 8px;
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
 }
 
 .row-compare-cta[aria-pressed="true"] {
@@ -1064,7 +1064,7 @@
 .paper-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
 }
 
 .paper-table th,
@@ -1094,14 +1094,14 @@
   z-index: 1;
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   font-weight: 600;
 }
 
 .paper-table thead th button {
   padding: 2px 4px;
   min-height: 24px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   font-weight: 600;
   color: inherit;
 }
@@ -1184,7 +1184,7 @@
 }
 
 .paper-detail-panel > header h2 {
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
   font-weight: calc(610 + var(--type-emphasis));
   line-height: 1.42;
   color: var(--ink);
@@ -1194,7 +1194,7 @@
 
 .paper-detail-panel > header p {
   margin-top: 4px;
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1236,7 +1236,7 @@
   justify-content: center;
   gap: 5px;
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .paper-detail-actions .quiet svg {
@@ -1259,7 +1259,7 @@
   min-height: 26px;
   padding: 2px 8px;
   border-radius: var(--radius-xs);
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
 }
 
 .favorite-button[aria-pressed="true"] {
@@ -1273,7 +1273,7 @@
   align-items: center;
   gap: 5px;
   margin-left: auto;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   color: var(--muted);
 }
 
@@ -1281,7 +1281,7 @@
   width: auto;
   min-height: 26px;
   padding: 2px 7px;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
 }
 
 /* Flush Underline Inspector Subtabs */
@@ -1305,7 +1305,7 @@
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   background: transparent;
   color: var(--muted);
-  font-size: 0.79rem;
+  font-size: max(12px, 0.79rem);
   font-weight: 540;
   justify-content: center;
   transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
@@ -1368,7 +1368,7 @@
 }
 
 .paper-detail-section-title h3 {
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
   font-weight: 600;
   color: var(--ink);
   margin: 0;
@@ -1376,7 +1376,7 @@
 
 .paper-abstract {
   font-family: var(--typeface);
-  font-size: 0.88rem;
+  font-size: max(12px, 0.88rem);
   line-height: 1.72;
   color: var(--ink-secondary);
   white-space: pre-wrap;
@@ -1400,7 +1400,7 @@
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   border: 1px solid var(--line);
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
 }
 
 .paper-meta-grid div {
@@ -1432,7 +1432,7 @@
 .doi-copy-btn {
   min-height: 22px;
   padding: 1px 6px;
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   flex: 0 0 auto;
 }
 
@@ -1448,7 +1448,7 @@
   gap: 7px;
   min-height: 28px;
   padding-left: calc(var(--depth, 0) * 13px);
-  font-size: 0.82rem;
+  font-size: max(12px, 0.82rem);
   color: var(--ink-secondary);
   cursor: pointer;
 }
@@ -1477,7 +1477,7 @@
   border-radius: var(--radius-xs);
   border: 1px solid var(--line);
   background: var(--surface-subtle);
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1497,7 +1497,7 @@
 .network-tabs button[role="tab"] {
   flex: 1;
   justify-content: center;
-  font-size: 0.76rem;
+  font-size: max(12px, 0.76rem);
   padding: 3px 6px;
   font-variant-numeric: tabular-nums;
 }
@@ -1511,7 +1511,7 @@
 }
 
 .network-source {
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--muted);
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -1549,7 +1549,7 @@
 }
 
 .network-title {
-  font-size: 0.84rem;
+  font-size: max(12px, 0.84rem);
   font-weight: 550;
   line-height: 1.45;
   color: var(--ink);
@@ -1571,7 +1571,7 @@
 
 .network-meta {
   margin-top: 3px;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1588,7 +1588,7 @@
   border-radius: var(--radius-xs);
   border: 1px solid var(--line);
   background: var(--surface-subtle);
-  font-size: 0.72rem;
+  font-size: max(12px, 0.72rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1650,7 +1650,7 @@
 }
 
 .compare-picker-head h2 {
-  font-size: 0.92rem;
+  font-size: max(12px, 0.92rem);
   font-weight: 600;
   margin: 0;
 }
@@ -1658,7 +1658,7 @@
 .compare-picker-head button {
   min-height: 26px;
   padding: 2px 7px;
-  font-size: 0.74rem;
+  font-size: max(12px, 0.74rem);
 }
 
 .compare-picks {
@@ -1698,13 +1698,13 @@
 }
 
 .compare-pick strong {
-  font-size: 0.82rem;
+  font-size: max(12px, 0.82rem);
   line-height: 1.4;
   color: var(--ink);
 }
 
 .compare-pick small {
-  font-size: 0.73rem;
+  font-size: max(12px, 0.73rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1738,7 +1738,7 @@
 
 .compare-stage-head p {
   margin-top: 3px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
   color: var(--muted);
 }
 
@@ -1756,7 +1756,7 @@
   padding: 8px 14px;
   margin: 0;
   border-top: 1px solid var(--line);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1766,7 +1766,7 @@
   min-width: 600px;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.85rem;
+  font-size: max(12px, 0.85rem);
 }
 
 .compare-table-wrap {
@@ -1812,7 +1812,7 @@
   min-width: 112px;
   width: 112px;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: max(12px, 0.78rem);
 }
 
 .compare-diff-flag {
@@ -1854,7 +1854,7 @@
   z-index: 1;
   background: var(--surface-subtle);
   color: var(--ink-secondary);
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
   font-weight: 560;
   white-space: nowrap;
   box-shadow: 1px 0 0 var(--line);
@@ -1864,7 +1864,7 @@
   padding: 7px 14px;
   background: var(--wash);
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: max(12px, 0.75rem);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -1875,7 +1875,7 @@
   padding: 0;
   background: transparent;
   text-align: left;
-  font-size: 0.86rem;
+  font-size: max(12px, 0.86rem);
   font-weight: 600;
   line-height: 1.4;
   color: var(--ink);
@@ -1902,7 +1902,7 @@
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  font-size: 0.8rem;
+  font-size: max(12px, 0.8rem);
 }
 
 .paper-notice-copy {

@@ -710,7 +710,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
           openExcerpt({
             page: selection?.page || page,
             quote,
-            fromTranslation: Boolean(anchorEl?.closest?.('.desk-translation-text, .neo-article-stream')),
+            fromTranslation: Boolean(anchorEl?.closest?.('.desk-translation-text, .reader-article-stream')),
           });
           return;
         }
@@ -1149,7 +1149,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onPageBlocks={handlePageBlocks}
               onBlockClick={blk => {
                 setActiveBlock(blk);
-                const target = translationPane.current?.querySelector(`.neo-block[data-block-id="${CSS.escape(blk.id)}"]`);
+                const target = translationPane.current?.querySelector(`.reader-block[data-block-id="${CSS.escape(blk.id)}"]`);
                 if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
               onPageChange={handleScrollPageChange}
@@ -1165,7 +1165,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             <div className="desk-bottom-pill" role="toolbar" aria-label="快捷翻页与书签">
               {jumpBackPage > 0 && jumpBackPage !== page && (
                 <>
-                  <button type="button" className="quiet neo-return-jump" onClick={() => {
+                  <button type="button" className="quiet reader-return-jump" onClick={() => {
                     const ret = jumpBackPage;
                     setJumpBackPage(0);
                     go(ret);

@@ -121,21 +121,24 @@ function renderInline(text, keyPrefix = 'i') {
 }
 
 function CodeBlock({ lang, code }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {}
+      setCopied('ok');
+      setTimeout(() => setCopied(''), 1400);
+    } catch {
+      setCopied('fail');
+      setTimeout(() => setCopied(''), 1800);
+    }
   }
   return (
     <div className="awb-md-pre-wrap">
       <div className="awb-md-code-head">
         <span className="awb-md-lang">{lang || 'code'}</span>
         <button type="button" className="quiet awb-md-copy" onClick={handleCopy}>
-          <Icon name={copied ? 'check' : 'copy'} />
-          <span>{copied ? '已复制' : '复制'}</span>
+          <Icon name={copied === 'ok' ? 'check' : 'copy'} />
+          <span>{copied === 'ok' ? '已复制' : copied === 'fail' ? '复制失败' : '复制'}</span>
         </button>
       </div>
       <pre className="awb-md-pre"><code>{code}</code></pre>
@@ -793,7 +796,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       await navigator.clipboard.writeText(msg.content || '');
       setCopiedId(msg.id);
       setTimeout(() => setCopiedId(curr => curr === msg.id ? '' : curr), 1500);
-    } catch {}
+    } catch {
+      setCopiedId('fail:' + msg.id);
+      setTimeout(() => setCopiedId(curr => curr === 'fail:' + msg.id ? '' : curr), 1800);
+    }
   }
 
   async function handlePickCwd() {
@@ -1362,7 +1368,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                           <button type="button" className="quiet awb-copy-btn" title="复制回复"
                             onClick={() => handleCopyMessage(msg)}>
                             <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                            <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                            <span>{copiedId === msg.id ? '已复制' : copiedId === 'fail:' + msg.id ? '复制失败' : '复制'}</span>
                           </button>
                         )}
                       </span>

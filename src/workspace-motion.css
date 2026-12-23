@@ -64,7 +64,7 @@
     &:nth-child(n+6) { animation-delay: 100ms; }
   }
 
-  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector {
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .vault-inspector {
     animation: atelier-drawer-in 260ms var(--motion-orbit) both;
   }
 
@@ -78,7 +78,7 @@
   .paper-detail-delete-confirm,
   .category-delete-confirm,
   .figure-grid-confirm,
-  .ob-delete-confirm {
+  .vault-delete-confirm {
     animation: atelier-confirm-in 180ms var(--motion-orbit) both;
   }
 
@@ -96,7 +96,7 @@
     animation: atelier-view-in 200ms var(--motion-orbit) both;
   }
 
-  .desk-more-popover, .neo-trans-popover, .notes-template-popover, .ob-delete-confirm {
+  .desk-more-popover, .reader-trans-popover, .notes-template-popover, .vault-delete-confirm {
     transform-origin: top right;
     animation: atelier-popover-in 180ms var(--motion-swift) both;
   }
@@ -110,7 +110,7 @@
     animation: atelier-confirm-in 180ms var(--motion-orbit) both;
   }
 
-  .desk-deck-body, .bilingual-reader, .neo-translated-page {
+  .desk-deck-body, .bilingual-reader, .reader-translated-page {
     animation: atelier-view-in 180ms var(--motion-orbit) both;
   }
 
@@ -271,7 +271,7 @@
   }
 }
 
-:is(.ob-tab-close, .domain-term-chip button, .grid-del-col, .grid-action-col button,
+:is(.vault-tab-close, .domain-term-chip button, .grid-del-col, .grid-action-col button,
   .studio-toast-close, .dashboard-search button, .desk-read-status,
   .flow-assembly-steps button, .browser-nav-form button, .superagent-chevron) svg[data-icon] {
   width: 13px;
@@ -284,12 +284,12 @@
   .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
   .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
   .agent-wb, .guide-page, .awb-msg, .awb-mcp-card,
-  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector,
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .vault-inspector,
   :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
   .quick-capture-sheet, .studio-toast, .domain-insight-body, .studio-intake-drawer,
-  .desk-more-popover, .neo-trans-popover, .notes-template-popover, .ob-delete-confirm, .map-label,
+  .desk-more-popover, .reader-trans-popover, .notes-template-popover, .vault-delete-confirm, .map-label,
   .category-actions, .category-actions button[data-confirm], .awb-session-del.is-confirm,
-  .evidence-delete-confirm, .evidence-unlink-confirm, .desk-deck-body, .bilingual-reader, .neo-translated-page, .score-pips i[data-lit],
+  .evidence-delete-confirm, .evidence-unlink-confirm, .desk-deck-body, .bilingual-reader, .reader-translated-page, .score-pips i[data-lit],
   .linked-paper-page .dossier-card, .figure-editor, .paper-detail-hero-bar,
   .linked-paper-delete-confirm, .paper-detail-delete-confirm, .category-delete-confirm, .figure-grid-confirm,
   .dock-item[aria-current="page"] .dock-icon-frame,
