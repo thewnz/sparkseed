@@ -820,7 +820,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         <div className="ob-tabbar-right">
           <div className="segmented-pills ob-view-switch" role="group" aria-label="编辑与阅读视图">
             {[['edit', '编辑'], ['split', '分屏'], ['preview', '阅读']].map(([id, label]) => (
-              <button key={id} type="button" className="quiet" aria-pressed={viewMode === id}
+              <button key={id} type="button" className="quiet" aria-pressed={viewMode === id} disabled={!selected}
                 title="切换视图 (Ctrl+E)" onClick={() => setViewModePersisted(id)}>{label}</button>
             ))}
           </div>

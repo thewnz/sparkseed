@@ -594,12 +594,17 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && confirmDeleteId) {
+        e.preventDefault();
+        setConfirmDeleteId('');
+        return;
+      }
       if (e.key === '[') { e.preventDefault(); toggleLeftOpen(); }
       else if (e.key === ']' && wbMode === 'work') { e.preventDefault(); toggleInspectorOpen(); }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [wbMode]);
+  }, [wbMode, confirmDeleteId]);
 
   useEffect(() => () => {
     clearTimeout(confirmTimerRef.current);
@@ -766,7 +771,6 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (confirmDeleteId !== id) {
       setConfirmDeleteId(id);
       clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = setTimeout(() => setConfirmDeleteId(curr => curr === id ? '' : curr), 3200);
       return;
     }
     clearTimeout(confirmTimerRef.current);
@@ -1126,6 +1130,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     <span className="awb-session-meta">{formatTime(s.updated)}</span>
                     <button type="button" className={`quiet awb-session-del${confirmDeleteId === s.id ? ' is-confirm' : ''}`}
                       title={confirmDeleteId === s.id ? '再次点击确认删除' : '删除会话'}
+                      aria-label={confirmDeleteId === s.id ? '确认删除会话' : '删除会话'}
+                      aria-pressed={confirmDeleteId === s.id}
                       onClick={e => void removeSession(s.id, e)}>
                       {confirmDeleteId === s.id ? <span>确认</span> : <Icon name="trash" />}
                     </button>

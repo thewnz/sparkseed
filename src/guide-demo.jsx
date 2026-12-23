@@ -97,9 +97,9 @@ function DemoScreen({ name, state: s, action, typed }) {
       return s.saved ? status('用区间覆盖率评价小样本分层采样', '来源：小样本分层采样、用覆盖率评价区间估计', 'library') : <>
         <div className="demo-option" data-target={target('互补 · 用覆盖率评价区间估计')}>
           <span>{s.open ? '▾' : '▸'} 互补 · 用覆盖率评价区间估计</span></div>
-        {s.open && <><p>当前 Idea 提供采样方法，关联 Idea 提供评估指标。</p>
-          {bar(control('查看原 Idea'), control('确认关系'), control('忽略'))}
-          {s.draft ? <>{field('组合草稿', s.draft)}{bar(control('保存为新 Idea', 'compose', 'primary'))}</>
+        {s.open && <><p>当前记录提供采样方法，关联记录提供评估指标。</p>
+          {bar(control('查看原记录'), control('确认关系'), control('忽略'))}
+          {s.draft ? <>{field('组合草稿', s.draft)}{bar(control('保存为新灵感', 'compose', 'primary'))}</>
             : bar(control('生成组合草稿', 'compose'))}</>}
       </>;
     case 'papers':

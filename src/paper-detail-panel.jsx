@@ -59,12 +59,18 @@ export function PaperDetailPanel({
   const [networkNotice, setNetworkNotice] = useState('');
   const [networkExpanded, setNetworkExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const confirmRemoveTimer = useRef(null);
   const networkReq = useRef(0);
   const paperIdRef = useRef(paper.id);
   paperIdRef.current = paper.id;
 
-  useEffect(() => () => clearTimeout(confirmRemoveTimer.current), []);
+  useEffect(() => {
+    if (!confirmRemove) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemove(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemove]);
 
   const assigned = new Set(paper.categoryIds || []);
   const rows = flatten(categories);
@@ -83,7 +89,6 @@ export function PaperDetailPanel({
     setNetworkNotice('');
     setNetworkExpanded(false);
     setConfirmRemove(false);
-    clearTimeout(confirmRemoveTimer.current);
     try { setJournal(paper.journal_rating ? JSON.parse(paper.journal_rating) : null); }
     catch { setJournal(null); }
   }, [paper.id, paper.journal_rating]);
@@ -267,16 +272,14 @@ export function PaperDetailPanel({
         </button>}
         {onRemove && <button className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'} type="button"
           disabled={Boolean(busy)}
-          title={confirmRemove ? '再次点击确认永久移出本地库（含批注与译文）' : '从文献库删除这篇论文'}
+          title={confirmRemove ? '再次点击确认永久移出本地库（含批注与译文），Esc 取消' : '从文献库删除这篇论文'}
+          aria-pressed={confirmRemove}
           onClick={async () => {
             if (!confirmRemove) {
               setConfirmRemove(true);
-              clearTimeout(confirmRemoveTimer.current);
-              confirmRemoveTimer.current = setTimeout(() => setConfirmRemove(false), 3200);
               return;
             }
             setConfirmRemove(false);
-            clearTimeout(confirmRemoveTimer.current);
             setBusy('remove');
             setError('');
             try { await onRemove(paper.id); }

@@ -34,7 +34,7 @@ function DeleteTaskDialog({ title, active, busy, error, onCancel, onConfirm }) {
       <span className="research-symbol"><Icon name="trash" /></span>
       <h2 id={labelId}>删除这项研究任务？</h2>
       <p className="delete-idea-title">{title}</p>
-      <p>{active && '删除后，此任务将停止或移出队列。'}此任务及其结果将被永久删除。原 Idea、已收录论文和已确认的记忆会保留。</p>
+      <p>{active && '删除后，此任务将停止或移出队列。'}此任务及其结果将被永久删除。原记录、已收录论文和已确认的记忆会保留。</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button type="button" autoFocus disabled={busy} onClick={onCancel}>取消</button>

@@ -145,7 +145,7 @@ export function CommandPalette({
       },
       {
         id: 'set:memory', scope: 'actions', group: '外观与设置', icon: 'memory',
-        title: '管理研究记忆', subtitle: '长期研究背景（Memory）与行为准则（Soul）',
+        title: '管理研究记忆', subtitle: '长期研究背景与行为准则',
         previewTitle: '研究记忆与准则',
         previewBody: '集中管理长期研究方向卡片与 Agent 协作规则，支持溯源与撤回。',
         run: () => onOpenSettings('research'),

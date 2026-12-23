@@ -53,7 +53,7 @@ function recentIdeaSnippet(row) {
 }
 
 function recentIdeaDate(row) {
-  for (const value of [row.updated, row.created]) {
+  for (const value of [row.created, row.updated]) {
     if (value && Number.isFinite(Date.parse(value))) return dates.format(new Date(value));
   }
   return '';

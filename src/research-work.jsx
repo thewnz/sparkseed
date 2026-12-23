@@ -7,7 +7,7 @@ import { mandateLabel, policyNoticeText } from './work-labels.mjs';
 
 const api = window.recorder;
 const kinds = { initial: '文献初查', deep: '文献深查', synthesis: '研究整理' };
-const stages = { plan: '确定检索范围', search: '检索论文', read: '读取开放正文', review: '核对引文和整理证据', organize: '整理讨论和相关 Idea' };
+const stages = { plan: '确定检索范围', search: '检索论文', read: '读取开放正文', review: '核对引文和整理证据', organize: '整理讨论和相关灵感' };
 const states = { queued: '排队中', running: '进行中', waiting: '待你确认', ready: '已完成', paused: '已暂停', failed: '失败' };
 export { kinds as workKinds, stages as workStages, states as workStates };
 
@@ -201,7 +201,7 @@ function Connection({ job, connection, decision, idea, openIdea, run }) {
     </summary>
     <p>{connection.reason}</p>
     <div className="inline-actions">
-      <button className="quiet" onClick={() => openIdea(idea.id)}>查看原 Idea</button>
+      <button className="quiet" onClick={() => openIdea(idea.id)}>查看原记录</button>
       {decision !== 'confirmed' && <button onClick={() => void run(() => api.decideIdeaRelation(job.id, idea.id, 'confirmed'))}>确认关系</button>}
       {decision !== 'ignored' && <button className="quiet" onClick={() => void run(() => api.decideIdeaRelation(job.id, idea.id, 'ignored'))}>忽略</button>}
     </div>
@@ -216,7 +216,7 @@ function Connection({ job, connection, decision, idea, openIdea, run }) {
           await api.combineResearchIdeas(job.id, idea.id, draft);
           setDraft('');
         })}>
-        <Icon name="compose" />保存为新 Idea
+        <Icon name="compose" />保存为新灵感
       </button>}
     </>}
   </details>;
@@ -257,12 +257,12 @@ function Synthesis({ job, ideas, relations, openIdea, run }) {
       return other && <Connection key={connection.id + ':' + (connection.kind || '互补')} job={job} connection={connection} decision={decision} idea={other} openIdea={openIdea} run={run} />;
     })}
     {memory && <div className="work-memory">
-      <h4><Icon name="memory" />Memory 更新建议</h4>
+      <h4><Icon name="memory" />记忆更新建议</h4>
       <p>{memory.text}</p>
       <p className="muted">{memory.reason}</p>
-      {memory.decision ? <small className="mini-tag">{memory.decision === 'accept' ? '已写入 Memory' : '已略过'}</small> : <div className="inline-actions">
+      {memory.decision ? <small className="mini-tag">{memory.decision === 'accept' ? '已写入记忆' : '已略过'}</small> : <div className="inline-actions">
         <button className="quiet" onClick={() => void run(() => api.decideResearchMemory(job.id, 'reject'))}>略过</button>
-        <button className="dock-accent-btn" onClick={() => void run(() => api.decideResearchMemory(job.id, 'accept'))}>加入 Memory</button>
+        <button className="dock-accent-btn" onClick={() => void run(() => api.decideResearchMemory(job.id, 'accept'))}>加入记忆</button>
       </div>}
     </div>}
   </>;

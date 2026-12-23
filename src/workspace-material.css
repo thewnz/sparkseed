@@ -596,7 +596,7 @@
 
 /* The map mounts its short label only for the active node. */
 .star-node:not(:has(.map-label))::after {
-  content: attr(aria-label);
+  content: attr(data-label);
   opacity: 0.78;
   text-shadow: 0 1px 4px #080b16;
 }
@@ -612,7 +612,7 @@
   left: 50%;
   translate: -50% 0;
   width: max-content;
-  max-width: 160px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink);

@@ -56,7 +56,7 @@ export function IdeaInspector({
     ['研究价值', idea.research_value],
   ];
 
-  return <section className="map-inspector" data-variant={variant} id={id} aria-label="选中的 Idea">
+  return <section className="map-inspector" data-variant={variant} id={id} aria-label="选中的灵感">
     <header className="map-inspector-head">
       <div className="map-inspector-head-copy">
         <div className="map-inspector-meta-row">
@@ -74,7 +74,7 @@ export function IdeaInspector({
       <div className="map-inspector-head-controls">
         {headerActions}
         <button type="button" className="quiet map-inspector-close icon-only-btn"
-          aria-label="关闭 Idea 预览" title="关闭预览 (Esc)" onClick={close}>
+          aria-label="关闭灵感预览" title="关闭预览 (Esc)" onClick={close}>
           <Icon name="close" />
         </button>
       </div>
@@ -247,11 +247,11 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     event.preventDefault();
   }
 
-  return <section className="idea-map" aria-label="Idea 星图" onKeyDown={event => {
+  return <section className="idea-map" aria-label="灵感星图" onKeyDown={event => {
     if (event.key === 'Escape' && selected) { event.stopPropagation(); closeInspector(); }
   }}>
     <div className="map-stage" ref={stage} data-interactive={hasIdeas} tabIndex={hasIdeas ? 0 : undefined}
-      aria-label={hasIdeas ? '星图画布，方向键平移，加减键缩放，0 键复位' : '暂无 Idea 的星空'} onKeyDown={keyboard}
+      aria-label={hasIdeas ? '星图画布，方向键平移，加减键缩放，0 键复位' : '暂无灵感的星空'} onKeyDown={keyboard}
       onPointerDown={event => {
         if (!hasIdeas || event.button !== 0 || event.target?.closest?.('button, select') || pointers.current.size >= 2) return;
         if (!pointers.current.size) {
@@ -316,6 +316,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
               '--idea-twinkle-delay': -(index * 1.73 % 9) + 's',
               '--idea-twinkle-duration': (3.6 + index * .53 % 3.7) + 's',
             }}
+            data-label={shortTitle(idea)}
             aria-label={ideaTitle(idea) + (rating === null ? '，可用程度未评分' : '，可用程度 ' + rating + ' 分')}
             aria-pressed={isSelected}
             onClick={() => {
