@@ -11,7 +11,7 @@
   box-shadow: var(--card-rim);
   font-size: .9rem;
 }
-.guide-demo-window > header span { margin-left: auto; color: var(--muted); font-size: .76rem; }
+.guide-demo-window > header span { margin-left: auto; color: var(--muted); font-size: 12px; }
 .guide-demo svg { width: 15px; height: 15px; flex: none; color: var(--accent); vertical-align: middle; }
 .guide-demo-screen { position: relative; display: grid; align-content: start; gap: 9px;
   padding: clamp(10px, 2cqw, 17px); min-height: 348px; font-size: .91rem; }
@@ -45,7 +45,7 @@
 .demo-tabs > strong { color: var(--accent); padding-inline: 6px; }
 .demo-control { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; min-height: 27px;
   border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink);
-  font-size: .82rem; line-height: 1.45; }
+  font-size: 12px; line-height: 1.45; }
 .demo-control:is([data-variant="primary"], [data-variant="icon"]) {
   border-color: var(--action); background: var(--action); color: var(--action-ink); }
 .demo-control:is([data-variant="primary"], [data-variant="icon"]) svg { color: currentColor; }
@@ -98,9 +98,9 @@
 .guide-demo-player, .guide-demo-steps { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .guide-demo-player { border-top: 1px solid var(--line); padding-top: 9px; gap: 8px; }
 .guide-demo-player > button { min-width: 68px; }
-.guide-demo-counter { white-space: nowrap; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.guide-demo-counter { white-space: nowrap; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .guide-demo-steps { margin-inline-start: auto; }
-.guide-demo-steps button { min-height: 34px; min-width: 32px; padding: 0 5px; font-size: .8rem; }
+.guide-demo-steps button { min-height: 34px; min-width: 32px; padding: 0 5px; font-size: 12px; }
 .guide-demo-steps button[aria-pressed="true"] { background: var(--wash); color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 .guide-demo-pointer-target { display: none; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {

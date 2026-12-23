@@ -31,13 +31,24 @@ const annotationKindLabel = { highlight: '划线', underline: '下划线', note:
 
 export default function PaperDetails(props) {
   return props.paper.status === 'linked'
-    ? <LinkedPaper paper={props.paper} back={props.back} backLabel={props.backLabel || '文献库'} />
+    ? <LinkedPaper paper={props.paper} back={props.back} backLabel={props.backLabel || '文献库'} onRemove={props.onRemove} />
     : <ReadablePaper {...props} />;
 }
 
-function LinkedPaper({ paper, back, backLabel = '文献库' }) {
+function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  useEffect(() => {
+    if (!confirmRemove) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemove(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemove]);
   const isTrustedOa = Boolean(paper.pdf_url && /^https?:\/\/(?:www\.)?(?:arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com)\//i.test(paper.pdf_url));
   function open(url) {
     if (url) void api.openSourceLink(url).catch(err => setNotice(errorText(err)));
@@ -76,17 +87,24 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
     </header>
     <div className="paper-page linked-paper">
       <div className="dossier-card">
+        <div className="dossier-card-head">
+          <h2><Icon name="dossier" />题录档案</h2>
+          <span className="mini-tag">{isTrustedOa ? '开放获取 · 仅题录' : '仅保存题录'}</span>
+        </div>
         <p className="paper-linked-note">
           <Icon name="notice" />
           {isTrustedOa
-            ? '这篇开放获取文献目前仅收录了题录信息，可一键尝试下载至本地馆藏。'
-            : '该文献非开放获取（可能受版权保护），出于合规要求仅保存名称与官方访问地址，请通过校园网/图书馆正版渠道自行获取。'}
+            ? '这篇开放获取文献目前只收录了题录。可以在下方尝试下载开放 PDF，收入本地馆藏。'
+            : '这篇文献不是开放获取，可能受版权保护。本地只保存名称和官方访问地址，请通过校园网或图书馆的正版渠道获取全文。'}
         </p>
-        <div className="linked-paper-meta">
-          {[paper.year, paper.venue].filter(Boolean).map(item => <span className="mini-tag" key={item}>{item}</span>)}
-          {paper.doi && <span className="mini-tag">DOI · {paper.doi}</span>}
-          {paper.arxiv_id && <span className="mini-tag">arXiv · {paper.arxiv_id}</span>}
-        </div>
+        <dl className="linked-paper-facts">
+          <div><dt>作者</dt><dd>{paper.author || '未填写'}</dd></div>
+          <div><dt>年份</dt><dd>{paper.year || '未填写'}</dd></div>
+          <div><dt>出处</dt><dd>{paper.venue || '未填写'}</dd></div>
+          <div><dt>馆藏</dt><dd>{isTrustedOa ? '可尝试下载开放 PDF' : '需自行获取全文'}</dd></div>
+          {paper.doi && <div><dt>DOI</dt><dd>{paper.doi}</dd></div>}
+          {paper.arxiv_id && <div><dt>arXiv</dt><dd>{paper.arxiv_id}</dd></div>}
+        </dl>
         <div className="linked-paper-actions">
           {paper.source_url && <button className="primary icon-label" onClick={() => open(paper.source_url)}>
             <Icon name="external" />{isTrustedOa ? '浏览器打开原文' : '去官网/校园网查看'}
@@ -97,15 +115,45 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
           {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" onClick={() => open(paper.pdf_url)}>
             <Icon name="document" />查看开放 PDF
           </button>}
-          {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" disabled={busy} onClick={() => void retry()}>
+          {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" disabled={busy || removing} onClick={() => void retry()}>
             <Icon name="refresh" />{busy ? '正在下载…' : '下载开放 PDF 至馆藏'}
           </button>}
+          {onRemove && <button type="button" className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'}
+            disabled={busy || removing}
+            aria-pressed={confirmRemove}
+            title={confirmRemove ? '再次点击确认移出本地库，Esc 取消' : '从文献库删除这篇题录'}
+            onClick={() => {
+              if (!confirmRemove) {
+                setConfirmRemove(true);
+                setNotice('');
+                return;
+              }
+              setRemoving(true);
+              void Promise.resolve(onRemove(paper.id)).catch(err => {
+                setConfirmRemove(false);
+                setRemoving(false);
+                setNotice(errorText(err));
+              });
+            }}>
+            <Icon name="trash" />{removing ? '删除中…' : confirmRemove ? '确认删除' : '删除题录'}
+          </button>}
         </div>
+        {confirmRemove && <p className="linked-paper-delete-confirm" role="alertdialog" aria-label="确认删除题录">
+          再次点击「确认删除」会移出这篇题录。关联的批注、读书笔记、术语和自测卡片会一起删除。已绑定的证据引文快照会保留。按 Esc 取消。
+        </p>}
         {notice && <p className="success" role="status">{notice}</p>}
         {isTrustedOa && paper.abstract && <section className="linked-paper-section">
           <h2>论文摘要</h2>
           <p className="linked-paper-abstract">{paper.abstract}</p>
         </section>}
+        <section className="linked-paper-section linked-paper-next">
+          <h2>接下来可以做</h2>
+          <ol>
+            <li>{paper.source_url ? '打开官方页面，核对题名、作者和访问权限。' : '回到文献库，补上官方访问地址后再核对题录。'}</li>
+            <li>{isTrustedOa ? '若开放 PDF 可以下载，收入馆藏后即可进入研读台。' : '取得正版 PDF 后，用「导入 PDF」替换这篇题录。'}</li>
+            <li>若要移出这篇题录，点「删除题录」并再次确认。批注会一起移除，已经绑定的证据快照会保留。</li>
+          </ol>
+        </section>
       </div>
     </div>
   </article>;

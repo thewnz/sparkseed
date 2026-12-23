@@ -1568,14 +1568,32 @@
 
 .grid-col-head .grid-del-col {
   flex: none;
-  width: 20px;
+  width: 22px;
   min-height: 22px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--muted);
-  opacity: 0.55;
+  opacity: 0.72;
   font-size: max(12px, 0.82rem);
+}
+
+.grid-col-head .grid-del-col.is-confirm,
+.figure-grid-editor .grid-action-col button.is-confirm {
+  opacity: 1;
+  color: var(--error);
+  background: var(--error-bg);
+  border-radius: var(--radius-xs);
+}
+
+.figure-grid-confirm {
+  margin: 0;
+  padding: 7px 10px;
+  border-top: 1px solid var(--error-edge);
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .grid-col-head .grid-del-col:focus-visible {
@@ -1584,8 +1602,8 @@
 }
 
 .figure-grid-editor .grid-action-col {
-  width: 28px;
-  min-width: 28px;
+  width: 72px;
+  min-width: 34px;
   text-align: center;
 }
 
@@ -1761,7 +1779,15 @@ dialog.studio-dialog {
   }
 }
 
+.studio-jump-results { display: none; }
+
 @container workspace (max-width: 960px) {
+  .studio-jump-results {
+    display: inline-flex;
+    align-self: flex-start;
+    margin: 4px 16px 14px;
+    min-height: 32px;
+  }
   .studio-page {
     overflow-y: auto;
     overscroll-behavior: contain;

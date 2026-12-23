@@ -112,7 +112,7 @@
 
 .guide-topic-group > span {
   padding: 3px 8px 4px;
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -157,7 +157,7 @@
   min-height: 28px;
   padding: 3px 7px;
   border-radius: 7px;
-  font-size: 0.74rem;
+  font-size: 12px;
 }
 
 .guide-lessons button[aria-current] {
@@ -176,7 +176,7 @@
 }
 
 .guide-copy > .muted {
-  font-size: 0.78rem;
+  font-size: 12px;
 }
 
 .guide-copy > p:last-child {

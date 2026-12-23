@@ -19,7 +19,7 @@ let previewEvidence = [
 ];
 let papers = [
   { id: 'p-ready', filename: 'koopman.pdf', title: 'Koopman Operator Theory for Control', author: 'Alexandre Mauroy',
-    page_count: 24, status: 'ready', error: null, imported: '2026-11-10T09:00:00.000Z',
+    page_count: 1, status: 'ready', error: null, imported: '2026-11-10T09:00:00.000Z',
     doi: '10.1000/koopman', arxiv_id: '2401.00001', year: 2024, venue: 'IEEE TAC',
     abstract: 'A survey of Koopman operator methods for control.', source_url: '', pdf_url: '',
     favorite: 1, rating: 5, read_status: 'reading', categoryIds: ['c-koopman'] },
@@ -30,7 +30,7 @@ let papers = [
     source_url: 'https://doi.org/10.1000/timeseries', pdf_url: 'https://example.org/timeseries.pdf',
     favorite: 0, rating: 4, read_status: 'unread', categoryIds: ['c-series'] },
   { id: 'p-third', filename: 'control.pdf', title: 'Data-Driven Nonlinear Stabilization', author: 'Milan Korda',
-    page_count: 18, status: 'ready', error: null, imported: '2026-11-12T09:00:00.000Z',
+    page_count: 1, status: 'ready', error: null, imported: '2026-11-12T09:00:00.000Z',
     doi: '10.1000/stabilization', arxiv_id: '', year: 2020, venue: 'Automatica',
     abstract: '', source_url: '', pdf_url: '', favorite: 0, rating: null, read_status: 'done', categoryIds: [] },
 ];

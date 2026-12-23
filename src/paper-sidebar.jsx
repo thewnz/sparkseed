@@ -190,7 +190,7 @@ export function PaperSidebar({
               aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
               aria-pressed={confirmCatId === category.id}
               onClick={() => void remove(category)}>
-              {confirmCatId === category.id ? <span>确认</span> : <Icon name="trash" />}
+              <Icon name="trash" />
             </button>
           </span>
         </div>
@@ -250,6 +250,9 @@ export function PaperSidebar({
       {tree.length
         ? <div className="category-tree-list">{renderNodes(tree)}</div>
         : <p className="sidebar-empty">暂无分类。新建后可直接拖拽论文归档。</p>}
+      {confirmCatId && <p className="category-delete-confirm" role="status">
+        再点一次删除「{categories.find(category => category.id === confirmCatId)?.name || '该分类'}」。子分类也会删除，论文会保留。Esc 取消。
+      </p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
 

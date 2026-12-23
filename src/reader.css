@@ -416,6 +416,15 @@
 }
 
 .desk-matches-count {
-  font-size: 0.74rem;
+  font-size: 12px;
   padding: 2px 4px 4px;
+}
+
+:is(
+  .pdf-selection-tools button, .annotation-bookmark, .annotation-kind,
+  .annotation-add-note, .paper-note-status, .neo-trans-search-bar button,
+  .paper-note-templates, .paper-note-templates .filter-pill,
+  .desk-matches button, .annotation-quote
+) {
+  font-size: 12px;
 }

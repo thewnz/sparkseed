@@ -879,7 +879,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </div>
 
           {confirmDelete && <div className="ob-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
-            <p>确认删除笔记「{selected.title}」？此操作不可撤销。</p>
+            <p>确认删除笔记「{selected.title}」？关联的讨论记录会保留，此操作不可撤销。</p>
             <div className="inline-actions">
               <button type="button" className="quiet" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</button>
               <button type="button" className="delete-confirm" disabled={deleting} onClick={() => void remove()}>{deleting ? '删除中…' : '确认删除'}</button>

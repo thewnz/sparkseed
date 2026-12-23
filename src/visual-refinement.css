@@ -1014,7 +1014,7 @@ select.studio-compact-select,
 
 .flow-assembly-steps.segmented-pills > button {
   justify-content: center;
-  font-size: 0.78rem;
+  font-size: 12px;
   padding: 5px 6px;
 }
 
@@ -1669,7 +1669,19 @@ select.studio-compact-select,
   .research-activity-lead, .research-activity-open, .research-activity .muted,
   .reply-secondary-action, .send-cta, .send-icon, .session-card-meta, .delete-idea-title,
   .chat-subtitle-meta, .chat-subtitle-meta span, .chat-subtitle-meta time,
-  .research-activity li, .research-activity li strong, .research-activity li .muted
+  .research-activity li, .research-activity li strong, .research-activity li .muted,
+  .paper-row .row-byline, .read-cycle-pill, .row-status, .row-read-cta, .row-compare-cta,
+  .library-card-intro, .compact-table-head, .paper-command-bar .library-tabs button,
+  .desk-deck-tabs button[role="tab"], .desk-deck-tabs small, .desk-back,
+  .command-palette-group-label, .command-item-body small, .command-item-badge,
+  .quick-capture-title-group p, .quick-capture-tips,
+  .source-chip, .figure-style-group > .muted, .guide-sections button,
+  .starter-card-copy small, .launchpad-recent-head, .launchpad-recent-head button,
+  .recent-spark-status, .recent-spark-date, .library-card-paper,
+  .desk-reading-views.segmented-pills > button, .desk-page-pill, .desk-zoom button,
+  .desk-zoom-readout, .desk-panel-toggle, .desk-attach,
+  .flow-assembly-steps.segmented-pills > button, .flow-style-presets .muted,
+  .guide-topic-group > span, .guide-lessons button, .guide-copy .muted, .demo-control
 ) {
   font-size: 12px;
 }

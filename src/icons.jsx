@@ -265,6 +265,13 @@ const glyphs = {
     <path d="M4.5 9.2h15M9.5 9.2v10.3" />
   </>,
   bibtex: <path d="M8.5 7C7.2 7 6.8 7.8 6.8 8.8v1.6c0 .9-.5 1.6-1.5 1.6 1 0 1.5.7 1.5 1.6v1.6c0 1 .4 1.8 1.7 1.8M15.5 7c1.3 0 1.7.8 1.7 1.8v1.6c0 .9.5 1.6 1.5 1.6-1 0-1.5.7-1.5 1.6v1.6c0 1-.4 1.8-1.7 1.8" />,
+  dossier: <>
+    <path d="M7.2 4.2h6.6L18.4 9v10.2a1.5 1.5 0 0 1-1.5 1.5H7.2A1.5 1.5 0 0 1 5.7 19.2V5.7A1.5 1.5 0 0 1 7.2 4.2Z" fill="currentColor" fillOpacity="0.12" />
+    <path d="M13.8 4.3V9h4.5" />
+    <path d="M8.6 12.1h6.2M8.6 15.1h4.2" />
+    <circle cx="16.4" cy="16.6" r="2.5" fill="currentColor" fillOpacity="0.2" />
+    <path d="M15.4 16.6h2" />
+  </>,
 };
 
 export function Icon({ name, className }) {

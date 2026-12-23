@@ -1037,6 +1037,11 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 </div>
               </div>
             </form>}
+            {showResults && <button type="button" className="quiet studio-jump-results"
+              onClick={() => {
+                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                document.querySelector('.studio-results')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+              }}>查看图面</button>}
           </div>
 
           <div className="studio-results" hidden={!showResults}>

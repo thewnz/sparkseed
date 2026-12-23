@@ -288,6 +288,11 @@ export function PaperDetailPanel({
           <Icon name="trash" />{busy === 'remove' ? '删除中…' : confirmRemove ? '确认删除' : '删除'}
         </button>}
       </div>
+      {confirmRemove && <p className="paper-detail-delete-confirm" role="alertdialog" aria-label="确认删除论文">
+        {paper.status === 'linked'
+          ? '再点一次确认删除。题录、批注、笔记、术语和自测会一起移除。证据快照会保留。Esc 取消。'
+          : '再点一次确认删除。论文、批注、译文、笔记、术语、速读和自测会一起移除。证据快照会保留。Esc 取消。'}
+      </p>}
       {(paper.source_url || (isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked')) && <div className="paper-detail-links">
         {paper.source_url && <button className="quiet icon-label" type="button"
           onClick={() => void api.openSourceLink(paper.source_url).catch(err => setError(errorText(err)))}>
