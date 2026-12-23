@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import {
-  blankDiagramXml, diagramShapes, drawioEditorUrl, drawioEmbedOrigin, flowchartTemplateXml,
-  readDiagrams, removeDiagram, renameShape, upsertDiagram,
+  blankDiagramXml, diagramEdges, diagramShapes, diagramSvg, drawioEditorUrl, drawioEmbedOrigin,
+  flowchartTemplateXml, readDiagrams, removeDiagram, renameShape, uniqueTitle, upsertDiagram,
 } from './drawio-diagrams.mjs';
 import './studio-drawio.css';
 
@@ -20,16 +20,47 @@ function newId() {
   return `draw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function fileStem(title) {
+  return (title || '图稿').replace(/[\\/:*?"<>|]+/g, '_');
+}
+
+async function svgToPng(svg) {
+  const image = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('PNG 没有生成成功。'));
+      image.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, image.width * 2);
+    canvas.height = Math.max(1, image.height * 2);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function StudioDrawio() {
   const frame = useRef(null);
+  const exportTimer = useRef(null);
   const [diagrams, setDiagrams] = useState(() => readDiagrams());
   const [activeId, setActiveId] = useState(() => readDiagrams()[0]?.id || '');
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const [notice, setNotice] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editingId, setEditingId] = useState('');
+  const [editingText, setEditingText] = useState('');
   const active = diagrams.find(item => item.id === activeId) || null;
   const shapes = useMemo(() => diagramShapes(active?.xml || ''), [active?.xml]);
+  const edges = useMemo(() => diagramEdges(active?.xml || ''), [active?.xml]);
+  const shapeById = useMemo(() => new Map(shapes.map(shape => [shape.id, shape])), [shapes]);
 
   function persist(next) {
     const saved = upsertDiagram(next);
@@ -39,10 +70,10 @@ export function StudioDrawio() {
   }
 
   function create(kind) {
-    const title = kind === 'flow' ? '研究流程' : '未命名图稿';
+    const title = uniqueTitle(kind === 'flow' ? '研究流程' : '未命名图稿', diagrams.map(item => item.title));
     const xml = kind === 'flow' ? flowchartTemplateXml() : blankDiagramXml(title);
     persist({ id: newId(), title, xml });
-    setNotice(kind === 'flow' ? '已放入研究流程模板，可直接改节点。' : '已新建空白图稿。');
+    setNotice(kind === 'flow' ? '已放入研究流程，点节点文字即可修改。' : '已新建空白图稿。');
   }
 
   function loadEditor(xml) {
@@ -67,15 +98,21 @@ export function StudioDrawio() {
         persist({ id: activeId, title: active?.title || '未命名图稿', xml: message.xml });
         setNotice('图稿已保存到本机。');
       }
-      if (message.event === 'export' && message.data) {
-        const format = message.format === 'png' ? 'png' : message.format === 'xmlsvg' || message.format === 'svg' ? 'svg' : 'xml';
-        const name = `${(active?.title || 'sparkseed-drawio').replace(/[\\/:*?"<>|]+/g, '_')}.${format === 'xml' ? 'drawio' : format}`;
-        if (String(message.data).startsWith('data:')) {
+      if (message.event === 'export') {
+        if (exportTimer.current) clearTimeout(exportTimer.current);
+        const payload = message.data || message.xml;
+        if (!payload) {
+          setNotice('draw.io 没有返回可下载的文件。');
+          return;
+        }
+        const format = message.format === 'png' ? 'png' : message.format === 'xmlsvg' || message.format === 'svg' ? 'svg' : 'drawio';
+        const name = `${fileStem(active?.title)}.${format}`;
+        if (String(payload).startsWith('data:')) {
           const link = document.createElement('a');
-          link.href = message.data;
+          link.href = payload;
           link.download = name;
           link.click();
-        } else download(name, message.data, format === 'svg' ? 'image/svg+xml' : 'application/xml');
+        } else download(name, payload, format === 'svg' ? 'image/svg+xml' : 'application/xml');
         setNotice(`已导出 ${name}`);
       }
     }
@@ -88,38 +125,73 @@ export function StudioDrawio() {
   }, [ready, activeId]);
 
   useEffect(() => {
+    if (!active) {
+      setReady(false);
+      return;
+    }
     const timer = setTimeout(() => {
       if (!ready) setOnline(false);
     }, 8000);
     return () => clearTimeout(timer);
-  }, [ready]);
+  }, [ready, active?.id]);
+
+  useEffect(() => () => { if (exportTimer.current) clearTimeout(exportTimer.current); }, []);
+
+  async function exportLocal(format) {
+    if (!active) return;
+    if (format === 'drawio') {
+      download(`${fileStem(active.title)}.drawio`, active.xml, 'application/xml');
+      setNotice('已导出 .drawio 文件。');
+      return;
+    }
+    const svg = diagramSvg(active.xml, active.title);
+    if (format === 'svg') {
+      download(`${fileStem(active.title)}.svg`, svg, 'image/svg+xml');
+      setNotice('已按本机画板导出 SVG。');
+      return;
+    }
+    const png = await svgToPng(svg);
+    if (!png) {
+      setNotice('PNG 没有生成成功。');
+      return;
+    }
+    download(`${fileStem(active.title)}.png`, png, 'image/png');
+    setNotice('已按本机画板导出 PNG。');
+  }
 
   function exportDiagram(format) {
     if (online && ready && frame.current?.contentWindow) {
+      setNotice('正在导出…');
       frame.current.contentWindow.postMessage(JSON.stringify({
         action: 'export', format: format === 'drawio' ? 'xml' : format, spin: '导出中',
       }), drawioEmbedOrigin);
+      if (exportTimer.current) clearTimeout(exportTimer.current);
+      exportTimer.current = setTimeout(() => {
+        void exportLocal(format).then(() => setNotice(format === 'drawio'
+          ? 'draw.io 没有返回文件，已改用本机保存的 .drawio。'
+          : 'draw.io 没有返回文件，已改用本机画板导出。'));
+      }, 2500);
       return;
     }
-    if (!active) return;
-    download(`${active.title || '图稿'}.drawio`, active.xml, 'application/xml');
-    setNotice('已导出 .drawio 文件。');
+    void exportLocal(format);
   }
+
+  const status = !active ? '先新建一张图稿' : online && ready ? 'draw.io 已就绪，修改会自动保存' : online ? '正在打开 draw.io' : '当前使用本机画板';
 
   return <div className="studio-drawio" aria-label="Draw.io 画板">
     <aside className="studio-drawio-rail">
       <div className="studio-drawio-rail-head">
         <strong>图稿</strong>
-        <button type="button" className="quiet icon-label" onClick={() => create('blank')}><Icon name="plus" />空白</button>
+        <button type="button" className="quiet icon-label" onClick={() => create('blank')}><Icon name="plus" />空白图</button>
       </div>
-      <button type="button" className="quiet studio-drawio-template" onClick={() => create('flow')}>放入研究流程模板</button>
+      <button type="button" className="quiet studio-drawio-template" onClick={() => create('flow')}>使用研究流程模板</button>
       <div className="studio-drawio-list">
         {diagrams.map(item => <button key={item.id} type="button" className="studio-drawio-item"
-          aria-current={item.id === activeId || undefined} onClick={() => { setActiveId(item.id); setConfirmDelete(false); }}>
+          aria-current={item.id === activeId || undefined} onClick={() => { setActiveId(item.id); setConfirmDelete(false); setEditingId(''); }}>
           <strong>{item.title}</strong>
           <span>{item.updated ? new Date(item.updated).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未保存'}</span>
         </button>)}
-        {!diagrams.length && <p className="studio-drawio-empty">还没有图稿。先建一张空白图，或放入研究流程模板。</p>}
+        {!diagrams.length && <p className="studio-drawio-empty">还没有图稿。先建一张空白图，或使用研究流程模板。</p>}
       </div>
     </aside>
 
@@ -130,19 +202,22 @@ export function StudioDrawio() {
           <input value={active?.title || ''} maxLength={80} placeholder="图稿标题" disabled={!active}
             onChange={event => active && persist({ ...active, title: event.target.value })} />
         </label>
-        <span className="studio-drawio-status" data-online={online && ready}>{online && ready ? 'draw.io 已就绪' : online ? '正在打开 draw.io' : '当前使用本机画板'}</span>
+        <span className="studio-drawio-status" data-online={Boolean(active && online && ready)}>{status}</span>
         <div className="inline-actions">
           <button type="button" className="quiet" disabled={!active} onClick={() => exportDiagram('svg')}>导出 SVG</button>
           <button type="button" className="quiet" disabled={!active} onClick={() => exportDiagram('png')}>导出 PNG</button>
           <button type="button" className="quiet" disabled={!active} onClick={() => exportDiagram('drawio')}>导出 .drawio</button>
-          <button type="button" className="quiet" disabled={!active} onClick={() => {
-            if (!confirmDelete) { setConfirmDelete(true); return; }
-            const next = removeDiagram(active.id);
-            setDiagrams(next);
-            setActiveId(next[0]?.id || '');
-            setConfirmDelete(false);
-            setNotice('图稿已删除。');
-          }}>{confirmDelete ? '再次点击确认删除' : '删除图稿'}</button>
+          {!confirmDelete ? <button type="button" className="quiet" disabled={!active} onClick={() => setConfirmDelete(true)}>删除图稿</button>
+            : <>
+              <button type="button" className="quiet" onClick={() => {
+                const next = removeDiagram(active.id);
+                setDiagrams(next);
+                setActiveId(next[0]?.id || '');
+                setConfirmDelete(false);
+                setNotice(`已删除「${active.title}」。`);
+              }}>确认删除「{active?.title}」</button>
+              <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
+            </>}
         </div>
       </header>
 
@@ -158,15 +233,29 @@ export function StudioDrawio() {
         <iframe ref={frame} className="studio-drawio-frame" title="draw.io 编辑器" hidden={!online}
           src={drawioEditorUrl()} onError={() => setOnline(false)} />
         {!online && <div className="studio-drawio-offline">
-          <p>暂时打不开在线 draw.io。下面是本机画板，改过的节点仍保存为 .drawio，联网后可回到完整编辑器继续改。</p>
+          <p>暂时打不开在线 draw.io。下面是本机画板，点节点可以改文字。SVG 和 PNG 会按这张画板导出。</p>
           <div className="studio-drawio-board">
-            {shapes.map(shape => <button key={shape.id} type="button" className="studio-drawio-shape"
-              style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
-              onClick={() => {
-                const value = window.prompt('节点文字', shape.value);
-                if (value == null) return;
-                persist({ ...active, xml: renameShape(active.xml, shape.id, value) });
-              }}>{shape.value || '未命名节点'}</button>)}
+            <svg className="studio-drawio-edges" aria-hidden="true">
+              {edges.map(edge => {
+                const from = shapeById.get(edge.source);
+                const to = shapeById.get(edge.target);
+                if (!from || !to) return null;
+                return <line key={edge.id} x1={from.x + from.width} y1={from.y + from.height / 2} x2={to.x} y2={to.y + to.height / 2} />;
+              })}
+            </svg>
+            {shapes.map(shape => editingId === shape.id
+              ? <input key={shape.id} className="studio-drawio-shape" style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
+                value={editingText} autoFocus aria-label="节点文字"
+                onChange={event => setEditingText(event.target.value)}
+                onBlur={() => {
+                  persist({ ...active, xml: renameShape(active.xml, shape.id, editingText) });
+                  setEditingId('');
+                  setNotice('节点文字已保存。');
+                }}
+                onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+              : <button key={shape.id} type="button" className="studio-drawio-shape"
+                style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
+                onClick={() => { setEditingId(shape.id); setEditingText(shape.value || ''); }}>{shape.value || '未命名节点'}</button>)}
             {!shapes.length && <p>这张图还没有节点。联网后可在 draw.io 里添加形状和连线。</p>}
           </div>
           <button type="button" className="quiet" onClick={() => { setReady(false); setOnline(true); }}>重新连接 draw.io</button>

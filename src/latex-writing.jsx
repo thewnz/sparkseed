@@ -10,13 +10,13 @@ import './latex-writing.css';
 
 const api = window.recorder;
 const snippets = [
-  ['章节', '\\section{标题}\n', '标题'],
-  ['小节', '\\subsection{标题}', '标题'],
-  ['加粗', '\\textbf{文字}', '文字'],
-  ['行内公式', '$x$', 'x'],
-  ['独立公式', '\\begin{equation}\n  \n\\end{equation}', ''],
-  ['列表', '\\begin{itemize}\n  \\item \n\\end{itemize}', ''],
-  ['图片', '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{图题}\n  \\label{fig:main}\n\\end{figure}', '图题'],
+  ['章节', '\\section{标题}\n', '标题', true],
+  ['小节', '\\subsection{标题}\n', '标题', true],
+  ['加粗', '\\textbf{文字}', '文字', false],
+  ['行内公式', '$x$', 'x', false],
+  ['独立公式', '\\begin{equation}\n  \n\\end{equation}\n', '', true],
+  ['列表', '\\begin{itemize}\n  \\item \n\\end{itemize}\n', '', true],
+  ['图片', '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{图题}\n  \\label{fig:main}\n\\end{figure}\n', '图题', true],
 ];
 
 function isLatexNote(note) {
@@ -60,6 +60,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const [pdfState, setPdfState] = useState('idle');
   const [pdfNote, setPdfNote] = useState('');
   const [pane, setPane] = useState('split');
+  const [suggestIndex, setSuggestIndex] = useState(0);
+  const caretRef = useRef(0);
   const [library, setLibrary] = useState([]);
   const preview = useMemo(() => renderLatexPreview(source), [source]);
   const outline = useMemo(() => latexOutline(source), [source]);
@@ -134,20 +136,22 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   }
 
   async function create(template = latexTemplates()[0]) {
+    const title = uniqueManuscriptTitle(template.label, notes.map(note => note.title));
     const row = await api.saveNote({
-      title: template.label, text: template.text, html: '', tags: ['LaTeX'], sourceType: 'manual',
+      title, text: template.text, html: '', tags: ['LaTeX'], sourceType: 'manual',
     });
     await reload(row.id);
     setStatus('已保存');
   }
 
-  function insertAtCursor(snippet, placeholder = '') {
+  function insertAtCursor(snippet, placeholder = '', block = false) {
     const field = editor.current;
-    const start = field?.selectionStart ?? source.length;
-    const end = field?.selectionEnd ?? source.length;
+    const start = field?.selectionStart ?? caretRef.current ?? source.length;
+    const end = field?.selectionEnd ?? start;
     const selected = source.slice(start, end);
     let piece = snippet;
     if (selected && placeholder && snippet.includes(placeholder)) piece = snippet.replace(placeholder, selected);
+    if (block && start > 0 && source[start - 1] !== '\n') piece = `\n${piece}`;
     const next = `${source.slice(0, start)}${piece}${source.slice(end)}`;
     const caret = start + (placeholder && piece.includes(placeholder) ? piece.indexOf(placeholder) : piece.length);
     const selectEnd = placeholder && piece.includes(placeholder) ? caret + placeholder.length : caret;
@@ -157,6 +161,19 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       field?.focus();
       field?.setSelectionRange(caret, selectEnd);
     });
+  }
+
+  function acceptCommand(command) {
+    const field = editor.current;
+    const caret = field?.selectionStart ?? caretRef.current ?? source.length;
+    const before = source.slice(0, caret);
+    const match = before.match(/\\([a-zA-Z]*)$/);
+    if (!match) return;
+    const start = caret - match[0].length;
+    const piece = `\\${command}{}`;
+    const next = `${source.slice(0, start)}${piece}${source.slice(caret)}`;
+    setSuggestIndex(-1);
+    updateSource(next, start + piece.length - 1);
   }
 
   function citeEntries(entries) {
@@ -388,30 +405,54 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       <header className="latex-toolbar">
         <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
           onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
-        <span>{status || '尚未保存'}</span>
+        <span>{activeId ? (status || '尚未保存') : '还没有文稿'}</span>
         <button type="button" className="quiet" disabled={!activeId} aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用文献</button>
         <button type="button" className="quiet" disabled={!activeId} aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>AI 指导</button>
         <button type="button" className="quiet" disabled={!source} onClick={() => {
           void exportPdf();
         }}>导出 PDF</button>
-        <button type="button" className="quiet" disabled={!source} onClick={() => download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8')}>导出 .tex</button>
-        <button type="button" className="quiet" disabled={!activeId} onClick={() => {
-          if (!confirmDelete) { setConfirmDelete(true); return; }
-          void api.removeNote(activeId).then(() => reload('')).then(() => setConfirmDelete(false));
-        }}>{confirmDelete ? '再次点击确认删除' : '删除'}</button>
+        <button type="button" className="quiet" disabled={!source} onClick={() => {
+          download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8');
+          setStatus('已导出 .tex');
+        }}>导出 .tex</button>
+        {!confirmDelete ? <button type="button" className="quiet" disabled={!activeId} onClick={() => setConfirmDelete(true)}>删除</button>
+          : <>
+            <button type="button" className="quiet" onClick={() => {
+              void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); });
+            }}>确认删除「{title || '未命名文稿'}」</button>
+            <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
+          </>}
       </header>
       <div className="latex-snippets" role="toolbar" aria-label="常用 LaTeX 片段">
-        {snippets.map(([label, snippet, placeholder]) => <button key={label} type="button" className="quiet" disabled={!activeId}
-          onClick={() => insertAtCursor(snippet, placeholder)}>{label}</button>)}
+        {snippets.map(([label, snippet, placeholder, block]) => <button key={label} type="button" className="quiet" disabled={!activeId}
+          onClick={() => insertAtCursor(snippet, placeholder, block)}>{label}</button>)}
       </div>
       {activeId ? <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="LaTeX 源码"
-        onChange={event => { guideHold.current = false; setSource(event.target.value); queueSave(title, event.target.value); }}
+        onChange={event => { guideHold.current = false; caretRef.current = event.target.selectionStart; setSuggestIndex(0); setSource(event.target.value); queueSave(title, event.target.value); }}
+        onSelect={event => { caretRef.current = event.target.selectionStart; }}
         onKeyDown={event => {
           if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
             event.preventDefault();
             if (saveTimer.current) clearTimeout(saveTimer.current);
             void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).then(() => setStatus('已保存'));
             return;
+          }
+          if (caretCommand.length && suggestIndex >= 0) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setSuggestIndex(index => (index + (event.key === 'ArrowDown' ? 1 : caretCommand.length - 1)) % caretCommand.length);
+              return;
+            }
+            if (event.key === 'Enter' || event.key === 'Tab') {
+              event.preventDefault();
+              acceptCommand(caretCommand[suggestIndex]?.command || caretCommand[0].command);
+              return;
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setSuggestIndex(-1);
+              return;
+            }
           }
           if (event.key !== 'Tab') return;
           event.preventDefault();
@@ -421,9 +462,11 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         <p>从模板开始。引用文献可以直接从本地文献库插入，也可以导入 Zotero 或其它工具导出的 .bib。</p>
         <button type="button" className="primary" onClick={() => void create()}>用论文草稿开始</button>
       </div>}
-      {caretCommand.length > 0 && <div className="latex-suggest" role="listbox" aria-label="命令补全">
-        {caretCommand.map(item => <button key={item.command} type="button" onClick={() => insertAtCursor(item.command.slice((editor.current?.value.slice(0, editor.current.selectionStart).match(/\\([a-zA-Z]*)$/)?.[1] || '').length))}>
-          \\{item.command}<span>{item.label}</span>
+      {caretCommand.length > 0 && suggestIndex >= 0 && <div className="latex-suggest" role="listbox" aria-label="命令补全">
+        {caretCommand.map((item, index) => <button key={item.command} type="button" aria-selected={index === suggestIndex}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => acceptCommand(item.command)}>
+          \{item.command}<span>{item.label}</span>
         </button>)}
       </div>}
       {(issues.length > 0 || hints.length > 0) && <div className="latex-checks">
@@ -506,6 +549,15 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       </div>}
     </div>}
   </div>;
+}
+
+function uniqueManuscriptTitle(base, titles) {
+  const root = String(base || '未命名文稿').trim() || '未命名文稿';
+  const used = new Set((titles || []).map(title => String(title || '')));
+  if (!used.has(root)) return root;
+  let index = 2;
+  while (used.has(`${root} ${index}`)) index++;
+  return `${root} ${index}`;
 }
 
 function safeName(title) {

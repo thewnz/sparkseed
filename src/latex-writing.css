@@ -264,6 +264,11 @@
   box-shadow: var(--shadow-lg);
 }
 
+.latex-suggest button[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--wash);
+}
+
 .latex-suggest button {
   display: inline-flex;
   gap: 6px;

@@ -112,6 +112,53 @@ export function diagramShapes(xml) {
   return shapes;
 }
 
+export function diagramEdges(xml) {
+  const text = String(xml || '');
+  const edges = [];
+  const pattern = /<mxCell\b([^>]*?)\/>|<mxCell\b([^>]*)>([\s\S]*?)<\/mxCell>/g;
+  let match;
+  while ((match = pattern.exec(text))) {
+    const attrs = match[1] || match[2] || '';
+    if (!/\bedge="1"/.test(attrs)) continue;
+    const source = attr(attrs, 'source');
+    const target = attr(attrs, 'target');
+    if (source && target) edges.push({ id: attr(attrs, 'id'), source, target });
+  }
+  return edges;
+}
+
+export function diagramSvg(xml, title = '图稿') {
+  const shapes = diagramShapes(xml);
+  const edges = diagramEdges(xml);
+  const byId = new Map(shapes.map(shape => [shape.id, shape]));
+  const width = Math.max(640, ...shapes.map(shape => shape.x + shape.width + 40), 640);
+  const height = Math.max(360, ...shapes.map(shape => shape.y + shape.height + 40), 360);
+  const lines = edges.map(edge => {
+    const from = byId.get(edge.source);
+    const to = byId.get(edge.target);
+    if (!from || !to) return '';
+    const x1 = from.x + from.width;
+    const y1 = from.y + from.height / 2;
+    const x2 = to.x;
+    const y2 = to.y + to.height / 2;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3d5a73" stroke-width="1.6" marker-end="url(#arrow)"/>`;
+  }).join('');
+  const nodes = shapes.map(shape => {
+    const label = escapeXml(shape.value || '未命名节点');
+    return `<g><rect x="${shape.x}" y="${shape.y}" width="${shape.width}" height="${shape.height}" rx="10" fill="#eef3f8" stroke="#3d5a73"/><text x="${shape.x + shape.width / 2}" y="${shape.y + shape.height / 2 + 4}" text-anchor="middle" font-size="14" fill="#1d2b36">${label}</text></g>`;
+  }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#3d5a73"/></marker></defs><rect width="100%" height="100%" fill="#fff"/>${lines}${nodes}</svg>`;
+}
+
+export function uniqueTitle(base, titles) {
+  const root = String(base || '未命名').trim() || '未命名';
+  const used = new Set((titles || []).map(title => String(title || '')));
+  if (!used.has(root)) return root;
+  let index = 2;
+  while (used.has(`${root} ${index}`)) index++;
+  return `${root} ${index}`;
+}
+
 export function renameShape(xml, id, value) {
   const safeId = String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`(<mxCell\\b[^>]*\\bid="${safeId}"[^>]*\\bvalue=")([^"]*)(")`);

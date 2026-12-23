@@ -271,6 +271,9 @@ export function writingHints(source) {
   if (/\\includegraphics/.test(text) && !/\\caption\{/.test(text)) {
     hints.push('插图还没有 \\caption，导出后图题会缺失。');
   }
+  const defined = new Set([...text.matchAll(/\\bibitem\{([^{}]+)\}/g)].map(match => match[1]));
+  const missing = citedKeys(text).filter(key => !defined.has(key));
+  if (missing.length) hints.push(`引用 ${missing.join('、')} 还没有对应的参考文献条目。`);
   return hints;
 }
 
