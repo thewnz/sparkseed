@@ -1595,7 +1595,7 @@
 .desk-triage-head p {
   margin: 0;
   text-wrap: balance;
-  font-size: 0.76rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1615,7 +1615,7 @@
 .desk-timer button {
   min-height: 27px;
   padding: 2px 9px;
-  font-size: 0.75rem;
+  font-size: 12px;
   white-space: nowrap;
   flex: none;
 }
@@ -1663,7 +1663,7 @@
 }
 
 .desk-triage-grid span {
-  font-size: 0.75rem;
+  font-size: 12px;
   font-weight: 560;
   color: var(--ink-secondary);
 }
@@ -1672,7 +1672,7 @@
   min-height: 44px;
   resize: none;
   padding: 6px 8px;
-  font-size: 0.82rem;
+  font-size: 12px;
   line-height: 1.25;
   border-color: transparent;
   box-shadow: none;
@@ -1690,7 +1690,7 @@
 }
 
 .desk-decision > span {
-  font-size: 0.76rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1698,7 +1698,7 @@
   min-height: 28px;
   padding: 3px 10px;
   border-radius: var(--radius-sm);
-  font-size: 0.76rem;
+  font-size: 12px;
 }
 
 .desk-decision button[aria-pressed="true"] {
@@ -2211,6 +2211,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink-secondary);
+  font-size: 12px;
 }
 
 .desk-segment-translation {

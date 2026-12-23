@@ -60,7 +60,7 @@
 
 .page-heading p {
   margin-top: 2px;
-  font-size: 0.8rem;
+  font-size: max(12px, 0.86rem);
   color: var(--muted);
   line-height: 1.45;
 }
@@ -1718,5 +1718,29 @@ select.studio-compact-select,
 
 .dialogue-side-dock .research-action-strip > button {
   min-height: 30px;
+}
+
+/* Remaining chrome that still rendered under the 12px floor. */
+.source-toggle, .source-toggle span, .source-live-tag, .search-history-chips, .search-history-clear,
+.search-advanced, .search-advanced summary, .search-keys, .search-keys label, .search-keys button,
+.search-external, .search-result-meta, .paper-sort-select select, .paper-sort-dir,
+.library-category-settings, .library-category-settings summary, .easyscholar-form, .easyscholar-form button,
+.compare-stage-head p,
+.job-inline-preview, .job-inline-preview summary, .job-inline-preview p, .job-inline-preview li,
+.guide-progress, .guide-subtitle-pill, .guide-nav button, .user-guide .quiet.icon-label,
+.typography-controls label, .typography-controls select, .typography-controls span,
+.glass-material-toggle .muted, .preference-group .muted, .studio-page select, .studio-page option,
+.preferences-nav button, .typography-preview span, .page-empty-state p, .compare-empty p,
+.map-score-filter button, .map-star-locator, .map-star-locator select, .map-star-locator option,
+.star-settings-toggle, .cosmic-library .library-toolbar .star-settings-toggle,
+.card-library .library-sort select, .card-library .library-sort select option,
+.command-preview-hint, .quick-capture-title-group p, .quick-capture-tips, .quick-capture-tips > span,
+.desk-triage-head p, .desk-timer button, .desk-triage-grid span, .desk-triage-grid textarea,
+.desk-decision > span, .desk-decision button {
+  font-size: 12px;
+}
+
+.library-category-settings:has(.easyscholar-form) summary::after {
+  font-size: 12px;
 }
 

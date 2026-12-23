@@ -2605,7 +2605,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--surface-subtle);
-  font-size: 0.76rem;
+  font-size: 12px;
 }
 
 .note-tools.rich-toolbar input[type="color"] {
@@ -2843,13 +2843,13 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 }
 
 .command-preview-hint {
-  font-size: 0.76rem;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .command-preview-body {
-  font-size: 0.83rem;
+  font-size: 12px;
   line-height: 1.64;
   color: var(--ink-secondary);
   white-space: pre-wrap;
@@ -3028,7 +3028,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
 
 .quick-capture-title-group p {
   margin-top: 1px;
-  font-size: 0.76rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -3039,7 +3039,7 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   gap: 8px 16px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-  font-size: 0.74rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -4436,7 +4436,7 @@ button.score-step-btn[aria-pressed="true"] {
 .work-revision strong {
   display: block;
   margin-bottom: 3px;
-  font-size: 0.76rem;
+  font-size: 12px;
   color: var(--accent);
 }
 
@@ -4640,6 +4640,10 @@ button.score-step-btn[aria-pressed="true"] {
   flex: 1;
   min-width: 0;
   color: var(--ink);
+}
+
+.followup-option[data-started] > small {
+  color: var(--muted);
 }
 
 .followup-option > small {

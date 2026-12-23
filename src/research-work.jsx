@@ -311,11 +311,15 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
   const sources = (idea.origins || []).map(id => ideas.find(row => row.id === id)).filter(Boolean);
   const currentInitial = current.find(job => job.kind === 'initial');
   const selectedFor = (job, question) => { setFocusJob(job.id); setFocus(question); };
-
+  const deepFor = question => current.find(row => row.kind === 'deep' && row.question === question);
   const renderJob = (job, history = false) => {
     const report = job.progress.result;
     const selectable = !history && job.kind === 'initial' && ['waiting', 'ready'].includes(job.status) && report;
     const running = ['running', 'queued'].includes(job.status);
+    const questionChosen = job.kind === 'initial' && job.status === 'ready';
+    const assessment = report?.assessment === '需要先选定查证问题。' && questionChosen
+      ? '查证问题已经选定。深查进度见上方的文献深查。'
+      : report?.assessment;
 
     return <article className="work-job" key={job.id} data-job-id={job.id} tabIndex={-1}>
       <header className="work-job-head">
@@ -341,7 +345,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
       {job.error && <p className="error" role="alert">{job.error}</p>}
       {report && (job.kind === 'synthesis'
         ? <Synthesis job={job} ideas={ideas} relations={relations} openIdea={openIdea} run={run} />
-        : <Findings report={report} job={job} openPaper={openPaper} useRevision={useRevision} run={run} />)}
+        : <Findings report={assessment === report.assessment ? report : { ...report, assessment }} job={job} openPaper={openPaper} useRevision={useRevision} run={run} />)}
 
       {selectable && <form className="work-followup" onSubmit={event => {
         event.preventDefault();
@@ -353,11 +357,19 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           setFocusJob('');
         });
       }}>
-        {report.questions.length > 0 && <h4>选择深入查证的具体问题</h4>}
-        {report.questions.map(question => <button type="button" className="quiet followup-option" key={question} disabled={busy}
-          onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', question, job.id))))}>
-          <span>{question}</span><small>开始深查 <Icon name="forward" /></small>
-        </button>)}
+        {report.questions.length > 0 && <h4>{questionChosen ? '还可以查证另一个问题' : '选择深入查证的具体问题'}</h4>}
+        {report.questions.map(question => {
+          const started = deepFor(question);
+          const action = !started ? '开始深查' : ['running', 'queued'].includes(started.status) ? '深查进行中' : started.status === 'paused' ? '深查已暂停' : '查看深查';
+          return <button type="button" className="quiet followup-option" key={question} disabled={busy}
+            data-started={started ? started.status : undefined}
+            onClick={() => {
+              if (started) { setStartedJob(started.id); return; }
+              void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', question, job.id))));
+            }}>
+            <span>{question}</span><small>{action} <Icon name="forward" /></small>
+          </button>;
+        })}
         <div className="followup-custom">
           <label className="visually-hidden" htmlFor={'work-focus-' + job.id}>自定义查证问题</label>
           <input id={'work-focus-' + job.id} maxLength={300} placeholder="或输入自定义查证问题…" value={focusJob === job.id ? focus : ''}

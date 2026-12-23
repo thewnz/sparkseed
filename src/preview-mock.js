@@ -1006,12 +1006,16 @@ const previewStubs = {
     if (parentId && (!parent || parent.idea_id !== id || parent.kind !== 'initial' || !['waiting', 'ready'].includes(parent.status) || !parent.progress?.result)) {
       throw new Error('原文献初查已不可用，请从当前结果重新确认。');
     }
-    if (parent?.status === 'waiting') {
-      parent.status = 'ready';
+    if (parent) {
+      const result = { ...(parent.progress?.result || {}) };
+      if (!(result.cards || []).length) result.assessment = '已选定查证问题：「' + focus + '」。深查任务会继续检索和核对证据。';
+      parent.progress = { ...(parent.progress || {}), attention: null, result };
       parent.attention = null;
-      parent.canRetry = false;
-      parent.workStage = { stage: 'person', action: 'review' };
-      if (parent.progress) parent.progress = { ...parent.progress, attention: null };
+      if (parent.status === 'waiting') {
+        parent.status = 'ready';
+        parent.canRetry = false;
+        parent.workStage = { stage: 'person', action: 'review' };
+      }
     }
     const job = {
       id: 'work-' + Date.now(), idea_id: id, kind: kind || 'deep', status: 'running', provider: 'codex', error: null,
@@ -1238,8 +1242,15 @@ const previewMandates = {
 };
 const previewDecorateWork = row => ({ ...row, mandate: previewMandates[row.id] || null,
   policyNotice: row.id === 'work-1' ? { proactive: true, rules: [{ id: 'initial-research', enabled: false }] } : null });
+const previewDashboardWork = row => ({
+  ...previewDecorateWork(row),
+  summary: row.progress?.result?.assessment || row.progress?.result?.summary?.abstract || row.progress?.result?.hypothesis || '',
+  findings: row.progress?.result?.cards || row.progress?.result?.summary?.confirmed || [],
+  stage: row.progress?.stage || row.stage,
+  paper_count: row.progress?.paperCount ?? row.paper_count,
+});
 window.recorder.listResearchWork = async id => previewWorkRows.filter(row => row.idea_id === id).map(previewDecorateWork);
-window.recorder.researchDashboard = async () => previewWorkRows.map(previewDecorateWork);
+window.recorder.researchDashboard = async () => previewWorkRows.map(previewDashboardWork);
 const previewMandateForJob = job => ({ 'j-1': { strength: 'inferred', rules: ['paper-plain'], source: 'paper' },
   'j-2': { strength: 'inferred', rules: ['paper-quiz'], source: 'paper' } })[job.id] || null;
 const previewDecorateAutomation = job => ({ ...previewWithStage(job), mandate: previewMandateForJob(job),
