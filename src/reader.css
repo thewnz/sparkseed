@@ -89,7 +89,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 2px;
-  max-width: 392px;
+  max-width: 468px;
   padding: 4px;
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);

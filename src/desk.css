@@ -34,6 +34,7 @@
   --desk-surface: var(--paper);
   --desk-recess: var(--canvas);
   --desk-mat: var(--canvas);
+  position: relative;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -2117,6 +2118,268 @@
   .desk-decision > span, .desk-decision button, .desk-deck-tabs small
 ) {
   font-size: 12px;
+}
+
+.desk-pin-bar,
+.desk-segment-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.desk-pin-bar {
+  background: color-mix(in srgb, var(--wash) 72%, var(--paper));
+  animation: desk-excerpt-in 0.18s ease;
+}
+
+.desk-pin-kicker,
+.desk-segment-bar strong,
+.desk-excerpt-quote span,
+.desk-excerpt-item-meta,
+.desk-excerpt-index-count,
+.desk-excerpt-role-hint {
+  font-size: 12px;
+}
+
+.desk-pin-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-weight: 620;
+}
+
+.desk-pin-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.desk-pin-copy p,
+.desk-segment-bar p {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.desk-pin-copy p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.desk-segment-bar p {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-pin-copy span {
+  margin-right: 6px;
+  color: var(--muted);
+}
+
+.desk-segment-bar p {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.desk-segment-bar strong {
+  flex: 0 0 auto;
+  color: var(--ink);
+}
+
+.desk-segment-bar span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-secondary);
+}
+
+.desk-pin-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.desk-pin-actions button,
+.desk-excerpt-actions button,
+.desk-excerpt-card > button {
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.desk-excerpt-card {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 24px));
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--glass-modal);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  box-shadow: var(--shadow-lg);
+  animation: desk-excerpt-in 0.18s ease;
+}
+
+.desk-excerpt-head,
+.desk-excerpt-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.desk-excerpt-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.desk-excerpt-head span,
+.desk-excerpt-missing,
+.desk-excerpt-empty {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.desk-excerpt-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desk-excerpt-quote {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.desk-excerpt-quote[data-kind="translation"] {
+  border-left-color: var(--ok, var(--accent));
+}
+
+.desk-excerpt-quote span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+}
+
+.desk-excerpt-judgment {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.desk-excerpt-judgment textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.desk-excerpt-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 12px;
+}
+
+.desk-excerpt-actions {
+  justify-content: flex-end;
+}
+
+.desk-excerpt-index {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.desk-excerpt-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+}
+
+.desk-excerpt-item-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.desk-excerpt-item span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+@keyframes desk-excerpt-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.desk-pin-bar {
+  animation-name: desk-pin-in;
+}
+
+@keyframes desk-pin-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-pin-bar,
+  .desk-excerpt-card {
+    animation: none;
+  }
+}
+
+@container workspace (max-width: 780px) {
+  .desk-pin-bar,
+  .desk-segment-bar {
+    flex-wrap: wrap;
+  }
+  .desk-pin-copy p,
+  .desk-segment-bar p {
+    white-space: normal;
+  }
 }
 
 @container workspace (max-width: 680px) {

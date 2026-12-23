@@ -220,7 +220,7 @@ function PdfSheetCanvas({ pdf, pageNumber, renderWidth, zoom, annotations, activ
 export function PdfPage({
   pdf, page, jumpSeq = 0, zoom, onZoomChange, annotations = [], activeAnnotation = '',
   syncBlock = null, onPageBlocks, onBlockClick,
-  onPageChange, onSelect, onCreate, onTranslate, onAttach, onAnnotationClick, onDefineTerm, onBindEvidence, evidenceLink,
+  onPageChange, onSelect, onCreate, onTranslate, onExcerpt, onAttach, onAnnotationClick, onDefineTerm, onBindEvidence, evidenceLink,
 }) {
   const surface = useRef(null);
   const stack = useRef(null);
@@ -463,6 +463,7 @@ export function PdfPage({
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('question', anchor); }}>问题</button>
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onDefineTerm?.(anchor.quote, anchor.page); }}>术语</button>
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onTranslate?.(anchor.quote, anchor.page); }}>翻译</button>
+      {onExcerpt && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onExcerpt(anchor); }}>记入对照</button>}
       {onAttach && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onAttach(anchor.quote, anchor.page); }}>引用</button>}
       {onBindEvidence && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => {
         const { page: p, quote, prefix, suffix, rects } = anchor;

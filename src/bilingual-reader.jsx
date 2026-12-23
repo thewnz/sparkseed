@@ -114,6 +114,7 @@ export function BilingualReader({
   onCopyParagraph,
   copiedPara,
   onAppendToNote,
+  onExcerpt,
   onAttach,
   canTranslate,
 }) {
@@ -484,17 +485,23 @@ export function BilingualReader({
                                   onClick={() => onCopyParagraph(displayText, `cp-${block.id}`)}>
                                   {copiedPara === `cp-${block.id}` ? '已复制' : '复制'}
                                 </button>
-                                <button type="button" className="quiet" title="存入读书笔记"
-                                  onClick={() => onAppendToNote(displayText, `nt-${block.id}`, pNum)}>
-                                  {copiedPara === `nt-${block.id}` ? '已存入' : '存笔记'}
+                                <button type="button" className="quiet" title="把原文、译文和判断记入笔记"
+                                  onClick={() => onExcerpt?.({ page: pNum, quote: displayText, fromTranslation: true, block })}>
+                                  记入对照
                                 </button>
                               </>
                             )}
                             {!displayText && block.text && (
-                              <button type="button" className="quiet" title="复制原文"
-                                onClick={() => onCopyParagraph(block.text, `cp-src-${block.id}`)}>
-                                {copiedPara === `cp-src-${block.id}` ? '已复制' : '复制原文'}
-                              </button>
+                              <>
+                                <button type="button" className="quiet" title="复制原文"
+                                  onClick={() => onCopyParagraph(block.text, `cp-src-${block.id}`)}>
+                                  {copiedPara === `cp-src-${block.id}` ? '已复制' : '复制原文'}
+                                </button>
+                                <button type="button" className="quiet" title="把原文和判断记入笔记"
+                                  onClick={() => onExcerpt?.({ page: pNum, quote: block.text, fromTranslation: false, block })}>
+                                  记入对照
+                                </button>
+                              </>
                             )}
                           </div>
                         </div>
@@ -569,8 +576,9 @@ export function BilingualReader({
             const { quote, page: p } = selectionBubble;
             setSelectionBubble(null);
             window.getSelection()?.removeAllRanges();
-            void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
-          }}>存笔记</button>
+            if (onExcerpt) onExcerpt({ page: p, quote, fromTranslation: true });
+            else void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
+          }}>记入对照</button>
           {onAttach && (
             <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
               const { quote, page: p } = selectionBubble;
