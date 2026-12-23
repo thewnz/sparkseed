@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20Desktop-3B49DF?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
   <img src="https://img.shields.io/badge/Built--in%20Skills-7%20High--Star%20Academic-176B52?style=for-the-badge&logo=sparkles&logoColor=white" alt="7 Skills" />
   <img src="https://img.shields.io/badge/CLI%20Agents-4%20Local%20CLIs%20%2B%20Custom-7C3AED?style=for-the-badge&logo=gnubash&logoColor=white" alt="4 CLIs" />
-  <img src="https://img.shields.io/badge/Tests-290%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white" alt="290 Tests" />
+  <img src="https://img.shields.io/badge/Tests-301%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white" alt="301 Tests" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-F59E0B?style=for-the-badge&logo=sqlite&logoColor=white" alt="100% Local" />
 </p>
 
@@ -27,7 +27,7 @@
 > - 📖 **四视图双语精排 PDF 研读引擎**：版面感知分块（自动识别单栏/双栏、图表原位裁剪嵌回、自动过滤竖排水印与页眉页脚）、**原文 / 双语对照 / 逐段重排 / 纯译文** 四视图秒切、36 页长文连续平滑滚动、悬停译文**双向框选原文对应段**、原文与译文**双端共享多色标注 & 内联批注卡**、文内引文预览与返回跳转。
 > - 🗂️ **三栏可折叠 Markdown 双链知识库**：支持多标签页并行、**编辑 / 分屏 / 阅读**（`Ctrl+E`）即时切换、`[[双向链接]]` 自动联想与点击跳转/新建、右侧实时大纲与反向链接（Backlinks）、`/` 斜杠命令、Callout 提示块、可勾选待办清单与 `#标签` 索引。
 > - 🤖 **4 大本机 CLI + 主流/无限自定义模型 + 7 项高星科研技能托底**：内置 **Antigravity CLI（`agy`）** 免填密钥自动检测；精简保留 6 家主流模型 + 校园算力预留位 + 无限自定义 OpenAI/Anthropic 兼容接口；内置 **7 项 GitHub 高星开源科研技能** 默认启用，稳稳抬高轻量模型的能力下限。
-> - 🛡️ **全面稳定性与安全加固**：全局模态弹窗独立挂载彻底根治删除会话卡死；33 类本地结构化 SQLite 知识表 + 个人密钥系统级加密 + 零云端上传，前后端 158 项 IPC 严格对齐，**290 项自动化测试全部通过**。
+> - 🛡️ **全面稳定性与安全加固**：全局模态弹窗独立挂载彻底根治删除会话卡死；33 类本地结构化 SQLite 知识表 + 个人密钥系统级加密 + 零云端上传，前后端 158 项 IPC 严格对齐，**301 项自动化测试全部通过**。
 
 ---
 
@@ -184,7 +184,7 @@
         <li><b>🎨 顶层 · 纸面科研书房</b><br />八大桌面工作区 · 四视图双语 PDF 研读 · 三栏双链 Markdown 笔记 · <code>Ctrl+K</code> 全局指令中心 · 76 枚专属手绘图标与 4 套低疲劳护眼主题。</li>
         <li><b>🧠 三层 · 多智能体调度中枢</b><br />三轮苏格拉底追问 · 两轮原文逐字核验 · 四通道后台静默续跑 · 四角色分工矢量制图。</li>
         <li><b>🌉 二层 · 开放生态廊桥</b><br />4 大本机 CLI + 主流/自定义模型 + 7 项内置高星科研技能 + MCP 外部工具 + 六源学术文献库。</li>
-        <li><b>🔐 基座 · 100% 本地加密知识库</b><br />33 类结构化 SQLite 知识表 · 断网断点续存 · 未发表科研构思零云端上传 · 个人密钥系统级加密保护 · <b>290 项自动化验证全通过</b>。</li>
+        <li><b>🔐 基座 · 100% 本地加密知识库</b><br />33 类结构化 SQLite 知识表 · 断网断点续存 · 未发表科研构思零云端上传 · 个人密钥系统级加密保护 · <b>301 项自动化验证全通过</b>。</li>
       </ol>
     </td>
   </tr>
@@ -210,7 +210,7 @@ npm.cmd start
 <summary>🛠️ 常用开发、测试与打包命令</summary>
 
 ```powershell
-# 运行全部 290 项自动化测试
+# 运行全部 301 项自动化测试
 npm.cmd test
 
 # 构建前端产物

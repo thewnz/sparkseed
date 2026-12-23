@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.6.0",
-  "notes": "Sparkseed 0.6.0：本地科研工作台，覆盖灵感记录、文献研读、原文核验与科研制图。"
+  "version": "0.7.0",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.0",
+  "notes": "Sparkseed 0.7.0：科研制图加入 Draw.io 画板，文献库加入 LaTeX 写作，可从文献库插入引用并对照 PDF。"
 }

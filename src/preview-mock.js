@@ -810,10 +810,10 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.6.0', latest: '0.6.0', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.7.0', latest: '0.7.0', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.6.0',
+    appVersion: '0.7.0',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
