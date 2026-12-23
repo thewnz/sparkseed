@@ -10,6 +10,18 @@ test('LaTeX 预览能显示章节、公式和引用', () => {
   assert.match(html, /\[koopman2024\]/);
 });
 
+test('有参考文献时，预览按条目顺序显示引用编号', () => {
+  const html = renderLatexPreview(String.raw`\section{引言}
+引用文献\cite{koopman2024,mauroy2024}。
+\begin{thebibliography}{99}
+\bibitem{koopman2024} Koopman. Sampling notes. 2024.
+\bibitem{mauroy2024} Mauroy. Operator theory. 2024.
+\end{thebibliography}`);
+  assert.match(html, /\[1, 2\]/);
+  assert.match(html, /<li>Koopman\. Sampling notes\. 2024\.<\/li>/);
+  assert.doesNotMatch(html, /\[koopman2024\]/);
+});
+
 test('插入文献会生成引用键并补上参考文献条目', () => {
   const paper = { author: 'Koopman', title: 'Sampling notes', year: 2024 };
   assert.equal(citeKey(paper), 'Koopman2024Sampling');

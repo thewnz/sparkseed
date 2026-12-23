@@ -278,7 +278,7 @@ function readGuideProgress() {
   }
 }
 
-export function UserGuide({ onNavigate }) {
+export function UserGuide({ onNavigate, onClose }) {
   const restored = useRef(readGuideProgress());
   const [view, setView] = useState('guide');
   const [topicId, setTopicId] = useState(restored.current.topicId);
@@ -294,6 +294,17 @@ export function UserGuide({ onNavigate }) {
   useEffect(() => {
     safeSet('sparkseed:guide-progress', JSON.stringify({ topicId, index }));
   }, [topicId, index]);
+  useEffect(() => {
+    if (!onClose) return undefined;
+    function onKey(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const tag = event.target?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || event.target?.isContentEditable) return;
+      onClose();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const topic = orderedTopics.find(item => item.id === topicId) || orderedTopics[0];
   const step = topic.steps[Math.min(index, topic.steps.length - 1)];
   const position = orderedTopics.indexOf(topic);
@@ -322,10 +333,13 @@ export function UserGuide({ onNavigate }) {
         <h1>使用指南</h1>
         <span className="guide-subtitle-pill">{view === 'guide' ? `第 ${page} / ${pages} 节 · ${topic.title}` : '工作流全景与快捷键'}</span>
       </div>
-      <nav className="guide-sections library-views segmented-pills" aria-label="指南视图">
-        <button type="button" className="quiet" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>分步演示</button>
-        <button type="button" className="quiet" aria-pressed={view === 'product'} onClick={() => setView('product')}>功能与快捷键</button>
-      </nav>
+      <div className="guide-command-actions">
+        <nav className="guide-sections library-views segmented-pills" aria-label="指南视图">
+          <button type="button" className="quiet" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>分步演示</button>
+          <button type="button" className="quiet" aria-pressed={view === 'product'} onClick={() => setView('product')}>功能与快捷键</button>
+        </nav>
+        {onClose && <button type="button" className="quiet icon-label" onClick={onClose}><Icon name="back" />返回工作区</button>}
+      </div>
     </header>
     {view === 'product' ? <ProductIntro onNavigate={onNavigate} /> : <div className="guide-layout" ref={guideLayoutRef}>
       <nav className="guide-topics" aria-label="指南目录">

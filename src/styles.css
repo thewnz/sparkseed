@@ -3728,8 +3728,9 @@ button.library-search-clear {
 
 .compact-idea-title-group {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -3750,7 +3751,7 @@ button.library-search-clear {
   gap: 4px;
   font-size: max(12px, 0.74rem);
   color: var(--muted);
-  max-width: 210px;
+  max-width: 100%;
   min-width: 0;
   flex-shrink: 1;
 }

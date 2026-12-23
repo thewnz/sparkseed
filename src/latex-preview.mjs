@@ -311,7 +311,14 @@ export function renderLatexPreview(source) {
   html = html.replace(/\\textbf\{([^{}]*)\}/g, '<strong>$1</strong>');
   html = html.replace(/\\textit\{([^{}]*)\}/g, '<em>$1</em>');
   html = html.replace(/\\emph\{([^{}]*)\}/g, '<em>$1</em>');
-  html = html.replace(/\\cite[tp]?\*?(?:\[[^\]]*\])?\{([^{}]*)\}/g, '<span class="latex-cite">[$1]</span>');
+  const citeNumbers = new Map([...text.matchAll(/\\bibitem\{([^{}]+)\}/g)].map((match, index) => [match[1].trim(), index + 1]));
+  html = html.replace(/\\cite[tp]?\*?(?:\[[^\]]*\])?\{([^{}]*)\}/g, (_, keys) => {
+    const label = String(keys).split(',').map(key => {
+      const trimmed = key.trim();
+      return citeNumbers.get(trimmed) || trimmed;
+    }).join(', ');
+    return `<span class="latex-cite">[${label}]</span>`;
+  });
   html = html.replace(/\\begin\{figure\}[\s\S]*?\\end\{figure\}/g, block => {
     const caption = block.match(/\\caption\{([^{}]*)\}/)?.[1] || '插图';
     return `<figure class="latex-figure"><div>图</div><figcaption>${caption}</figcaption></figure>`;
@@ -321,7 +328,7 @@ export function renderLatexPreview(source) {
   html = html.replace(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/g, '<section class="latex-abstract"><strong>摘要</strong>$1</section>');
   html = html.replace(/\\begin\{thebibliography\}\{[^{}]*\}([\s\S]*?)\\end\{thebibliography\}/g, (_, items) => {
     const rows = [...items.matchAll(/\\bibitem\{([^{}]*)\}([\s\S]*?)(?=\\bibitem\{|$)/g)]
-      .map(match => `<li><span class="latex-cite">[${match[1]}]</span> ${match[2].trim()}</li>`).join('');
+      .map(match => `<li>${match[2].trim()}</li>`).join('');
     return `<section class="latex-bibliography"><h2>参考文献</h2><ol class="latex-biblist">${rows}</ol></section>`;
   });
   html = html.replace(/\\begin\{(itemize|enumerate)\}([\s\S]*?)\\end\{\1\}/g, (_, kind, items) => {

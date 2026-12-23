@@ -125,7 +125,7 @@ const slashCommands = [
   { id: 'hr', label: '分割线', hint: '---', insert: '---\n' },
 ];
 
-function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onToggleTask }) {
+function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onToggleTask, emptyHint }) {
   const blocks = useMemo(() => parseBlocks(markdown), [markdown]);
 
   function renderInline(text, keyPrefix) {
@@ -161,7 +161,7 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
   }
 
   if (!blocks.length) {
-    return <div className="vault-preview-empty muted">开始输入 Markdown，支持 # 标题、- [ ] 待办、[[双向链接]]、#标签、&gt; [!note] 提示块与 / 斜杠命令…</div>;
+    return <div className="vault-preview-empty muted">{emptyHint || '开始输入 Markdown，支持 # 标题、- [ ] 待办、[[双向链接]]、#标签、> [!note] 提示块与 / 斜杠命令…'}</div>;
   }
 
   return <div className="vault-markdown-preview">
@@ -982,6 +982,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               onWikiLink={target => void handleWikiLinkClick(target)}
               onTagClick={t => { setSource('all'); setQuery(''); setTag(t); revealList(); }}
               onToggleTask={lineIdx => applyMarkdownChange(toggleCheckboxAtLine(markdown, lineIdx))}
+              emptyHint={viewMode === 'split' ? '左边写下内容后，这里会显示排版。' : ''}
             />
           </div>}
         </div>

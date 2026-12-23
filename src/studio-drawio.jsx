@@ -6,6 +6,46 @@ import {
 } from './drawio-diagrams.mjs';
 import './studio-drawio.css';
 
+function LocalBoard({ shapes, edges, shapeById, editingId, editingText, setEditingText, setEditingId, onRename }) {
+  const host = useRef(null);
+  const extent = useMemo(() => ({
+    width: Math.max(320, 0, ...shapes.map(shape => shape.x + shape.width + 28)),
+    height: Math.max(240, 0, ...shapes.map(shape => shape.y + shape.height + 28)),
+  }), [shapes]);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return undefined;
+    const sync = () => setScale(Math.min(1, Math.max(0.4, (node.clientWidth || extent.width) / extent.width)));
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [extent.width]);
+  return <div className="studio-drawio-board" ref={host} style={{ minHeight: Math.max(280, Math.round(extent.height * scale)) }}>
+    <div className="studio-drawio-canvas" style={{ width: extent.width, height: extent.height, transform: `scale(${scale})` }}>
+      <svg className="studio-drawio-edges" aria-hidden="true">
+        {edges.map(edge => {
+          const from = shapeById.get(edge.source);
+          const to = shapeById.get(edge.target);
+          if (!from || !to) return null;
+          return <line key={edge.id} x1={from.x + from.width} y1={from.y + from.height / 2} x2={to.x} y2={to.y + to.height / 2} />;
+        })}
+      </svg>
+      {shapes.map(shape => editingId === shape.id
+        ? <input key={shape.id} className="studio-drawio-shape" style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
+          value={editingText} autoFocus aria-label="节点文字"
+          onChange={event => setEditingText(event.target.value)}
+          onBlur={() => onRename(shape.id)}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+        : <button key={shape.id} type="button" className="studio-drawio-shape"
+          style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
+          onClick={() => { setEditingId(shape.id); setEditingText(shape.value || ''); }}>{shape.value || '未命名节点'}</button>)}
+      {!shapes.length && <p>这张图还没有节点。联网后可在 draw.io 里添加形状和连线。</p>}
+    </div>
+  </div>;
+}
+
 function download(name, content, type) {
   const blob = content instanceof Blob ? content : new Blob([content], { type });
   const url = URL.createObjectURL(blob);
@@ -54,6 +94,8 @@ export function StudioDrawio() {
   const [diagrams, setDiagrams] = useState(() => readDiagrams());
   const [activeId, setActiveId] = useState(() => readDiagrams()[0]?.id || '');
   const [ready, setReady] = useState(false);
+  const [diagramReady, setDiagramReady] = useState(false);
+  const diagramReadyRef = useRef(false);
   const [online, setOnline] = useState(true);
   const [notice, setNotice] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -81,8 +123,8 @@ export function StudioDrawio() {
 
   function loadEditor(xml) {
     const target = frame.current?.contentWindow;
-    if (!target || !ready) return;
-    target.postMessage(JSON.stringify({ action: 'load', xml, autosave: 1, title: active?.title || '图稿' }), drawioEmbedOrigin);
+    if (!target || !readyRef.current) return;
+    target.postMessage(JSON.stringify({ action: 'load', xml, autosave: 1, fit: 1, title: active?.title || '图稿' }), drawioEmbedOrigin);
   }
 
   useEffect(() => {
@@ -97,6 +139,11 @@ export function StudioDrawio() {
         readyRef.current = true;
         if (connectTimer.current) clearTimeout(connectTimer.current);
         setReady(true);
+        setOnline(true);
+      }
+      if (message.event === 'load') {
+        diagramReadyRef.current = true;
+        setDiagramReady(true);
         setOnline(true);
       }
       if ((message.event === 'autosave' || message.event === 'save') && typeof message.xml === 'string' && activeId) {
@@ -126,13 +173,25 @@ export function StudioDrawio() {
   }, [activeId, active?.title]);
 
   useEffect(() => {
-    if (ready && active) loadEditor(active.xml);
+    if (!ready || !active) return undefined;
+    diagramReadyRef.current = false;
+    setDiagramReady(false);
+    loadEditor(active.xml);
+    const timer = setTimeout(() => {
+      if (!diagramReadyRef.current) {
+        setOnline(false);
+        setNotice('draw.io 没有载入这张图，先用本机画板。');
+      }
+    }, 8000);
+    return () => clearTimeout(timer);
   }, [ready, activeId]);
 
   useEffect(() => {
     if (!active) {
       readyRef.current = false;
+      diagramReadyRef.current = false;
       setReady(false);
+      setDiagramReady(false);
       return;
     }
     if (readyRef.current) return;
@@ -178,7 +237,7 @@ export function StudioDrawio() {
   }
 
   function exportDiagram(format) {
-    if (online && ready && frame.current?.contentWindow) {
+    if (online && diagramReady && frame.current?.contentWindow) {
       setNotice('正在导出…');
       frame.current.contentWindow.postMessage(JSON.stringify({
         action: 'export', format: format === 'drawio' ? 'xml' : format, spin: '导出中',
@@ -194,7 +253,7 @@ export function StudioDrawio() {
     void exportLocal(format);
   }
 
-  const status = !active ? '先新建一张图稿' : ready ? 'draw.io 已就绪' : online ? '正在打开 draw.io' : '当前使用本机画板';
+  const status = !active ? '先新建一张图稿' : diagramReady ? 'draw.io 已就绪' : online ? '正在打开 draw.io' : '当前使用本机画板';
 
   return <div className="studio-drawio" aria-label="Draw.io 画板">
     <aside className="studio-drawio-rail">
@@ -218,16 +277,17 @@ export function StudioDrawio() {
         <label>
           <span className="visually-hidden">图稿标题</span>
           <input value={active.title || ''} maxLength={80} placeholder="图稿标题"
-            onChange={event => persist({ ...active, title: event.target.value })} />
+            onChange={event => persist({ ...active, title: event.target.value })}
+            onBlur={() => { if (diagramReadyRef.current && active) loadEditor(active.xml); }} />
         </label>
-        <span className="studio-drawio-status" data-online={ready}>{status}</span>
+        <span className="studio-drawio-status" data-online={diagramReady}>{status}</span>
         <div className="inline-actions">
           <button type="button" className="quiet" onClick={() => exportDiagram('svg')}>导出 SVG</button>
           <button type="button" className="quiet" onClick={() => exportDiagram('png')}>导出 PNG</button>
           <button type="button" className="quiet" onClick={() => exportDiagram('drawio')}>导出 .drawio</button>
           {!confirmDelete ? <button type="button" className="quiet" onClick={() => setConfirmDelete(true)}>删除图稿</button>
             : <>
-              <button type="button" className="quiet" onClick={() => {
+              <button type="button" className="quiet studio-drawio-danger" onClick={() => {
                 const next = removeDiagram(active.id);
                 setDiagrams(next);
                 setActiveId(next[0]?.id || '');
@@ -248,41 +308,27 @@ export function StudioDrawio() {
           <button type="button" onClick={() => create('flow')}>研究流程模板</button>
         </div>
       </div> : <>
-        <iframe key={editorEpoch} ref={frame} className="studio-drawio-frame" title="draw.io 编辑器" hidden={!ready}
-          src={drawioEditorUrl()} onLoad={watchEditorLoad} onError={() => setOnline(false)} />
-        {!ready && <div className="studio-drawio-offline">
-          <p>{online ? '正在连接 draw.io。连上之前，可以先在本机画板里改节点文字。' : '暂时打不开在线 draw.io。下面是本机画板，点节点可以改文字。SVG 和 PNG 会按这张画板导出。'}</p>
-          <div className="studio-drawio-board">
-            <svg className="studio-drawio-edges" aria-hidden="true">
-              {edges.map(edge => {
-                const from = shapeById.get(edge.source);
-                const to = shapeById.get(edge.target);
-                if (!from || !to) return null;
-                return <line key={edge.id} x1={from.x + from.width} y1={from.y + from.height / 2} x2={to.x} y2={to.y + to.height / 2} />;
-              })}
-            </svg>
-            {shapes.map(shape => editingId === shape.id
-              ? <input key={shape.id} className="studio-drawio-shape" style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
-                value={editingText} autoFocus aria-label="节点文字"
-                onChange={event => setEditingText(event.target.value)}
-                onBlur={() => {
-                  persist({ ...active, xml: renameShape(active.xml, shape.id, editingText) });
-                  setEditingId('');
-                  setNotice('节点文字已保存。');
-                }}
-                onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
-              : <button key={shape.id} type="button" className="studio-drawio-shape"
-                style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
-                onClick={() => { setEditingId(shape.id); setEditingText(shape.value || ''); }}>{shape.value || '未命名节点'}</button>)}
-            {!shapes.length && <p>这张图还没有节点。联网后可在 draw.io 里添加形状和连线。</p>}
-          </div>
-          {!online && <button type="button" className="quiet" onClick={() => {
-            readyRef.current = false;
-            setReady(false);
-            setOnline(true);
-            setEditorEpoch(value => value + 1);
-          }}>重新连接 draw.io</button>}
-        </div>}
+        <div className="studio-drawio-canvas-host">
+          <iframe key={editorEpoch} ref={frame} className="studio-drawio-frame" title="draw.io 编辑器" data-ready={diagramReady ? 'true' : undefined}
+            src={drawioEditorUrl()} onLoad={watchEditorLoad} onError={() => setOnline(false)} />
+          {!diagramReady && <div className="studio-drawio-offline">
+            <p>{online ? '正在连接 draw.io。连上之前，可以先在本机画板里改节点文字。' : '暂时打不开在线 draw.io。下面是本机画板，点节点可以改文字。SVG 和 PNG 会按这张画板导出。'}</p>
+            <LocalBoard shapes={shapes} edges={edges} shapeById={shapeById} editingId={editingId} editingText={editingText}
+              setEditingText={setEditingText} setEditingId={setEditingId} onRename={shapeId => {
+                persist({ ...active, xml: renameShape(active.xml, shapeId, editingText) });
+                setEditingId('');
+                setNotice('节点文字已保存。');
+              }} />
+            {!online && <button type="button" className="quiet" onClick={() => {
+              readyRef.current = false;
+              diagramReadyRef.current = false;
+              setReady(false);
+              setDiagramReady(false);
+              setOnline(true);
+              setEditorEpoch(value => value + 1);
+            }}>重新连接 draw.io</button>}
+          </div>}
+        </div>
       </>}
       {notice && <p className="studio-drawio-notice" role="status">{notice}</p>}
     </section>

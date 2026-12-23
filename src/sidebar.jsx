@@ -93,6 +93,15 @@ export function SessionRail({
     return () => media.removeEventListener('change', sync);
   }, []);
 
+  useEffect(() => {
+    if (!narrow || !open) return undefined;
+    function onKey(event) {
+      if (event.key === 'Escape') onToggle(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [narrow, open, onToggle]);
+
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     const list = ideas.filter(item => {

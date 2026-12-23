@@ -789,6 +789,18 @@ export function Preferences({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [section]);
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.target?.closest?.('dialog[open], .api-form, [role="dialog"]')) return;
+      if (document.querySelector('.preferences button.error')) return;
+      const tag = event.target?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || event.target?.isContentEditable) return;
+      close();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [close]);
 
   return <div className="preferences control-center-shell">
     <header className="preferences-command-bar">

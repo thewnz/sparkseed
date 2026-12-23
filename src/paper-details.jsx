@@ -201,7 +201,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const [deckWidth, setDeckWidth] = useState(() => {
     const val = Number(safeGet('sparkseed:desk-deck-width'));
-    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 376;
+    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 440;
   });
   const deckDrag = useRef(null);
   const readerRef = useRef(null);
@@ -1288,13 +1288,15 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         onLostPointerCapture={e => { if (deckDrag.current?.id === e.pointerId) deckDrag.current = null; }} />}
 
       <section className="desk-deck" data-open={deckOpen}>
-        <div className="desk-deck-tabs" role="tablist" aria-label="研读台">
+        <div className="desk-deck-tabs">
+          <div className="desk-deck-tablist" role="tablist" aria-label="研读台">
           {deckTabs.map(([id, label, icon]) => <button key={id} type="button" role="tab"
             aria-selected={deckTab === id} onClick={() => { setDeckTab(id); setDeckOpenPersisted(true); }}>
             <Icon name={icon} />
             <span>{label}</span>
             {id === 'annotations' && annotations.length > 0 && <small>{annotations.length}</small>}
           </button>)}
+          </div>
           <div className="desk-deck-controls">
             {deckOpen && <button type="button" className="quiet desk-layout-btn" title="切换右侧分栏 / 底部分栏"
               onClick={cycleDockPosition}>

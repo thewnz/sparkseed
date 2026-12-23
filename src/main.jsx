@@ -982,6 +982,7 @@ function ResearchWorkspace({ appearance }) {
   const [settingsError, setSettingsError] = useState('');
   const [ideasError, setIdeasError] = useState('');
   const beforeSettings = useRef('inbox');
+  const beforeGuide = useRef('inbox');
   const navSeqRef = useRef(0);
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -1271,6 +1272,7 @@ function ResearchWorkspace({ appearance }) {
   }
 
   function openWorkspacePage(page, targetId = '') {
+    if (page === 'guide' && modeRef.current !== 'guide') beforeGuide.current = modeRef.current;
     setQuickOpen(false);
     setPaperPicker(null);
     setNotebookMode('');
@@ -1390,7 +1392,7 @@ function ResearchWorkspace({ appearance }) {
               }}
               createSkill={targetIdea => { setSkillDraft(draftDiscussionSkill(targetIdea)); openSettings('skills'); }} />
 
-          : mode === 'guide' ? <UserGuide onNavigate={navigateFromGuide} />
+          : mode === 'guide' ? <UserGuide onNavigate={navigateFromGuide} onClose={() => setMode(beforeGuide.current || 'inbox')} />
           : mode === 'papers' ? <PaperLibrary key={navTarget.id ? 'p-' + navTarget.seq : 'papers'} use={usePaper} initialPaperId={navTarget.id} />
           : mode === 'notes' ? <NotesLibrary key={navTarget.id ? 'n-' + navTarget.seq : 'notes'} ideas={ideas} openIdea={openDiscussion} initialNoteId={navTarget.id} />
           : mode === 'tasks' ? <ResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} />

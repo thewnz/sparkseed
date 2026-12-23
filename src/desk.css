@@ -325,7 +325,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5px minmax(300px, var(--desk-deck-width, 376px));
+  grid-template-columns: minmax(0, 1fr) 5px minmax(300px, var(--desk-deck-width, 440px));
   overflow: hidden;
 }
 
@@ -1459,6 +1459,7 @@
   border-left: 1px solid var(--line);
   background: var(--desk-recess);
   overflow: hidden;
+  container: desk-deck / inline-size;
 }
 
 .desk-reader[data-dock="bottom"] .desk-deck,
@@ -1472,12 +1473,21 @@
   min-height: 42px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   padding: 5px 10px 5px 8px;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
+  overflow: hidden;
+}
+
+.desk-deck-tablist {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
   overflow-x: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
 }
 
 .desk-deck-tabs button {
@@ -1527,14 +1537,18 @@
 }
 
 .desk-deck-controls {
-  position: sticky;
-  right: 0;
-  margin-left: auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding-left: 6px;
   background: var(--paper);
+}
+
+@container desk-deck (max-width: 430px) {
+  .desk-deck-tabs { flex-wrap: wrap; }
+  .desk-deck-tablist { flex: 1 1 100%; overflow: visible; }
+  .desk-deck-controls { width: 100%; justify-content: flex-end; padding-left: 0; }
 }
 
 .desk-layout-btn,

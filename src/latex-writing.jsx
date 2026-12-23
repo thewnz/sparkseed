@@ -70,10 +70,19 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const simpleFocus = useRef(null);
   const [library, setLibrary] = useState([]);
   const preview = useMemo(() => renderLatexPreview(source), [source]);
+  useEffect(() => {
+    if (!citeOpen && !guideOpen) return undefined;
+    function onKey(event) {
+      if (event.key !== 'Escape') return;
+      setCiteOpen(false);
+      setGuideOpen(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [citeOpen, guideOpen]);
   const outline = useMemo(() => latexOutline(source), [source]);
   const issues = useMemo(() => latexIssues(source), [source]);
   const hints = useMemo(() => writingHints(source), [source]);
-  const usedKeys = useMemo(() => citedKeys(source), [source]);
   latest.current = { id: activeId, title, source };
 
   const catalog = useMemo(() => {
@@ -84,6 +93,17 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     }
     return merged;
   }, [papers, library]);
+  const usedKeys = useMemo(() => citedKeys(source), [source]);
+  const usedLabels = useMemo(() => {
+    const bibliography = parseSimpleDoc(source).bibliography;
+    return usedKeys.map(key => {
+      const fromLibrary = catalog.find(entry => entry.key === key)?.title;
+      if (fromLibrary) return fromLibrary;
+      const fromBib = bibliography.find(item => item.key === key)?.text || '';
+      const parts = fromBib.split(/[.。]/).map(part => part.trim()).filter(Boolean);
+      return (parts[1] || parts[0] || key).slice(0, 40);
+    });
+  }, [usedKeys, catalog, source]);
   const references = useMemo(() => {
     const query = paperQuery.trim().toLowerCase();
     return catalog.filter(entry => !query || [entry.title, entry.author, entry.year, entry.key].some(value => String(value || '').toLowerCase().includes(query)));
@@ -599,6 +619,61 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         {visibleHints.map(item => <span key={item}>{item}</span>)}
       </div>}
       {error && <p className="error" role="alert">{error}</p>}
+      {citeOpen && <div className="latex-drawer" role="dialog" aria-label="引用文献">
+        <header>
+          <strong>引用文献</strong>
+          <button type="button" className="quiet" onClick={() => setCiteOpen(false)}>关闭</button>
+        </header>
+        <p>{writingMode === 'simple' ? '点一篇就写进当前段落，并自动加入参考文献。也可以导入 .bib。' : '和文献库连在一起。点一篇就插入引用，并自动写入参考文献。也可以导入 .bib。'}</p>
+        <div className="latex-drawer-actions">
+          <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="搜索题名、作者或引用键" aria-label="搜索要引用的文献" />
+          <label className="quiet latex-file-btn">导入 .bib
+            <input type="file" accept=".bib,text/x-bibtex" hidden onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void importDropped([file]);
+              event.target.value = '';
+            }} />
+          </label>
+          <button type="button" className="quiet" disabled={!references.length} onClick={() => {
+            const bib = references.map(formatBibtexEntry).join('\n\n') + '\n';
+            download(`${safeName(title) || 'references'}.bib`, bib, 'application/x-bibtex;charset=utf-8');
+          }}>导出 .bib</button>
+        </div>
+        {usedLabels.length > 0 && <p className="latex-used">本文已引用 {usedLabels.join('、')}</p>}
+        <div className="latex-paper-list">
+          {references.map(entry => <button key={entry.key} type="button" disabled={!activeId} onClick={() => citeEntries([entry])}>
+            <strong>{entry.title || entry.key}</strong>
+            <span>{[entry.author, entry.year, entry.key].filter(Boolean).join(' · ')}</span>
+          </button>)}
+          {!references.length && <p>文献库还是空的。先导入论文，或在这里导入 .bib。</p>}
+        </div>
+      </div>}
+      {guideOpen && <div className="latex-drawer latex-guide" role="dialog" aria-label="AI 写作指导">
+        <header>
+          <strong>AI 指导</strong>
+          <button type="button" className="quiet" onClick={() => setGuideOpen(false)}>关闭</button>
+        </header>
+        <p>打开后，停笔片刻会看当前文稿。建议只在你点采用时写进正文。</p>
+        <div className="latex-drawer-actions">
+          <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('guide')}>看全文</button>
+          <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('rewrite')}>改写选区</button>
+          <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('formula')}>整理公式</button>
+          <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('explain')}>解释问题</button>
+        </div>
+        {guideBusy && <p role="status">正在阅读当前文稿…</p>}
+        {guideError && <p className="error" role="alert">{guideError}</p>}
+        {guide && <div className="latex-guide-card">
+          <p>{guide.summary}</p>
+          {guide.model && <span>{guide.model}</span>}
+          <ul>{(guide.suggestions || []).map(item => <li key={item.title + item.detail}>
+            <strong>{item.title}</strong>
+            <span>{item.detail}</span>
+            {(item.replacement || item.insert)
+              ? <button type="button" className="quiet" onClick={() => applySuggestion(item)}>采用</button>
+              : <span className="latex-guide-note">这条是阅读建议，不用写进正文。</span>}
+          </li>)}</ul>
+        </div>}
+      </div>}
     </section>
 
     <aside className="latex-pdf-pane" aria-label="PDF 对照">
@@ -621,60 +696,6 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       {pdfPages.length > 0 && sheets.map((html, index) => <article key={index} className="latex-sheet" dangerouslySetInnerHTML={{ __html: html }} />)}
     </div>
 
-    {citeOpen && <div className="latex-drawer" role="dialog" aria-label="引用文献">
-      <header>
-        <strong>引用文献</strong>
-        <button type="button" className="quiet" onClick={() => setCiteOpen(false)}>关闭</button>
-      </header>
-      <p>{writingMode === 'simple' ? '点一篇就写进当前段落，并自动加入参考文献。也可以导入 .bib。' : '和文献库连在一起。点一篇就插入引用，并自动写入参考文献。也可以导入 .bib。'}</p>
-      <div className="latex-drawer-actions">
-        <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="搜索题名、作者或引用键" aria-label="搜索要引用的文献" />
-        <label className="quiet latex-file-btn">导入 .bib
-          <input type="file" accept=".bib,text/x-bibtex" hidden onChange={event => {
-            const file = event.target.files?.[0];
-            if (file) void importDropped([file]);
-            event.target.value = '';
-          }} />
-        </label>
-        <button type="button" className="quiet" disabled={!references.length} onClick={() => {
-          const bib = references.map(formatBibtexEntry).join('\n\n') + '\n';
-          download(`${safeName(title) || 'references'}.bib`, bib, 'application/x-bibtex;charset=utf-8');
-        }}>导出 .bib</button>
-      </div>
-      {usedKeys.length > 0 && <p className="latex-used">本文已引用 {usedKeys.join('、')}</p>}
-      <div className="latex-paper-list">
-        {references.map(entry => <button key={entry.key} type="button" disabled={!activeId} onClick={() => citeEntries([entry])}>
-          <strong>{entry.title || entry.key}</strong>
-          <span>{[entry.author, entry.year, entry.key].filter(Boolean).join(' · ')}</span>
-        </button>)}
-        {!references.length && <p>文献库还是空的。先导入论文，或在这里导入 .bib。</p>}
-      </div>
-    </div>}
-
-    {guideOpen && <div className="latex-drawer latex-guide" role="dialog" aria-label="AI 写作指导">
-      <header>
-        <strong>AI 指导</strong>
-        <button type="button" className="quiet" onClick={() => setGuideOpen(false)}>关闭</button>
-      </header>
-      <p>打开后，停笔片刻会看当前文稿。建议只在你点采用时写进正文。</p>
-      <div className="latex-drawer-actions">
-        <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('guide')}>看全文</button>
-        <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('rewrite')}>改写选区</button>
-        <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('formula')}>整理公式</button>
-        <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('explain')}>解释问题</button>
-      </div>
-      {guideBusy && <p role="status">正在阅读当前文稿…</p>}
-      {guideError && <p className="error" role="alert">{guideError}</p>}
-      {guide && <div className="latex-guide-card">
-        <p>{guide.summary}</p>
-        {guide.model && <span>{guide.model}</span>}
-        <ul>{(guide.suggestions || []).map(item => <li key={item.title + item.detail}>
-          <strong>{item.title}</strong>
-          <span>{item.detail}</span>
-          {(item.replacement || item.insert) && <button type="button" className="quiet" onClick={() => applySuggestion(item)}>采用</button>}
-        </li>)}</ul>
-      </div>}
-    </div>}
   </div>;
 }
 
