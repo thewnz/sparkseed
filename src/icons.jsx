@@ -183,8 +183,10 @@ const glyphs = {
     <path d="M12 4.5 3.8 19h16.4L12 4.5Zm0 5.2v4.2m0 2.8h.01" />
   </>,
   guide: <>
-    <circle cx="12" cy="12" r="8.2" fill="currentColor" fillOpacity="0.14" />
-    <path d="m14.8 9.2-1.8 4-4 1.8 1.8-4 4-1.8Z" fill="currentColor" fillOpacity="0.32" />
+    <path d="M5.2 5.2h8.4A1.6 1.6 0 0 1 15.2 6.8v12.2H6.6A1.4 1.4 0 0 1 5.2 17.6V5.2Z" fill="currentColor" fillOpacity="0.14" />
+    <path d="M15.2 6.8h2.2A1.4 1.4 0 0 1 18.8 8.2v9.6a1.4 1.4 0 0 1-1.4 1.4h-2.2" />
+    <path d="M8 8.6h4.4M8 11.4h4.4M8 14.2h2.8" />
+    <path d="M12.6 5.2v3.4l1.3-.8 1.3.8V5.2" fill="currentColor" fillOpacity="0.28" />
   </>,
   external: <path d="M14 4.5h5.5V10m0-5.5-8.5 8.5M18.5 13.5v4.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7A1.5 1.5 0 0 1 6 5.5h4.5" />,
   star: <path d="m12 4.2 2.3 4.8 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2-3.8-3.7 5.2-.7L12 4.2Z" fill="currentColor" fillOpacity="0.18" />,
@@ -238,8 +240,11 @@ const glyphs = {
   chevronRight: <path d="m9.5 6.5 5.5 5.5-5.5 5.5" />,
   filter: <path d="M4.5 5.5h15l-5.8 6.8v5.2l-3.4 1.8v-7L4.5 5.5Z" />,
   queue: <>
-    <rect x="4.5" y="5" width="15" height="14" rx="2.2" fill="currentColor" fillOpacity="0.14" />
-    <path d="m8 9.5 1.3 1.3 2.5-2.6M13.8 9.5h2.7M8 14.5h8.5" />
+    <rect x="4.2" y="4.4" width="15.6" height="15.2" rx="2.4" fill="currentColor" fillOpacity="0.12" />
+    <path d="M8.2 8.6h7.6M8.2 12h7.6M8.2 15.4h4.8" />
+    <circle cx="6.4" cy="8.6" r="0.9" fill="currentColor" />
+    <circle cx="6.4" cy="12" r="0.9" fill="currentColor" />
+    <circle cx="6.4" cy="15.4" r="0.9" fill="currentColor" />
   </>,
   radar: <>
     <circle cx="12" cy="12" r="8.2" fill="currentColor" fillOpacity="0.08" />

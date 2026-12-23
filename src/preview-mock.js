@@ -581,7 +581,7 @@ window.recorder = {
     const now = new Date().toISOString();
     if (action === 'add' && String(value || '').trim()) {
       memoryEntries = [{
-        id: nextPreviewId('m'), text: String(value).trim(), reason: '用户在 Memory 手动添加',
+        id: nextPreviewId('m'), text: String(value).trim(), reason: '用户在研究记忆中手动添加',
         idea_id: '', status: 'active', created: now, kind: 'fact', strength: 1, hits: 1, last_seen: now, pinned: 0, merged_from: [],
       }, ...memoryEntries];
     } else if (action === 'edit' && id && String(value || '').trim()) {

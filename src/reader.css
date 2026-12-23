@@ -262,6 +262,17 @@
   place-items: center;
 }
 
+.annotation-actions button[aria-label="确认删除批注"] {
+  width: auto;
+  min-width: 64px;
+  padding: 0 6px;
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 @media (hover: hover) {
   .annotation-actions button:hover:not(:disabled) {
     background: var(--hover);

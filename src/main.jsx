@@ -336,7 +336,7 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
 
 function AgentActivity({ activity }) {
   if (!activity) return null;
-  const memory = [activity.soul && 'Soul', activity.memory && 'Memory'].filter(Boolean);
+  const memory = [activity.soul && '准则', activity.memory && '记忆'].filter(Boolean);
   const elapsed = typeof activity.elapsed === 'number'
     ? (activity.elapsed < 1000 ? activity.elapsed + ' 毫秒' : (activity.elapsed / 1000).toFixed(1) + ' 秒')
     : String(activity.elapsed || '');
@@ -883,7 +883,7 @@ function IdeaConversation({
         <div className="research-dock-scroll">
           <ResearchPanel key={idea.id} docked idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
             targetJob={targetJob} useRevision={revision => {
-              setReplyDraft(previous => [previous, '根据论文查证，想进一步修改 Idea。\n' + revision].filter(Boolean).join('\n\n')
+              setReplyDraft(previous => [previous, '根据论文查证，想进一步修改这条灵感。\n' + revision].filter(Boolean).join('\n\n')
                 .slice(0, waitingForAnswer ? 1500 : 8000));
               setWorkbenchFull(false);
               requestAnimationFrame(() => document.getElementById('reply')?.focus());

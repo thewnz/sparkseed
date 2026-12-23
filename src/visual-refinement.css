@@ -1648,3 +1648,16 @@ select.studio-compact-select,
   line-height: 1.45;
 }
 
+/* Keep chrome metadata at the 12px reading floor without changing the 14px body. */
+:is(
+  .topbar-context-pill, .pill-counter, .session-new-btn, .session-card-title,
+  .session-card-snippet, .session-card-meta, .history-status, .library-count-pill,
+  .library-result-count, .library-card-meta, .score-pip-group, .score-pip-group small,
+  .paper-count-pill, .paper-progress-meta, .paper-nav-count, .category-count,
+  .star-hud-count, .map-status-count, .map-status-hint, .guide-subtitle-pill,
+  .preferences-engine-pill, .theme-choice-label, .task-count, .campus-slot-badge,
+  .default-tag, .api-configured-name em
+) {
+  font-size: 12px;
+}
+

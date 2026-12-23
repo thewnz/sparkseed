@@ -98,8 +98,14 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
   const [reviewError, setReviewError] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [confirmSample, setConfirmSample] = useState(false);
-  const sampleTimer = useRef(null);
-  useEffect(() => () => clearTimeout(sampleTimer.current), []);
+  useEffect(() => {
+    if (!confirmSample) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmSample(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmSample]);
   const exampleTitle = '示例：' + FIGURE_TYPES[draft.kind];
   const plan = useMemo(() => {
     if (!deferred.data.trim()) return null;
@@ -255,14 +261,12 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
               const needsConfirm = draft.data.trim() && !Object.values(FIGURE_EXAMPLES).includes(draft.data);
               if (needsConfirm && !confirmSample) {
                 setConfirmSample(true);
-                clearTimeout(sampleTimer.current);
-                sampleTimer.current = setTimeout(() => setConfirmSample(false), 3200);
                 return;
               }
               setConfirmSample(false);
               setFileError('');
               change(figureExample(draft.kind));
-            }}>{confirmSample ? '确认替换?' : '示例'}</button>
+            }}>{confirmSample ? '确认替换' : '示例'}</button>
             <label className="figure-file"><Icon name="import" />导入
               <input type="file" accept=".csv,.tsv,.txt,.json" onChange={importFile} aria-label="导入 CSV、TSV 或科研图稿" />
             </label>

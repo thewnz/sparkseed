@@ -5331,15 +5331,15 @@ button.score-step-btn[aria-pressed="true"] {
 .theme-sample[data-sample="paper"] i { background: #ebe3d3; }
 .theme-sample[data-sample="paper"] b { background: #fdfaf3; }
 .theme-sample[data-sample="paper"] em { background: linear-gradient(90deg, #505784, #8c5623); opacity: 0.4; }
-.theme-sample[data-sample="graphite"] { background: #141824; border-color: #2c334a; }
-.theme-sample[data-sample="graphite"] i { background: #1c2233; }
-.theme-sample[data-sample="graphite"] b { background: #232a3e; }
-.theme-sample[data-sample="graphite"] em { background: linear-gradient(90deg, #9aa5e0, #8bb4e0); opacity: 0.5; }
-.theme-sample[data-sample="black"] { background: #08090e; border-color: #24293b; }
-.theme-sample[data-sample="black"] i { background: #121520; }
-.theme-sample[data-sample="black"] b { background: #181c2a; }
-.theme-sample[data-sample="black"] em { background: linear-gradient(90deg, #9aa5e0, #7ec4ad); opacity: 0.48; }
-.theme-sample[data-sample="system"] { background: linear-gradient(135deg, #f3f5fa 50%, #141824 50%); }
+.theme-sample[data-sample="graphite"] { background: #191a1e; border-color: #3a3d46; }
+.theme-sample[data-sample="graphite"] i { background: #24262c; }
+.theme-sample[data-sample="graphite"] b { background: #2c2f36; }
+.theme-sample[data-sample="graphite"] em { background: linear-gradient(90deg, #9aa5e0, #8bb4e0); opacity: 0.55; }
+.theme-sample[data-sample="black"] { background: #07080b; border-color: #1c1e24; }
+.theme-sample[data-sample="black"] i { background: #101116; }
+.theme-sample[data-sample="black"] b { background: #16181e; }
+.theme-sample[data-sample="black"] em { background: linear-gradient(90deg, #c4c8d4, #9aa5e0); opacity: 0.42; }
+.theme-sample[data-sample="system"] { background: linear-gradient(135deg, #f5f5f2 50%, #191a1e 50%); }
 
 .theme-choice-label {
   display: flex;

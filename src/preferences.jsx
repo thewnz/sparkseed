@@ -16,7 +16,7 @@ const themes = [
   ['black', '极夜纯黑'],
 ];
 const accents = [
-  ['iris', '星雾紫'],
+  ['iris', '星雾靛'],
   ['blue', '学术蓝'],
   ['jade', '松石绿'],
   ['amber', '暖琥珀'],
@@ -298,7 +298,7 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
             try { await onRemoveCustom(entry.id); }
             catch (err) { setError(errorText(err)); setConfirmDelete(false); setBusy(false); }
           }}>
-          {confirmDelete ? '确认删除该服务?' : '删除服务'}
+          {confirmDelete ? '确认删除该服务' : '删除服务'}
         </button>
       )}
       <button type="button" className="quiet" disabled={busy} onClick={close}>取消</button>
@@ -467,8 +467,14 @@ function AgentSettings({ data, reload }) {
   const [switching, setSwitching] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
   const [removingId, setRemovingId] = useState('');
-  const confirmRemoveTimer = useRef(null);
-  useEffect(() => () => clearTimeout(confirmRemoveTimer.current), []);
+  useEffect(() => {
+    if (!confirmRemoveId) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemoveId('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemoveId]);
   const entry = data.entries.find(item => item.id === editing);
   const modelEntry = data.entries.find(item => item.id === modelEditing);
   const isLocal = item => !item.api;
@@ -602,8 +608,6 @@ function AgentSettings({ data, reload }) {
                 onClick={async () => {
                   if (confirmRemoveId !== item.id) {
                     setConfirmRemoveId(item.id);
-                    clearTimeout(confirmRemoveTimer.current);
-                    confirmRemoveTimer.current = setTimeout(() => setConfirmRemoveId(curr => curr === item.id ? '' : curr), 3200);
                     return;
                   }
                   setConfirmRemoveId('');
@@ -612,7 +616,7 @@ function AgentSettings({ data, reload }) {
                   try { await api.removeCustomApi(item.id); if (editing === item.id) setEditing(''); if (modelEditing === item.id) setModelEditing(''); await reload(); }
                   catch (err) { setError(errorText(err)); }
                   finally { setRemovingId(''); }
-                }}>{removingId === item.id ? '删除中…' : confirmRemoveId === item.id ? '确认删除?' : '删除'}</button>}
+                }}>{removingId === item.id ? '删除中…' : confirmRemoveId === item.id ? '确认删除' : '删除'}</button>}
             </span>
           </div>
         ))}

@@ -285,7 +285,7 @@ export function PaperDetailPanel({
             try { await onRemove(paper.id); }
             catch (err) { if (paperIdRef.current === paper.id) { setError(errorText(err)); setBusy(''); } }
           }}>
-          <Icon name="trash" />{busy === 'remove' ? '删除中…' : confirmRemove ? '确认删除?' : '删除'}
+          <Icon name="trash" />{busy === 'remove' ? '删除中…' : confirmRemove ? '确认删除' : '删除'}
         </button>}
       </div>
       {(paper.source_url || (isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked')) && <div className="paper-detail-links">

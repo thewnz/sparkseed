@@ -186,7 +186,7 @@ function DemoScreen({ name, state: s, action, typed }) {
       </>;
     case 'memory':
       return <>
-        {tabs(control('Soul'), control('Memory', null, 'selected'))}
+        {tabs(control('准则'), control('记忆', null, 'selected'))}
         <div className="demo-panel"><strong>Agent 总结</strong><p>以后优先核对论文正文里的适用条件。</p>
           {s.accepted ? <>{status('已采纳到研究记忆')}{bar(control('查看来源讨论', 'discussion'))}</>
             : bar(control('采纳', 'check', 'primary'), control('忽略'), control('查看来源讨论'))}</div>

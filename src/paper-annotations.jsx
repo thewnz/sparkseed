@@ -31,16 +31,23 @@ export function PaperAnnotations({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
-  const confirmTimer = useRef(null);
   const copiedIdTimer = useRef(null);
   const copiedAllTimer = useRef(null);
   const editing = annotations.find(annotation => annotation.id === editingId);
 
   useEffect(() => () => {
-    clearTimeout(confirmTimer.current);
     clearTimeout(copiedIdTimer.current);
     clearTimeout(copiedAllTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (!confirmRemoveId) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemoveId('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemoveId]);
 
   useEffect(() => {
     if (editing) setDraft(editing.note || '');
@@ -76,8 +83,6 @@ export function PaperAnnotations({
     if (busy) return;
     if (confirmRemoveId !== annotation.id) {
       setConfirmRemoveId(annotation.id);
-      clearTimeout(confirmTimer.current);
-      confirmTimer.current = setTimeout(() => setConfirmRemoveId(curr => curr === annotation.id ? '' : curr), 3200);
       return;
     }
     setConfirmRemoveId('');
@@ -163,10 +168,10 @@ export function PaperAnnotations({
               <Icon name="compose" />
             </button>
             <button type="button" className={confirmRemoveId === annotation.id ? 'quiet error' : undefined}
-              title={confirmRemoveId === annotation.id ? '再次点击确认删除批注' : '删除'}
+              title={confirmRemoveId === annotation.id ? '再次点击确认删除批注，Esc 取消' : '删除'}
               aria-label={confirmRemoveId === annotation.id ? '确认删除批注' : '删除批注'}
               disabled={Boolean(busy)} onClick={() => void remove(annotation)}>
-              {confirmRemoveId === annotation.id ? '删?' : <Icon name="trash" />}
+              {confirmRemoveId === annotation.id ? '确认删除' : <Icon name="trash" />}
             </button>
           </span>
         </header>

@@ -113,7 +113,7 @@ export const guideScenes = {
   memory: [
     ['memory', {}, click('采纳', '在「Agent 总结」检查建议，确认长期有效后再采纳。')],
     ['memory', { accepted: true }, click('查看来源讨论', '从已采纳条目跳回产生这条记忆的讨论。')],
-    ['discussion', { sent: '以后优先核对论文正文里的适用条件。' }, wait('来源讨论仍保留原话，也可回 Memory 编辑或撤回保存的条目。')],
+    ['discussion', { sent: '以后优先核对论文正文里的适用条件。' }, wait('来源讨论仍保留原话，也可回研究记忆编辑或撤回保存的条目。')],
   ],
   'studio-insert': [
     ['studio', {}, click('新建项目', '在图文工作台建立一个项目。')],

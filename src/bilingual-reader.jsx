@@ -129,12 +129,19 @@ export function BilingualReader({
   const [showTransSearch, setShowTransSearch] = useState(false);
   const optionsMenuRef = useRef(null);
   const alignTimer = useRef(null);
-  const confirmDelTimer = useRef(null);
 
   useEffect(() => () => {
     clearTimeout(alignTimer.current);
-    clearTimeout(confirmDelTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (!confirmPopoverDel) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmPopoverDel(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmPopoverDel]);
 
   const isReflow = readingView === 'reflow';
   const pageNumbers = useMemo(() => Array.from({ length: Math.max(1, total || 1) }, (_, idx) => idx + 1), [total]);
@@ -593,11 +600,8 @@ export function BilingualReader({
               <button type="button" className={confirmPopoverDel ? 'quiet error' : 'quiet'} disabled={savingPopover || deletingPopover} onClick={async () => {
                 if (!confirmPopoverDel) {
                   setConfirmPopoverDel(true);
-                  clearTimeout(confirmDelTimer.current);
-                  confirmDelTimer.current = setTimeout(() => setConfirmPopoverDel(false), 3200);
                   return;
                 }
-                clearTimeout(confirmDelTimer.current);
                 setDeletingPopover(true);
                 setPopoverError('');
                 try {
@@ -609,7 +613,7 @@ export function BilingualReader({
                 } finally {
                   setDeletingPopover(false);
                 }
-              }}>{deletingPopover ? '删除中…' : confirmPopoverDel ? '确认删除?' : '删除'}</button>
+              }}>{deletingPopover ? '删除中…' : confirmPopoverDel ? '确认删除' : '删除'}</button>
             </div>
           </div>
           <blockquote className="neo-popover-quote">{(inlinePopover.mark.quote || '').slice(0, 120)}</blockquote>

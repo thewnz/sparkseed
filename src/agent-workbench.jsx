@@ -483,8 +483,6 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [confirmMcpId, setConfirmMcpId] = useState('');
-  const confirmTimerRef = useRef(null);
-  const confirmMcpTimerRef = useRef(null);
   const deletingSessionRef = useRef(false);
   const deletingMcpRef = useRef(false);
   const skipRenameBlurRef = useRef(false);
@@ -594,9 +592,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Escape' && confirmDeleteId) {
+      if (e.key === 'Escape' && (confirmDeleteId || confirmMcpId)) {
         e.preventDefault();
         setConfirmDeleteId('');
+        setConfirmMcpId('');
         return;
       }
       if (e.key === '[') { e.preventDefault(); toggleLeftOpen(); }
@@ -604,12 +603,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [wbMode, confirmDeleteId]);
-
-  useEffect(() => () => {
-    clearTimeout(confirmTimerRef.current);
-    clearTimeout(confirmMcpTimerRef.current);
-  }, []);
+  }, [wbMode, confirmDeleteId, confirmMcpId]);
 
   useEffect(() => {
     void refreshExtras();
@@ -770,10 +764,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (deletingSessionRef.current) return;
     if (confirmDeleteId !== id) {
       setConfirmDeleteId(id);
-      clearTimeout(confirmTimerRef.current);
       return;
     }
-    clearTimeout(confirmTimerRef.current);
     setConfirmDeleteId('');
     deletingSessionRef.current = true;
     try {
@@ -888,11 +880,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (deletingMcpRef.current) return;
     if (confirmMcpId !== id) {
       setConfirmMcpId(id);
-      clearTimeout(confirmMcpTimerRef.current);
-      confirmMcpTimerRef.current = setTimeout(() => setConfirmMcpId(curr => curr === id ? '' : curr), 3200);
       return;
     }
-    clearTimeout(confirmMcpTimerRef.current);
     setConfirmMcpId('');
     deletingMcpRef.current = true;
     try {
@@ -1133,7 +1122,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                       aria-label={confirmDeleteId === s.id ? '确认删除会话' : '删除会话'}
                       aria-pressed={confirmDeleteId === s.id}
                       onClick={e => void removeSession(s.id, e)}>
-                      {confirmDeleteId === s.id ? <span>确认</span> : <Icon name="trash" />}
+                      {confirmDeleteId === s.id ? <span>确认删除</span> : <Icon name="trash" />}
                     </button>
                   </div>
                 ))}
@@ -1219,7 +1208,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                             <button type="button" className="quiet awb-link-xs awb-danger"
                               title={confirmMcpId === server.id ? '再次点击确认删除该 MCP 服务' : '删除 MCP 服务'}
                               onClick={() => void handleDeleteMcp(server.id)}>
-                              {confirmMcpId === server.id ? '确认?' : '删除'}
+                              {confirmMcpId === server.id ? '确认删除' : '删除'}
                             </button>
                           </div>
                         </div>

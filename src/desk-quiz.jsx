@@ -17,14 +17,20 @@ export function DeskQuiz({ paperId, onGo }) {
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState('');
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
-  const confirmTimer = useRef(null);
   const paperIdRef = useRef(paperId);
   paperIdRef.current = paperId;
   const [error, setError] = useState('');
   const cardRef = useRef(null);
   const card = queue[index];
 
-  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  useEffect(() => {
+    if (!confirmRemoveId) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemoveId('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemoveId]);
 
   useEffect(() => {
     let live = true;
@@ -89,8 +95,6 @@ export function DeskQuiz({ paperId, onGo }) {
     if (busy || !targetCard) return;
     if (confirmRemoveId !== targetCard.id) {
       setConfirmRemoveId(targetCard.id);
-      clearTimeout(confirmTimer.current);
-      confirmTimer.current = setTimeout(() => setConfirmRemoveId(curr => curr === targetCard.id ? '' : curr), 3200);
       return;
     }
     const reqPaperId = paperId;
@@ -157,10 +161,10 @@ export function DeskQuiz({ paperId, onGo }) {
           </button>}
           <button type="button" className={confirmRemoveId === card.id ? 'quiet error' : 'quiet icon-only-btn'}
             disabled={Boolean(busy)}
-            title={confirmRemoveId === card.id ? '再次点击确认删除该题卡' : '删除这道自测题'}
+            title={confirmRemoveId === card.id ? '再次点击确认删除该题卡，Esc 取消' : '删除这道自测题'}
             aria-label={confirmRemoveId === card.id ? '确认删除题卡' : '删除题卡'}
             onClick={() => void removeCard(card)}>
-            {confirmRemoveId === card.id ? '删?' : <Icon name="trash" />}
+            {confirmRemoveId === card.id ? '确认删除' : <Icon name="trash" />}
           </button>
         </div>
       </header>
