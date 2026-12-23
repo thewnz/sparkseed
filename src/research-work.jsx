@@ -46,9 +46,12 @@ export function RetryAgent({ entries, provider, label = '继续', run, disabled 
   </form>;
 }
 
+const workJobId = started => typeof started === 'string' ? started : started?.id || '';
+
 export function useResearchJobs(id) {
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
+  const reloadRef = useRef(async () => {});
   useEffect(() => {
     let live = true;
     let version = 0;
@@ -59,11 +62,12 @@ export function useResearchJobs(id) {
         if (live && version === request) { setJobs(rows); setError(''); }
       } catch (err) { if (live && version === request) setError(errorText(err)); }
     }
+    reloadRef.current = reload;
     const off = api.onResearchWorkChanged(changed => { if (!changed || changed === id) void reload(); });
     void reload();
     return () => { live = false; off(); };
   }, [id]);
-  return { jobs, error };
+  return { jobs, error, reload: () => reloadRef.current() };
 }
 
 export function ResearchActivity({ jobs, open }) {
@@ -269,7 +273,7 @@ function Synthesis({ job, ideas, relations, openIdea, run }) {
 }
 
 export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, entries = [], targetJob = '', docked = false }) {
-  const { jobs, error: loadError } = useResearchJobs(idea.id);
+  const { jobs, error: loadError, reload } = useResearchJobs(idea.id);
   const relations = useIdeaRelations();
   const [error, setError] = useState('');
   const [files, setFiles] = useState(null);
@@ -297,7 +301,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
     if (busy) return;
     setBusy(true);
     setError('');
-    try { await action(); }
+    try { await action(); await reload(); }
     catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   }
@@ -344,14 +348,14 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
         const question = focus.trim();
         if (!question) return;
         void run(async () => {
-          setStartedJob(await api.startResearchWork(idea.id, 'deep', question, job.id));
+          setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', question, job.id)));
           setFocus('');
           setFocusJob('');
         });
       }}>
         {report.questions.length > 0 && <h4>选择深入查证的具体问题</h4>}
         {report.questions.map(question => <button type="button" className="quiet followup-option" key={question} disabled={busy}
-          onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'deep', question, job.id)))}>
+          onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', question, job.id))))}>
           <span>{question}</span><small>开始深查 <Icon name="forward" /></small>
         </button>)}
         <div className="followup-custom">
@@ -369,7 +373,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
       {!docked && <h2>研究工作</h2>}
       <div className="inline-actions research-action-strip">
         <button className="quiet icon-label" disabled={busy || ['queued', 'running'].includes(currentInitial?.status)}
-          onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'initial')))}>
+          onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'initial'))))}>
           <Icon name="search" />查论文
         </button>
         <button className="quiet icon-label" type="button" aria-expanded={showHypothesis} aria-controls="direct-hypothesis"
@@ -377,7 +381,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           <Icon name="shield" />查证假设
         </button>
         <button className="quiet icon-label" disabled={busy || current.some(job => job.kind === 'synthesis' && ['running', 'queued'].includes(job.status))}
-          onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'synthesis')))}>
+          onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'synthesis'))))}>
           <Icon name="stars" />整理关联
         </button>
         <button className="quiet icon-label" disabled={busy} title="导出 Markdown 与 BibTeX 备忘录" onClick={() => void run(async () => {
@@ -392,7 +396,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
     {showHypothesis && <form id="direct-hypothesis" className="work-followup hypothesis-drawer" onSubmit={event => {
       event.preventDefault();
       void run(async () => {
-        setStartedJob(await api.startResearchWork(idea.id, 'deep', hypothesis.trim()));
+        setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', hypothesis.trim())));
         setHypothesis('');
         setShowHypothesis(false);
       });

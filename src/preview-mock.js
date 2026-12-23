@@ -1000,29 +1000,29 @@ const previewStubs = {
   importSkill: async () => ({ name: '导入示例技能', description: '从 SKILL.md 导入', text: '按学术规范核验文献引文。', enabled: true, origin: 'SKILL.md' }),
   findSkills: async () => [],
   startResearchWork: async (id, kind, question, parentId) => {
-    const idx = previewWorkRows.findIndex(row => row.id === parentId || (row.idea_id === id && row.status === 'waiting'));
-    if (idx >= 0) {
-      previewWorkRows[idx] = {
-        ...previewWorkRows[idx],
-        status: 'running',
-        stage: 'search',
-        question: question || previewWorkRows[idx].question,
-        attention: null,
-        workStage: { stage: 'working' },
-        progress: { stage: 'search', paperCount: 1, attention: null, result: null },
-      };
-      return previewWorkRows[idx];
+    const focus = String(question || '').trim();
+    if (kind === 'deep' && !focus) throw new Error('请选择或写下要查证的问题。');
+    const parent = parentId ? previewWorkRows.find(row => row.id === parentId) : null;
+    if (parentId && (!parent || parent.idea_id !== id || parent.kind !== 'initial' || !['waiting', 'ready'].includes(parent.status) || !parent.progress?.result)) {
+      throw new Error('原文献初查已不可用，请从当前结果重新确认。');
+    }
+    if (parent?.status === 'waiting') {
+      parent.status = 'ready';
+      parent.attention = null;
+      parent.canRetry = false;
+      parent.workStage = { stage: 'person', action: 'review' };
+      if (parent.progress) parent.progress = { ...parent.progress, attention: null };
     }
     const job = {
       id: 'work-' + Date.now(), idea_id: id, kind: kind || 'deep', status: 'running', provider: 'codex', error: null,
       created: new Date().toISOString(), requested_at: new Date().toISOString(), manual: true,
-      question: question || '深度核查关键证据', stage: 'search', paper_count: 1,
+      question: focus || (kind === 'synthesis' ? '整理讨论和相关灵感' : '深度核查关键证据'), stage: 'search', paper_count: 1,
       attention: null, workStage: { stage: 'working' }, canRetry: false,
-      progress: { stage: 'search', paperCount: 1, attention: null, result: null },
+      progress: { stage: kind === 'synthesis' ? 'organize' : 'search', paperCount: 1, attention: null, result: null },
     };
     previewWorkRows.unshift(job);
     notifyResearchWork();
-    return job;
+    return job.id;
   },
   listApiModels: async () => [],
   listCliModels: async () => [],
@@ -1147,7 +1147,23 @@ const previewStubs = {
       notifyResearchWork();
     }
   },
-  setResearchWorkState: async () => {},
+  setResearchWorkState: async (id, action, selectedProvider) => {
+    const job = previewWorkRows.find(row => row.id === id);
+    if (!job) throw new Error('找不到这项研究任务。');
+    if (action === 'pause' && ['running', 'queued'].includes(job.status)) {
+      job.status = 'paused';
+      job.workStage = { stage: 'person', action: 'blocked' };
+      job.canRetry = true;
+    } else if (action === 'resume' && ['paused', 'failed'].includes(job.status)) {
+      job.status = 'running';
+      job.error = null;
+      job.canRetry = false;
+      if (selectedProvider) job.provider = selectedProvider;
+      job.workStage = { stage: 'working' };
+    }
+    notifyResearchWork();
+    return job;
+  },
   decideIdeaRelation: async () => {},
   draftCombination: async () => null,
   combineResearchIdeas: async () => null,

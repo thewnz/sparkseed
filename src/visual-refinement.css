@@ -207,7 +207,7 @@
   background: transparent;
   padding: 4px 0;
   min-height: 28px;
-  font-size: 0.83rem;
+  font-size: 12px;
   width: 100%;
   box-shadow: none;
 }
@@ -390,7 +390,7 @@
 
 .workbench-pane-title p {
   margin-top: 1px;
-  font-size: 0.73rem;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -589,7 +589,7 @@
   border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
   background: var(--wash);
   color: var(--accent);
-  font-size: 0.8rem;
+  font-size: 12px;
 }
 
 .active-thinking-bar button {
@@ -1177,8 +1177,12 @@ select.studio-compact-select,
   align-items: baseline;
 }
 
+.work-summary > div {
+  grid-template-columns: 4.5em minmax(0, 1fr);
+}
+
 .work-summary dt {
-  font-size: 0.76rem;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -1187,6 +1191,8 @@ select.studio-compact-select,
   margin: 0;
   color: var(--ink);
   min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 /* Ensure lone task cards span cleanly & Studio status bar has breathing room */
@@ -1468,7 +1474,7 @@ select.studio-compact-select,
   border-radius: var(--radius-md);
   border: 1px dashed var(--edge);
   background: var(--surface-subtle);
-  font-size: 0.8rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1481,7 +1487,7 @@ select.studio-compact-select,
   margin-left: auto;
   min-height: 28px;
   padding: 2px 10px;
-  font-size: 0.78rem;
+  font-size: 12px;
   color: var(--accent);
 }
 
@@ -1681,8 +1687,36 @@ select.studio-compact-select,
   .desk-reading-views.segmented-pills > button, .desk-page-pill, .desk-zoom button,
   .desk-zoom-readout, .desk-panel-toggle, .desk-attach,
   .flow-assembly-steps.segmented-pills > button, .flow-style-presets .muted,
-  .guide-topic-group > span, .guide-lessons button, .guide-copy .muted, .demo-control
+  .guide-topic-group > span, .guide-lessons button, .guide-copy .muted, .demo-control,
+  .category-chip, .paper-categories-head button, .paper-drop-hint-strip, .paper-drop-hint-strip > button,
+  .paper-command-actions button.primary, .search-input-box input, .research-activity > summary,
+  .research-action-strip > button, .work-job-meta, .work-job-actions > button, .work-summary dt,
+  .work-summary dd, .followup-option, .followup-option > small, .work-followup h4,
+  .followup-custom input, .followup-custom button, .workbench-pane-title p, .active-thinking-bar,
+  .accent-choice, .guide-demo-screen small
 ) {
   font-size: 12px;
+}
+
+.dialogue-side-dock .followup-option {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.dialogue-side-dock .followup-option > small {
+  margin-left: auto;
+}
+
+.dialogue-side-dock .followup-custom {
+  flex-wrap: wrap;
+}
+
+.dialogue-side-dock .followup-custom input {
+  flex: 1 1 148px;
+  min-width: 0;
+}
+
+.dialogue-side-dock .research-action-strip > button {
+  min-height: 30px;
 }
 

@@ -36,7 +36,7 @@ const topics = [
     id: 'research', title: '查证与关联', icon: 'history',
     steps: [
       { title: 'SuperAgent 后台任务与分步查证', scene: 'research', action: ['tasks', '查看后台任务'],
-        body: '在对话右侧打开「查证」发起初查，或前往「任务」队列通过 Router / Explorer / Verifier / Watchdog 四角色状态条筛选追踪文献初查、深查与跨轮整理，点击推荐问题即可启动深查。' },
+        body: '在对话右侧打开「研究」发起初查，或前往「任务」队列追踪文献初查、深查与跨轮整理。初查完成后点一条推荐问题即可启动深查，任务卡会改为进行中；检索过程中可以暂停，暂停后再继续。' },
       { title: '灵感库评估与关联星图', scene: 'merge', action: ['library', '打开灵感库'],
         body: '在「灵感库」按可用度、重要性和研究价值评估想法，支持画廊、清单与可按分值过滤的「关联星图」；档案页可直接回看完整讨论脉络。' },
     ],

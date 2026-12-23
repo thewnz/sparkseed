@@ -216,7 +216,7 @@
   min-width: 0;
   min-height: 26px;
   overflow-wrap: anywhere;
-  font-size: 0.75rem;
+  font-size: 12px;
 }
 
 .work-job-actions {
@@ -230,7 +230,7 @@
 .work-job-actions > button {
   min-height: 26px;
   padding: 2px 6px;
-  font-size: 0.74rem;
+  font-size: 12px;
 }
 
 @media (hover: hover) {

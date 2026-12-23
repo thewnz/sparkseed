@@ -17,6 +17,7 @@
   padding: clamp(10px, 2cqw, 17px); min-height: 348px; font-size: .91rem; }
 .guide-demo-screen { background: var(--paper); color: var(--ink); }
 .guide-demo-screen p, .guide-demo-screen small { color: var(--ink-secondary); line-height: 1.55; }
+.guide-demo-screen small { font-size: 12px; }
 .demo-stack { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .demo-workspace { display: grid; grid-template-columns: minmax(100px, .28fr) minmax(0, 1fr); gap: 12px; }
 .demo-nav { display: flex; flex-direction: column; gap: 3px; padding: 5px; border: 1px solid var(--line);
