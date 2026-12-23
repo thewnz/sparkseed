@@ -16,6 +16,23 @@ class LocalPdfResources {
   fetch({ kind, filename }) { return api.readPdfAsset(kind, filename); }
 }
 
+export async function extractPdfPageBlocks(pdf, pageNumber) {
+  if (!pdf || !Number.isInteger(pageNumber) || pageNumber < 1) return [];
+  const sheet = await pdf.getPage(pageNumber);
+  const viewport = sheet.getViewport({ scale: 1.25 });
+  const textContent = await sheet.getTextContent();
+  const blocks = extractPageBlocks(textContent, viewport, pageNumber);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(viewport.width));
+    canvas.height = Math.max(1, Math.ceil(viewport.height));
+    await sheet.render({ canvas, viewport }).promise;
+    return attachCroppedFigures(blocks, canvas);
+  } catch {
+    return blocks;
+  }
+}
+
 export function usePdf(id) {
   const [pdf, setPdf] = useState(null);
   const [outline, setOutline] = useState([]);

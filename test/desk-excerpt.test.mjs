@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  findMatchingExcerpt,
+  formatExcerptCitation,
+  formatExcerptLog,
   formatExcerptText,
   insertExcerptIntoNote,
   normalizeExcerpt,
   pairReadingExcerpt,
   readExcerptIndex,
+  replaceExcerptInNote,
+  removeExcerptFromNote,
 } from '../src/desk-excerpt.mjs';
 
 const blocks = [
@@ -79,4 +84,28 @@ test('对照摘录写入对应笔记小节，并拒绝空记录', () => {
   assert.ok(second.text.indexOf('第二次核对') < limitAt);
   assert.equal(readExcerptIndex('{"bad":true}').length, 0);
   assert.equal(readExcerptIndex(JSON.stringify([excerpt, { page: 0 }])).length, 1);
+});
+
+test('同一句再次保存会更新判断，移除时收回笔记里的原块', () => {
+  const first = normalizeExcerpt({
+    id: 'ex-1', page: 1, role: 'result',
+    source: 'We compare stratified and simple random sampling.',
+    translation: '我们对比了分层抽样与简单随机抽样。',
+    judgment: '还要核对样本量。',
+  });
+  const note = insertExcerptIntoNote('', '', first);
+  const updated = { ...first, judgment: '样本量已经核对。', role: 'result' };
+  assert.equal(findMatchingExcerpt([first], updated)?.id, 'ex-1');
+  const replaced = replaceExcerptInNote(note.text, note.html, first, updated);
+  assert.equal(replaced.text.includes('还要核对样本量。'), false);
+  assert.match(replaced.text, /样本量已经核对。/);
+  assert.equal((replaced.text.match(/我们对比了分层抽样/g) || []).length, 1);
+  const moved = replaceExcerptInNote(replaced.text, replaced.html, updated, { ...updated, role: 'limit', judgment: '外推要谨慎。' });
+  assert.match(moved.text, /【局限与启发】/);
+  assert.ok(moved.text.indexOf('外推要谨慎。') > moved.text.indexOf('【局限与启发】'));
+  const removed = removeExcerptFromNote(moved.text, moved.html, { ...updated, role: 'limit', judgment: '外推要谨慎。' });
+  assert.equal(removed.text.includes('外推要谨慎。'), false);
+  assert.equal(removed.text.includes('【局限与启发】'), false);
+  assert.match(formatExcerptLog([updated]), /判断：样本量已经核对。/);
+  assert.match(formatExcerptCitation(updated, { title: 'Koopman Operator Theory for Control' }), /Koopman Operator Theory for Control · 第 1 页/);
 });

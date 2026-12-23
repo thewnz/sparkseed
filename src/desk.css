@@ -2178,8 +2178,7 @@
 }
 
 .desk-segment-bar p {
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .desk-pin-copy span {
@@ -2199,11 +2198,23 @@
   color: var(--ink);
 }
 
-.desk-segment-bar span {
+.desk-segment-copy {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.desk-segment-copy span,
+.desk-segment-translation {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink-secondary);
+}
+
+.desk-segment-translation {
+  color: var(--muted);
 }
 
 .desk-pin-actions {
@@ -2268,6 +2279,8 @@
 
 .desk-excerpt-quote {
   margin: 0;
+  max-height: 7.6em;
+  overflow: auto;
   padding: 8px 10px;
   border-left: 2px solid var(--accent);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
@@ -2324,14 +2337,48 @@
   margin: 0 0 10px;
 }
 
+.desk-excerpt-index-head,
+.desk-excerpt-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.desk-excerpt-index-head button,
+.desk-excerpt-item-actions button,
+.desk-excerpt-confirm {
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.desk-excerpt-index .desk-excerpt-roles {
+  margin: 0;
+}
+
+.desk-excerpt-index-list {
+  display: grid;
+  gap: 6px;
+  max-height: 196px;
+  overflow: auto;
+}
+
 .desk-excerpt-item {
   display: grid;
-  gap: 2px;
-  width: 100%;
+  gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--paper);
+}
+
+.desk-excerpt-jump {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   text-align: left;
 }
@@ -2343,11 +2390,23 @@
   color: var(--muted);
 }
 
-.desk-excerpt-item span:last-child {
+.desk-excerpt-jump span:not(.desk-excerpt-item-meta) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 12px;
+}
+
+.desk-excerpt-item-actions {
+  justify-content: flex-end;
+}
+
+.desk-excerpt-confirm {
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-bg, var(--paper));
+  color: var(--error);
 }
 
 @keyframes desk-excerpt-in {

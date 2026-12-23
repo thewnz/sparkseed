@@ -48,6 +48,19 @@ export function normalizeExcerpt(input) {
   };
 }
 
+export function excerptIdentity(excerpt) {
+  const page = Number(excerpt?.page) || 0;
+  const source = compact(excerpt?.source);
+  const translation = compact(excerpt?.translation);
+  return `${page}\n${source || translation}`;
+}
+
+export function findMatchingExcerpt(rows, excerpt) {
+  const key = excerptIdentity(excerpt);
+  if (!key.trim() || key.endsWith('\n')) return null;
+  return (rows || []).find(row => excerptIdentity(row) === key) || null;
+}
+
 export function readExcerptIndex(raw) {
   try {
     const rows = JSON.parse(raw || '[]');
@@ -149,4 +162,51 @@ export function insertExcerptIntoNote(text, html, excerpt) {
   }
   const headingHtml = hadHeading ? '' : `<p><strong>${marker}</strong></p>`;
   return { text: nextText, html: `${html || ''}${headingHtml}${formatExcerptHtml(excerpt)}` };
+}
+
+export function removeExcerptFromNote(text, html, excerpt) {
+  const block = formatExcerptText(excerpt);
+  const htmlBlock = formatExcerptHtml(excerpt);
+  let nextText = String(text || '');
+  let nextHtml = String(html || '');
+  if (block && nextText.includes(block)) nextText = nextText.replace(block, '');
+  if (htmlBlock && nextHtml.includes(htmlBlock)) nextHtml = nextHtml.replace(htmlBlock, '');
+  let cleaned = nextText.replace(/\n{3,}/g, '\n\n').trim();
+  cleaned = cleaned.replace(/(^|\n\n)【[^】]+】(?=\n\n【|$)/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
+  let cleanedHtml = nextHtml;
+  for (const heading of ['核心问题', '方法亮点', '实验结论', '局限与启发']) {
+    const marker = `<p><strong>【${heading}】</strong></p>`;
+    if (!cleaned.includes(`【${heading}】`)) cleanedHtml = cleanedHtml.replace(marker, '');
+  }
+  return { text: cleaned, html: cleanedHtml };
+}
+
+export function replaceExcerptInNote(text, html, previous, next) {
+  if (previous && excerptRole(previous.role).id !== excerptRole(next.role).id) {
+    const removed = removeExcerptFromNote(text, html, previous);
+    return insertExcerptIntoNote(removed.text, removed.html, next);
+  }
+  const oldText = previous ? formatExcerptText(previous) : '';
+  const oldHtml = previous ? formatExcerptHtml(previous) : '';
+  const currentText = String(text || '');
+  const currentHtml = String(html || '');
+  const textHit = Boolean(oldText && currentText.includes(oldText));
+  const htmlHit = Boolean(oldHtml && currentHtml.includes(oldHtml));
+  if (!textHit && !htmlHit) return insertExcerptIntoNote(text, html, next);
+  return {
+    text: textHit ? currentText.replace(oldText, formatExcerptText(next)) : currentText,
+    html: htmlHit ? currentHtml.replace(oldHtml, formatExcerptHtml(next)) : `${currentHtml}${formatExcerptHtml(next)}`,
+  };
+}
+
+export function formatExcerptCitation(excerpt, paper = {}) {
+  const body = formatExcerptText(excerpt);
+  if (!body) return '';
+  const title = String(paper?.title || '').trim();
+  const cite = [title, excerpt?.page ? `第 ${excerpt.page} 页` : ''].filter(Boolean).join(' · ');
+  return cite ? `${cite}\n${body}` : body;
+}
+
+export function formatExcerptLog(excerpts, paper) {
+  return (excerpts || []).map(item => formatExcerptCitation(item, paper)).filter(Boolean).join('\n\n');
 }

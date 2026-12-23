@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
+import { extractPdfPageBlocks, PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
 import { alignLegacyTranslationToBlocks } from './pdf-layout.mjs';
 import { BilingualReader } from './bilingual-reader.jsx';
 import { PaperAnnotations } from './paper-annotations.jsx';
@@ -9,7 +9,7 @@ import { DeskTriage } from './desk-triage.jsx';
 import { DeskUnderstand } from './desk-understand.jsx';
 import { DeskQuiz } from './desk-quiz.jsx';
 import { DeskExcerptCard, DeskExcerptIndex, DeskPinBar, DeskSegmentBar } from './desk-excerpt.jsx';
-import { insertExcerptIntoNote, normalizeExcerpt, pairReadingExcerpt, readExcerptIndex } from './desk-excerpt.mjs';
+import { excerptIdentity, findMatchingExcerpt, insertExcerptIntoNote, normalizeExcerpt, pairReadingExcerpt, readExcerptIndex, removeExcerptFromNote, replaceExcerptInNote } from './desk-excerpt.mjs';
 import { EvidenceConfirmation } from './evidence.jsx';
 import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
 import './reader.css';
@@ -279,6 +279,8 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const splitDrag = useRef(null);
   const panesRef = useRef(null);
+  const blocksByPageRef = useRef({});
+  const excerptTranslateSeq = useRef(0);
   const [glossaryVersion, setGlossaryVersion] = useState(0);
   const [glossaryFocus, setGlossaryFocus] = useState(0);
   const [excerpts, setExcerpts] = useState(() => readExcerptIndex(safeGet('sparkseed:paper-excerpts:' + paper.id)));
@@ -392,8 +394,37 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   function handlePageBlocks(pageNumber, blocks) {
-    setBlocksByPage(prev => prev[pageNumber] === blocks ? prev : { ...prev, [pageNumber]: blocks });
+    setBlocksByPage(prev => {
+      if (prev[pageNumber] === blocks) return prev;
+      const next = { ...prev, [pageNumber]: blocks };
+      blocksByPageRef.current = next;
+      return next;
+    });
   }
+
+  useEffect(() => {
+    blocksByPageRef.current = blocksByPage;
+  }, [blocksByPage]);
+
+  useEffect(() => {
+    if (!pdf || total < 1) return;
+    if (readingView !== 'reflow' && readingView !== 'translated') return;
+    let live = true;
+    const start = Math.max(1, page - 2);
+    const end = Math.min(total, page + 2);
+    void (async () => {
+      for (let pageNumber = start; pageNumber <= end; pageNumber += 1) {
+        if (!live) return;
+        if (blocksByPageRef.current[pageNumber]?.length) continue;
+        try {
+          const blocks = await extractPdfPageBlocks(pdf, pageNumber);
+          if (!live || !blocks.length || blocksByPageRef.current[pageNumber]?.length) continue;
+          handlePageBlocks(pageNumber, blocks);
+        } catch { /* 切回原文后，原文栏渲染仍会补上段落 */ }
+      }
+    })();
+    return () => { live = false; };
+  }, [pdf, page, total, readingView]);
 
   async function translateBlock(pageNumber, block, force = false) {
     if (!block?.text || busyBlockId || active.current) return;
@@ -668,11 +699,31 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       } else if (event.key === ']' && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         setDeckOpenPersisted(v => !v);
+      } else if (event.key === 'e' && !event.ctrlKey && !event.metaKey && !excerptDraft) {
+        const live = window.getSelection();
+        const liveQuote = live?.toString().trim() || '';
+        const anchorNode = live?.anchorNode;
+        const anchorEl = anchorNode?.nodeType === 1 ? anchorNode : anchorNode?.parentElement;
+        const quote = selection?.quote || liveQuote;
+        if (quote) {
+          event.preventDefault();
+          openExcerpt({
+            page: selection?.page || page,
+            quote,
+            fromTranslation: Boolean(anchorEl?.closest?.('.desk-translation-text, .neo-article-stream')),
+          });
+          return;
+        }
+        const blocks = (blocksByPage[page] || []).filter(block => block.kind !== 'figure' && block.text?.trim());
+        const target = activeBlock?.text ? activeBlock : blocks[0];
+        if (!target) return;
+        event.preventDefault();
+        openExcerpt({ page: target.page || page, quote: target.text, block: target });
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [page, total, readingView, outlineOpen, outlinePinned, selection, annotations, leftCollapsed, deckOpen, excerptDraft]);
+  }, [page, total, readingView, outlineOpen, outlinePinned, selection, annotations, leftCollapsed, deckOpen, excerptDraft, activeBlock, blocksByPage, excerpts]);
 
   async function cycleReadStatus() {
     const prev = readStatus;
@@ -741,8 +792,20 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       selectionTranslation,
     });
     if (!paired.source && !paired.translation) return;
+    const existing = findMatchingExcerpt(excerpts, paired);
     setExcerptError('');
-    setExcerptDraft({ ...paired, role: payload.role || 'claim', judgment: '' });
+    setExcerptDraft({
+      ...paired,
+      role: payload.role || existing?.role || 'claim',
+      judgment: payload.judgment ?? existing?.judgment ?? '',
+      editingId: existing?.id || '',
+      translation: existing?.translationScope === 'selection' ? existing.translation : paired.translation,
+      translationScope: existing?.translationScope === 'selection' ? 'selection' : paired.translationScope,
+      partial: existing?.translationScope === 'selection' ? false : paired.partial,
+    });
+    if (paired.partial && paired.source && existing?.translationScope !== 'selection') {
+      void translateExcerpt(paired.source, paired.page);
+    }
   }
 
   function pinExcerpt(source = excerptDraft) {
@@ -757,38 +820,104 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     safeRemove('sparkseed:paper-pin:' + paper.id);
   }
 
-  async function translateExcerpt() {
-    if (!excerptDraft?.source || excerptBusy) return;
+  async function flushPaperNote() {
+    let pending;
+    window.dispatchEvent(new CustomEvent('sparkseed:paper-note-flush', {
+      detail: {
+        paperId: paper.id,
+        wait(promise) { pending = Promise.resolve(promise); },
+      },
+    }));
+    await pending;
+  }
+
+  function reloadPaperNote() {
+    window.dispatchEvent(new CustomEvent('sparkseed:paper-note-reload', { detail: { paperId: paper.id } }));
+  }
+
+  async function translateExcerpt(source = excerptDraft?.source, targetPage = excerptDraft?.page) {
+    if (!source) return;
+    const seq = ++excerptTranslateSeq.current;
     setExcerptBusy(true);
     setExcerptError('');
     try {
       const text = await api.translatePaper({
-        id: paper.id, page: excerptDraft.page, selection: excerptDraft.source, request: crypto.randomUUID(),
+        id: paper.id, page: targetPage, selection: source, request: crypto.randomUUID(),
       });
+      if (seq !== excerptTranslateSeq.current) return;
       if (!text) throw new Error('这一句暂时无法翻译。');
-      setExcerptDraft(prev => prev ? { ...prev, translation: text, translationScope: 'selection', partial: false } : prev);
-    } catch (err) { setExcerptError(errorText(err)); }
-    finally { setExcerptBusy(false); }
+      setExcerptDraft(prev => prev && prev.source === source
+        ? { ...prev, translation: text, translationScope: 'selection', partial: false }
+        : prev);
+    } catch (err) {
+      if (seq === excerptTranslateSeq.current) setExcerptError(errorText(err));
+    } finally {
+      if (seq === excerptTranslateSeq.current) setExcerptBusy(false);
+    }
+  }
+
+  function rememberExcerpts(rows) {
+    const next = rows.slice(-40);
+    setExcerpts(next);
+    safeSet('sparkseed:paper-excerpts:' + paper.id, JSON.stringify(next));
   }
 
   async function saveExcerpt() {
-    const excerpt = normalizeExcerpt({ ...excerptDraft, id: crypto.randomUUID(), createdAt: new Date().toISOString() });
+    const previous = excerptDraft?.editingId
+      ? excerpts.find(row => row.id === excerptDraft.editingId)
+      : findMatchingExcerpt(excerpts, excerptDraft);
+    const excerpt = normalizeExcerpt({
+      ...excerptDraft,
+      id: previous?.id || crypto.randomUUID(),
+      createdAt: previous?.createdAt || new Date().toISOString(),
+    });
     if (!excerpt) { setExcerptError('先选一段原文或译文。'); return; }
+    const stored = { ...excerpt, partial: Boolean(excerptDraft.partial) };
     setExcerptBusy(true);
     setExcerptError('');
     try {
+      await flushPaperNote();
       const existing = await api.getPaperNote(paper.id);
-      const next = insertExcerptIntoNote(existing?.text || '', existing?.html || '', { ...excerpt, partial: excerptDraft.partial });
+      const next = previous
+        ? replaceExcerptInNote(existing?.text || '', existing?.html || '', previous, stored)
+        : insertExcerptIntoNote(existing?.text || '', existing?.html || '', stored);
       await api.savePaperNote(paper.id, next);
-      const rows = [...excerpts, { ...excerpt, partial: Boolean(excerptDraft.partial) }].slice(-40);
-      setExcerpts(rows);
-      safeSet('sparkseed:paper-excerpts:' + paper.id, JSON.stringify(rows));
+      reloadPaperNote();
+      rememberExcerpts(previous ? excerpts.map(row => row.id === previous.id ? stored : row) : [...excerpts, stored]);
       setExcerptDraft(null);
       setDeckTab('annotations');
       setAnnotationTab('note');
       setDeckOpenPersisted(true);
+      queueMicrotask(() => document.querySelector('.desk-deck-body .paper-note-editor')?.scrollIntoView({ block: 'nearest' }));
     } catch (err) { setExcerptError(errorText(err)); }
     finally { setExcerptBusy(false); }
+  }
+
+  function openSavedExcerpt(item) {
+    go(item.page);
+    const blocks = blocksByPage[item.page] || [];
+    const block = blocks.find(entry => entry.id === item.blockId)
+      || blocks.find(entry => item.source && entry.text && (entry.text.includes(item.source) || item.source.includes(entry.text)));
+    if (block) setActiveBlock(block);
+  }
+
+  function editExcerpt(item) {
+    go(item.page);
+    setExcerptError('');
+    setExcerptDraft({ ...item, editingId: item.id });
+  }
+
+  async function removeExcerpt(item) {
+    try {
+      await flushPaperNote();
+      const existing = await api.getPaperNote(paper.id);
+      const next = removeExcerptFromNote(existing?.text || '', existing?.html || '', item);
+      await api.savePaperNote(paper.id, next);
+      reloadPaperNote();
+      rememberExcerpts(excerpts.filter(row => row.id !== item.id));
+      if (excerptDraft?.editingId === item.id) setExcerptDraft(null);
+      if (pin && excerptIdentity(pin) === excerptIdentity(item)) clearPin();
+    } catch (err) { setError(errorText(err)); }
   }
 
   async function appendToPaperNote(text, key = 'note-' + page, targetPage = page) {
@@ -815,6 +944,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     .split(/\n{2,}/)
     .map(p => p.trim())
     .filter(Boolean);
+  const pageTextBlocks = (blocksByPage[page] || []).filter(block => block.kind !== 'figure' && block.text?.trim());
+  const segmentBlock = activeBlock?.text ? activeBlock : (pageTextBlocks[0] || null);
+  const segmentPage = segmentBlock?.page || page;
+  const segmentTranslation = segmentBlock ? (translationsForPage(segmentPage)[segmentBlock.id]?.text || '') : '';
+  const segmentRecorded = Boolean(segmentBlock && findMatchingExcerpt(excerpts, { page: segmentPage, source: segmentBlock.text }));
 
   return <article className="paper-reader reader-workspace desk-reader" ref={readerRef}
     data-dock={deckOpen ? dockMode : 'closed'}
@@ -903,15 +1037,19 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     </div>
 
     <DeskPinBar pin={pin} onJump={() => go(pin.page)} onClear={clearPin} />
-    <DeskSegmentBar block={activeBlock} page={activeBlock?.page || page}
-      onRecord={() => openExcerpt({ page: activeBlock.page || page, quote: activeBlock.text, block: activeBlock })}
-      onPin={() => pinExcerpt(pairReadingExcerpt({
-        quote: activeBlock.text,
-        page: activeBlock.page || page,
-        blocks: blocksByPage[activeBlock.page || page] || [],
-        translations: translationsForPage(activeBlock.page || page),
-        activeBlock,
-      }))} />
+    <DeskSegmentBar block={segmentBlock} page={segmentPage} current={Boolean(activeBlock?.text)}
+      translation={segmentTranslation} recorded={segmentRecorded}
+      onRecord={() => openExcerpt({ page: segmentPage, quote: segmentBlock.text, block: segmentBlock })}
+      onPin={() => {
+        const paired = pairReadingExcerpt({
+          quote: segmentBlock.text,
+          page: segmentPage,
+          blocks: blocksByPage[segmentPage] || [],
+          translations: translationsForPage(segmentPage),
+          activeBlock: segmentBlock,
+        });
+        pinExcerpt(findMatchingExcerpt(excerpts, paired) || paired);
+      }} />
 
     {(loadError || error || paper.status === 'failed') && <div className="desk-error">
       <p role="alert">{loadError || error || paper.error}</p>
@@ -1200,7 +1338,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 }) : undefined} />
             </div>
             <div hidden={annotationTab !== 'note'}>
-              <DeskExcerptIndex excerpts={excerpts} onGo={target => go(target)} />
+              <DeskExcerptIndex excerpts={excerpts} paper={paper} onOpen={openSavedExcerpt} onPin={pinExcerpt} onEdit={editExcerpt} onRemove={item => void removeExcerpt(item)} />
               <PaperNote paperId={paper.id} annotations={annotations} />
             </div>
 
