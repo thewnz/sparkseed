@@ -14,8 +14,8 @@ const screens = {
   evidence: ['shield', '证据核验台'], translation: ['book', '研读台'], flow: ['flow', '科研制图'],
 };
 const studioTypes = [['chart', '数据图'], ['flow', '流程图'], ['constellation', '概念示意'], ['media', '自由配图'], ['document', '演示文稿']];
-const navigation = [['socratic', '对话'], ['constellation', '灵感库'], ['book', '文献'], ['document', '笔记'],
-  ['queue', '任务'], ['layers', '制图'], ['bolt', '快记'], ['preferences', '设置']];
+const navigation = [['socratic', '思辨'], ['agent', 'Agent'], ['constellation', '灵感库'], ['book', '文献'], ['document', '笔记'],
+  ['queue', '任务'], ['layers', '制图'], ['bolt', '快记'], ['guide', '指南'], ['preferences', '设置']];
 
 function DemoScreen({ name, state: s, action, typed }) {
   const target = label => action.target === label ? 'true' : undefined;
@@ -97,9 +97,9 @@ function DemoScreen({ name, state: s, action, typed }) {
       return s.saved ? status('用区间覆盖率评价小样本分层采样', '来源：小样本分层采样、用覆盖率评价区间估计', 'library') : <>
         <div className="demo-option" data-target={target('互补 · 用覆盖率评价区间估计')}>
           <span>{s.open ? '▾' : '▸'} 互补 · 用覆盖率评价区间估计</span></div>
-        {s.open && <><p>当前 Idea 提供采样方法，关联 Idea 提供评估指标。</p>
-          {bar(control('查看原 Idea'), control('确认关系'), control('忽略'))}
-          {s.draft ? <>{field('组合草稿', s.draft)}{bar(control('保存为新 Idea', 'compose', 'primary'))}</>
+        {s.open && <><p>当前记录提供采样方法，关联记录提供评估指标。</p>
+          {bar(control('查看原记录'), control('确认关系'), control('忽略'))}
+          {s.draft ? <>{field('组合草稿', s.draft)}{bar(control('保存为新灵感', 'compose', 'primary'))}</>
             : bar(control('生成组合草稿', 'compose'))}</>}
       </>;
     case 'papers':
@@ -186,7 +186,7 @@ function DemoScreen({ name, state: s, action, typed }) {
       </>;
     case 'memory':
       return <>
-        {tabs(control('Soul'), control('Memory', null, 'selected'))}
+        {tabs(control('准则'), control('记忆', null, 'selected'))}
         <div className="demo-panel"><strong>Agent 总结</strong><p>以后优先核对论文正文里的适用条件。</p>
           {s.accepted ? <>{status('已采纳到研究记忆')}{bar(control('查看来源讨论', 'discussion'))}</>
             : bar(control('采纳', 'check', 'primary'), control('忽略'), control('查看来源讨论'))}</div>

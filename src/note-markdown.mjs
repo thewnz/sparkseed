@@ -1,4 +1,4 @@
-// Obsidian-compatible Markdown parser, wikilink/backlink engine, outline extractor & legacy HTML converter.
+// Markdown parser with wikilinks, backlinks, outline extraction, and legacy HTML conversion.
 
 export function htmlToMarkdown(html = '', fallbackText = '') {
   const plain = String(fallbackText || '').trim();

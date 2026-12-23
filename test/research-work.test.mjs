@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { enqueueResearch, executeResearch } from '../desktop/research-work.mjs';
+import { confirmResearchQuestion, enqueueResearch, executeResearch, questionPrompt } from '../desktop/research-work.mjs';
 import { openStore } from '../desktop/store.mjs';
 import { exportMemo, makeMemo } from '../desktop/memo.mjs';
 import { relevantMemory } from '../desktop/research.mjs';
@@ -338,4 +338,17 @@ test('整理可提出可追溯的互补草稿和记忆建议，组合不会覆�
     assert.equal(store.get(id).body, '编辑后的草稿');
     assert.equal(store.get(first.id).body, first.body);
   } finally { store.close(); }
+});
+
+test('选定查证问题后初查结论不再要求重新选题', () => {
+  const waiting = confirmResearchQuestion({
+    attention: { kind: 'question', question: '先看采样策略？' },
+    result: { questions: ['先看采样策略？'], cards: [], papers: [], assessment: questionPrompt },
+  }, '先看采样策略？');
+  assert.equal(waiting.attention, null);
+  assert.equal(waiting.result.assessment, '已选定查证问题：「先看采样策略？」。深查任务会继续检索和核对证据。');
+  const evidenced = confirmResearchQuestion({
+    result: { cards: [{ id: 'paper' }], assessment: '现有证据支持这个假设。' },
+  }, '换一个问题');
+  assert.equal(evidenced.result.assessment, '现有证据支持这个假设。');
 });

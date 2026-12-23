@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20Desktop-3B49DF?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
   <img src="https://img.shields.io/badge/Built--in%20Skills-7%20High--Star%20Academic-176B52?style=for-the-badge&logo=sparkles&logoColor=white" alt="7 Skills" />
   <img src="https://img.shields.io/badge/CLI%20Agents-4%20Local%20CLIs%20%2B%20Custom-7C3AED?style=for-the-badge&logo=gnubash&logoColor=white" alt="4 CLIs" />
-  <img src="https://img.shields.io/badge/Tests-238%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white" alt="238 Tests" />
+  <img src="https://img.shields.io/badge/Tests-284%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white" alt="284 Tests" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-F59E0B?style=for-the-badge&logo=sqlite&logoColor=white" alt="100% Local" />
 </p>
 
@@ -27,7 +27,7 @@
 > - 📖 **4-View Layout-Aware Bilingual PDF Reader**: Semantic block extraction (1-column & 2-column layouts, cropped figures re-embedded in reading order, watermark/header/footer filtering), instant switching across **Original / Side-by-Side Bilingual / Paragraph Reflow / Translation-Only**, smooth continuous multi-page scrolling, **bidirectional hover bounding-box sync** on the original PDF, shared multi-color annotations & inline note cards on both source and translation, plus inline citation preview.
 > - 🗂️ **3-Pane Collapsible Bidirectional Markdown Vault**: Multi-tab editing, instant **Edit / Split / Reading** (`Ctrl+E`) switching, `[[wikilink]]` autocomplete & click-to-jump/create, live right-hand **Outline** & **Backlinks** panels, `/` slash commands, Callout blocks, interactive checklists, and `#tag` aggregation.
 > - 🤖 **4 Local CLIs + Streamlined/Custom APIs + 7 Built-in Academic Skills**: Auto-detected **Antigravity CLI (`agy`)** alongside Codex, Claude Code, and Kimi Code; streamlined 6 mainstream cloud providers + campus compute slot + unlimited custom OpenAI/Anthropic-compatible endpoints; preloaded **7 high-star open-source academic skills** to guarantee strong output quality even on lightweight models.
-> - 🛡️ **Reliability & Privacy Hardening**: Global portaled modals eliminating dialog freeze edge cases; 33 local structured SQLite tables + OS-encrypted API keys + zero cloud upload, 158 strictly matched IPC channels, backed by **238 passing automated tests**.
+> - 🛡️ **Reliability & Privacy Hardening**: Global portaled modals eliminating dialog freeze edge cases; 33 local structured SQLite tables + OS-encrypted API keys + zero cloud upload, 158 strictly matched IPC channels, backed by **284 passing automated tests**.
 
 ---
 
@@ -184,7 +184,7 @@ Unify five fragmented research steps—**AI chat, reference manager, translation
         <li><b>🎨 Top Layer · Paper-Craft Research Desk</b><br />8 desktop workspaces · 4-view bilingual PDF reader · 3-pane linked Markdown vault · <code>Ctrl+K</code> command palette · 76 custom hand-drawn icons & 4 low-fatigue themes.</li>
         <li><b>🧠 Layer 3 · Multi-Agent Orchestration Hub</b><br />3-round Socratic refinement · 2-round verbatim verification · 4-channel background task runner · 4-role vector figure pipeline.</li>
         <li><b>🌉 Layer 2 · Open Ecosystem Bridge</b><br />4 local CLIs + mainstream/custom APIs + 7 built-in academic skills + MCP external tools + 6-source academic search.</li>
-        <li><b>🔐 Foundation · 100% Local Encrypted Knowledge Base</b><br />33 structured SQLite tables · resumable offline storage · zero cloud upload of unpublished ideas · OS-encrypted credentials · <b>238 automated tests passing</b>.</li>
+        <li><b>🔐 Foundation · 100% Local Encrypted Knowledge Base</b><br />33 structured SQLite tables · resumable offline storage · zero cloud upload of unpublished ideas · OS-encrypted credentials · <b>284 automated tests passing</b>.</li>
       </ol>
     </td>
   </tr>
@@ -210,7 +210,7 @@ npm.cmd start
 <summary>🛠️ Development, Testing & Packaging Commands</summary>
 
 ```powershell
-# Run all 238 automated tests
+# Run all 284 automated tests
 npm.cmd test
 
 # Build frontend bundle

@@ -8,13 +8,13 @@ import { safeSessionGet, safeSessionSet } from './safe-storage.mjs';
 const api = window.recorder;
 const modules = {
   soul: {
-    title: 'Soul', label: 'Agent 行为准则', icon: 'soul',
+    title: '准则', label: 'Agent 行为准则', icon: 'soul',
     description: '定义 Agent 如何提问、回应和处理证据。',
     guidance: '适合写入交流语言、追问节奏、证据标准和长期工作范围。',
     placeholder: '例如：每轮只问一个问题，先区分已知事实与待查证假设。',
   },
   memory: {
-    title: 'Memory', label: '长期研究背景', icon: 'memory',
+    title: '记忆', label: '长期研究背景', icon: 'memory',
     description: '记录希望 Agent 在不同讨论中记住的研究背景。',
     guidance: '可按「研究问题」「常用方法」「长期约束」组织。单次讨论里的猜测可以留在原讨论中。',
     placeholder: '例如：研究问题、常用数据与方法，以及长期限制。',
@@ -66,7 +66,7 @@ function DirectionBuilder({ apply, close }) {
     <button type="button" disabled={!hasAnswer} onClick={() => apply([
       ...groups,
       note.trim() ? '具体研究方向\n' + note.trim() : '',
-    ].filter(Boolean).join('\n\n'))}>整理到 Memory 草稿</button>
+    ].filter(Boolean).join('\n\n'))}>整理到记忆草稿</button>
   </section>;
 }
 
@@ -92,7 +92,7 @@ function EditWarning({ module, cancel, proceed }) {
       }}>
       <span className="research-symbol"><Icon name="notice" /></span>
       <h2 id="edit-warning-title">编辑 {module.title} 前，请先确认</h2>
-      <p id="edit-warning-copy">请谨慎修改。{module.title === 'Memory' ? '相关记忆' : '保存的准则'}会随讨论请求发送给你选择的 Agent。请勿填写密钥或不便分享的研究材料。</p>
+      <p id="edit-warning-copy">请谨慎修改。{module.title === '记忆' ? '相关记忆' : '保存的准则'}会随讨论请求发送给你选择的 Agent。请勿填写密钥或不便分享的研究材料。</p>
       <div className="actions">
         <button type="button" onClick={() => close(cancel)}>取消</button>
         <button type="button" className="primary" onClick={() => close(proceed)}>继续编辑</button>
@@ -150,7 +150,7 @@ function MemoryEntries({ openIdea }) {
     try {
       setEntries(await api.applyMemoryConsolidation(preview.groups));
       setPreview(null);
-      setNotice('已合并记忆并更新 Memory。可继续编辑或撤回。');
+      setNotice('已合并记忆并更新研究记忆。可继续编辑或撤回。');
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -410,7 +410,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   if (!section) return <section className="research-settings research-overview" aria-label="研究记忆" key="overview">
     <div className="preference-section-intro">
       <h2>研究记忆库</h2>
-      <p className="muted">集中管理 Agent 行为准则（Soul）与长期研究背景（Memory），支持按条目溯源、置顶与撤回。</p>
+      <p className="muted">集中管理 Agent 行为准则与长期研究背景，支持按条目溯源、置顶与撤回。</p>
     </div>
     <div className="research-profile-pulse">
       <span>生效记忆 <strong>{memorySummary.active}</strong> / {memorySummary.total} 条</span>

@@ -475,7 +475,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
   font-weight: 600;
 }
 
@@ -650,6 +650,32 @@
 }
 
 .studio-stage-empty p { font-weight: 600; }
+.studio-draft-brief {
+  width: min(100%, 42em);
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  text-align: left;
+}
+
+.studio-draft-brief strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-size: max(12px, 0.78rem);
+}
+
+.studio-draft-brief p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: max(12px, 0.84rem);
+  font-weight: 450;
+  line-height: 1.6;
+  text-align: left;
+}
+
 .studio-stage-empty small {
   color: var(--muted);
   font-size: max(12px, 0.82rem);
@@ -678,6 +704,23 @@
 .figure-sketch i:nth-child(3) { height: 50%; }
 .figure-sketch i:nth-child(4) { height: 88%; opacity: 0.85; }
 .figure-sketch i:nth-child(5) { height: 70%; }
+.flow-sketch {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 18px 10px; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--paper);
+}
+.flow-sketch i { width: 28px; height: 22px; border: 1px solid var(--accent); border-radius: 4px; background: var(--wash); }
+.flow-sketch span { width: 14px; height: 1px; background: var(--accent); opacity: 0.7; }
+.concept-sketch {
+  position: relative; height: 72px; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--paper);
+}
+.concept-sketch b, .concept-sketch i {
+  position: absolute; border-radius: 50%; background: var(--wash); border: 1px solid var(--accent);
+}
+.concept-sketch b { width: 22px; height: 22px; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--accent); opacity: 0.55; }
+.concept-sketch i { width: 12px; height: 12px; opacity: 0.85; }
+.concept-sketch i:nth-child(2) { left: 18%; top: 22%; }
+.concept-sketch i:nth-child(3) { right: 16%; top: 28%; }
+.concept-sketch i:nth-child(4) { left: 42%; bottom: 16%; }
 
 /* Output Export & Insert Footer */
 .studio-output-actions {
@@ -797,7 +840,7 @@
 }
 
 .studio-start-copy strong {
-  font-size: 0.98rem;
+  font-size: max(12px, 0.98rem);
 }
 
 .studio-start-copy small {
@@ -1551,14 +1594,32 @@
 
 .grid-col-head .grid-del-col {
   flex: none;
-  width: 20px;
+  width: 22px;
   min-height: 22px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--muted);
-  opacity: 0.55;
+  opacity: 0.72;
   font-size: max(12px, 0.82rem);
+}
+
+.grid-col-head .grid-del-col.is-confirm,
+.figure-grid-editor .grid-action-col button.is-confirm {
+  opacity: 1;
+  color: var(--error);
+  background: var(--error-bg);
+  border-radius: var(--radius-xs);
+}
+
+.figure-grid-confirm {
+  margin: 0;
+  padding: 7px 10px;
+  border-top: 1px solid var(--error-edge);
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .grid-col-head .grid-del-col:focus-visible {
@@ -1567,8 +1628,8 @@
 }
 
 .figure-grid-editor .grid-action-col {
-  width: 28px;
-  min-width: 28px;
+  width: 72px;
+  min-width: 34px;
   text-align: center;
 }
 
@@ -1632,6 +1693,15 @@ dialog.studio-dialog {
   padding-bottom: 12px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
+}
+
+.studio-delete-body {
+  display: grid;
+  gap: 6px;
+}
+.studio-delete-body p {
+  text-wrap: pretty;
+  line-height: 1.55;
 }
 
 .studio-dialog .api-form {
@@ -1735,7 +1805,15 @@ dialog.studio-dialog {
   }
 }
 
+.studio-jump-results { display: none; }
+
 @container workspace (max-width: 960px) {
+  .studio-jump-results {
+    display: inline-flex;
+    align-self: flex-start;
+    margin: 4px 16px 14px;
+    min-height: 32px;
+  }
   .studio-page {
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1762,7 +1840,10 @@ dialog.studio-dialog {
     overflow: visible;
   }
   .studio-results {
-    height: max(560px, 75vh);
+    height: max(620px, 78vh);
+  }
+  .studio-stage {
+    padding-bottom: 36px;
   }
   .studio-output-actions > .studio-export {
     margin-left: 0;

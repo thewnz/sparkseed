@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 
-// mth
 export function packagedPaths({ packaged, resourcesPath, root }) {
   const pdfjs = packaged
     ? join(resourcesPath, 'node_modules', 'pdfjs-dist')

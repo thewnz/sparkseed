@@ -34,7 +34,7 @@ import { classifyInstructions, cleanCategoryNames } from './paper-classify.mjs';
 import { normalizeReaderLayout } from './reader-layout.mjs';
 import { automationDecision } from './automation-policy.mjs';
 import { glossaryInstructions, normalizeGlossary, normalizePlain, normalizeQuiz, plainInstructions, quizInstructions } from './desk-insights.mjs';
-import { enqueueResearch, executeResearch, followUpNeedsInitial, recordDiscussionReply } from './research-work.mjs';
+import { confirmResearchQuestion, enqueueResearch, executeResearch, followUpNeedsInitial, recordDiscussionReply } from './research-work.mjs';
 import { attentionOf, automationWorkStage } from './work-stage.mjs';
 import { normalizeWorkPolicy, workMandate, workPolicyEffect, workPolicyVersion } from './work-policy.mjs';
 import { Later, WorkEffects } from './work-effects.mjs';
@@ -3021,7 +3021,7 @@ function installHandlers() {
       throw new Error('原文献初查已不可用，请从当前结果重新确认。');
     }
     const job = enqueueResearch(store, idea, provider, kind, focus, true, currentWorkPolicy());
-    if (parent?.status === 'waiting') store.work.update(parent.id, 'ready', parent.progress);
+    if (parent) store.work.update(parent.id, parent.status === 'waiting' ? 'ready' : parent.status, confirmResearchQuestion(parent.progress, focus), parent.error || null);
     publishResearch(idea.id);
     void processResearch();
     return job.id;

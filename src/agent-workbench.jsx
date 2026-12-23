@@ -18,6 +18,16 @@ const WORK_STARTERS = [
   '截取桌面画面并分析当前打开的窗口',
 ];
 
+const CHAT_FOLLOWUPS = [
+  '用三句话概括刚才的结论，并标出还没确认的地方',
+  '把这次回答整理成可以写进研究笔记的要点',
+];
+
+const WORK_FOLLOWUPS = [
+  '把刚才的结果整理成下一步可执行清单',
+  '指出这次操作里还没有验证的风险',
+];
+
 const CAPABILITY_CHIPS = [
   '文件与代码',
   '关键词检索',
@@ -111,21 +121,24 @@ function renderInline(text, keyPrefix = 'i') {
 }
 
 function CodeBlock({ lang, code }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {}
+      setCopied('ok');
+      setTimeout(() => setCopied(''), 1400);
+    } catch {
+      setCopied('fail');
+      setTimeout(() => setCopied(''), 1800);
+    }
   }
   return (
     <div className="awb-md-pre-wrap">
       <div className="awb-md-code-head">
         <span className="awb-md-lang">{lang || 'code'}</span>
         <button type="button" className="quiet awb-md-copy" onClick={handleCopy}>
-          <Icon name={copied ? 'check' : 'copy'} />
-          <span>{copied ? '已复制' : '复制'}</span>
+          <Icon name={copied === 'ok' ? 'check' : 'copy'} />
+          <span>{copied === 'ok' ? '已复制' : copied === 'fail' ? '复制失败' : '复制'}</span>
         </button>
       </div>
       <pre className="awb-md-pre"><code>{code}</code></pre>
@@ -483,8 +496,6 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [confirmMcpId, setConfirmMcpId] = useState('');
-  const confirmTimerRef = useRef(null);
-  const confirmMcpTimerRef = useRef(null);
   const deletingSessionRef = useRef(false);
   const deletingMcpRef = useRef(false);
   const skipRenameBlurRef = useRef(false);
@@ -594,17 +605,18 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && (confirmDeleteId || confirmMcpId)) {
+        e.preventDefault();
+        setConfirmDeleteId('');
+        setConfirmMcpId('');
+        return;
+      }
       if (e.key === '[') { e.preventDefault(); toggleLeftOpen(); }
       else if (e.key === ']' && wbMode === 'work') { e.preventDefault(); toggleInspectorOpen(); }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [wbMode]);
-
-  useEffect(() => () => {
-    clearTimeout(confirmTimerRef.current);
-    clearTimeout(confirmMcpTimerRef.current);
-  }, []);
+  }, [wbMode, confirmDeleteId, confirmMcpId]);
 
   useEffect(() => {
     void refreshExtras();
@@ -765,11 +777,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (deletingSessionRef.current) return;
     if (confirmDeleteId !== id) {
       setConfirmDeleteId(id);
-      clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = setTimeout(() => setConfirmDeleteId(curr => curr === id ? '' : curr), 3200);
       return;
     }
-    clearTimeout(confirmTimerRef.current);
     setConfirmDeleteId('');
     deletingSessionRef.current = true;
     try {
@@ -787,7 +796,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       await navigator.clipboard.writeText(msg.content || '');
       setCopiedId(msg.id);
       setTimeout(() => setCopiedId(curr => curr === msg.id ? '' : curr), 1500);
-    } catch {}
+    } catch {
+      setCopiedId('fail:' + msg.id);
+      setTimeout(() => setCopiedId(curr => curr === 'fail:' + msg.id ? '' : curr), 1800);
+    }
   }
 
   async function handlePickCwd() {
@@ -884,11 +896,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (deletingMcpRef.current) return;
     if (confirmMcpId !== id) {
       setConfirmMcpId(id);
-      clearTimeout(confirmMcpTimerRef.current);
-      confirmMcpTimerRef.current = setTimeout(() => setConfirmMcpId(curr => curr === id ? '' : curr), 3200);
       return;
     }
-    clearTimeout(confirmMcpTimerRef.current);
     setConfirmMcpId('');
     deletingMcpRef.current = true;
     try {
@@ -975,6 +984,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }), [allCalls]);
 
   const starters = wbMode === 'work' ? WORK_STARTERS : CHAT_STARTERS;
+  const followups = wbMode === 'work' ? WORK_FOLLOWUPS : CHAT_FOLLOWUPS;
   const messages = activeSession?.messages || [];
   const filteredSessions = useMemo(() => {
     const q = sessionQuery.trim().toLowerCase();
@@ -1126,8 +1136,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     <span className="awb-session-meta">{formatTime(s.updated)}</span>
                     <button type="button" className={`quiet awb-session-del${confirmDeleteId === s.id ? ' is-confirm' : ''}`}
                       title={confirmDeleteId === s.id ? '再次点击确认删除' : '删除会话'}
+                      aria-label={confirmDeleteId === s.id ? '确认删除会话' : '删除会话'}
+                      aria-pressed={confirmDeleteId === s.id}
                       onClick={e => void removeSession(s.id, e)}>
-                      {confirmDeleteId === s.id ? <span>确认</span> : <Icon name="trash" />}
+                      {confirmDeleteId === s.id ? <span>确认删除</span> : <Icon name="trash" />}
                     </button>
                   </div>
                 ))}
@@ -1213,7 +1225,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                             <button type="button" className="quiet awb-link-xs awb-danger"
                               title={confirmMcpId === server.id ? '再次点击确认删除该 MCP 服务' : '删除 MCP 服务'}
                               onClick={() => void handleDeleteMcp(server.id)}>
-                              {confirmMcpId === server.id ? '确认?' : '删除'}
+                              {confirmMcpId === server.id ? '确认删除' : '删除'}
                             </button>
                           </div>
                         </div>
@@ -1356,7 +1368,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                           <button type="button" className="quiet awb-copy-btn" title="复制回复"
                             onClick={() => handleCopyMessage(msg)}>
                             <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                            <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                            <span>{copiedId === msg.id ? '已复制' : copiedId === 'fail:' + msg.id ? '复制失败' : '复制'}</span>
                           </button>
                         )}
                       </span>
@@ -1415,6 +1427,9 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
           </div>
 
           <div className="awb-composer-wrap">
+            {messages.length > 0 && !running && !draft.trim() && <div className="awb-followups" aria-label="继续追问">
+              {followups.map(text => <button key={text} type="button" className="quiet" onClick={() => void handleSend(text)}>{text}</button>)}
+            </div>}
             {error && <p className="awb-inline-error" role="alert">{error}</p>}
             <form className="awb-composer" onSubmit={e => { e.preventDefault(); void handleSend(); }}>
               <textarea

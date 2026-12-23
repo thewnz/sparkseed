@@ -24,7 +24,6 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   const paperIdRef = useRef(paper.id);
   paperIdRef.current = paper.id;
   const [confirmTermId, setConfirmTermId] = useState('');
-  const confirmTermTimer = useRef(null);
   const savedNoteTimer = useRef(null);
   const plainSeqRef = useRef(0);
   const [error, setError] = useState('');
@@ -33,9 +32,17 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   const pageTranslation = saved?.page === page ? saved.text : '';
 
   useEffect(() => () => {
-    clearTimeout(confirmTermTimer.current);
     clearTimeout(savedNoteTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (!confirmTermId) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmTermId('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmTermId]);
 
   function flushCritical() {
     clearTimeout(criticalSaver.current);
@@ -113,8 +120,6 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
     if (busy) return;
     if (confirmTermId !== id) {
       setConfirmTermId(id);
-      clearTimeout(confirmTermTimer.current);
-      confirmTermTimer.current = setTimeout(() => setConfirmTermId(curr => curr === id ? '' : curr), 3200);
       return;
     }
     const reqPaperId = paper.id;
@@ -246,8 +251,9 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
           <header>
             <strong>{item.term}</strong>
             <button type="button" className={confirmTermId === item.id ? 'quiet error' : 'quiet icon-only-btn'} disabled={busy === item.id}
-              onClick={() => void removeTerm(item.id)} title={confirmTermId === item.id ? '再次点击确认删除术语' : '删除术语'}>
-              {confirmTermId === item.id ? '删?' : <Icon name="trash" />}
+              onClick={() => void removeTerm(item.id)} title={confirmTermId === item.id ? '再次点击确认删除术语，Esc 取消' : '删除术语'}
+              aria-label={confirmTermId === item.id ? '确认删除术语' : '删除术语'}>
+              {confirmTermId === item.id ? '确认删除' : <Icon name="trash" />}
             </button>
           </header>
           <p>{item.definition}</p>

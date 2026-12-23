@@ -3,6 +3,7 @@ import { Icon } from './icons.jsx';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
+const rowDiffers = values => values.length > 1 && values.some(value => String(value || '—') !== String(values[0] || '—'));
 
 export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, onSearch, onImport }) {
   const [localSelected, setLocalSelected] = useState([]);
@@ -15,6 +16,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const [copied, setCopied] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [retry, setRetry] = useState(0);
   const version = useRef(0);
   const copiedTimer = useRef(null);
   const savedTimer = useRef(null);
@@ -32,21 +34,29 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const selectionKey = selected.join('|');
   const prevKey = useRef('');
   useEffect(() => {
-    if (selected.length < 2) { prevKey.current = selectionKey; setResult(null); setError(''); setBusy(''); return; }
+    if (selected.length < 2) { version.current += 1; prevKey.current = selectionKey; setResult(null); setError(''); setBusy(''); return; }
     const request = ++version.current;
     const isNewSelection = prevKey.current !== selectionKey;
     prevKey.current = selectionKey;
-    if (isNewSelection) setBusy('load');
+    if (isNewSelection) { setBusy('load'); setResult(null); }
+    else setBusy(current => current || 'load');
     setError('');
+    const timer = window.setTimeout(() => {
+      if (request !== version.current) return;
+      version.current += 1;
+      setBusy('');
+      setError('读取对比结果超时，请重试。');
+    }, 20000);
     void api.comparePapers(selected).then(value => {
       if (request === version.current) setResult(value);
     }, reason => {
       if (request === version.current) { setError(errorText(reason)); setResult(null); }
     }).finally(() => {
+      window.clearTimeout(timer);
       if (request === version.current) setBusy('');
     });
-    return () => { /* version guard prevents stale updates */ };
-  }, [selectionKey]);
+    return () => { window.clearTimeout(timer); };
+  }, [selectionKey, retry]);
 
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -179,7 +189,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
         </div>
       </header>
 
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error} <button type="button" className="quiet" onClick={() => setRetry(value => value + 1)}>重新读取</button></p>}
+      {busy === 'generate' && <p className="muted" role="status">正在归纳研究问题、方法、结论与局限…</p>}
 
       {selected.length < 2
         ? <div className="compare-empty page-empty-state">
@@ -195,7 +206,12 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
               {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入本地 PDF</button>}
             </div>}
           </div>
-        : busy === 'load' ? <p className="muted" role="status">正在读取已保存的对比矩阵…</p>
+        : busy === 'load' && !result ? <div className="compare-loading" role="status">
+            <p className="muted">正在读取已保存的对比矩阵…</p>
+            <div className="compare-skeleton" aria-hidden="true">
+              {selected.map(id => <span key={id}>{papers.find(paper => paper.id === id)?.title || '文献'}</span>)}
+            </div>
+          </div>
         : result && <div className="compare-table-wrap">
             <table className="compare-table">
               <caption className="visually-hidden">{columns.map(paper => paper.title).join('、')} 的跨篇对比</caption>
@@ -208,16 +224,16 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
                 </th>)}
               </tr></thead>
               <tbody>
-                {metaRows.map(row => <tr key={row.label} className="compare-meta-row">
-                  <th scope="row">{row.label}</th>
+                {metaRows.map(row => <tr key={row.label} className="compare-meta-row" data-differs={rowDiffers(row.values) || undefined}>
+                  <th scope="row">{row.label}{rowDiffers(row.values) && <small className="compare-diff-flag">有差异</small>}</th>
                   {row.values.map((value, index) => <td key={index}>
                     {/^★+$/.test(value) ? <span className="compare-rating">{value}</span> : value}
                   </td>)}
                 </tr>)}
                 {agentRows.length > 0 && <>
                   <tr className="compare-divider"><th colSpan={columns.length + 1}>Agent 深度归纳维度</th></tr>
-                  {agentRows.map(row => <tr key={row.label}>
-                    <th scope="row">{row.label}</th>
+                  {agentRows.map(row => <tr key={row.label} data-differs={rowDiffers(row.values) || undefined}>
+                    <th scope="row">{row.label}{rowDiffers(row.values) && <small className="compare-diff-flag">有差异</small>}</th>
                     {row.values.map((value, index) => <td key={index}>{value || '—'}</td>)}
                   </tr>)}
                 </>}

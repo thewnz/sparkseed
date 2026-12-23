@@ -1,5 +1,5 @@
 {
-  "version": "0.1.8",
-  "downloadUrl": "https://github.com/thewnz/sparkseed-releases/releases/tag/v0.1.8",
-  "notes": "流程图审核界面升级：双栏显示拼接预览与当前模块，新增模块缩略图墙；多引擎自动路由与顶会顶刊质量门槛；只接入一个 API 也能完整生成流程图。"
+  "version": "0.6.0",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.6.0",
+  "notes": "Sparkseed 0.6.0：本地科研工作台，覆盖灵感记录、文献研读、原文核验与科研制图。"
 }

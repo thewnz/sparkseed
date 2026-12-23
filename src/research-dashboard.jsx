@@ -218,6 +218,15 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
 
           {row.policyNotice && <p className="muted work-policy-notice" role="status">{policyNoticeText(row.policyNotice)}</p>}
           {row.question && <p className="job-question-line"><strong>查证焦点：</strong>{row.question}</p>}
+          <p className="job-next-step">{row.status === 'waiting'
+            ? '下一步：先确认查证问题，确认后队列才会继续。'
+            : row.status === 'ready'
+              ? (row.kind === 'initial' && !(row.findings?.length) && String(row.summary || '').startsWith('已选定查证问题')
+                ? '下一步：深查已经开始，打开对应思辨查看检索进度。'
+                : '下一步：打开查证报告，核对证据后再决定是否写回思辨。')
+              : groupOf(row) === 'active'
+                ? '下一步：检索仍在进行，可以先回到对应思辨继续讨论。'
+                : '下一步：打开对应思辨，查看这条任务留下的结果。'}</p>
 
           {(row.summary || row.findings?.length > 0) && <details className="job-inline-preview">
             <summary>展开结果摘要</summary>
@@ -243,7 +252,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
           <footer className="inline-actions dashboard-job-actions">
             <button type="button" className={row.status === 'waiting' ? 'primary icon-label' : 'quiet icon-label'}
               onClick={() => openJob({ ideaId: row.idea_id, jobId: row.id })}>
-              {row.status === 'waiting' ? '前往确认查证问题' : row.status === 'ready' ? '查看查证报告' : '打开对应思辨'}
+              {row.status === 'waiting' ? '前往确认查证问题' : row.status === 'ready' && row.kind === 'initial' && !(row.findings?.length) && String(row.summary || '').startsWith('已选定查证问题') ? '打开对应思辨' : row.status === 'ready' ? '查看查证报告' : '打开对应思辨'}
               <Icon name="forward" />
             </button>
             <ResearchTaskDelete job={row} title={(workKinds[row.kind] || row.kind) + ' · ' + (row.question || ideaTitle(byId.get(row.idea_id)))}

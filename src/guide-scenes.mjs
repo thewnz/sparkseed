@@ -20,7 +20,7 @@ export const guideScenes = {
     ['capture', {}, type('第一条消息', example, '直接在输入框记下眼前的研究问题。')],
     ['capture', { body: example }, click('保存并讨论', '保存这条记录，同时进入对话继续推进。')],
     ['discussion', {}, wait('已接入 Agent 时，它会提出聚焦问题；你可随时点击「暂停追问」或切到「仅记录」。')],
-    ['discussion', {}, click('采样方法', '点选或按数字键 1–5 选择「采样方法」，把这轮对话聚焦到方法。')],
+    ['discussion', {}, click('采样方法', '点选或按数字键 1–4 选择「采样方法」，把这轮对话聚焦到方法。')],
     ['discussion', { picked: true }, click('发送', '确认选项后点击发送。')],
     ['discussion', { sent: '采样方法' }, wait('回复保存在当前对话，随时可一键「复制纪要」或从左侧继续。')],
   ],
@@ -32,7 +32,7 @@ export const guideScenes = {
     ['capture', { body: example, excerpt, sources: true }, type('论文名或链接', paper, '填写论文名，也可以填论文链接。')],
     ['capture', { body: example, excerpt, sources: true, paper }, type('页码', '3', '填入页码，方便回到原文。')],
     ['capture', { body: example, excerpt, sources: true, paper, page: '3' }, click('保存', '把想法、引文和出处一起保存。')],
-    ['workspace', { saved: idea }, wait('保存后，这条想法可以从讨论记录或 Idea 库找回。')],
+    ['workspace', { saved: idea }, wait('保存后，这条想法可以从讨论记录或灵感库找回。')],
   ],
   voice: [
     ['capture', {}, click('说完即保存', '点麦克风按钮，启动 Windows 本地听写。')],
@@ -64,10 +64,10 @@ export const guideScenes = {
   ],
   merge: [
     ['research', {}, click('整理与关联', '从研究工作发起整理，寻找互补的已有想法。')],
-    ['merge', {}, click('互补 · 用覆盖率评价区间估计', '展开关联条目读理由，必要时点「查看原 Idea」。')],
+    ['merge', {}, click('互补 · 用覆盖率评价区间估计', '展开关联条目读理由，必要时点「查看原记录」。')],
     ['merge', { open: true }, click('生成组合草稿', '确认两条想法可以接起来后，生成草稿。')],
-    ['merge', { open: true, draft: '用区间覆盖率评价小样本分层采样。' }, click('保存为新 Idea', '检查或修改草稿，再保存成一条新 Idea。')],
-    ['merge', { saved: true }, wait('新 Idea 保留了两条来源，可以回看各自的原记录。')],
+    ['merge', { open: true, draft: '用区间覆盖率评价小样本分层采样。' }, click('保存为新灵感', '检查或修改草稿，再保存成一条新灵感。')],
+    ['merge', { saved: true }, wait('新灵感保留了两条来源，可以回看各自的原记录。')],
   ],
   'search-import': [
     ['papers', {}, click('检索', '从论文库的「我的论文」切换到「检索」。')],
@@ -113,7 +113,7 @@ export const guideScenes = {
   memory: [
     ['memory', {}, click('采纳', '在「Agent 总结」检查建议，确认长期有效后再采纳。')],
     ['memory', { accepted: true }, click('查看来源讨论', '从已采纳条目跳回产生这条记忆的讨论。')],
-    ['discussion', { sent: '以后优先核对论文正文里的适用条件。' }, wait('来源讨论仍保留原话，也可回 Memory 编辑或撤回保存的条目。')],
+    ['discussion', { sent: '以后优先核对论文正文里的适用条件。' }, wait('来源讨论仍保留原话，也可回研究记忆编辑或撤回保存的条目。')],
   ],
   'studio-insert': [
     ['studio', {}, click('新建项目', '在图文工作台建立一个项目。')],

@@ -59,12 +59,18 @@ export function PaperDetailPanel({
   const [networkNotice, setNetworkNotice] = useState('');
   const [networkExpanded, setNetworkExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const confirmRemoveTimer = useRef(null);
   const networkReq = useRef(0);
   const paperIdRef = useRef(paper.id);
   paperIdRef.current = paper.id;
 
-  useEffect(() => () => clearTimeout(confirmRemoveTimer.current), []);
+  useEffect(() => {
+    if (!confirmRemove) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemove(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemove]);
 
   const assigned = new Set(paper.categoryIds || []);
   const rows = flatten(categories);
@@ -83,7 +89,6 @@ export function PaperDetailPanel({
     setNetworkNotice('');
     setNetworkExpanded(false);
     setConfirmRemove(false);
-    clearTimeout(confirmRemoveTimer.current);
     try { setJournal(paper.journal_rating ? JSON.parse(paper.journal_rating) : null); }
     catch { setJournal(null); }
   }, [paper.id, paper.journal_rating]);
@@ -267,24 +272,27 @@ export function PaperDetailPanel({
         </button>}
         {onRemove && <button className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'} type="button"
           disabled={Boolean(busy)}
-          title={confirmRemove ? '再次点击确认永久移出本地库（含批注与译文）' : '从文献库删除这篇论文'}
+          title={confirmRemove ? '再次点击确认永久移出本地库（含批注与译文），Esc 取消' : '从文献库删除这篇论文'}
+          aria-pressed={confirmRemove}
           onClick={async () => {
             if (!confirmRemove) {
               setConfirmRemove(true);
-              clearTimeout(confirmRemoveTimer.current);
-              confirmRemoveTimer.current = setTimeout(() => setConfirmRemove(false), 3200);
               return;
             }
             setConfirmRemove(false);
-            clearTimeout(confirmRemoveTimer.current);
             setBusy('remove');
             setError('');
             try { await onRemove(paper.id); }
             catch (err) { if (paperIdRef.current === paper.id) { setError(errorText(err)); setBusy(''); } }
           }}>
-          <Icon name="trash" />{busy === 'remove' ? '删除中…' : confirmRemove ? '确认删除?' : '删除'}
+          <Icon name="trash" />{busy === 'remove' ? '删除中…' : confirmRemove ? '确认删除' : '删除'}
         </button>}
       </div>
+      {confirmRemove && <p className="paper-detail-delete-confirm" role="alertdialog" aria-label="确认删除论文">
+        {paper.status === 'linked'
+          ? '再点一次确认删除。题录、批注、笔记、术语和自测会一起移除。证据快照会保留。Esc 取消。'
+          : '再点一次确认删除。论文、批注、译文、笔记、术语、速读和自测会一起移除。证据快照会保留。Esc 取消。'}
+      </p>}
       {(paper.source_url || (isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked')) && <div className="paper-detail-links">
         {paper.source_url && <button className="quiet icon-label" type="button"
           onClick={() => void api.openSourceLink(paper.source_url).catch(err => setError(errorText(err)))}>

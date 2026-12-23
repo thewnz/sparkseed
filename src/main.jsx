@@ -53,7 +53,7 @@ function recentIdeaSnippet(row) {
 }
 
 function recentIdeaDate(row) {
-  for (const value of [row.updated, row.created]) {
+  for (const value of [row.created, row.updated]) {
     if (value && Number.isFinite(Date.parse(value))) return dates.format(new Date(value));
   }
   return '';
@@ -287,6 +287,7 @@ function IdeaComposer({
               <Icon name="microphone" />{listening && voiceSaving ? '取消语音保存' : '说完即存'}
             </button>
             <div className="capture-submit">
+              {draft.body.length > 0 && <span className="composer-char-hint">{draft.body.length} / 8000</span>}
               <button type="submit" className="quiet" disabled={!ready || busy || listening}>仅保存</button>
               <button type="button" className="primary icon-label" disabled={!ready || busy || listening}
                 onClick={() => void save(true)}>
@@ -336,7 +337,7 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
 
 function AgentActivity({ activity }) {
   if (!activity) return null;
-  const memory = [activity.soul && 'Soul', activity.memory && 'Memory'].filter(Boolean);
+  const memory = [activity.soul && '准则', activity.memory && '记忆'].filter(Boolean);
   const elapsed = typeof activity.elapsed === 'number'
     ? (activity.elapsed < 1000 ? activity.elapsed + ' 毫秒' : (activity.elapsed / 1000).toFixed(1) + ' 秒')
     : String(activity.elapsed || '');
@@ -382,7 +383,7 @@ function ReplyInput({ waiting, draft, setDraft, custom = false }) {
   return custom ? <div className="custom-choice-answer">{fields}</div> : fields;
 }
 
-function Reply({ enabled, provider, entries, pending, waiting, selected, custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
+function Reply({ enabled, provider, entries, pending, waiting, selected, choices = [], custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
   const [sending, setSending] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const { listen, listening, stop } = useDictation(enabled && !pending);
@@ -431,6 +432,9 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
 
   return <form id="idea-reply" className="reply composer studio-composer-box" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {!custom && <ReplyInput waiting={waiting} draft={draft} setDraft={setDraft} />}
+    {waiting && selected.length > 0 && <p className="reply-selection-summary" role="status">
+      将发送：{selected.map(index => choices[index]).filter(Boolean).join('；')}
+    </p>}
     {(paper || artifact) && <div className="composer-attachments-tray">
       <PaperReference paper={paper} remove={onRemovePaper} />
       {artifact && <StudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} />}
@@ -556,7 +560,8 @@ function IdeaConversation({
     if (!visible || !waitingForAnswer || !round?.options?.length) return;
     function onNumberKey(event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const choiceFocused = event.target?.closest?.('.choice');
+      if (!choiceFocused && event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       const num = Number(event.key);
       if (!Number.isInteger(num) || num < 1 || num > round.options.length) return;
       const idx = num - 1;
@@ -705,10 +710,10 @@ function IdeaConversation({
             </button>
             <button type="button" className="quiet icon-only-btn" title="导出讨论纪要为 Markdown (.md)"
               aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
-              <Icon name="import" />
+              <Icon name="export" />
             </button>
             {onHandoffAgent && (
-              <button type="button" className="quiet icon-label" title="带入「Agent → 工作」模式继续执行（与思辨记录完全独立）"
+              <button type="button" className="quiet icon-label" aria-label="带入 Agent 工作" title="带入「Agent → 工作」模式继续执行（与思辨记录完全独立）"
                 onClick={() => onHandoffAgent({
                   mode: 'work',
                   title: title(idea),
@@ -722,11 +727,11 @@ function IdeaConversation({
           </div>
           <span className="chat-header-divider" aria-hidden="true" />
           <div className="segmented-pills" role="group" aria-label="右侧协同面板">
-            <button type="button" className="quiet icon-label" aria-pressed={inspector === 'research'}
+            <button type="button" className="quiet icon-label" aria-label="研究" aria-pressed={inspector === 'research'}
               onClick={() => selectInspector('research')}>
               <Icon name="search" /><span>研究</span>{activeJobsCount > 0 && <em className="mini-badge">{activeJobsCount}</em>}
             </button>
-            <button ref={evidenceButton} type="button" className="quiet icon-label" aria-expanded={inspector === 'evidence'}
+            <button ref={evidenceButton} type="button" className="quiet icon-label" aria-label="证据" aria-expanded={inspector === 'evidence'}
               aria-pressed={inspector === 'evidence'}
               onPointerDown={event => { if (window.getSelection()?.toString().trim()) event.preventDefault(); }}
               onClick={() => {
@@ -749,7 +754,7 @@ function IdeaConversation({
               }}>
               <Icon name="shield" /><span>证据</span>
             </button>
-            <button type="button" className="quiet icon-label" aria-pressed={inspector === 'notebook'}
+            <button type="button" className="quiet icon-label" aria-label="随手记" aria-pressed={inspector === 'notebook'}
               onClick={() => selectInspector('notebook')}>
               <Icon name="document" /><span>随手记</span>
             </button>
@@ -848,7 +853,7 @@ function IdeaConversation({
             </button>
           </div>}
         <Reply enabled={visible && !hideChatThread} provider={provider} entries={entries} pending={pending}
-          waiting={waitingForAnswer} selected={selected} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
+          waiting={waitingForAnswer} selected={selected} choices={round?.options || []} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
           send={ask} onSettings={onSettings} paper={paper} onPickPaper={onPickPaper} onRemovePaper={onRemovePaper}
           draft={replyDraft} setDraft={setReplyDraft} artifact={artifact} removeArtifact={removeArtifact}
           autoFollowup={autoFollowup} setAutoFollowup={setAutoFollowup} />
@@ -883,7 +888,7 @@ function IdeaConversation({
         <div className="research-dock-scroll">
           <ResearchPanel key={idea.id} docked idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
             targetJob={targetJob} useRevision={revision => {
-              setReplyDraft(previous => [previous, '根据论文查证，想进一步修改 Idea。\n' + revision].filter(Boolean).join('\n\n')
+              setReplyDraft(previous => [previous, '根据论文查证，想进一步修改这条灵感。\n' + revision].filter(Boolean).join('\n\n')
                 .slice(0, waitingForAnswer ? 1500 : 8000));
               setWorkbenchFull(false);
               requestAnimationFrame(() => document.getElementById('reply')?.focus());
@@ -906,7 +911,10 @@ function ResearchWorkspace({ appearance }) {
   const [active, setActive] = useState('');
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('inbox');
-  const [sessionRailOpen, setSessionRailOpen] = useState(() => safeGet('sparkseed:session-rail') !== 'false');
+  const [sessionRailOpen, setSessionRailOpen] = useState(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return false;
+    return safeGet('sparkseed:session-rail') !== 'false';
+  });
   const [notebookMode, setNotebookMode] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
@@ -914,8 +922,20 @@ function ResearchWorkspace({ appearance }) {
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
 
   useEffect(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return;
     safeSet('sparkseed:session-rail', String(sessionRailOpen));
   }, [sessionRailOpen]);
+
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const media = matchMedia('(max-width: 960px)');
+    const sync = () => {
+      if (media.matches) setSessionRailOpen(false);
+      else setSessionRailOpen(safeGet('sparkseed:session-rail') !== 'false');
+    };
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   const isDialogueMode = ['inbox', 'new'].includes(mode);
   const toggleNotebook = () => setNotebookMode(previous => previous ? '' : 'float');
@@ -1107,6 +1127,7 @@ function ResearchWorkspace({ appearance }) {
     setOpening(current => chooseOpening(openings, current));
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     setMode('new');
   }
   shortcutState.current = { openNew, isDialogueMode };
@@ -1176,6 +1197,7 @@ function ResearchWorkspace({ appearance }) {
     setResearchTarget(null);
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     setActive(id);
     setMode('inbox');
     content.current?.focus({ preventScroll: true });
@@ -1251,6 +1273,7 @@ function ResearchWorkspace({ appearance }) {
   function openWorkspacePage(page, targetId = '') {
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     navSeqRef.current += 1;
     setNavTarget({ id: targetId, seq: navSeqRef.current });
     setMode(page);

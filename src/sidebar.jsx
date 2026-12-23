@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
-import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { ideaUsability } from './idea-map.mjs';
 import { normalizeSidebarWidth, sidebarSize } from '../desktop/window-layout.mjs';
 
@@ -124,7 +124,8 @@ export function SessionRail({
   function renderSession(row) {
     const selected = mode === 'inbox' && active === row.id;
     const state = ideaDisplayStatus(row);
-    const preview = ideaPreview(row);
+    const preview = ideaLead(row);
+    const snippet = preview && preview !== ideaTitle(row) ? preview : '';
 
     return <div className="session-card-wrap" key={row.id} data-selected={selected || undefined}>
       <button type="button" className="session-card inbox-item" title={ideaTitle(row)}
@@ -134,7 +135,7 @@ export function SessionRail({
           <span className="session-status-dot" data-status={state.key} aria-hidden="true" />
           <strong className="session-card-title">{ideaTitle(row)}</strong>
         </span>
-        {preview && <span className="session-card-snippet">{preview}</span>}
+        {snippet && <span className="session-card-snippet">{snippet}</span>}
         <span className="session-card-meta">
           {row.created && Number.isFinite(Date.parse(row.created)) && (
             <time dateTime={row.created}>{ideaDates.format(new Date(row.created))}</time>

@@ -1,3 +1,5 @@
+import { confirmResearchQuestion } from './research-question.mjs';
+
 const translatedPages = new Map();
 let previewFlowState = null;
 let previewResearchProfile = {
@@ -19,7 +21,7 @@ let previewEvidence = [
 ];
 let papers = [
   { id: 'p-ready', filename: 'koopman.pdf', title: 'Koopman Operator Theory for Control', author: 'Alexandre Mauroy',
-    page_count: 24, status: 'ready', error: null, imported: '2026-11-10T09:00:00.000Z',
+    page_count: 1, status: 'ready', error: null, imported: '2026-11-10T09:00:00.000Z',
     doi: '10.1000/koopman', arxiv_id: '2401.00001', year: 2024, venue: 'IEEE TAC',
     abstract: 'A survey of Koopman operator methods for control.', source_url: '', pdf_url: '',
     favorite: 1, rating: 5, read_status: 'reading', categoryIds: ['c-koopman'] },
@@ -30,7 +32,7 @@ let papers = [
     source_url: 'https://doi.org/10.1000/timeseries', pdf_url: 'https://example.org/timeseries.pdf',
     favorite: 0, rating: 4, read_status: 'unread', categoryIds: ['c-series'] },
   { id: 'p-third', filename: 'control.pdf', title: 'Data-Driven Nonlinear Stabilization', author: 'Milan Korda',
-    page_count: 18, status: 'ready', error: null, imported: '2026-11-12T09:00:00.000Z',
+    page_count: 1, status: 'ready', error: null, imported: '2026-11-12T09:00:00.000Z',
     doi: '10.1000/stabilization', arxiv_id: '', year: 2020, venue: 'Automatica',
     abstract: '', source_url: '', pdf_url: '', favorite: 0, rating: null, read_status: 'done', categoryIds: [] },
 ];
@@ -581,7 +583,7 @@ window.recorder = {
     const now = new Date().toISOString();
     if (action === 'add' && String(value || '').trim()) {
       memoryEntries = [{
-        id: nextPreviewId('m'), text: String(value).trim(), reason: '用户在 Memory 手动添加',
+        id: nextPreviewId('m'), text: String(value).trim(), reason: '用户在研究记忆中手动添加',
         idea_id: '', status: 'active', created: now, kind: 'fact', strength: 1, hits: 1, last_seen: now, pinned: 0, merged_from: [],
       }, ...memoryEntries];
     } else if (action === 'edit' && id && String(value || '').trim()) {
@@ -778,10 +780,10 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.5.0', latest: '0.5.0', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.6.0', latest: '0.6.0', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.5.0',
+    appVersion: '0.6.0',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
@@ -789,6 +791,7 @@ const previewStubs = {
       { id: 'codex', label: 'Codex', ready: true, installed: true, base: '', model: 'gpt-5', hasKey: false, test: { ok: true, message: '预览：已连接' } },
       { id: 'claude', label: 'Claude Code', ready: true, installed: true, base: '', model: 'sonnet', hasKey: false, test: null },
       { id: 'kimi', label: 'Kimi Code', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
+      { id: 'agy', label: 'Antigravity CLI', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
       { id: 'ahau-tokenshark', label: '安农 Token鲨（校园网）', api: true, preset: false, campus: true, ready: false, installed: false, base: '', model: '', hasKey: false,
         placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
         placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
@@ -999,29 +1002,31 @@ const previewStubs = {
   importSkill: async () => ({ name: '导入示例技能', description: '从 SKILL.md 导入', text: '按学术规范核验文献引文。', enabled: true, origin: 'SKILL.md' }),
   findSkills: async () => [],
   startResearchWork: async (id, kind, question, parentId) => {
-    const idx = previewWorkRows.findIndex(row => row.id === parentId || (row.idea_id === id && row.status === 'waiting'));
-    if (idx >= 0) {
-      previewWorkRows[idx] = {
-        ...previewWorkRows[idx],
-        status: 'running',
-        stage: 'search',
-        question: question || previewWorkRows[idx].question,
-        attention: null,
-        workStage: { stage: 'working' },
-        progress: { stage: 'search', paperCount: 1, attention: null, result: null },
-      };
-      return previewWorkRows[idx];
+    const focus = String(question || '').trim();
+    if (kind === 'deep' && !focus) throw new Error('请选择或写下要查证的问题。');
+    const parent = parentId ? previewWorkRows.find(row => row.id === parentId) : null;
+    if (parentId && (!parent || parent.idea_id !== id || parent.kind !== 'initial' || !['waiting', 'ready'].includes(parent.status) || !parent.progress?.result)) {
+      throw new Error('原文献初查已不可用，请从当前结果重新确认。');
+    }
+    if (parent) {
+      parent.progress = confirmResearchQuestion(parent.progress, focus);
+      parent.attention = null;
+      if (parent.status === 'waiting') {
+        parent.status = 'ready';
+        parent.canRetry = false;
+        parent.workStage = { stage: 'person', action: 'review' };
+      }
     }
     const job = {
       id: 'work-' + Date.now(), idea_id: id, kind: kind || 'deep', status: 'running', provider: 'codex', error: null,
       created: new Date().toISOString(), requested_at: new Date().toISOString(), manual: true,
-      question: question || '深度核查关键证据', stage: 'search', paper_count: 1,
+      question: focus || (kind === 'synthesis' ? '整理讨论和相关灵感' : '深度核查关键证据'), stage: 'search', paper_count: 1,
       attention: null, workStage: { stage: 'working' }, canRetry: false,
-      progress: { stage: 'search', paperCount: 1, attention: null, result: null },
+      progress: { stage: kind === 'synthesis' ? 'organize' : 'search', paperCount: 1, attention: null, result: null },
     };
     previewWorkRows.unshift(job);
     notifyResearchWork();
-    return job;
+    return job.id;
   },
   listApiModels: async () => [],
   listCliModels: async () => [],
@@ -1146,7 +1151,23 @@ const previewStubs = {
       notifyResearchWork();
     }
   },
-  setResearchWorkState: async () => {},
+  setResearchWorkState: async (id, action, selectedProvider) => {
+    const job = previewWorkRows.find(row => row.id === id);
+    if (!job) throw new Error('找不到这项研究任务。');
+    if (action === 'pause' && ['running', 'queued'].includes(job.status)) {
+      job.status = 'paused';
+      job.workStage = { stage: 'person', action: 'blocked' };
+      job.canRetry = true;
+    } else if (action === 'resume' && ['paused', 'failed'].includes(job.status)) {
+      job.status = 'running';
+      job.error = null;
+      job.canRetry = false;
+      if (selectedProvider) job.provider = selectedProvider;
+      job.workStage = { stage: 'working' };
+    }
+    notifyResearchWork();
+    return job;
+  },
   decideIdeaRelation: async () => {},
   draftCombination: async () => null,
   combineResearchIdeas: async () => null,
@@ -1221,8 +1242,15 @@ const previewMandates = {
 };
 const previewDecorateWork = row => ({ ...row, mandate: previewMandates[row.id] || null,
   policyNotice: row.id === 'work-1' ? { proactive: true, rules: [{ id: 'initial-research', enabled: false }] } : null });
+const previewDashboardWork = row => ({
+  ...previewDecorateWork(row),
+  summary: row.progress?.result?.assessment || row.progress?.result?.summary?.abstract || row.progress?.result?.hypothesis || '',
+  findings: row.progress?.result?.cards || row.progress?.result?.summary?.confirmed || [],
+  stage: row.progress?.stage || row.stage,
+  paper_count: row.progress?.paperCount ?? row.paper_count,
+});
 window.recorder.listResearchWork = async id => previewWorkRows.filter(row => row.idea_id === id).map(previewDecorateWork);
-window.recorder.researchDashboard = async () => previewWorkRows.map(previewDecorateWork);
+window.recorder.researchDashboard = async () => previewWorkRows.map(previewDashboardWork);
 const previewMandateForJob = job => ({ 'j-1': { strength: 'inferred', rules: ['paper-plain'], source: 'paper' },
   'j-2': { strength: 'inferred', rules: ['paper-quiz'], source: 'paper' } })[job.id] || null;
 const previewDecorateAutomation = job => ({ ...previewWithStage(job), mandate: previewMandateForJob(job),

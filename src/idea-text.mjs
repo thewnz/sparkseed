@@ -13,6 +13,23 @@ export function ideaPreview(idea) {
     || (idea?.body ? idea.excerpt || idea.paper : '');
 }
 
+export function ideaLead(idea) {
+  const preview = ideaPreview(idea);
+  if (preview) return preview;
+  const pending = [...(idea?.discussion || [])].reverse().find(turn => turn.question && !turn.answer);
+  if (pending?.question) return pending.question;
+  const title = ideaTitle(idea);
+  const body = (idea?.body || '').trim();
+  if (body && body !== title) return body;
+  return (idea?.excerpt || '').split('\n')[0] || '';
+}
+
+export function ideaLeadNote(idea) {
+  if (ideaPreview(idea) || ideaLead(idea)) return '';
+  if (!(idea?.discussion || []).length) return '还没有开始对话。继续追问后，这里会留下判断。';
+  return '这条灵感还没有整理出摘要。';
+}
+
 // Accurate semantic state that distinguishes unanswered questions from answered turns.
 export function ideaDisplayStatus(idea) {
   if (idea.status === 'running') return { key: 'running', label: '思考中' };

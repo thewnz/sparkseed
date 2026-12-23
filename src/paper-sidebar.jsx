@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 function buildTree(categories) {
@@ -91,13 +91,17 @@ export function PaperSidebar({
   const [confirmCatId, setConfirmCatId] = useState('');
   const [removingCatId, setRemovingCatId] = useState('');
   const [confirmClearKey, setConfirmClearKey] = useState(false);
-  const confirmCatTimer = useRef(null);
-  const confirmKeyTimer = useRef(null);
 
-  useEffect(() => () => {
-    clearTimeout(confirmCatTimer.current);
-    clearTimeout(confirmKeyTimer.current);
-  }, []);
+  useEffect(() => {
+    if (!confirmCatId && !confirmClearKey) return undefined;
+    function cancel(event) {
+      if (event.key !== 'Escape') return;
+      setConfirmCatId('');
+      setConfirmClearKey(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmCatId, confirmClearKey]);
 
   const invalidParentIds = useMemo(
     () => (editing?.id ? descendantIds(categories, editing.id) : new Set()),
@@ -108,8 +112,6 @@ export function PaperSidebar({
     if (removingCatId) return;
     if (confirmCatId !== category.id) {
       setConfirmCatId(category.id);
-      clearTimeout(confirmCatTimer.current);
-      confirmCatTimer.current = setTimeout(() => setConfirmCatId(curr => curr === category.id ? '' : curr), 3200);
       return;
     }
     setConfirmCatId('');
@@ -142,6 +144,7 @@ export function PaperSidebar({
       return <div className="category-node" key={category.id}>
         <div className="category-row"
           data-active={active || undefined}
+          data-confirm={confirmCatId === category.id || undefined}
           data-dragover={dragOverId === category.id || undefined}
           style={{ '--depth': depth }}
           onDragOver={event => {
@@ -164,7 +167,7 @@ export function PaperSidebar({
             })}>
             {hasChildren ? <Icon name={open ? 'chevronDown' : 'chevronRight'} /> : <span className="twisty-placeholder" />}
           </button>
-          <button className="category-main" type="button" onClick={() => setFilter('cat:' + category.id)}>
+          <button className="category-main" type="button" title={category.name} onClick={() => setFilter('cat:' + category.id)}>
             <span className="color-dot" style={{ background: category.color || 'var(--accent)' }} />
             <span className="category-name">{category.name}</span>
             <span className="category-count">{counts.get(category.id) || 0}</span>
@@ -182,10 +185,12 @@ export function PaperSidebar({
               <Icon name="compose" />
             </button>
             <button type="button" disabled={Boolean(removingCatId)}
-              title={confirmCatId === category.id ? '再次点击确认删除（不删论文）' : '删除分类'}
+              data-confirm={confirmCatId === category.id || undefined}
+              title={confirmCatId === category.id ? '再次点击确认删除（不删论文），Esc 取消' : '删除分类'}
               aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
+              aria-pressed={confirmCatId === category.id}
               onClick={() => void remove(category)}>
-              {confirmCatId === category.id ? <span>删?</span> : <Icon name="trash" />}
+              <Icon name="trash" />
             </button>
           </span>
         </div>
@@ -245,6 +250,9 @@ export function PaperSidebar({
       {tree.length
         ? <div className="category-tree-list">{renderNodes(tree)}</div>
         : <p className="sidebar-empty">暂无分类。新建后可直接拖拽论文归档。</p>}
+      {confirmCatId && <p className="category-delete-confirm" role="status">
+        再点一次删除「{categories.find(category => category.id === confirmCatId)?.name || '该分类'}」。子分类也会删除，论文会保留。Esc 取消。
+      </p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
 
@@ -264,16 +272,13 @@ export function PaperSidebar({
             onClick={() => {
               if (!confirmClearKey) {
                 setConfirmClearKey(true);
-                clearTimeout(confirmKeyTimer.current);
-                confirmKeyTimer.current = setTimeout(() => setConfirmClearKey(false), 3200);
                 return;
               }
               setConfirmClearKey(false);
-              clearTimeout(confirmKeyTimer.current);
               void onRatingConfig({ clear: true })
                 .then(() => setKeyNotice('已移除密钥。'))
                 .catch(err => setKeyNotice(err.message));
-            }}>{confirmClearKey ? '确认移除?' : '移除密钥'}</button>}
+            }}>{confirmClearKey ? '确认移除' : '移除密钥'}</button>}
         </div>
       </form>
       {keyNotice && <p className="success" role="status">{keyNotice}</p>}

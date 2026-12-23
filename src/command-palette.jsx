@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
-import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 
 const api = window.recorder;
 const scopes = [
@@ -35,6 +35,7 @@ export function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0);
   const [papers, setPapers] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [recentQueries, setRecentQueries] = useState([]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -145,7 +146,7 @@ export function CommandPalette({
       },
       {
         id: 'set:memory', scope: 'actions', group: '外观与设置', icon: 'memory',
-        title: '管理研究记忆', subtitle: '长期研究背景（Memory）与行为准则（Soul）',
+        title: '管理研究记忆', subtitle: '长期研究背景与行为准则',
         previewTitle: '研究记忆与准则',
         previewBody: '集中管理长期研究方向卡片与 Agent 协作规则，支持溯源与撤回。',
         run: () => onOpenSettings('research'),
@@ -167,7 +168,7 @@ export function CommandPalette({
         group: '想法与对话',
         icon: item.pinned_at ? 'pin' : 'discussion',
         title: ideaTitle(item),
-        subtitle: ideaPreview(item) || item.paper || '点击进入对话',
+        subtitle: ideaLead(item) || item.paper || '点击进入对话',
         badge: state.label,
         previewTitle: ideaTitle(item),
         previewMeta: [item.created && !Number.isNaN(Date.parse(item.created)) ? ideaDates.format(new Date(item.created)) : '', item.paper, `${item.discussion?.length || 0} 轮`].filter(Boolean),
@@ -210,9 +211,9 @@ export function CommandPalette({
         : scope === 'notes' ? noteItems
           : scope === 'actions' ? actions
             : term ? [...ideaItems, ...paperItems, ...noteItems, ...actions]
-              : [...actions.slice(0, 8), ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3), ...actions.slice(8)];
+              : [...actions, ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3)];
 
-    if (!term) return scopedPool.slice(0, 28);
+    if (!term) return scopedPool.slice(0, 32);
     return scopedPool.filter(item =>
       (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta?.join(' · ') || '')).toLowerCase().includes(term)
     ).slice(0, 32);
@@ -253,6 +254,8 @@ export function CommandPalette({
 
   function execute(item) {
     if (!item) return;
+    const term = query.trim();
+    if (term) setRecentQueries(previous => [term, ...previous.filter(value => value !== term)].slice(0, 5));
     onClose();
     item.run();
   }
@@ -301,7 +304,11 @@ export function CommandPalette({
 
       <div className="command-palette-body">
         <div className="command-palette-list" ref={listRef} role="listbox" aria-label="检索与命令结果">
-          {grouped.length ? grouped.map(section => <div className="command-palette-group" key={section.group}>
+          {!query.trim() && recentQueries.length > 0 && <div className="command-palette-recent" aria-label="最近搜索">
+            <span>最近搜索</span>
+            {recentQueries.map(term => <button key={term} type="button" className="quiet" onClick={() => { setQuery(term); input.current?.focus(); }}>{term}</button>)}
+          </div>}
+          {grouped.length ? grouped.map((section, sectionIndex) => <div className="command-palette-group" key={section.group + ':' + sectionIndex}>
             <div className="command-palette-group-label">{section.group}</div>
             {section.items.map(item => {
               flatCursor += 1;

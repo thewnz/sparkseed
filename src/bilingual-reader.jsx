@@ -40,7 +40,7 @@ function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMar
     return parts.map((part, idx) => {
       const m = part.match(/^\[(\d{1,3})\]$/);
       if (m && refMap[m[1]]) {
-        return <button key={`${keyPrefix}-c-${idx}`} type="button" className="neo-cite-chip"
+        return <button key={`${keyPrefix}-c-${idx}`} type="button" className="reader-cite-chip"
           title={refMap[m[1]]}
           onClick={e => { e.stopPropagation(); onCiteClick(m[1], refMap[m[1]], e.currentTarget); }}>
           {part}
@@ -69,7 +69,7 @@ function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMar
           onMarkClick(span.mark, event.currentTarget);
         }}>
         {text.slice(span.start, span.end)}
-        {span.mark.note && <span className="neo-mark-note-dot" aria-hidden="true" />}
+        {span.mark.note && <span className="reader-mark-note-dot" aria-hidden="true" />}
       </mark>
     );
     cursor = span.end;
@@ -114,6 +114,7 @@ export function BilingualReader({
   onCopyParagraph,
   copiedPara,
   onAppendToNote,
+  onExcerpt,
   onAttach,
   canTranslate,
 }) {
@@ -129,12 +130,19 @@ export function BilingualReader({
   const [showTransSearch, setShowTransSearch] = useState(false);
   const optionsMenuRef = useRef(null);
   const alignTimer = useRef(null);
-  const confirmDelTimer = useRef(null);
 
   useEffect(() => () => {
     clearTimeout(alignTimer.current);
-    clearTimeout(confirmDelTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (!confirmPopoverDel) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmPopoverDel(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmPopoverDel]);
 
   const isReflow = readingView === 'reflow';
   const pageNumbers = useMemo(() => Array.from({ length: Math.max(1, total || 1) }, (_, idx) => idx + 1), [total]);
@@ -157,8 +165,8 @@ export function BilingualReader({
     alignTimer.current = setTimeout(() => {
       if (!paneRef.current) return;
       const target = activeBlock?.id
-        ? paneRef.current.querySelector(`.neo-block[data-block-id="${CSS.escape(activeBlock.id)}"]`)
-        : paneRef.current.querySelector(`.neo-page-block[data-page="${page}"]`);
+        ? paneRef.current.querySelector(`.reader-block[data-block-id="${CSS.escape(activeBlock.id)}"]`)
+        : paneRef.current.querySelector(`.reader-page-block[data-page="${page}"]`);
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 180);
     return () => clearTimeout(alignTimer.current);
@@ -177,8 +185,8 @@ export function BilingualReader({
     }
     const quote = sel.toString().trim();
     if (!quote) { setSelectionBubble(null); return; }
-    const pageBlock = paraEl.closest('.neo-page-block');
-    const blockEl = paraEl.closest('.neo-block');
+    const pageBlock = paraEl.closest('.reader-page-block');
+    const blockEl = paraEl.closest('.reader-block');
     const targetPage = Number(pageBlock?.dataset.page) || page;
     const blockId = blockEl?.dataset.blockId || '';
     const matchedBlock = (blocksByPage?.[targetPage] || []).find(b => b.id === blockId);
@@ -273,38 +281,38 @@ export function BilingualReader({
   return (
     <section
       ref={paneRef}
-      className="desk-translated-page neo-bilingual-pane"
+      className="desk-translated-page reader-bilingual-pane"
       data-reflow={isReflow || undefined}
       aria-label={isReflow ? '逐段重排双语视图' : '双语精排译文'}
       onScroll={() => { setSelectionBubble(null); setCitePopover(null); }}
       onPointerUp={handleSelectionUp}
       onKeyUp={handleSelectionUp}
       onClick={event => {
-        if (!event.target?.closest?.('.neo-inline-popover') && !event.target?.closest?.('.trans-annotation-mark')) {
+        if (!event.target?.closest?.('.reader-inline-popover') && !event.target?.closest?.('.trans-annotation-mark')) {
           setInlinePopover(null);
         }
-        if (!event.target?.closest?.('.neo-cite-popover') && !event.target?.closest?.('.neo-cite-chip')) {
+        if (!event.target?.closest?.('.reader-cite-popover') && !event.target?.closest?.('.reader-cite-chip')) {
           setCitePopover(null);
         }
       }}>
-      <header className="translated-pane-head neo-trans-head">
-        <div className="neo-trans-title">
+      <header className="translated-pane-head reader-trans-head">
+        <div className="reader-trans-title">
           {pickedTranslation
             ? <button type="button" className="quiet" onClick={clearPickedTranslation}>返回连续译文</button>
             : <h2>双语译文</h2>}
         </div>
-        <div className="neo-trans-tools">
+        <div className="reader-trans-tools">
           <button type="button" className="quiet" aria-pressed={showTransSearch} title="搜索已译中文内容"
             onClick={() => setShowTransSearch(v => { if (v) setTransQuery(''); return !v; })}>
             <Icon name="search" />
           </button>
-          <button type="button" className="neo-translate-cta" title="逐段翻译当前页" disabled={Boolean(progress) || !canTranslate}
+          <button type="button" className="reader-translate-cta" title="逐段翻译当前页" disabled={Boolean(progress) || !canTranslate}
             onClick={() => { clearPickedTranslation(); onTranslatePageBlocks(page); }}>译本页</button>
           {progress
             ? <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>
             : <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total || !canTranslate}
                 onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>}
-          <details ref={optionsMenuRef} className="neo-trans-options"
+          <details ref={optionsMenuRef} className="reader-trans-options"
             onKeyDown={event => {
               if (event.key === 'Escape' && event.currentTarget.open) {
                 event.stopPropagation();
@@ -313,7 +321,7 @@ export function BilingualReader({
               }
             }}>
             <summary className="quiet">排版</summary>
-            <div className="neo-trans-popover">
+            <div className="reader-trans-popover">
               <span>第 {page} / {total || '–'} 页 · 已译 {translatedPageCount} 页</span>
               {readingView === 'parallel' && (
                 <button type="button" className="quiet" aria-pressed={syncScroll}
@@ -345,7 +353,7 @@ export function BilingualReader({
       </header>
 
       {showTransSearch && (
-        <div className="neo-trans-search-bar">
+        <div className="reader-trans-search-bar">
           <Icon name="search" />
           <input autoFocus value={transQuery} maxLength={80}
             placeholder="在已译中文段落中检索关键词…"
@@ -355,16 +363,16 @@ export function BilingualReader({
       )}
 
       {progress && (
-        <p role="status" className="active-thinking-bar neo-progress-bar" aria-live="polite">
+        <p role="status" className="active-thinking-bar reader-progress-bar" aria-live="polite">
           {progress.stopping ? '正在停止翻译…' : `正在逐段精排翻译 · ${progress.done} / ${progress.total}`}
         </p>
       )}
 
       {pickedTranslation ? (
-        <div className="neo-article-stream">
-          <div className="neo-page-block" data-page={pickedTranslation.page}>
-            {pickedTranslation.source && <blockquote className="neo-picked-source">{pickedTranslation.source}</blockquote>}
-            <p className="neo-prose-para desk-translation-text">
+        <div className="reader-article-stream">
+          <div className="reader-page-block" data-page={pickedTranslation.page}>
+            {pickedTranslation.source && <blockquote className="reader-picked-source">{pickedTranslation.source}</blockquote>}
+            <p className="reader-prose-para desk-translation-text">
               {renderHighlightedProse(
                 pickedTranslation.text,
                 annotations.filter(a => a.page === pickedTranslation.page && a.target === 'translation'),
@@ -377,7 +385,7 @@ export function BilingualReader({
           </div>
         </div>
       ) : (
-        <div className="neo-article-stream">
+        <div className="reader-article-stream">
           {pageNumbers.map(pNum => {
             const blocks = blocksByPage?.[pNum] || [];
             const savedBlockMap = blockTranslations?.[pNum] || {};
@@ -388,10 +396,10 @@ export function BilingualReader({
             const normTransQ = transQuery.trim().toLowerCase();
 
             return (
-              <section key={pNum} className="neo-page-block" data-page={pNum} data-current={pNum === page || undefined}>
-                <div className="neo-page-divider">
+              <section key={pNum} className="reader-page-block" data-page={pNum} data-current={pNum === page || undefined}>
+                <div className="reader-page-divider">
                   <span>第 {pNum} 页{blocks.length > 0 ? ` · ${blocks.filter(b => b.kind !== 'figure').length} 段` : ''}</span>
-                  <div className="neo-page-actions">
+                  <div className="reader-page-actions">
                     <button type="button" className="quiet" disabled={Boolean(progress) || !canTranslate}
                       onClick={() => onTranslatePageBlocks(pNum)}>
                       {hasAnyTrans ? '重译本页' : '翻译本页'}
@@ -400,11 +408,11 @@ export function BilingualReader({
                 </div>
 
                 {blocks.length > 0 ? (
-                  <div className="neo-page-prose">
+                  <div className="reader-page-prose">
                     {blocks.map(block => {
                       if (block.kind === 'figure') {
                         return (
-                          <figure key={block.id} className="neo-block neo-figure-block" data-block-id={block.id}
+                          <figure key={block.id} className="reader-block reader-figure-block" data-block-id={block.id}
                             data-synced={activeBlock?.id === block.id || undefined}
                             onMouseEnter={() => onHoverBlock?.(block)}
                             onMouseLeave={() => onHoverBlock?.(null)}>
@@ -421,7 +429,7 @@ export function BilingualReader({
                       if (normTransQ && !`${displayText} ${block.text || ''}`.toLowerCase().includes(normTransQ)) return null;
 
                       return (
-                        <div key={block.id} className="neo-block neo-para-row"
+                        <div key={block.id} className="reader-block reader-para-row"
                           data-block-id={block.id}
                           data-kind={block.kind}
                           data-synced={activeBlock?.id === block.id || undefined}
@@ -430,35 +438,35 @@ export function BilingualReader({
 
                           {/* Reflow mode: show clean English source right above Chinese translation */}
                           {isReflow && (
-                            <p className="neo-reflow-source">{block.text}</p>
+                            <p className="reader-reflow-source">{block.text}</p>
                           )}
 
                           {displayText ? (
                             block.kind === 'title' ? (
-                              <h1 className="neo-paper-title desk-translation-text">
+                              <h1 className="reader-paper-title desk-translation-text">
                                 {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                               </h1>
                             ) : block.kind === 'author' ? (
-                              <p className="neo-paper-meta desk-translation-text">
+                              <p className="reader-paper-meta desk-translation-text">
                                 {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                               </p>
                             ) : block.kind === 'heading' ? (
-                              <h3 className="neo-sec-heading desk-translation-text">
+                              <h3 className="reader-sec-heading desk-translation-text">
                                 {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                               </h3>
                             ) : block.kind === 'formula' ? (
-                              <div className="neo-formula-block desk-translation-text">
+                              <div className="reader-formula-block desk-translation-text">
                                 {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                               </div>
                             ) : (
-                              <p className="neo-prose-para desk-translation-text">
+                              <p className="reader-prose-para desk-translation-text">
                                 {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                               </p>
                             )
                           ) : (
-                            <div className="neo-untranslated-block">
-                              {!isReflow && <p className="neo-source-preview">{block.text}</p>}
-                              <button type="button" className="quiet neo-inline-tr-btn" disabled={isTranslatingThis || Boolean(progress) || !canTranslate}
+                            <div className="reader-untranslated-block">
+                              {!isReflow && <p className="reader-source-preview">{block.text}</p>}
+                              <button type="button" className="quiet reader-inline-tr-btn" disabled={isTranslatingThis || Boolean(progress) || !canTranslate}
                                 onClick={() => onRetranslateBlock(pNum, block, false)}>
                                 {isTranslatingThis ? '翻译中…' : '译此段'}
                               </button>
@@ -466,7 +474,7 @@ export function BilingualReader({
                           )}
 
                           {/* Paragraph Hover Micro-Toolbar (Retranslate single paragraph / Copy / Save Note) */}
-                          <div className="neo-para-hover-tools">
+                          <div className="reader-para-hover-tools">
                             <button type="button" className="quiet" title="重新翻译此段" disabled={isTranslatingThis || Boolean(progress) || !canTranslate}
                               onClick={() => onRetranslateBlock(pNum, block, true)}>
                               {isTranslatingThis ? '重译中…' : '重译'}
@@ -477,17 +485,23 @@ export function BilingualReader({
                                   onClick={() => onCopyParagraph(displayText, `cp-${block.id}`)}>
                                   {copiedPara === `cp-${block.id}` ? '已复制' : '复制'}
                                 </button>
-                                <button type="button" className="quiet" title="存入读书笔记"
-                                  onClick={() => onAppendToNote(displayText, `nt-${block.id}`, pNum)}>
-                                  {copiedPara === `nt-${block.id}` ? '已存入' : '存笔记'}
+                                <button type="button" className="quiet" title="把原文、译文和判断记入笔记"
+                                  onClick={() => onExcerpt?.({ page: pNum, quote: displayText, fromTranslation: true, block })}>
+                                  记入对照
                                 </button>
                               </>
                             )}
                             {!displayText && block.text && (
-                              <button type="button" className="quiet" title="复制原文"
-                                onClick={() => onCopyParagraph(block.text, `cp-src-${block.id}`)}>
-                                {copiedPara === `cp-src-${block.id}` ? '已复制' : '复制原文'}
-                              </button>
+                              <>
+                                <button type="button" className="quiet" title="复制原文"
+                                  onClick={() => onCopyParagraph(block.text, `cp-src-${block.id}`)}>
+                                  {copiedPara === `cp-src-${block.id}` ? '已复制' : '复制原文'}
+                                </button>
+                                <button type="button" className="quiet" title="把原文和判断记入笔记"
+                                  onClick={() => onExcerpt?.({ page: pNum, quote: block.text, fromTranslation: false, block })}>
+                                  记入对照
+                                </button>
+                              </>
                             )}
                           </div>
                         </div>
@@ -495,15 +509,15 @@ export function BilingualReader({
                     })}
                   </div>
                 ) : legacyText ? (
-                  <div className="neo-page-prose">
+                  <div className="reader-page-prose">
                     {legacyText.split(/\n{2,}/).filter(Boolean).map((para, idx) => (
-                      <p key={idx} className="neo-prose-para desk-translation-text">
+                      <p key={idx} className="reader-prose-para desk-translation-text">
                         {renderHighlightedProse(para, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                       </p>
                     ))}
                   </div>
                 ) : (
-                  <div className="neo-untranslated-strip">
+                  <div className="reader-untranslated-strip">
                     <span className="muted">第 {pNum} 页 · 滚动到本页或点击右侧立即翻译</span>
                     <button type="button" className="quiet" disabled={Boolean(progress) || !canTranslate}
                       onClick={() => onTranslatePageBlocks(pNum)}>
@@ -519,7 +533,7 @@ export function BilingualReader({
 
       {/* Floating Selection Annotation Bubble */}
       {selectionBubble && (
-        <div className="pdf-selection-tools translation-selection-tools neo-float-bubble"
+        <div className="pdf-selection-tools translation-selection-tools reader-float-bubble"
           style={{ left: selectionBubble.left, top: selectionBubble.top }}>
           <span className="pdf-color-swatches" role="group" aria-label="译文高亮颜色">
             {swatches.map(swatch => (
@@ -562,8 +576,9 @@ export function BilingualReader({
             const { quote, page: p } = selectionBubble;
             setSelectionBubble(null);
             window.getSelection()?.removeAllRanges();
-            void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
-          }}>存笔记</button>
+            if (onExcerpt) onExcerpt({ page: p, quote, fromTranslation: true });
+            else void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
+          }}>记入对照</button>
           {onAttach && (
             <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
               const { quote, page: p } = selectionBubble;
@@ -577,9 +592,9 @@ export function BilingualReader({
 
       {/* Inline Click-to-Edit Highlight Popover */}
       {inlinePopover && (
-        <div className="neo-inline-popover" style={{ left: inlinePopover.left, top: inlinePopover.top }}
+        <div className="reader-inline-popover" style={{ left: inlinePopover.left, top: inlinePopover.top }}
           role="dialog" aria-label="编辑译文批注">
-          <div className="neo-popover-head">
+          <div className="reader-popover-head">
             <span className="pdf-color-swatches">
               {swatches.map(swatch => (
                 <button key={swatch.color} type="button" className="pdf-swatch-btn"
@@ -593,11 +608,8 @@ export function BilingualReader({
               <button type="button" className={confirmPopoverDel ? 'quiet error' : 'quiet'} disabled={savingPopover || deletingPopover} onClick={async () => {
                 if (!confirmPopoverDel) {
                   setConfirmPopoverDel(true);
-                  clearTimeout(confirmDelTimer.current);
-                  confirmDelTimer.current = setTimeout(() => setConfirmPopoverDel(false), 3200);
                   return;
                 }
-                clearTimeout(confirmDelTimer.current);
                 setDeletingPopover(true);
                 setPopoverError('');
                 try {
@@ -609,10 +621,10 @@ export function BilingualReader({
                 } finally {
                   setDeletingPopover(false);
                 }
-              }}>{deletingPopover ? '删除中…' : confirmPopoverDel ? '确认删除?' : '删除'}</button>
+              }}>{deletingPopover ? '删除中…' : confirmPopoverDel ? '确认删除' : '删除'}</button>
             </div>
           </div>
-          <blockquote className="neo-popover-quote">{(inlinePopover.mark.quote || '').slice(0, 120)}</blockquote>
+          <blockquote className="reader-popover-quote">{(inlinePopover.mark.quote || '').slice(0, 120)}</blockquote>
           <textarea
             rows={3}
             value={inlinePopover.note}
@@ -626,7 +638,7 @@ export function BilingualReader({
             }}
           />
           {popoverError && <p className="error" role="alert">{popoverError}</p>}
-          <div className="neo-popover-actions">
+          <div className="reader-popover-actions">
             <button type="button" className="quiet" disabled={savingPopover || deletingPopover} onClick={() => setInlinePopover(null)}>取消</button>
             <button type="button" className="primary" disabled={savingPopover || deletingPopover} onClick={() => void saveInlineEdit()}>
               {savingPopover ? '保存中…' : '保存批注'}
@@ -637,8 +649,8 @@ export function BilingualReader({
 
       {/* Inline Citation Hover/Click Preview Popover */}
       {citePopover && (
-        <div className="neo-cite-popover" style={{ left: citePopover.left, top: citePopover.top }} role="note">
-          <div className="neo-cite-head">
+        <div className="reader-cite-popover" style={{ left: citePopover.left, top: citePopover.top }} role="note">
+          <div className="reader-cite-head">
             <strong>参考文献 [{citePopover.num}]</strong>
             <button type="button" className="quiet" onClick={() => setCitePopover(null)}>关闭</button>
           </div>
@@ -648,8 +660,8 @@ export function BilingualReader({
 
       {/* Figure Zoom Lightbox (portaled to body so backdrop-filter ancestors cannot clip fixed overlay) */}
       {zoomFigure && createPortal(
-        <div className="neo-figure-lightbox" role="dialog" aria-modal="true" aria-label="论文图表放大预览" onClick={() => setZoomFigure(null)}>
-          <div className="neo-figure-lightbox-inner" onClick={e => e.stopPropagation()}>
+        <div className="reader-figure-lightbox" role="dialog" aria-modal="true" aria-label="论文图表放大预览" onClick={() => setZoomFigure(null)}>
+          <div className="reader-figure-lightbox-inner" onClick={e => e.stopPropagation()}>
             <img src={zoomFigure.imageUrl} alt={zoomFigure.caption || '图表预览'} />
             {zoomFigure.caption && <p>{zoomFigure.caption}</p>}
             <button type="button" className="quiet" onClick={() => setZoomFigure(null)}>关闭预览</button>

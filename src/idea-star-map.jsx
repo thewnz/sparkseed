@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildIdeaMap, ideaUsability, mapSize } from './idea-map.mjs';
-import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { ideaDates, ideaDisplayStatus, ideaLead, ideaLeadNote, ideaTitle } from './idea-text.mjs';
 import { Icon } from './icons.jsx';
 import { useIdeaRelations } from './research-work.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
@@ -28,10 +28,12 @@ export function ScorePips({ label, value, showValue = false }) {
   const numeric = Number(value) || 0;
   return <span className="score-pip-group" title={`${label}：${numeric ? numeric + ' / 5' : '未评分'}`}>
     {label && <small>{label}</small>}
-    <span className="score-pips" aria-hidden="true">
-      {[1, 2, 3, 4, 5].map(step => <i key={step} data-lit={step <= numeric || undefined} />)}
-    </span>
-    {showValue && <span className="score-pip-num">{numeric ? `${numeric}/5` : '—'}</span>}
+    {numeric ? <>
+      <span className="score-pips" aria-hidden="true">
+        {[1, 2, 3, 4, 5].map(step => <i key={step} data-lit={step <= numeric || undefined} />)}
+      </span>
+      {showValue && <span className="score-pip-num">{numeric}/5</span>}
+    </> : <span className="score-pip-num">未评</span>}
   </span>;
 }
 
@@ -49,14 +51,16 @@ export function IdeaInspector({
 }) {
   const usability = ideaUsability(idea);
   const state = ideaDisplayStatus(idea);
-  const preview = ideaPreview(idea);
+  const preview = ideaLead(idea);
+  const previewNote = preview ? '' : ideaLeadNote(idea);
+  const pendingQuestion = [...(idea.discussion || [])].reverse().find(turn => turn.question && !turn.answer)?.question || '';
   const scoreItems = [
     ['可用度', usability],
     ['重要性', idea.importance],
     ['研究价值', idea.research_value],
   ];
 
-  return <section className="map-inspector" data-variant={variant} id={id} aria-label="选中的 Idea">
+  return <section className="map-inspector" data-variant={variant} id={id} aria-label="选中的灵感">
     <header className="map-inspector-head">
       <div className="map-inspector-head-copy">
         <div className="map-inspector-meta-row">
@@ -74,7 +78,7 @@ export function IdeaInspector({
       <div className="map-inspector-head-controls">
         {headerActions}
         <button type="button" className="quiet map-inspector-close icon-only-btn"
-          aria-label="关闭 Idea 预览" title="关闭预览 (Esc)" onClick={close}>
+          aria-label="关闭灵感预览" title="关闭预览 (Esc)" onClick={close}>
           <Icon name="close" />
         </button>
       </div>
@@ -82,6 +86,9 @@ export function IdeaInspector({
 
     <div className="map-inspector-body">
       {preview && <p className="map-preview">{preview}</p>}
+      {previewNote && <p className="map-preview-note">{previewNote}</p>}
+      {pendingQuestion && pendingQuestion !== preview && <p className="map-preview-note">当前追问：{pendingQuestion}</p>}
+      {idea.excerpt && idea.excerpt !== preview && <blockquote className="map-preview-excerpt">{idea.excerpt}</blockquote>}
 
       <div className="map-inspector-scores" aria-label="三维评分">
         {scoreItems.map(([label, val]) => {
@@ -247,11 +254,11 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     event.preventDefault();
   }
 
-  return <section className="idea-map" aria-label="Idea 星图" onKeyDown={event => {
+  return <section className="idea-map" aria-label="灵感星图" onKeyDown={event => {
     if (event.key === 'Escape' && selected) { event.stopPropagation(); closeInspector(); }
   }}>
     <div className="map-stage" ref={stage} data-interactive={hasIdeas} tabIndex={hasIdeas ? 0 : undefined}
-      aria-label={hasIdeas ? '星图画布，方向键平移，加减键缩放，0 键复位' : '暂无 Idea 的星空'} onKeyDown={keyboard}
+      aria-label={hasIdeas ? '星图画布，方向键平移，加减键缩放，0 键复位' : '暂无灵感的星空'} onKeyDown={keyboard}
       onPointerDown={event => {
         if (!hasIdeas || event.button !== 0 || event.target?.closest?.('button, select') || pointers.current.size >= 2) return;
         if (!pointers.current.size) {
@@ -316,6 +323,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
               '--idea-twinkle-delay': -(index * 1.73 % 9) + 's',
               '--idea-twinkle-duration': (3.6 + index * .53 % 3.7) + 's',
             }}
+            data-label={shortTitle(idea)}
             aria-label={ideaTitle(idea) + (rating === null ? '，可用程度未评分' : '，可用程度 ' + rating + ' 分')}
             aria-pressed={isSelected}
             onClick={() => {
@@ -361,7 +369,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
       {hasIdeas && <div className="map-hud-bottom-left">
         <div className="map-status">
           <span className="map-status-count"><strong>{visibleIdeas.length}</strong> / {ideas.length} 节点</span>
-          <span className="map-status-hint">拖拽漫游 · 滚轮缩放 · 亮度映射评分</span>
+          <span className="map-status-hint">{selectedId ? '拖拽漫游 · 滚轮缩放 · 亮度映射评分' : '点选星点查看判断 · 拖拽漫游 · 滚轮缩放'}</span>
         </div>
         <div className="map-score-filter" role="group" aria-label="按可用度过滤">
           {[[0, '全部'], [3, '≥3分'], [4, '≥4分']].map(([score, label]) =>

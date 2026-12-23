@@ -9,7 +9,7 @@ import { metadataRows } from '../desktop/paper-compare.mjs';
 import { apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from '../desktop/api-presets.mjs';
 import { seedDefaultResearchSkills, skillGuidanceFor } from '../desktop/skills.mjs';
 import { providers } from '../desktop/agents.mjs';
-import { computeBacklinks, extractHeadings, extractInlineTags, extractWikiLinks, parseBlocks, toggleCheckboxAtLine } from '../src/obsidian-markdown.mjs';
+import { computeBacklinks, extractHeadings, extractInlineTags, extractWikiLinks, parseBlocks, toggleCheckboxAtLine } from '../src/note-markdown.mjs';
 import { alignLegacyTranslationToBlocks, extractPageBlocks, extractReferenceMap } from '../src/pdf-layout.mjs';
 import { normalizeAppearance } from '../desktop/appearance.mjs';
 import { WorkEffects } from '../desktop/work-effects.mjs';
@@ -235,23 +235,23 @@ test('内置高星科研技能覆盖全部 AI 场景并仅种子一次', () => {
   } finally { store.close(); }
 });
 
-test('译文标注 target=translation 持久化且兼容旧原文标注，Obsidian Markdown 双链/大纲/待办解析正确', () => {
+test('译文标注 target=translation 持久化且兼容旧原文标注，笔记双链、大纲和待办解析正确', () => {
   const store = openStore(':memory:');
   try {
-    store.papers.createLinked({ id: 'p-neo', title: 'NeoRead Test' });
-    const srcMark = store.papers.annotations.save({ paperId: 'p-neo', kind: 'highlight', page: 1, quote: 'Source quote', color: '#facc15' });
-    const transMark = store.papers.annotations.save({ paperId: 'p-neo', kind: 'note', page: 1, quote: '译文核心句子', color: '#60a5fa', target: 'translation', note: '关键结论' });
+    store.papers.createLinked({ id: 'p-reader', title: 'Reader annotation sample' });
+    const srcMark = store.papers.annotations.save({ paperId: 'p-reader', kind: 'highlight', page: 1, quote: 'Source quote', color: '#facc15' });
+    const transMark = store.papers.annotations.save({ paperId: 'p-reader', kind: 'note', page: 1, quote: '译文核心句子', color: '#60a5fa', target: 'translation', note: '关键结论' });
     assert.equal(srcMark.target, 'source');
     assert.equal(transMark.target, 'translation');
-    const all = store.papers.annotations.list('p-neo');
+    const all = store.papers.annotations.list('p-reader');
     assert.equal(all.filter(a => a.target === 'translation').length, 1);
-    store.papers.saveTranslation('p-neo', 1, 'k1', '第一页完整精排译文');
-    store.papers.saveTranslation('p-neo', 2, 'k2', '第二页完整精排译文');
-    const multi = store.papers.translationsAll('p-neo');
+    store.papers.saveTranslation('p-reader', 1, 'k1', '第一页完整精排译文');
+    store.papers.saveTranslation('p-reader', 2, 'k2', '第二页完整精排译文');
+    const multi = store.papers.translationsAll('p-reader');
     assert.equal(multi.translations[1], '第一页完整精排译文');
     assert.equal(multi.translations[2], '第二页完整精排译文');
-    store.papers.blockTranslations.save('p-neo', 1, 'p1-b0', 'h0', 'Mamba：选择性状态空间模型');
-    assert.equal(store.papers.blockTranslations.list('p-neo')[1]['p1-b0'].text, 'Mamba：选择性状态空间模型');
+    store.papers.blockTranslations.save('p-reader', 1, 'p1-b0', 'h0', 'Mamba：选择性状态空间模型');
+    assert.equal(store.papers.blockTranslations.list('p-reader')[1]['p1-b0'].text, 'Mamba：选择性状态空间模型');
   } finally { store.close(); }
 
   const viewport = { width: 600, height: 800, scale: 1 };

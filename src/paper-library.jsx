@@ -164,11 +164,14 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (event.key === '[') { event.preventDefault(); toggleLibrarySidebar(); }
         else if (event.key === ']' && paper) { event.preventDefault(); toggleDetailPanel(); }
-        else if (event.key === 'Escape' && selectedId) { setSelectedId(''); }
+        else if (event.key === 'Escape' && selectedId) {
+          if (document.querySelector('.paper-detail-actions button[aria-pressed="true"], .category-row[data-confirm], .library-category-settings .quiet.error')) return;
+          setSelectedId('');
+        }
       }
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [reading, tab, paper, selectedId]);
 
   const progressStats = useMemo(() => ({
@@ -418,6 +421,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       <PaperDetails key={readingPaper.id} paper={readingPaper} initialPage={reading.page}
         back={() => { setReading(null); if (target && close) close(); }}
         backLabel={target && close ? target.link ? '返回证据台' : '返回研究工作' : '文献库'} use={use}
+        onRemove={removePaper}
         evidenceClaim={evidenceClaim} saveEvidence={saveEvidence} evidenceLink={target?.link} />
     </Suspense>;
     if (target && close) return <section className="paper-page">

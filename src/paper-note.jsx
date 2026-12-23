@@ -16,6 +16,7 @@ export function PaperNote({ paperId, annotations }) {
   paperIdRef.current = paperId;
   const noticeTimer = useRef(null);
   const copiedTimer = useRef(null);
+  const loadedHtml = useRef('');
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState('正在读取…');
   const [charCount, setCharCount] = useState(0);
@@ -35,11 +36,12 @@ export function PaperNote({ paperId, annotations }) {
     setLoaded(false);
     setSaveState('正在读取…');
     setError('');
-    const load = (isExternal = false) => void api.getPaperNote(paperId).then(value => {
+    const load = (isExternal = false, force = false) => void api.getPaperNote(paperId).then(value => {
       if (!live) return;
-      if (isExternal && document.activeElement === editor.current) return;
+      if (isExternal && !force && document.activeElement === editor.current && editor.current.innerHTML !== loadedHtml.current) return;
       if (editor.current) {
         editor.current.replaceChildren(...cleanHtml(value.html).childNodes);
+        loadedHtml.current = editor.current.innerHTML;
         setCharCount((editor.current.innerText || '').trim().length);
       }
       setLoaded(true);
@@ -53,7 +55,21 @@ export function PaperNote({ paperId, annotations }) {
     const off = api.onPaperNotesChanged?.(changedId => {
       if (changedId === paperId && !selfSaving.current) load(true);
     });
-    return () => { live = false; off?.(); };
+    const onFlush = event => {
+      if (event.detail?.paperId !== paperId) return;
+      event.detail.wait?.(pending.flush());
+    };
+    const onReload = event => {
+      if (event.detail?.paperId === paperId) load(true, true);
+    };
+    window.addEventListener('sparkseed:paper-note-flush', onFlush);
+    window.addEventListener('sparkseed:paper-note-reload', onReload);
+    return () => {
+      live = false;
+      off?.();
+      window.removeEventListener('sparkseed:paper-note-flush', onFlush);
+      window.removeEventListener('sparkseed:paper-note-reload', onReload);
+    };
   }, [paperId]);
 
   function queueSave() {
@@ -68,6 +84,7 @@ export function PaperNote({ paperId, annotations }) {
       selfSaving.current = true;
       try {
         await api.savePaperNote(paperId, { html: cleanHtml(html).innerHTML, text });
+        if (editor.current) loadedHtml.current = editor.current.innerHTML;
         if (current === version.current) { setSaveState('已保存'); setError(''); }
         return true;
       } catch (err) {

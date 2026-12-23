@@ -25,6 +25,14 @@ export function SkillSettings({ draft, setDraft, provider, initialScope = 'resea
     return () => { live = false; };
   }, []);
   useEffect(() => {
+    if (!removing) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setRemoving('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [removing]);
+  useEffect(() => {
     if (prevInitialScope.current === initialScope) return;
     prevInitialScope.current = initialScope;
     setScope(initialScope);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { GuideDemo } from './guide-demo.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import './user-guide.css';
 
 const topics = [
@@ -35,7 +36,7 @@ const topics = [
     id: 'research', title: '查证与关联', icon: 'history',
     steps: [
       { title: 'SuperAgent 后台任务与分步查证', scene: 'research', action: ['tasks', '查看后台任务'],
-        body: '在对话右侧打开「查证」发起初查，或前往「任务」队列通过 Router / Explorer / Verifier / Watchdog 四角色状态条筛选追踪文献初查、深查与跨轮整理，点击推荐问题即可启动深查。' },
+        body: '在对话右侧打开「研究」发起初查，或前往「任务」队列追踪文献初查、深查与跨轮整理。初查完成后点一条推荐问题即可启动深查，任务卡会改为进行中；检索过程中可以暂停，暂停后再继续。' },
       { title: '灵感库评估与关联星图', scene: 'merge', action: ['library', '打开灵感库'],
         body: '在「灵感库」按可用度、重要性和研究价值评估想法，支持画廊、清单与可按分值过滤的「关联星图」；档案页可直接回看完整讨论脉络。' },
     ],
@@ -57,7 +58,7 @@ const topics = [
       { title: '三栏沉浸研读与可固定侧栏', scene: 'reader-mark', action: ['papers', '打开文献库'],
         body: '顶栏集成「未读 / 在读 / 已读」状态切换、收藏星标、阅读进度条与「适宽」缩放；左侧导航支持「目录 / 标注索引 / 全文搜索」三签切换并可用图钉固定在左侧不遮挡正文，底部悬浮胶囊支持快速翻页与一键加书签（快捷键 ←/→ 翻页、Ctrl+F 搜索）。' },
       { title: '四视图双语研读与本页白话笔记', scene: 'reader-translation', action: ['papers', '打开文献库'],
-        body: '顶部一键切换「原文 / 双语对照 / 逐段重排 / 纯译文」，支持译文直接划词标注、A-/A+ 调节字号、单段复制或存入论文笔记与随时点击「停止」；右侧研读台支持拖拽调宽，5C 速读、「本页白话」及自测卡片（含两步删除确认）均可协同沉淀。' },
+        body: '顶部一键切换「原文 / 双语对照 / 逐段重排 / 纯译文」。即使直接打开重排或纯译文，也会先拆出段落，便于对照和记入。原文页会给出本页首段及已有译文，划选原句后可「记入对照」或按 E。摘一句时会先译这一句，避免把整段译文当成该句译文。同一句再次保存会更新角色和判断。笔记上方可按主张、方法、结果、局限或疑问筛选摘录，点一条会定位到原段，也可钉住、补判断、复制带页码的摘录或两步移除。「钉住」会把原文、译文和判断留在页顶。支持译文划词标注、A-/A+ 调节字号与随时点击「停止」；右侧研读台支持拖拽调宽，5C 速读、「本页白话」及自测卡片（含两步删除确认）均可协同沉淀。' },
     ],
   },
   {
@@ -71,7 +72,7 @@ const topics = [
     id: 'memory', title: '研究记忆', icon: 'memory',
     steps: [
       { title: '可追溯、可撤回的长期上下文', scene: 'memory', action: ['memory', '管理研究记忆'],
-        body: '在「偏好设置 → 研究记忆库」维护长期方向卡（Memory）与行为准则（Soul）；AI 推断的建议需你手动采纳，所有条目均可回溯来源对话或撤回。' },
+        body: '在「偏好设置 → 研究记忆库」维护长期研究背景与行为准则；AI 推断的建议需你手动采纳，所有条目均可回溯来源对话或撤回。' },
     ],
   },
   {
@@ -152,8 +153,8 @@ const productFeatures = [
     points: ['划选对话句子即可送入证据台，统计支持/反例/待核实覆盖率并导出证据表', '灵感库支持画廊、清单与按分值过滤的关联星图，档案页内置讨论回看'],
     proof: '输入：待证结论与本地 PDF · 产出：可定位、可导出的证据链' },
   { icon: 'document', title: '笔记库与研究记忆', target: 'notes', action: '打开笔记库',
-    body: '讨论记录本自动归档，独立手稿支持专注写作与学术模板；长期研究方向沉淀在 Memory。',
-    points: ['笔记库内置「专注写作」模式、4 套结构化模板与多维度排序', '长期研究背景（Memory）与行为准则（Soul）均需人工确认，随时可撤回'],
+    body: '讨论记录本自动归档，独立手稿支持专注写作与学术模板；长期研究方向沉淀在研究记忆。',
+    points: ['笔记库内置「专注写作」模式、4 套结构化模板与多维度排序', '长期研究背景与行为准则均需人工确认，随时可撤回'],
     proof: '输入：阅读摘要与阶段结论 · 产出：结构化研究笔记与长期上下文' },
   { icon: 'layers', title: '新版科研制图工作台', target: 'studio', action: '打开科研制图',
     body: '单行指令栏直切 5 类作品，覆盖数据图、三步审核流程图、概念示意图、自由配图与 PPTX。',
@@ -265,10 +266,23 @@ function ProductIntro({ onNavigate }) {
   </section>;
 }
 
+function readGuideProgress() {
+  try {
+    const saved = JSON.parse(safeGet('sparkseed:guide-progress') || '');
+    const topic = orderedTopics.find(item => item.id === saved?.topicId);
+    if (!topic) return { topicId: orderedTopics[0].id, index: 0 };
+    const index = Number(saved.index);
+    return { topicId: topic.id, index: Number.isInteger(index) ? Math.max(0, Math.min(index, topic.steps.length - 1)) : 0 };
+  } catch {
+    return { topicId: orderedTopics[0].id, index: 0 };
+  }
+}
+
 export function UserGuide({ onNavigate }) {
+  const restored = useRef(readGuideProgress());
   const [view, setView] = useState('guide');
-  const [topicId, setTopicId] = useState(orderedTopics[0].id);
-  const [index, setIndex] = useState(0);
+  const [topicId, setTopicId] = useState(restored.current.topicId);
+  const [index, setIndex] = useState(restored.current.index);
   const [replay, setReplay] = useState(0);
   const guideLayoutRef = useRef(null);
   useEffect(() => {
@@ -277,6 +291,9 @@ export function UserGuide({ onNavigate }) {
     });
     guideLayoutRef.current?.scrollTo({ top: 0 });
   }, [topicId, index, view]);
+  useEffect(() => {
+    safeSet('sparkseed:guide-progress', JSON.stringify({ topicId, index }));
+  }, [topicId, index]);
   const topic = orderedTopics.find(item => item.id === topicId) || orderedTopics[0];
   const step = topic.steps[Math.min(index, topic.steps.length - 1)];
   const position = orderedTopics.indexOf(topic);
