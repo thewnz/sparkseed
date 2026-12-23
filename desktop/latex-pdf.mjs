@@ -4,7 +4,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BrowserWindow } from 'electron';
+import { pathToFileURL } from 'node:url';
 import { findTexEngine } from './latex-engine.mjs';
+import { blockedTexReason, sanitizePrintHtml } from './latex-guard.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -12,13 +14,15 @@ export { findTexEngine };
 
 export async function compileTex(source, engine = findTexEngine()) {
   if (!engine || !String(source || '').trim()) return null;
+  const blocked = blockedTexReason(source);
+  if (blocked) return { engine: '', pdf: null, log: blocked };
   const dir = await mkdtemp(join(tmpdir(), 'sparkseed-tex-'));
   const tex = join(dir, 'manuscript.tex');
   try {
     await writeFile(tex, source, 'utf8');
     const tectonic = /tectonic/i.test(engine);
     const args = tectonic
-      ? ['--outdir', dir, tex]
+      ? ['--untrusted', '--outdir', dir, tex]
       : ['-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', '-output-directory', dir, tex];
     await run(engine, args, dir, 25000);
     if (!tectonic) await run(engine, args, dir, 25000);
@@ -38,10 +42,21 @@ export async function printHtmlToPdf(bodyHtml) {
     show: false,
     width: 900,
     height: 1200,
-    webPreferences: { sandbox: true, contextIsolation: true, javascript: false },
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      javascript: false,
+      webSecurity: true,
+      partition: `latex-print-${Date.now()}`,
+    },
   });
   try {
     await writeFile(file, wrapPrintHtml(bodyHtml), 'utf8');
+    const allowed = pathToFileURL(file).href;
+    window.webContents.session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+      callback({ cancel: details.url !== allowed && !details.url.startsWith('data:') });
+    });
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     await window.loadFile(file);
     await new Promise(resolve => setTimeout(resolve, 180));
     const pdf = await window.webContents.printToPDF({
@@ -54,10 +69,6 @@ export async function printHtmlToPdf(bodyHtml) {
     if (!window.isDestroyed()) window.destroy();
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
-}
-
-function sanitizeBody(bodyHtml) {
-  return String(bodyHtml || '<p></p>').replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '').slice(0, 1_500_000);
 }
 
 function wrapPrintHtml(bodyHtml) {
@@ -83,7 +94,7 @@ p { margin: 0.45em 0; }
 .katex-display { margin: 0.8em 0; }
 </style>
 </head>
-<body><article>${sanitizeBody(bodyHtml)}</article></body>
+<body><article>${sanitizePrintHtml(bodyHtml)}</article></body>
 </html>`;
 }
 
@@ -103,7 +114,11 @@ function katexCss() {
 
 function run(command, args, cwd, timeout) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, windowsHide: true });
+    const child = spawn(command, args, {
+      cwd,
+      windowsHide: true,
+      env: { ...process.env, openout_any: 'p', shell_escape: 'f' },
+    });
     let log = '';
     const timer = setTimeout(() => {
       child.kill();
