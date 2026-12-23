@@ -256,6 +256,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [deleting, setDeleting] = useState(false);
   const [pinning, setPinning] = useState(false);
   const [creating, setCreating] = useState(false);
+  const titleRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [choice, setChoice] = useState(0);
   const [wikiSuggest, setWikiSuggest] = useState(null); // { query, start, end }
@@ -498,11 +499,33 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     });
   }
 
+  function focusNoteTitle() {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      titleRef.current?.focus();
+      titleRef.current?.select();
+    }));
+  }
+
+  function blankManualNote() {
+    return notes.find(note => note.sourceType !== 'idea'
+      && String(note.title || '').trim() === '未命名笔记'
+      && !String(note.text || '').trim());
+  }
+
   async function createNote(template = null, customTitle = '') {
     if (creating) return;
     setCreating(true);
     try {
       await pending.flush();
+      if (!template && !customTitle) {
+        const existing = blankManualNote();
+        if (existing) {
+          openNote(existing.id);
+          if (viewMode === 'preview') setViewModePersisted('edit');
+          focusNoteTitle();
+          return;
+        }
+      }
       const md = template?.markdown || '';
       const created = await api.saveNote({
         title: customTitle || template?.title || '未命名笔记',
@@ -515,7 +538,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       await reload(created.id);
       openNote(created.id);
       if (viewMode === 'preview') setViewModePersisted('edit');
-      requestAnimationFrame(() => editorRef.current?.focus());
+      focusNoteTitle();
     } catch (err) { setError(errorText(err)); }
     finally { setCreating(false); }
   }
@@ -729,7 +752,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             </div>
           </details>
           <button type="button" className={selected ? 'primary icon-label notes-new-btn' : 'quiet icon-label notes-new-btn'}
-            onClick={() => void createNote()}><Icon name="plus" />新建</button>
+            disabled={creating} onClick={() => void createNote()}><Icon name="plus" />新建</button>
         </div>
       </header>
       <div className="notes-rail-controls">
@@ -815,7 +838,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           })}
         </div>
         <button type="button" className="quiet icon-label ob-tab-new" title="新建笔记" aria-label="新建笔记"
-          onClick={() => void createNote()}><Icon name="plus" /><span>新建笔记</span></button>
+          disabled={creating} onClick={() => void createNote()}><Icon name="plus" /><span>新建笔记</span></button>
 
         <div className="ob-tabbar-right">
           <div className="segmented-pills ob-view-switch" role="group" aria-label="编辑与阅读视图">
@@ -842,7 +865,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       {loading ? <p className="notes-empty" role="status">正在加载笔记…</p> : selected ? <>
         <header className="ob-note-header">
           <div className="ob-title-row">
-            <input className="notes-title-input ob-title-input" value={title} maxLength={120} placeholder="无标题笔记"
+            <input ref={titleRef} className="notes-title-input ob-title-input" value={title} maxLength={120} placeholder="无标题笔记"
               aria-label="笔记标题"
               onChange={event => {
                 setTitle(event.target.value);

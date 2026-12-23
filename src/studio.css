@@ -650,6 +650,32 @@
 }
 
 .studio-stage-empty p { font-weight: 600; }
+.studio-draft-brief {
+  width: min(100%, 42em);
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  text-align: left;
+}
+
+.studio-draft-brief strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-size: max(12px, 0.78rem);
+}
+
+.studio-draft-brief p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: max(12px, 0.84rem);
+  font-weight: 450;
+  line-height: 1.6;
+  text-align: left;
+}
+
 .studio-stage-empty small {
   color: var(--muted);
   font-size: max(12px, 0.82rem);

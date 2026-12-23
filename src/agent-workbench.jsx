@@ -18,6 +18,16 @@ const WORK_STARTERS = [
   '截取桌面画面并分析当前打开的窗口',
 ];
 
+const CHAT_FOLLOWUPS = [
+  '用三句话概括刚才的结论，并标出还没确认的地方',
+  '把这次回答整理成可以写进研究笔记的要点',
+];
+
+const WORK_FOLLOWUPS = [
+  '把刚才的结果整理成下一步可执行清单',
+  '指出这次操作里还没有验证的风险',
+];
+
 const CAPABILITY_CHIPS = [
   '文件与代码',
   '关键词检索',
@@ -968,6 +978,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }), [allCalls]);
 
   const starters = wbMode === 'work' ? WORK_STARTERS : CHAT_STARTERS;
+  const followups = wbMode === 'work' ? WORK_FOLLOWUPS : CHAT_FOLLOWUPS;
   const messages = activeSession?.messages || [];
   const filteredSessions = useMemo(() => {
     const q = sessionQuery.trim().toLowerCase();
@@ -1410,6 +1421,9 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
           </div>
 
           <div className="awb-composer-wrap">
+            {messages.length > 0 && !running && !draft.trim() && <div className="awb-followups" aria-label="继续追问">
+              {followups.map(text => <button key={text} type="button" className="quiet" onClick={() => void handleSend(text)}>{text}</button>)}
+            </div>}
             {error && <p className="awb-inline-error" role="alert">{error}</p>}
             <form className="awb-composer" onSubmit={e => { e.preventDefault(); void handleSend(); }}>
               <textarea

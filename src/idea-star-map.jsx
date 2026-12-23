@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildIdeaMap, ideaUsability, mapSize } from './idea-map.mjs';
-import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { ideaDates, ideaDisplayStatus, ideaLead, ideaLeadNote, ideaTitle } from './idea-text.mjs';
 import { Icon } from './icons.jsx';
 import { useIdeaRelations } from './research-work.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
@@ -51,7 +51,9 @@ export function IdeaInspector({
 }) {
   const usability = ideaUsability(idea);
   const state = ideaDisplayStatus(idea);
-  const preview = ideaPreview(idea);
+  const preview = ideaLead(idea);
+  const previewNote = preview ? '' : ideaLeadNote(idea);
+  const pendingQuestion = [...(idea.discussion || [])].reverse().find(turn => turn.question && !turn.answer)?.question || '';
   const scoreItems = [
     ['可用度', usability],
     ['重要性', idea.importance],
@@ -84,6 +86,9 @@ export function IdeaInspector({
 
     <div className="map-inspector-body">
       {preview && <p className="map-preview">{preview}</p>}
+      {previewNote && <p className="map-preview-note">{previewNote}</p>}
+      {pendingQuestion && pendingQuestion !== preview && <p className="map-preview-note">当前追问：{pendingQuestion}</p>}
+      {idea.excerpt && idea.excerpt !== preview && <blockquote className="map-preview-excerpt">{idea.excerpt}</blockquote>}
 
       <div className="map-inspector-scores" aria-label="三维评分">
         {scoreItems.map(([label, val]) => {
@@ -364,7 +369,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
       {hasIdeas && <div className="map-hud-bottom-left">
         <div className="map-status">
           <span className="map-status-count"><strong>{visibleIdeas.length}</strong> / {ideas.length} 节点</span>
-          <span className="map-status-hint">拖拽漫游 · 滚轮缩放 · 亮度映射评分</span>
+          <span className="map-status-hint">{selectedId ? '拖拽漫游 · 滚轮缩放 · 亮度映射评分' : '点选星点查看判断 · 拖拽漫游 · 滚轮缩放'}</span>
         </div>
         <div className="map-score-filter" role="group" aria-label="按可用度过滤">
           {[[0, '全部'], [3, '≥3分'], [4, '≥4分']].map(([score, label]) =>

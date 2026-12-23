@@ -917,6 +917,20 @@
   gap: 14px;
 }
 
+.map-preview-note,
+.map-preview-excerpt {
+  margin: 0;
+  color: var(--muted);
+  font-size: max(12px, 0.8rem);
+  line-height: 1.55;
+}
+
+.map-preview-excerpt {
+  padding-left: 10px;
+  border-left: 2px solid var(--edge);
+  color: var(--ink-secondary);
+}
+
 .map-preview {
   font-family: var(--typeface);
   font-size: 0.87rem;

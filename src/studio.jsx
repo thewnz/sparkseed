@@ -522,6 +522,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     : pictureType === 'concept' ? '写明主题与关系并生成后，示意图会显示在这里。'
     : pictureType === 'data' ? '配置左侧数据并生成后，可在此核对版面、迭代版本与导出矢量图。'
     : copy.empty;
+  const draftBrief = String(
+    mode === 'slides' || illustration ? prompt || ''
+      : pictureType === 'flow' ? current?.draft.flowPrompt || ''
+        : pictureType === 'concept' ? current?.draft.concept || ''
+          : '',
+  ).trim();
 
   useEffect(() => {
     let active = true;
@@ -1166,6 +1172,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                             setFailedRead(''); setError(''); setArtifactRetry(value => value + 1);
                           }}>重试加载</button>}
                           {!versionId && !generatingHere && <small>{emptyHint}</small>}
+                          {!versionId && !generatingHere && draftBrief && <div className="studio-draft-brief">
+                            <strong>当前草稿</strong>
+                            <p>{draftBrief.length > 280 ? draftBrief.slice(0, 280) + '…' : draftBrief}</p>
+                          </div>}
                         </div>}
                 </div>}
 

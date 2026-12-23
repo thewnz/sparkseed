@@ -287,6 +287,7 @@ function IdeaComposer({
               <Icon name="microphone" />{listening && voiceSaving ? '取消语音保存' : '说完即存'}
             </button>
             <div className="capture-submit">
+              {draft.body.length > 0 && <span className="composer-char-hint">{draft.body.length} / 8000</span>}
               <button type="submit" className="quiet" disabled={!ready || busy || listening}>仅保存</button>
               <button type="button" className="primary icon-label" disabled={!ready || busy || listening}
                 onClick={() => void save(true)}>
@@ -382,7 +383,7 @@ function ReplyInput({ waiting, draft, setDraft, custom = false }) {
   return custom ? <div className="custom-choice-answer">{fields}</div> : fields;
 }
 
-function Reply({ enabled, provider, entries, pending, waiting, selected, custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
+function Reply({ enabled, provider, entries, pending, waiting, selected, choices = [], custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
   const [sending, setSending] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const { listen, listening, stop } = useDictation(enabled && !pending);
@@ -431,6 +432,9 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
 
   return <form id="idea-reply" className="reply composer studio-composer-box" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {!custom && <ReplyInput waiting={waiting} draft={draft} setDraft={setDraft} />}
+    {waiting && selected.length > 0 && <p className="reply-selection-summary" role="status">
+      将发送：{selected.map(index => choices[index]).filter(Boolean).join('；')}
+    </p>}
     {(paper || artifact) && <div className="composer-attachments-tray">
       <PaperReference paper={paper} remove={onRemovePaper} />
       {artifact && <StudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} />}
@@ -556,7 +560,8 @@ function IdeaConversation({
     if (!visible || !waitingForAnswer || !round?.options?.length) return;
     function onNumberKey(event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const choiceFocused = event.target?.closest?.('.choice');
+      if (!choiceFocused && event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       const num = Number(event.key);
       if (!Number.isInteger(num) || num < 1 || num > round.options.length) return;
       const idx = num - 1;
@@ -848,7 +853,7 @@ function IdeaConversation({
             </button>
           </div>}
         <Reply enabled={visible && !hideChatThread} provider={provider} entries={entries} pending={pending}
-          waiting={waitingForAnswer} selected={selected} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
+          waiting={waitingForAnswer} selected={selected} choices={round?.options || []} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
           send={ask} onSettings={onSettings} paper={paper} onPickPaper={onPickPaper} onRemovePaper={onRemovePaper}
           draft={replyDraft} setDraft={setReplyDraft} artifact={artifact} removeArtifact={removeArtifact}
           autoFollowup={autoFollowup} setAutoFollowup={setAutoFollowup} />

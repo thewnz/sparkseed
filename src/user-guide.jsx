@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { GuideDemo } from './guide-demo.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
 import './user-guide.css';
 
 const topics = [
@@ -265,10 +266,23 @@ function ProductIntro({ onNavigate }) {
   </section>;
 }
 
+function readGuideProgress() {
+  try {
+    const saved = JSON.parse(safeGet('sparkseed:guide-progress') || '');
+    const topic = orderedTopics.find(item => item.id === saved?.topicId);
+    if (!topic) return { topicId: orderedTopics[0].id, index: 0 };
+    const index = Number(saved.index);
+    return { topicId: topic.id, index: Number.isInteger(index) ? Math.max(0, Math.min(index, topic.steps.length - 1)) : 0 };
+  } catch {
+    return { topicId: orderedTopics[0].id, index: 0 };
+  }
+}
+
 export function UserGuide({ onNavigate }) {
+  const restored = useRef(readGuideProgress());
   const [view, setView] = useState('guide');
-  const [topicId, setTopicId] = useState(orderedTopics[0].id);
-  const [index, setIndex] = useState(0);
+  const [topicId, setTopicId] = useState(restored.current.topicId);
+  const [index, setIndex] = useState(restored.current.index);
   const [replay, setReplay] = useState(0);
   const guideLayoutRef = useRef(null);
   useEffect(() => {
@@ -277,6 +291,9 @@ export function UserGuide({ onNavigate }) {
     });
     guideLayoutRef.current?.scrollTo({ top: 0 });
   }, [topicId, index, view]);
+  useEffect(() => {
+    safeSet('sparkseed:guide-progress', JSON.stringify({ topicId, index }));
+  }, [topicId, index]);
   const topic = orderedTopics.find(item => item.id === topicId) || orderedTopics[0];
   const step = topic.steps[Math.min(index, topic.steps.length - 1)];
   const position = orderedTopics.indexOf(topic);

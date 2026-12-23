@@ -857,6 +857,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             </button>;
           })}
         </div>
+        {statuses.some(row => row.status === 'error') && <p className="search-source-alert" role="status">
+          {statuses.filter(row => row.status === 'error').map(row => `${sources.find(([id]) => id === row.id)?.[1] || row.label || row.id}：${row.message || '暂时无法返回结果'}`).join('；')}
+          。其余来源的结果仍可继续筛选。
+        </p>}
 
         <details className="search-advanced">
           <summary><Icon name="sliders" />检索配额与合规 API Key</summary>

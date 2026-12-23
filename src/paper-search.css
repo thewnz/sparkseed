@@ -114,6 +114,13 @@
   color: var(--ok);
 }
 
+.search-source-alert {
+  margin: 8px 0 0;
+  color: var(--warn);
+  font-size: max(12px, 0.8rem);
+  line-height: 1.5;
+}
+
 .source-live-tag[data-status="error"] {
   color: var(--error);
 }

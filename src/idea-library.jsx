@@ -3,14 +3,15 @@ import { Icon } from './icons.jsx';
 import { IdeaInspector, IdeaStarMap, ScorePips } from './idea-star-map.jsx';
 import { StarPreferences } from './star-preferences.jsx';
 import { buildIdeaMap, ideaUsability, sortIdeasByUsability } from './idea-map.mjs';
-import { formatIdeaMarkdown, ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { formatIdeaMarkdown, ideaDates, ideaDisplayStatus, ideaLead, ideaLeadNote, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { ResearchPanel, useIdeaRelations } from './research-work.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
 
 const usabilityLabels = ['仅有线索', '方向待明确', '可开始查证', '推进路径较清楚', '可直接推进'];
 
 function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
-  const intro = ideaPreview(idea);
+  const intro = ideaLead(idea);
+  const introNote = intro ? '' : ideaLeadNote(idea);
   const usability = ideaUsability(idea);
   const state = ideaDisplayStatus(idea);
 
@@ -29,7 +30,8 @@ function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
       </span>
 
       <strong className="library-card-heading">{ideaTitle(idea)}</strong>
-      {intro && <span className="library-card-intro">{intro}</span>}
+      {intro && intro !== ideaTitle(idea) && <span className="library-card-intro">{intro}</span>}
+      {introNote && <span className="library-card-intro">{introNote}</span>}
 
       {idea.paper && <span className="library-card-paper">
         <Icon name="book" /><span>{idea.paper}</span>
@@ -218,7 +220,7 @@ export function IdeaLibrary({
       if (quickFilter === 'waiting' && !(item.discussion?.at(-1)?.question && !item.discussion.at(-1)?.answer)) return false;
       if (quickFilter === 'synthesized' && !item.analysis) return false;
       if (!term) return true;
-      return [ideaTitle(item), ideaPreview(item), item.body, item.paper]
+      return [ideaTitle(item), ideaLead(item), ideaPreview(item), item.body, item.paper]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(term);
     });
     if (sort === 'recent') return [...matching].sort((a, b) => (Date.parse(b.created) || 0) - (Date.parse(a.created) || 0));
@@ -505,6 +507,7 @@ export function IdeaLibrary({
                         {item.pinned_at && <Icon name="pin" className="compact-pin-icon" />}
                         <span className="compact-idea-title-group">
                           <strong>{ideaTitle(item)}</strong>
+                          {ideaLead(item) && ideaLead(item) !== ideaTitle(item) && <span className="compact-idea-paper">{ideaLead(item)}</span>}
                           {item.paper && <span className="compact-idea-paper">
                             <Icon name="book" /><span>{item.paper}</span>
                           </span>}

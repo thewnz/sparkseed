@@ -1815,6 +1815,39 @@
   font-size: 0.78rem;
 }
 
+.compare-diff-flag {
+  display: block;
+  margin-top: 4px;
+  color: var(--accent);
+  font-size: max(12px, 0.75rem);
+  font-weight: 560;
+}
+
+.compare-table tr[data-differs] td {
+  background: color-mix(in srgb, var(--wash) 55%, transparent);
+}
+
+.compare-loading {
+  display: grid;
+  gap: 12px;
+}
+
+.compare-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.compare-skeleton span {
+  min-height: 72px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: max(12px, 0.82rem);
+}
+
 .compare-table tbody th {
   position: sticky;
   left: 0;

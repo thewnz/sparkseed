@@ -849,6 +849,18 @@
   line-height: 1.6;
 }
 
+.awb-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.awb-followups button {
+  min-height: 32px;
+  font-size: max(12px, 0.78rem);
+}
+
 .awb-starters {
   display: flex;
   flex-direction: column;

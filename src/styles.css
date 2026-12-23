@@ -1582,6 +1582,56 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   font-variant-numeric: tabular-nums;
 }
 
+.reply-selection-summary {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--ink-secondary);
+  font-size: max(12px, 0.8rem);
+  line-height: 1.5;
+}
+
+.preferences-nav-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.preferences-nav-search input {
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: max(12px, 0.8rem);
+}
+
+.preferences-nav-empty {
+  margin: 0;
+  font-size: max(12px, 0.78rem);
+}
+
+.command-palette-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px 2px;
+}
+
+.command-palette-recent span {
+  color: var(--muted);
+  font-size: max(12px, 0.75rem);
+}
+
+.command-palette-recent button {
+  min-height: 28px;
+  font-size: max(12px, 0.78rem);
+}
+
 .selected-count {
   padding: 2px 8px;
   border-radius: var(--radius-xs);
@@ -5053,6 +5103,13 @@ button.score-step-btn[aria-pressed="true"] {
   font-size: max(12px, 0.84rem);
   color: var(--ink-secondary);
   line-height: 1.55;
+}
+
+.job-next-step {
+  margin: 0;
+  color: var(--muted);
+  font-size: max(12px, 0.8rem);
+  line-height: 1.5;
 }
 
 .job-inline-preview {

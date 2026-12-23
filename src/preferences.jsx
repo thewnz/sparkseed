@@ -784,6 +784,8 @@ export function Preferences({
 }) {
   const activeAgentLabel = data.entries.find(e => e.id === data.provider)?.label || '纯本地模式';
   const scrollRef = useRef(null);
+  const [navQuery, setNavQuery] = useState('');
+  const navTerm = navQuery.trim().toLowerCase();
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [section]);
@@ -801,14 +803,26 @@ export function Preferences({
     <div className="preferences-scroll" ref={scrollRef}>
       <div className="preferences-layout">
         <nav aria-label="设置分类" className="preferences-nav">
-          {navGroups.map(group => <div className="preferences-nav-group" key={group.label}>
-            <span className="paper-side-section-label">{group.label}</span>
-            {group.items.map(([id, label, icon]) => <button key={id} type="button" className="quiet icon-label"
-              aria-current={section === id ? 'page' : undefined}
-              onClick={() => onSection(id)}>
-              <Icon name={icon} />{label}
-            </button>)}
-          </div>)}
+          <label className="preferences-nav-search">
+            <span className="visually-hidden">筛选设置分类</span>
+            <Icon name="search" />
+            <input type="search" value={navQuery} maxLength={40} placeholder="筛选设置…"
+              onChange={event => setNavQuery(event.target.value)} />
+          </label>
+          {navGroups.map(group => {
+            const items = group.items.filter(([, label]) => !navTerm || label.toLowerCase().includes(navTerm));
+            if (!items.length) return null;
+            return <div className="preferences-nav-group" key={group.label}>
+              <span className="paper-side-section-label">{group.label}</span>
+              {items.map(([id, label, icon]) => <button key={id} type="button" className="quiet icon-label"
+                aria-current={section === id ? 'page' : undefined}
+                onClick={() => onSection(id)}>
+                <Icon name={icon} />{label}
+              </button>)}
+            </div>;
+          })}
+          {navTerm && !navGroups.some(group => group.items.some(([, label]) => label.toLowerCase().includes(navTerm))) &&
+            <p className="muted preferences-nav-empty">没有匹配的设置分类。</p>}
         </nav>
 
         <div className="preferences-content" key={section}>

@@ -218,6 +218,13 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
 
           {row.policyNotice && <p className="muted work-policy-notice" role="status">{policyNoticeText(row.policyNotice)}</p>}
           {row.question && <p className="job-question-line"><strong>查证焦点：</strong>{row.question}</p>}
+          <p className="job-next-step">{row.status === 'waiting'
+            ? '下一步：先确认查证问题，确认后队列才会继续。'
+            : row.status === 'ready'
+              ? '下一步：打开查证报告，核对证据后再决定是否写回思辨。'
+              : groupOf(row) === 'active'
+                ? '下一步：检索仍在进行，可以先回到对应思辨继续讨论。'
+                : '下一步：打开对应思辨，查看这条任务留下的结果。'}</p>
 
           {(row.summary || row.findings?.length > 0) && <details className="job-inline-preview">
             <summary>展开结果摘要</summary>
