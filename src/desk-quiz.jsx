@@ -5,8 +5,8 @@ const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const ratings = [
   ['again', '重来', '1'],
-  ['hard', '吃力', '2'],
-  ['good', '记得', '3'],
+  ['hard', '较难', '2'],
+  ['good', '掌握', '3'],
   ['easy', '熟练', '4'],
 ];
 
@@ -126,35 +126,33 @@ export function DeskQuiz({ paperId, onGo }) {
   }}>
     <div className="desk-section-head">
       <div>
-        <h3>间隔回忆题卡</h3>
-        <p className="muted tabular-val">待复习 {dueCount} 张 · 共 {cards.length} 张。主动检索记忆远胜重复阅读</p>
+        <h3>自测</h3>
+        <p className="muted tabular-val">待复习 {dueCount} · 共 {cards.length}</p>
       </div>
       <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void generate()}>
-        <Icon name="refresh" />{busy === 'generate' ? '生成中…' : cards.length ? '增补新题' : '生成题卡'}
+        <Icon name="refresh" />{busy === 'generate' ? '正在生成…' : cards.length ? '添加自测' : '生成自测'}
       </button>
     </div>
 
     {!cards.length && <div className="desk-quiz-empty workbench-empty-card">
       <Icon name="check" />
-      <strong>用闪卡检验真实理解</strong>
-      <p>从原文关键命题生成带逐字依据的问答题卡，按记忆熟练度动态排期复习。</p>
+      <strong>暂无自测</strong>
       <button type="button" className="primary icon-label" disabled={Boolean(busy)} onClick={() => void generate()}>
-        <Icon name="stars" />{busy === 'generate' ? '正在提炼原文题卡…' : '从原文生成自测题'}
+        <Icon name="stars" />{busy === 'generate' ? '正在生成…' : '生成自测'}
       </button>
     </div>}
 
     {cards.length > 0 && !card && <div className="desk-quiz-empty workbench-empty-card">
       <Icon name="check" />
-      <strong>本轮间隔复习已全部通关</strong>
-      <p>下一批题卡将在记忆衰减节点自动浮现。</p>
+      <strong>本轮已完成</strong>
       <button type="button" className="quiet icon-label" onClick={() => { setQueue(cards); setIndex(0); setRevealed(false); }}>
-        <Icon name="refresh" />立即重温全套题卡
+        <Icon name="refresh" />重新自测
       </button>
     </div>}
 
     {card && <article className="desk-quiz-card" ref={cardRef} tabIndex={0}>
       <header>
-        <span className="desk-quiz-count tabular-val">题卡 {index + 1} / {queue.length}</span>
+        <span className="desk-quiz-count tabular-val">自测 {index + 1} / {queue.length}</span>
         <div className="inline-actions">
           {card.source_page > 0 && <button type="button" className="quiet desk-quiz-page" onClick={() => onGo(card.source_page)}>
             定位第 {card.source_page} 页 →
@@ -176,13 +174,13 @@ export function DeskQuiz({ paperId, onGo }) {
             setRevealed(true);
             requestAnimationFrame(() => cardRef.current?.focus({ preventScroll: true }));
           }}>
-            <Icon name="eye" />翻转核对答案
+            <Icon name="eye" />显示答案
           </button>
         : <>
             <div className="desk-answer-box">
               <p className="desk-prose desk-answer">{card.answer}</p>
               {card.source_quote && <blockquote className="desk-quote">
-                <span>原文逐字依据</span>
+                <span>原文依据</span>
                 {card.source_quote}
               </blockquote>}
             </div>

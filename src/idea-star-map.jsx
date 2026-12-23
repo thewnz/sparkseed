@@ -258,7 +258,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     if (event.key === 'Escape' && selected) { event.stopPropagation(); closeInspector(); }
   }}>
     <div className="map-stage" ref={stage} data-interactive={hasIdeas} tabIndex={hasIdeas ? 0 : undefined}
-      aria-label={hasIdeas ? '星图画布，方向键平移，加减键缩放，0 键复位' : '暂无灵感的星空'} onKeyDown={keyboard}
+      aria-label={hasIdeas ? '星图画布' : '暂无灵感'} onKeyDown={keyboard}
       onPointerDown={event => {
         if (!hasIdeas || event.button !== 0 || event.target?.closest?.('button, select') || pointers.current.size >= 2) return;
         if (!pointers.current.size) {
@@ -358,18 +358,18 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
       </div>
 
       {!hasIdeas && <div className="map-empty" role="status">
-        <span>保存第一个灵感后，它会在深空中点亮。</span>
+        <span>暂无灵感</span>
       </div>}
 
       {hasIdeas && visibleIdeas.length === 0 && <div className="map-empty" role="status">
-        <span>当前评分筛选下暂无可见节点</span>
+        <span>暂无节点</span>
         <button type="button" className="quiet" onClick={() => setMinScore(0)}>显示全部</button>
       </div>}
 
       {hasIdeas && <div className="map-hud-bottom-left">
         <div className="map-status">
           <span className="map-status-count"><strong>{visibleIdeas.length}</strong> / {ideas.length} 节点</span>
-          <span className="map-status-hint">{selectedId ? '拖拽漫游 · 滚轮缩放 · 亮度映射评分' : '点选星点查看判断 · 拖拽漫游 · 滚轮缩放'}</span>
+          <span className="map-status-hint">{selectedId ? '已选' : '关联星图'}</span>
         </div>
         <div className="map-score-filter" role="group" aria-label="按可用度过滤">
           {[[0, '全部'], [3, '≥3分'], [4, '≥4分']].map(([score, label]) =>
@@ -382,7 +382,7 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
             if (event.target.value) flyToStar(event.target.value);
             else setSelectedId('');
           }}>
-            <option value="">定位节点…</option>
+            <option value="">定位节点</option>
             {visibleIdeas.map(item => <option key={item.id} value={item.id}>{shortTitle(item)}</option>)}
           </select>
         </label>}

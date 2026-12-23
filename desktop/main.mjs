@@ -389,7 +389,7 @@ function schedulePaperAutomation({ manual = false } = {}) {
       const event = store.work.recordEvent({ source: 'automation', subjectType: 'paper', subjectId: paper.id,
         kind: 'automation:paper-plain', actor: 'system', payload: { mode, provider: store.setting('provider') } });
       store.automation.enqueue({ kind: 'paper-plain', subjectType: 'paper', subjectId: paper.id,
-        title: '生成《' + paper.title.slice(0, 50) + '》的白话摘要', mode, originEventId: event.id,
+        title: '生成《' + paper.title.slice(0, 50) + '》的摘要', mode, originEventId: event.id,
         mandate: workMandate({ policy, strength: 'inferred', rules: ['paper-plain'], source: 'paper', subject: paper.id }) });
     }
     if (autoQuiz && store.papers.review.list(paper.id).length === 0) {
@@ -467,8 +467,8 @@ async function processAutomation() {
     store.automation.update(job.id, { status: 'running', stage: '正在执行', attempts: job.attempts + 1 });
     publishAutomation();
     if (decision === 'wait') {
-      store.automation.update(job.id, { status: 'waiting', stage: '等待你确认', requires_attention: true,
-        checkpoint: { proposal: job.kind === 'paper-plain' ? '生成第 1 页白话摘要' : '生成自测题卡' } });
+      store.automation.update(job.id, { status: 'waiting', stage: '待确认', requires_attention: true,
+        checkpoint: { proposal: job.kind === 'paper-plain' ? '生成第 1 页摘要' : '生成自测' } });
       return;
     }
     if (!store.setting('provider')) throw new Error('请先在偏好设置中接入 Agent。');
@@ -1736,10 +1736,10 @@ function installHandlers() {
         }
         const vr = artifact.figure.visionReview;
         artifact.figure.superAgentTrace = [
-          { role: 'router', label: 'Router · 规划路由', status: 'done', detail: `${pictureType} · ${workflow || 'auto'}` },
-          { role: 'researcher', label: 'Researcher · 依据校验', status: 'done', detail: artifact.figure.evidence?.nodes?.length ? `${artifact.figure.evidence.nodes.length} 条引文核验` : '结构与数据规范校验' },
-          { role: 'drawer', label: 'Drawer · 绘图引擎', status: 'done', detail: `${artifact.figure.model || '本地矢量引擎'}${vr?.refined ? ` · 精修 ${vr.rounds} 轮` : ''}` },
-          { role: 'critic', label: 'Vision Critic · 视觉复核', status: vr ? (vr.valid ? 'done' : 'attention') : 'skipped', detail: vr ? (vr.valid ? `视觉通过${vr.score != null ? ` (${vr.score}/10)` : ''}` : `发现 ${vr.issues.length} 项可修问题${vr.score != null ? ` (${vr.score}/10)` : ''}`) : '未接入视觉模型（仅几何质检）' },
+          { role: 'router', label: '规划', status: 'done', detail: `${pictureType} · ${workflow || 'auto'}` },
+          { role: 'researcher', label: '核验', status: 'done', detail: artifact.figure.evidence?.nodes?.length ? `${artifact.figure.evidence.nodes.length} 条引文核验` : '结构与数据校验' },
+          { role: 'drawer', label: '出图', status: 'done', detail: `${artifact.figure.model || '本机绘制'}${vr?.refined ? ` · 精修 ${vr.rounds} 轮` : ''}` },
+          { role: 'critic', label: '视觉质检', status: vr ? (vr.valid ? 'done' : 'attention') : 'skipped', detail: vr ? (vr.valid ? `视觉通过${vr.score != null ? ` (${vr.score}/10)` : ''}` : `发现 ${vr.issues.length} 项可修问题${vr.score != null ? ` (${vr.score}/10)` : ''}`) : '未接入视觉模型' },
         ];
       }
       signal.throwIfAborted();
@@ -1930,7 +1930,7 @@ function installHandlers() {
       paperIds, metadata, papers: summary,
       rows: cached?.rows || [], generated: Boolean(cached?.generated),
       model: cached?.model || '', updated: cached?.updated || null,
-      notice: cached?.generated ? '' : '先看元数据对比；接入 Agent 后可补全问题、方法、结论与局限。',
+      notice: cached?.generated ? '' : '元数据对比',
     };
   });
   handle('papers:list', workspace, () => store.papers.list());
@@ -3791,7 +3791,7 @@ else {
         tray.setToolTip(appTitle);
         tray.setContextMenu(Menu.buildFromTemplate([
           { label: '快速记录', click: showCapture },
-          { label: '语音快记（说完即保存）', click: () => showCapture(true) },
+          { label: '语音记录', click: () => showCapture(true) },
           { label: '打开 Sparkseed', click: () => showMain() },
           { type: 'separator' },
           { label: '退出', click: () => app.quit() },

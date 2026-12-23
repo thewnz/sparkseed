@@ -1,5 +1,5 @@
 {
-  "version": "0.7.0",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.0",
-  "notes": "Sparkseed 0.7.0：科研制图加入 Draw.io 画板，文献库加入 LaTeX 写作，可从文献库插入引用并对照 PDF。"
+  "version": "0.7.1",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.1",
+  "notes": "Sparkseed 0.7.1：界面改用正式名称，并收紧文献库、LaTeX 写作、检索与跨篇对照的布局。"
 }

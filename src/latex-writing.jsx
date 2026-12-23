@@ -266,7 +266,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   async function importDropped(files) {
     const file = [...files].find(item => /\.(bib|tex)$/i.test(item.name));
     if (!file) {
-      setError('写作页可以导入 .bib 或 .tex。PDF 请回到本地文献导入。');
+      setError('请导入 .bib 或 .tex。');
       return;
     }
     const text = await file.text();
@@ -291,7 +291,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       return next;
     });
     setCiteOpen(true);
-    setStatus(`已导入 ${entries.length} 条文献，点一篇即可插入引用`);
+    setStatus(`已导入 ${entries.length} 条文献`);
   }
 
   function jumpTo(index) {
@@ -338,12 +338,12 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       if (!bytes) {
         const sheets = [...(sheetHost.current?.querySelectorAll('.latex-sheet') || [])];
         bytes = await sheetsToPdf(sheets);
-        if (bytes) note = '已按对照页生成 PDF';
+        if (bytes) note = '已生成';
       }
       if (seq !== pdfSeq.current) return;
       if (!bytes) {
         setPdfState('ready');
-        setPdfNote('右侧是分页对照。PDF 文件还没有生成。');
+        setPdfNote('PDF 未生成');
         return;
       }
       pdfRef.current = bytes;
@@ -400,7 +400,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     }
     const bytes = pdfRef.current;
     if (bytes?.byteLength) download(`${safeName(title)}.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }));
-    else setError('PDF 还没有生成成功，请看右侧对照页的状态。');
+    else setError('PDF 未生成。');
   }
 
   function addSimpleSection(level) {
@@ -507,13 +507,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           <strong>{note.title || '未命名文稿'}</strong>
           <span>{(note.text || '').replace(/\s+/g, '').length} 字</span>
         </button>)}
-        {!notes.length && <p>还没有文稿。</p>}
+        {!notes.length && <p>暂无文稿</p>}
       </div>
       <section className="latex-rail-outline">
         <h2>大纲</h2>
         {outline.length ? <ol className="latex-outline">{outline.map(item => <li key={item.index} data-level={item.level}>
           <button type="button" className="quiet" onClick={() => jumpTo(item.index)}>{item.title}</button>
-        </li>)}</ol> : <p>写出章节后，点标题即可跳转。</p>}
+        </li>)}</ol> : <p>暂无章节</p>}
       </section>
     </aside>
 
@@ -528,7 +528,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         <div className="latex-toolbar-main">
           <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
             onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
-          <span>{activeId ? (status || '尚未保存') : '还没有文稿'}</span>
+          <span>{activeId ? (status || '尚未保存') : '暂无文稿'}</span>
           <div className="segmented-pills latex-mode-switch" role="group" aria-label="写作模式">
             <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单模式</button>
             <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业模式</button>
@@ -542,7 +542,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
             download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8');
             setStatus('已导出 .tex');
           }}>导出 .tex</button>
-          {!confirmDelete ? <button type="button" className="quiet" onClick={() => setConfirmDelete(true)}>删除</button>
+          {!confirmDelete ? <button type="button" className="quiet latex-toolbar-delete" onClick={() => setConfirmDelete(true)}>删除</button>
             : <>
               <button type="button" className="quiet" onClick={() => {
                 void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); });
@@ -599,11 +599,9 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           event.preventDefault();
           insertAtCursor('  ');
         }} /> : <div className="latex-blank">
-        <p className="latex-kicker">LaTeX 写作</p>
-        <h2>先写题目和段落，右边看 PDF</h2>
-        <p>简单模式不用先学命令。引用文献可以直接从本地文献库插入，也可以导入 .bib。需要改源码时，再切到专业模式。</p>
+        <h2>文稿</h2>
         <div className="latex-blank-actions">
-          <button type="button" className="primary" onClick={() => void create()}>用论文草稿开始</button>
+          <button type="button" className="primary" onClick={() => void create()}>论文草稿</button>
           {latexTemplates().slice(1).map(template => <button key={template.id} type="button" onClick={() => void create(template)}>{template.label}</button>)}
         </div>
       </div>}
@@ -624,9 +622,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           <strong>引用文献</strong>
           <button type="button" className="quiet" onClick={() => setCiteOpen(false)}>关闭</button>
         </header>
-        <p>{writingMode === 'simple' ? '点一篇就写进当前段落，并自动加入参考文献。也可以导入 .bib。' : '和文献库连在一起。点一篇就插入引用，并自动写入参考文献。也可以导入 .bib。'}</p>
         <div className="latex-drawer-actions">
-          <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="搜索题名、作者或引用键" aria-label="搜索要引用的文献" />
+          <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="文献" aria-label="搜索要引用的文献" />
           <label className="quiet latex-file-btn">导入 .bib
             <input type="file" accept=".bib,text/x-bibtex" hidden onChange={event => {
               const file = event.target.files?.[0];
@@ -645,7 +642,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
             <strong>{entry.title || entry.key}</strong>
             <span>{[entry.author, entry.year, entry.key].filter(Boolean).join(' · ')}</span>
           </button>)}
-          {!references.length && <p>文献库还是空的。先导入论文，或在这里导入 .bib。</p>}
+          {!references.length && <p>暂无文献</p>}
         </div>
       </div>}
       {guideOpen && <div className="latex-drawer latex-guide" role="dialog" aria-label="AI 写作指导">
@@ -653,7 +650,6 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           <strong>AI 指导</strong>
           <button type="button" className="quiet" onClick={() => setGuideOpen(false)}>关闭</button>
         </header>
-        <p>打开后，停笔片刻会看当前文稿。建议只在你点采用时写进正文。</p>
         <div className="latex-drawer-actions">
           <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('guide')}>看全文</button>
           <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('rewrite')}>改写选区</button>
@@ -670,7 +666,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
             <span>{item.detail}</span>
             {(item.replacement || item.insert)
               ? <button type="button" className="quiet" onClick={() => applySuggestion(item)}>采用</button>
-              : <span className="latex-guide-note">这条是阅读建议，不用写进正文。</span>}
+              : <span className="latex-guide-note">阅读建议</span>}
           </li>)}</ul>
         </div>}
       </div>}
@@ -679,12 +675,11 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     <aside className="latex-pdf-pane" aria-label="PDF 对照">
       <header>
         <strong>PDF 对照</strong>
-        <span>{pdfState === 'updating' ? '正在更新' : pdfNote || '写一句，右边就更新'}</span>
+        <span>{pdfState === 'updating' ? '正在更新' : pdfNote || '待生成'}</span>
       </header>
       <div className="latex-pdf-scroll">
         {!source.trim() ? <div className="latex-pdf-empty-card">
-          <strong>PDF 会显示在这里</strong>
-          <p>打开文稿后，改一句，右侧就会排出分页对照。</p>
+          <strong>暂无 PDF</strong>
         </div> : pdfPages.length ? pdfPages.map((page, index) => <img key={page.slice(-24) + index} className="latex-pdf-page" alt={`PDF 第 ${index + 1} 页`} src={page} />)
           : <div className="latex-sheet-stack" ref={sheetHost}>
             {sheets.map((html, index) => <article key={index} className="latex-sheet" dangerouslySetInnerHTML={{ __html: html }} />)}
@@ -793,7 +788,7 @@ function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
   };
   return <div className="latex-simple" aria-label="简单模式文稿">
     {locked && <p className="latex-simple-lock" role="status">
-      这篇文稿含有专业命令{doc.support.unknown.length ? `（${doc.support.unknown.join('、')}）` : ''}。简单模式先只查看，改稿请
+      专业命令{doc.support.unknown.length ? `（${doc.support.unknown.join('、')}）` : ''}
       <button type="button" className="quiet" onClick={onProfessional}>转到专业模式</button>
     </p>}
     <label>题目<input value={doc.title} disabled={locked} aria-label="论文题目" placeholder="论文题目"
@@ -804,7 +799,7 @@ function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
       onFocus={event => remember('author', 0, 0, 0, event.target)}
       onSelect={event => remember('author', 0, 0, 0, event.target)}
       onChange={event => { remember('author', 0, 0, 0, event.target); edit(next => { next.author = event.target.value; }); }} /></label>
-    <label>摘要<textarea value={doc.abstract} disabled={locked} aria-label="摘要" placeholder="用几句话说明问题、方法和结论"
+    <label>摘要<textarea value={doc.abstract} disabled={locked} aria-label="摘要" placeholder="摘要"
       onFocus={event => remember('abstract', 0, 0, 0, event.target)}
       onSelect={event => remember('abstract', 0, 0, 0, event.target)}
       onChange={event => { remember('abstract', 0, 0, 0, event.target); edit(next => { next.abstract = event.target.value; }); }} /></label>
@@ -817,7 +812,7 @@ function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
         {!locked && doc.sections.length > 1 && <button type="button" className="quiet" onClick={() => edit(next => { next.sections.splice(sectionIndex, 1); })}>删除本章</button>}
       </div>
       {(section.blocks.length ? section.blocks : [{ type: 'p', text: '' }]).map((block, blockIndex) => <div key={blockIndex} className="latex-simple-block" data-type={block.type}>
-        {block.type === 'equation' && <label>公式<textarea value={block.text} disabled={locked} aria-label="公式" placeholder="例如 E = mc^2"
+        {block.type === 'equation' && <label>公式<textarea value={block.text} disabled={locked} aria-label="公式" placeholder="公式"
           onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
           onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
           onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} /></label>}
@@ -840,14 +835,14 @@ function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
             next.sections[sectionIndex].blocks[blockIndex].items.push('');
           })}>加一项</button>}
         </div>}
-        {block.type === 'p' && <textarea value={block.text} disabled={locked} aria-label={`${section.title || '正文'}段落`} placeholder="直接写这一段。引用会显示成文献题名。"
+        {block.type === 'p' && <textarea value={block.text} disabled={locked} aria-label={`${section.title || '正文'}段落`} placeholder="正文"
           onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
           onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
           onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} />}
         {!locked && block.type !== 'p' && <button type="button" className="quiet" onClick={() => edit(next => { next.sections[sectionIndex].blocks.splice(blockIndex, 1); })}>去掉</button>}
       </div>)}
     </section>)}
-    {!doc.bibliography.length && <p className="latex-simple-bib">还没有参考文献。点「引用文献」，从文献库选一篇。</p>}
+    {!doc.bibliography.length && <p className="latex-simple-bib">暂无参考文献</p>}
     {doc.bibliography.length > 0 && <section className="latex-simple-bib">
       <h3>参考文献</h3>
       <ol>{doc.bibliography.map(item => <li key={item.key}>{item.text || item.key}</li>)}</ol>
@@ -876,7 +871,7 @@ function safeName(title) {
 
 function paginatePreview(html) {
   const source = String(html || '');
-  if (!source.trim()) return ['<p class="latex-empty">开始输入后，这里会显示 PDF 对照。</p>'];
+  if (!source.trim()) return ['<p class="latex-empty">暂无 PDF</p>'];
   const blocks = source.split(/(?=<h1|<h2|<section|<figure|<div class="katex-display")/).filter(Boolean);
   const pages = [];
   let current = '';

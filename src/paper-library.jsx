@@ -120,10 +120,10 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     setCompareIds(prev => {
       if (prev.includes(id)) return prev.filter(item => item !== id);
       if (prev.length >= 4) {
-        setNotice('跨篇对比最多同时选择 4 篇文献，可前往「跨篇对比」调整。');
+        setNotice('跨篇对比最多 4 篇。');
         return prev;
       }
-      setNotice(`已加入对比列表（${prev.length + 1}/4），切换到「跨篇对比」即可生成矩阵。`);
+      setNotice(`已加入跨篇对比（${prev.length + 1}/4）。`);
       return [...prev, id];
     });
   }
@@ -250,7 +250,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       setCompareIds(previous => previous.filter(item => item !== id));
       setSelectedId(previous => previous === id ? '' : previous);
       setReading(previous => previous?.id === id ? null : previous);
-      setNotice('已从本地文献库移除该论文（若关联了已绑定证据，引文快照仍保留）。');
+      setNotice('已移除文献。');
     } catch (err) {
       setError(errorText(err));
       throw err;
@@ -376,7 +376,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       .map(f => api.getFilePath?.(f) || f.path || '')
       .filter(Boolean);
     if (!paths.length) {
-      setError(tab === 'write' ? '写作页可以拖入 .bib 或 .tex。PDF 请回到本地文献导入。' : '请拖入 PDF 格式的论文文件。');
+      setError(tab === 'write' ? '请拖入 .bib 或 .tex。' : '请拖入 PDF。');
       return;
     }
     setTab('mine');
@@ -423,16 +423,16 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   if (reading) {
     if (readingPaper) return <Suspense fallback={<div className="desk-loading-state" role="status">
       <span className="desk-loading-spinner" aria-hidden="true" />
-      <p>正在打开沉浸研读台…</p>
+      <p>正在打开研读…</p>
     </div>}>
       <PaperDetails key={readingPaper.id} paper={readingPaper} initialPage={reading.page}
         back={() => { setReading(null); if (target && close) close(); }}
-        backLabel={target && close ? target.link ? '返回证据台' : '返回研究工作' : '文献库'} use={use}
+        backLabel={target && close ? target.link ? '返回证据台' : '返回文献研究' : '文献库'} use={use}
         onRemove={removePaper}
         evidenceClaim={evidenceClaim} saveEvidence={saveEvidence} evidenceLink={target?.link} />
     </Suspense>;
     if (target && close) return <section className="paper-page">
-      <button className="quiet icon-label" onClick={close}><Icon name="back" />返回研究工作</button>
+      <button className="quiet icon-label" onClick={close}><Icon name="back" />返回文献研究</button>
       {loading ? <p className="muted" role="status">正在定位论文原文…</p>
         : <p className="error" role="alert">{error || '这篇论文已不在本地论文库中。'}</p>}
     </section>;
@@ -443,8 +443,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     {draggingPdf && <div className="paper-drop-overlay" aria-live="polite">
       <div className="paper-drop-card">
         <span className="workbench-pane-icon"><Icon name="import" /></span>
-        <strong>松开鼠标，批量导入本地 PDF 论文</strong>
-        <p className="muted">自动去重归档并提取页码全文，随时进入三栏 5C 研读台</p>
+        <strong>导入 PDF</strong>
       </div>
     </div>}
     <header className="paper-command-bar">
@@ -475,7 +474,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         </span>}
       </div>
 
-      <div className="library-tabs segmented-pills" role="tablist" aria-label="论文库视图">
+      <div className="library-tabs segmented-pills" role="tablist" aria-label="文献库视图">
         <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>
           <Icon name="library" /><span>本地文献</span>
         </button>
@@ -515,7 +514,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       <Icon name="shield" />
       <span className="paper-evidence-label">待证结论</span>
       <p className="paper-evidence-claim">{evidenceClaim.text}</p>
-      <span className="paper-evidence-hint">打开本地 PDF 并划选原文即可绑定证据</span>
+      <span className="paper-evidence-hint">绑定证据</span>
     </div>}
 
     <div className="paper-search-page" hidden={tab !== 'search'}>
@@ -536,14 +535,14 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
           <section className="paper-library-center">
             <div className="paper-library-toolbar">
               <label className="paper-filter search-input-box">
-                <span className="visually-hidden">筛选论文</span><Icon name="search" />
+                <span className="visually-hidden">筛选文献</span><Icon name="search" />
                 <input value={query} onChange={event => setQuery(event.target.value)}
-                  placeholder="按题名、作者、期刊/会议、摘要或 DOI 筛选…" />
+                  placeholder="筛选文献" />
                 {query && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
                   onClick={() => setQuery('')}><Icon name="close" /></button>}
               </label>
 
-              <div className="chip-filter-bar paper-quick-chips" role="group" aria-label="馆藏类型快筛">
+              <div className="chip-filter-bar paper-quick-chips" role="group" aria-label="文献类型">
                 {[
                   ['all', '全部'],
                   ['pdf', '含 PDF'],
@@ -594,21 +593,19 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                   </div>}
               {visible.length <= 4 && !query.trim() && <div className="paper-drop-hint-strip">
                 <Icon name="import" />
-                <span>支持将本地 PDF 直接拖入窗口批量入库，或前往十大开放学术库一键检索</span>
-                <button type="button" className="quiet" onClick={() => setTab('search')}>去在线检索 →</button>
+                <span>导入 PDF</span>
+                <button type="button" className="quiet" onClick={() => setTab('search')}>在线检索</button>
               </div>}
             </>
               : <div className="page-empty-state" role="status">
                   <Icon name="book" />
-                  <h2>{loading ? '正在读取文献馆藏…' : papers.length ? '没有匹配的文献' : '你的学术馆藏还是空的'}</h2>
-                  {!loading && <p className="muted">{papers.length
-                    ? '换一个关键词、分类或清除顶部快筛。' : '导入本地 PDF，或在「在线检索」从 OpenAlex / Crossref / PubMed / DBLP 等十大学术库一键收录。'}</p>}
+                  <h2>{loading ? '正在读取文献…' : papers.length ? '没有匹配的文献' : '文献库'}</h2>
                   {!loading && (!papers.length
                     ? <div className="inline-actions">
-                        <button type="button" className="primary icon-label" onClick={() => void importFiles()}><Icon name="import" />导入本地 PDF</button>
-                        <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />去在线检索</button>
+                        <button type="button" className="primary icon-label" onClick={() => void importFiles()}><Icon name="import" />导入 PDF</button>
+                        <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />在线检索</button>
                       </div>
-                    : <button type="button" className="quiet" onClick={() => { setQuery(''); setFilter('all'); setQuickKind('all'); }}>清除全部筛选</button>)}
+                    : <button type="button" className="quiet" onClick={() => { setQuery(''); setFilter('all'); setQuickKind('all'); }}>清除筛选</button>)}
                 </div>}
           </section>
 
@@ -665,7 +662,7 @@ function PaperRow({ paper, categories, shelf = false, active, inCompare = false,
       onClick={event => { event.stopPropagation(); onToggleCompare?.(); }}>
       {inCompare ? '已入对比' : '对比'}
     </button>
-    <button type="button" className="quiet row-read-cta icon-label" title={hasPdf ? '打开沉浸研读台' : '查看题录详情'}
+    <button type="button" className="quiet row-read-cta icon-label" title={hasPdf ? '研读' : '详情'}
       onClick={event => { event.stopPropagation(); onOpen(); }}>
       <Icon name="book" />{hasPdf ? '研读' : '详情'}
     </button>

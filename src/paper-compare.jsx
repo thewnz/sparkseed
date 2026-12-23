@@ -149,7 +149,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
 
       <label className="paper-filter search-input-box">
         <span className="visually-hidden">筛选论文</span><Icon name="search" />
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="筛选馆藏文献…" />
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="筛选文献" />
         {query && <button type="button" className="quiet search-clear-btn" aria-label="清除筛选"
           onClick={() => setQuery('')}><Icon name="close" /></button>}
       </label>
@@ -165,15 +165,14 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
             <small>{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || '未填写作者与出处'}</small>
           </span>
         </label>)}
-        {!visible.length && <p className="muted">{papers.length ? '没有匹配的论文。' : '论文库还是空的。'}</p>}
+        {!visible.length && <p className="muted">{papers.length ? '没有匹配的文献' : '暂无文献'}</p>}
       </div>
     </aside>
 
     <section className="compare-stage" aria-busy={Boolean(busy)}>
       <header className="compare-stage-head">
         <div>
-          <h2>跨篇文献对比矩阵</h2>
-          <p>横向对齐研究问题、方法路径、实验基准与局限性；对比结果自动缓存在本机</p>
+          <h2>跨篇对比</h2>
         </div>
         <div className="inline-actions">
           {result && <button type="button" className="quiet icon-label" onClick={() => void copyMarkdown()}>
@@ -184,26 +183,21 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
           </button>}
           <button type="button" className="primary icon-label" disabled={selected.length < 2 || Boolean(busy)}
             onClick={() => void generate()}>
-            <Icon name="socratic" />{busy === 'generate' ? '正在提炼…' : result?.generated ? '重新生成对比' : '生成深度对比'}
+            <Icon name="socratic" />{busy === 'generate' ? '正在生成…' : result?.generated ? '重新生成' : '生成对比'}
           </button>
         </div>
       </header>
 
       {error && <p className="error" role="alert">{error} <button type="button" className="quiet" onClick={() => setRetry(value => value + 1)}>重新读取</button></p>}
-      {busy === 'generate' && <p className="muted" role="status">正在归纳研究问题、方法、结论与局限…</p>}
+      {busy === 'generate' && <p className="muted" role="status">正在生成对比…</p>}
 
       {selected.length < 2
         ? <div className="compare-empty page-empty-state">
             <Icon name="split" />
-            <h3>{papers.length < 2
-              ? '再补充 1 篇论文即可开启跨篇对比'
-              : selected.length ? '再勾选 1 篇即可生成对比矩阵' : '勾选 2–4 篇同方向或竞争方法论文'}</h3>
-            <p className="muted">{papers.length < 2
-              ? '当前馆藏少于 2 篇，可前往「在线检索」拉取同方向论文，或直接导入本地 PDF。'
-              : '从左侧列表挑选论文，即可先对比题录元数据，再由 Agent 归纳核心方法与局限。'}</p>
+            <h3>{papers.length < 2 ? '文献不足' : '跨篇对比'}</h3>
             {papers.length < 2 && (onSearch || onImport) && <div className="inline-actions">
-              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />去在线检索找论文</button>}
-              {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入本地 PDF</button>}
+              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />在线检索</button>}
+              {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入 PDF</button>}
             </div>}
           </div>
         : busy === 'load' && !result ? <div className="compare-loading" role="status">

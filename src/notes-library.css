@@ -221,7 +221,7 @@
 .vault-workspace-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .vault-workspace-body[data-mode="split"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .vault-source-pane { position: relative; display: flex; }
-[data-mode="split"] .vault-source-pane { border-right: 1px solid var(--line); }
+[data-mode="split"] .vault-source-pane { border-right: 1px solid var(--edge); }
 .vault-source-pane textarea.vault-markdown-input, .vault-markdown-preview, .vault-preview-pane .vault-preview-empty {
   width: 100%;
   max-width: 68ch;

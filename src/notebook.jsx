@@ -35,8 +35,8 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         setCharCount((editor.current.innerText || '').trim().length);
       }
       setLoaded(true);
-      setSaveState(ideaId ? '自动归档至笔记库' : '已保存草稿');
-    }, () => { if (active) { setError('暂时无法读取记录本。'); setSaveState('读取失败'); } });
+      setSaveState('已保存');
+    }, () => { if (active) { setError('无法读取记录。'); setSaveState('读取失败'); } });
     return () => { active = false; };
   }, [ideaId]);
 
@@ -54,7 +54,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         await (ideaId ? api.saveIdeaNote(ideaId, value) : api.saveNotebook(value));
         if (version !== saveVersion.current) return;
         setError('');
-        setSaveState(ideaId ? '已同步至笔记库' : '已保存');
+        setSaveState('已保存');
       } catch (err) {
         if (version !== saveVersion.current) return;
         setError(String(err?.message || err || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
@@ -100,13 +100,13 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
   if (!mode) return null;
 
   return <section className={docked ? 'notebook-panel notebook-docked' : 'notebook-panel'}
-    data-mode={mode} aria-label="记录本">
+    data-mode={mode} aria-label="记录">
     <header className="workbench-pane-header">
       <div className="workbench-pane-title">
         <span className="workbench-pane-icon"><Icon name="document" /></span>
         <div className="workbench-pane-copy">
           <div className="workbench-pane-title-row">
-            <h2>随手记</h2>
+            <h2>记录</h2>
             <span className="pill-counter">{ideaId ? '绑定本条' : '临时草稿'}</span>
           </div>
         </div>
@@ -115,7 +115,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
         {!docked && <button type="button" className="quiet" onClick={() => setMode(mode === 'split' ? 'float' : 'split')}>
           {mode === 'split' ? '悬浮窗' : '分栏'}
         </button>}
-        <button type="button" className="quiet icon-only-btn" aria-label="关闭随手记" title="关闭随手记"
+        <button type="button" className="quiet icon-only-btn" aria-label="关闭记录" title="关闭记录"
           onClick={() => { void pending.flush(); setMode(''); }}>
           <Icon name="close" />
         </button>
@@ -153,8 +153,8 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
     </div>
 
     <div className="note-editor note-reading-prose" ref={editor} contentEditable={loaded} suppressContentEditableWarning
-      data-placeholder="记下灵感片段、实验参数或待查线索…"
-      role="textbox" aria-label="记录本正文" aria-multiline="true"
+      data-placeholder="记录"
+      role="textbox" aria-label="记录正文" aria-multiline="true"
       onInput={queueSave} onBlur={() => { void pending.flush(); }}
       onMouseUp={remember} onKeyUp={remember} onSelect={remember}
       onPaste={event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); }} />

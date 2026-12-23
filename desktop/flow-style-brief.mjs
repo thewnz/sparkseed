@@ -4,18 +4,18 @@ import { journalDataPalette, journalFigureRules, journalStagePalette } from './f
 const question = (id, text, options, help = '') => ({ id, question: text, options, help });
 
 export const flowStyleQuestions = [
-  question('composition', '整图希望用什么构图？', [
-    '总览＋分阶段详图（期刊 graphical abstract 风格）', '按阶段顺序拼接', '由 Agent 决定',
-  ], '总览＋详图会把每个阶段放大成独立面板，适合阶段 2–8 的图。'),
-  question('palette', '配色希望走哪种色系？', [
-    '低饱和期刊阶段色（蓝、赭、绿，最多三色）', '单色学术蓝灰', '暖色系（赭红、琥珀、橄榄）',
-    '数据语义色（蓝、红、青，最多三色）', '跟随论文参考图原色',
+  question('composition', '构图', [
+    '总览＋分阶段详图', '按阶段顺序拼接', '自动',
   ]),
-  question('labels', '图内标注用什么语言？', [
-    '英文短术语', '中文', '中英双语（图形用英文，说明用中文）',
+  question('palette', '配色', [
+    '期刊阶段色', '单色学术蓝灰', '暖色系',
+    '数据语义色', '参考图原色',
   ]),
-  question('density', '画面密度偏好？', [
-    '高信息密度（有效图元更充分，保留必要留白）', '常规密度', '简洁（图元少、留白多）',
+  question('labels', '标注语言', [
+    '英文短术语', '中文', '中英双语',
+  ]),
+  question('density', '画面密度', [
+    '高信息密度', '常规密度', '简洁',
   ]),
 ];
 

@@ -286,7 +286,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
           </div>
         </div>
         {dataView === 'table' ? (grid.empty ? <div className="figure-grid-empty">
-          <p className="muted">还没有数据。可载入示例快速体验，或导入 CSV / 新建空白表。</p>
+          <p className="muted">暂无数据</p>
           <div className="inline-actions">
             <button type="button" className="primary" onClick={() => change(figureExample(draft.kind))}>载入{FIGURE_TYPES[draft.kind]}示例</button>
             <button type="button" className="quiet" onClick={addRow}>新建空白表</button>
@@ -342,21 +342,21 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
               : `删除第 ${pendingGridDelete.index + 1} 列？再次点击该列删除按钮，Esc 取消。`}
           </p>}
           <div className="figure-grid-actions">
-            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addRow(); }}>+ 添加行</button>
-            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addCol(); }}>+ 添加列</button>
+            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addRow(); }}>添加行</button>
+            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addCol(); }}>添加列</button>
             {plan && !plan.error && plan.summary && <span className="muted">{plan.summary}</span>}
           </div>
         </div>) : <>
           <textarea id="figure-data" {...field('data', FIGURE_MAX_DATA)} rows={7} spellCheck={false}
             placeholder={FIGURE_EXAMPLES[draft.kind]} aria-describedby="figure-data-hint" />
-          <p className="muted" id="figure-data-hint">可直接从 Excel 复制粘贴。首行为列名，第一列为横轴或类别，其余列为数值；空值请留空。</p>
+          <p className="muted" id="figure-data-hint">CSV / TSV</p>
           {plan && !plan.error && plan.summary && <p className="figure-data-summary">
             <Icon name="check" />{plan.summary}
           </p>}
         </>}
         {fileError && <p className="error" role="alert">{fileError}</p>}
         <div className="figure-quick-style-bar">
-          <div className="figure-style-group" role="group" aria-label="顶刊一键预设">
+          <div className="figure-style-group" role="group" aria-label="期刊预设">
             <span className="muted">期刊</span>
             {JOURNAL_PRESETS.map(preset => <button key={preset.id} type="button" className="filter-pill"
               aria-pressed={draft.theme === preset.theme && Number(draft.width) === preset.width}
@@ -385,27 +385,25 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
             <label><span>横轴名称与单位</span><input {...field('xLabel', FIGURE_TEXT_LIMITS.xLabel)} /></label>
             <label><span>纵轴名称与单位</span><input {...field('yLabel', FIGURE_TEXT_LIMITS.yLabel)} /></label>
             <label className="figure-caption"><span>图注</span><textarea {...field('caption', FIGURE_TEXT_LIMITS.caption)} rows={2}
-              placeholder="可注明数据来源、样本量或误差含义。" /></label>
+              placeholder="图注" /></label>
           </div>
         </details>
       </fieldset>
       <div className="figure-proof">
         {plan?.error ? <p className="error" role="alert">{plan.error}</p> : plan && <FigureReview result={plan} hideSummary={Boolean(plan.summary)} />}
-        <p className="muted">{workflow === 'agent' ? '绘图材料和需求会发送给 Agent，由它生成 SVG。' :
-          '表格数据可以直接在本机实时渲染并导出，模型建议为选填。'}</p>
+        <p className="muted">{workflow === 'agent' ? 'Agent 绘图' : '本机渲染'}</p>
         <div className="inline-actions">
           {workflow === 'hybrid' && <button className="primary" value="local"
             disabled={disabled || importing || !plan || !!plan.error || deferred !== draft}>保存数据图版本</button>}
           {model ? <button className={workflow === 'hybrid' ? 'quiet icon-label' : 'primary icon-label'} disabled={disabled || importing || !ready}>
-            <Icon name="stars" />{busy ? '正在生成…' : workflow === 'hybrid' ? '绘图并获取模型建议' : '生成图稿'}
+            <Icon name="stars" />{busy ? '正在生成…' : workflow === 'hybrid' ? '生成建议' : '生成图稿'}
           </button> : workflow === 'agent' ? <button type="button" className="quiet" disabled={disabled} onClick={openSettings}>连接绘图模型</button> : null}
           {busy && <button type="button" className="quiet" onClick={cancel}>停止</button>}
         </div>
         {review && plan && !plan.error && <details className="figure-options">
-          <summary>请 Agent 给出绘图建议</summary>
-          <p className="muted">发送需求回答、标题、图注和检查摘要，不发送图形或原始数据表。</p>
+          <summary>绘图建议</summary>
           <button className="quiet" type="button" disabled={disabled || importing || reviewing || deferred !== draft} onClick={() => void askReview()}>
-            {reviewing ? '正在评审…' : '发送并获取建议'}
+            {reviewing ? '正在评审…' : '获取建议'}
           </button>
           {reviewError && <p className="error" role="alert">{reviewError}</p>}
           {reviewResult?.draft === draft && <div className="figure-review" role="status">

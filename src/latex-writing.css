@@ -133,7 +133,9 @@
 }
 
 .latex-toolbar {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   flex: none;
   min-height: 48px;
@@ -148,6 +150,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.latex-toolbar-main { flex: 1 1 240px; min-width: 0; }
+.latex-toolbar-actions { flex: 1 1 280px; }
+
+.latex-toolbar-delete {
+  margin-inline-start: auto;
 }
 
 .latex-toolbar input {
@@ -286,15 +295,16 @@
 }
 
 .latex-blank {
-  margin: 28px;
+  margin: auto;
   padding: 28px;
   display: grid;
-  gap: 10px;
+  gap: 12px;
   align-content: start;
-  max-width: 38em;
+  width: min(38em, calc(100% - 48px));
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--paper);
+  box-shadow: var(--card-rim), var(--shadow-xs);
 }
 
 .latex-kicker {
@@ -376,12 +386,17 @@
 .latex-pdf-page { height: auto; }
 .latex-pdf-empty { text-align: center; color: var(--muted); }
 
+.latex-pdf-scroll:has(.latex-pdf-empty-card) {
+  display: grid;
+  place-items: center;
+}
+
 .latex-pdf-empty-card {
-  width: min(100%, 420px);
-  margin: 48px auto 0;
+  width: min(100%, 280px);
+  margin: 0;
   padding: 22px 20px;
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--paper) 88%, transparent);
   text-align: center;
 }

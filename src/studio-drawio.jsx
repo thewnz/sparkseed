@@ -41,7 +41,7 @@ function LocalBoard({ shapes, edges, shapeById, editingId, editingText, setEditi
         : <button key={shape.id} type="button" className="studio-drawio-shape"
           style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
           onClick={() => { setEditingId(shape.id); setEditingText(shape.value || ''); }}>{shape.value || '未命名节点'}</button>)}
-      {!shapes.length && <p>这张图还没有节点。联网后可在 draw.io 里添加形状和连线。</p>}
+      {!shapes.length && <p>暂无节点</p>}
     </div>
   </div>;
 }
@@ -118,7 +118,7 @@ export function StudioDrawio() {
     const title = uniqueTitle(kind === 'flow' ? '研究流程' : '未命名图稿', diagrams.map(item => item.title));
     const xml = kind === 'flow' ? flowchartTemplateXml() : blankDiagramXml(title);
     persist({ id: newId(), title, xml });
-    setNotice(kind === 'flow' ? '已放入研究流程，点节点文字即可修改。' : '已新建空白图稿。');
+    setNotice(kind === 'flow' ? '已放入研究流程' : '已新建空白图稿');
   }
 
   function loadEditor(xml) {
@@ -253,7 +253,7 @@ export function StudioDrawio() {
     void exportLocal(format);
   }
 
-  const status = !active ? '先新建一张图稿' : diagramReady ? 'draw.io 已就绪' : online ? '正在打开 draw.io' : '当前使用本机画板';
+  const status = !active ? '未选择图稿' : diagramReady ? '已连接' : online ? '正在连接' : '本机画板';
 
   return <div className="studio-drawio" aria-label="Draw.io 画板">
     <aside className="studio-drawio-rail">
@@ -268,7 +268,7 @@ export function StudioDrawio() {
           <strong>{item.title}</strong>
           <span>{item.updated ? new Date(item.updated).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未保存'}</span>
         </button>)}
-        {!diagrams.length && <p className="studio-drawio-empty">还没有图稿。</p>}
+        {!diagrams.length && <p className="studio-drawio-empty">暂无图稿</p>}
       </div>
     </aside>
 
@@ -301,8 +301,7 @@ export function StudioDrawio() {
 
       {!active ? <div className="studio-drawio-placeholder">
         <Icon name="flow" />
-        <h2>在这里画流程图、架构图和示意图</h2>
-        <p>这一页和 AI 出图分开。画好的图保存在本机，可导出 SVG、PNG 或 .drawio。</p>
+        <h2>图稿</h2>
         <div className="inline-actions">
           <button type="button" className="primary" onClick={() => create('blank')}>新建空白图</button>
           <button type="button" onClick={() => create('flow')}>研究流程模板</button>
@@ -312,7 +311,7 @@ export function StudioDrawio() {
           <iframe key={editorEpoch} ref={frame} className="studio-drawio-frame" title="draw.io 编辑器" data-ready={diagramReady ? 'true' : undefined}
             src={drawioEditorUrl()} onLoad={watchEditorLoad} onError={() => setOnline(false)} />
           {!diagramReady && <div className="studio-drawio-offline">
-            <p>{online ? '正在连接 draw.io。连上之前，可以先在本机画板里改节点文字。' : '暂时打不开在线 draw.io。下面是本机画板，点节点可以改文字。SVG 和 PNG 会按这张画板导出。'}</p>
+            <p>{online ? '正在连接 draw.io' : '本机画板'}</p>
             <LocalBoard shapes={shapes} edges={edges} shapeById={shapeById} editingId={editingId} editingText={editingText}
               setEditingText={setEditingText} setEditingId={setEditingId} onRename={shapeId => {
                 persist({ ...active, xml: renameShape(active.xml, shapeId, editingText) });

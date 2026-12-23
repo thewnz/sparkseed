@@ -28,7 +28,7 @@ function IntakeRound({ round, initial, submit, back, disabled }) {
           if (checked) requestAnimationFrame(() => input.current?.focus());
         }}>
           <textarea ref={input} aria-label="补充绘图要求" value={note} rows={3} maxLength={figureBriefNoteLimit}
-            placeholder="用自己的话补充。" onChange={event => setNote(event.target.value)} />
+            placeholder="补充" onChange={event => setNote(event.target.value)} />
         </Question>
       </div>
       {round.help && <p className="muted">{round.help}</p>}
@@ -52,7 +52,7 @@ export function FigureIntake({ answers, previous, answer, back, disabled }) {
   return <section className="studio-prompt studio-glass figure-intake" aria-label="确认绘图需求">
     <header className="figure-intake-heading">
       <span className="studio-stage-symbol"><Icon name="discussion" /></span>
-      <div><h3>确认绘图需求</h3><p className="muted">每轮可以多选，也可以用自己的话补充。</p></div>
+      <div><h3>绘图需求</h3></div>
       <span className="figure-intake-step">第 {record.length + 1} 问</span>
     </header>
     {record.length > 0 && <details><summary>已完成 {record.length} 问</summary><BriefSummary record={record} /></details>}

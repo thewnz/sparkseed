@@ -161,7 +161,7 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
   }
 
   if (!blocks.length) {
-    return <div className="vault-preview-empty muted">{emptyHint || '开始输入 Markdown，支持 # 标题、- [ ] 待办、[[双向链接]]、#标签、> [!note] 提示块与 / 斜杠命令…'}</div>;
+    return <div className="vault-preview-empty muted">{emptyHint || '预览'}</div>;
   }
 
   return <div className="vault-markdown-preview">
@@ -741,7 +741,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         <div className="notes-rail-title"><h2>笔记库</h2><span className="pill-counter">{notes.length}</span></div>
         <div className="inline-actions">
           <details ref={templateMenuRef} className="notes-template-menu">
-            <summary className="notes-template-trigger" title="从学术模板新建">模板</summary>
+            <summary className="notes-template-trigger" title="模板">模板</summary>
             <div className="notes-template-popover">
               {noteTemplates.map(tpl => <button key={tpl.id} type="button" onClick={() => {
                 templateMenuRef.current.open = false;
@@ -759,7 +759,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         <div className="notes-list-head-row">
           <label className="search-input-box">
             <Icon name="search" />
-            <input type="search" value={query} maxLength={100} placeholder="搜索笔记或 #标签…"
+            <input type="search" value={query} maxLength={100} placeholder="搜索笔记"
               aria-label="搜索笔记" onChange={event => setQuery(event.target.value)} />
             {query && <button type="button" className="quiet icon-only-btn notes-search-clear" aria-label="清空搜索"
               onClick={() => setQuery('')}><Icon name="close" /></button>}
@@ -806,7 +806,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </div>
         : <div className="notes-empty">
             <Icon name="document" />
-            <p>{notes.length ? '没有匹配的笔记' : '知识库还是空的'}</p>
+            <p>{notes.length ? '没有匹配的笔记' : '暂无笔记'}</p>
             {notes.length > 0 && <button type="button" onClick={() => { setSource('all'); setTag(''); setQuery(''); }}>清除筛选</button>}
           </div>}
     </aside>}
@@ -848,10 +848,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             ))}
           </div>
           <button type="button" className="quiet icon-only-btn" aria-pressed={focusMode}
-            title={focusMode ? '退出专注写作' : '专注写作（隐藏全部侧栏）'}
+            title={focusMode ? '退出专注写作' : '专注写作'}
             onClick={() => setFocusMode(v => !v)}><Icon name="focus" /></button>
           {selected && !focusMode && <button type="button" className="quiet icon-only-btn" aria-pressed={showInspector}
-            title={!showInspector ? '展开右侧大纲与反向链接' : '收起右侧大纲与反向链接'}
+            title={!showInspector ? '展开笔记信息' : '收起笔记信息'}
             onClick={toggleInspectorCollapsed}><Icon name="split" /></button>}
         </div>
       </div>
@@ -892,7 +892,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             </button>}
             <label className="vault-tags-inline">
               <Icon name="tag" />
-              <input value={tags} maxLength={200} placeholder="添加标签（逗号分隔），正文也支持 #标签"
+              <input value={tags} maxLength={200} placeholder="标签"
                 aria-label="笔记标签"
                 onChange={event => {
                   setTags(event.target.value);
@@ -919,7 +919,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             <button type="button" className="quiet" title="引用" onClick={() => insertLinePrefix('> ')}>❝ 引用</button>
             <button type="button" className="quiet" title="Callout 提示块" onClick={() => insertLinePrefix('> [!note] 要点\n> ')}>提示块</button>
             <button type="button" className="quiet" title="插入双向链接" onClick={() => wrapSelection('[[', ']]', '目标笔记')}>[[双链]]</button>
-            <span className="vault-format-hint muted">支持 <code>/</code> 斜杠命令与 <code>[[</code> 双向链接补全</span>
+            <span className="vault-format-hint muted">Markdown</span>
           </div>}
         </header>
 
@@ -932,8 +932,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               ref={editorRef}
               className="vault-markdown-input"
               value={markdown}
-              placeholder="在此撰写 Markdown 笔记… 输入 / 插入结构块，输入 [[ 链接其他笔记，输入 #标签 分类…"
-              aria-label="Markdown 笔记正文" aria-description="Tab 缩进，按 Esc 后再按 Tab 移出编辑器"
+              placeholder="笔记正文"
+              aria-label="Markdown 笔记正文"
               onChange={handleEditorInput}
               onKeyDown={handleEditorKeyDown}
               onBlur={() => { setWikiSuggest(null); setSlashMenu(null); void pending.flush(); }}
@@ -982,7 +982,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               onWikiLink={target => void handleWikiLinkClick(target)}
               onTagClick={t => { setSource('all'); setQuery(''); setTag(t); revealList(); }}
               onToggleTask={lineIdx => applyMarkdownChange(toggleCheckboxAtLine(markdown, lineIdx))}
-              emptyHint={viewMode === 'split' ? '左边写下内容后，这里会显示排版。' : ''}
+              emptyHint={viewMode === 'split' ? '预览' : ''}
             />
           </div>}
         </div>
@@ -992,7 +992,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           <div className="vault-status-left">
             <span>{charCount} 字</span>
             <span>{lineCount} 行</span>
-            <span>预计阅读 {readMinutes} 分钟</span>
+            <span>阅读 {readMinutes} 分钟</span>
             <span>{outlinks.length} 出链 · {backlinks.length} 反链</span>
           </div>
           <div className="vault-status-right">
@@ -1003,14 +1003,13 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         </footer>
       </> : <div className="notes-empty-editor vault-empty-canvas">
         <Icon name="document" />
-        <h3>{notes.length ? '选择一篇笔记' : '写下第一篇研究笔记'}</h3>
-        <p className="muted">输入 / 插入内容块，用 [[笔记标题]] 连接相关研究。</p>
+        <h3>{notes.length ? '选择笔记' : '笔记库'}</h3>
         <div className="inline-actions">
           <button type="button" className="primary icon-label" onClick={() => void createNote()}>
-            <Icon name="plus" />新建空白笔记
+            <Icon name="plus" />新建
           </button>
           <button type="button" className="quiet" onClick={() => void createNote(noteTemplates[0])}>
-            使用文献精读模板
+            文献精读
           </button>
         </div>
       </div>}
@@ -1038,12 +1037,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                   </button>
                 ))}
               </nav>
-            : <p className="muted vault-empty-hint">使用 # / ## / ### 标题即可自动生成可点击跳转的文档大纲。</p>
+            : <p className="muted vault-empty-hint">暂无大纲</p>
         )}
 
         {inspectorTab === 'links' && <div className="vault-links-panel">
           <section>
-            <h4>反向链接（提及本篇 · {backlinks.length}）</h4>
+            <h4>反向链接 · {backlinks.length}</h4>
             {backlinks.length > 0
               ? backlinks.map(link => (
                   <button key={link.id} type="button" className="vault-backlink-card" onClick={() => openNote(link.id)}>
@@ -1051,10 +1050,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                     <p>{link.snippet}</p>
                   </button>
                 ))
-              : <p className="muted vault-empty-hint vault-backlinks-empty">在笔记中输入 [[笔记名]] 即可建立双向链接。</p>}
+              : <p className="muted vault-empty-hint vault-backlinks-empty">暂无反向链接</p>}
           </section>
           <section>
-            <h4>出链（本篇提及 · {outlinks.length}）</h4>
+            <h4>出链 · {outlinks.length}</h4>
             {outlinks.length > 0
               ? outlinks.map(link => {
                   const exists = notesByTitle.has(link.target.toLowerCase());
@@ -1065,7 +1064,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                     <small className="muted">{exists ? '跳转' : '新建'}</small>
                   </button>;
                 })
-              : <p className="muted vault-empty-hint">在正文输入 [[目标笔记]] 即可建立知识网络双向连接。</p>}
+              : <p className="muted vault-empty-hint">暂无出链</p>}
           </section>
         </div>}
 

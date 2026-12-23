@@ -8,16 +8,16 @@ import { safeSessionGet, safeSessionSet } from './safe-storage.mjs';
 const api = window.recorder;
 const modules = {
   soul: {
-    title: '准则', label: 'Agent 行为准则', icon: 'soul',
-    description: '定义 Agent 如何提问、回应和处理证据。',
-    guidance: '适合写入交流语言、追问节奏、证据标准和长期工作范围。',
-    placeholder: '例如：每轮只问一个问题，先区分已知事实与待查证假设。',
+    title: '准则', label: '准则', icon: 'soul',
+    description: '准则',
+    guidance: '准则',
+    placeholder: '准则',
   },
   memory: {
-    title: '记忆', label: '长期研究背景', icon: 'memory',
-    description: '记录希望 Agent 在不同讨论中记住的研究背景。',
-    guidance: '可按「研究问题」「常用方法」「长期约束」组织。单次讨论里的猜测可以留在原讨论中。',
-    placeholder: '例如：研究问题、常用数据与方法，以及长期限制。',
+    title: '记忆', label: '研究背景', icon: 'memory',
+    description: '研究背景',
+    guidance: '研究背景',
+    placeholder: '研究背景',
   },
 };
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -40,7 +40,7 @@ function DirectionBuilder({ apply, close }) {
   });
   const hasAnswer = groups.some(Boolean) || note.trim();
   return <section className="work-job direction-builder">
-    <header><h3>用选择题建立研究方向</h3><button type="button" className="quiet" onClick={close}>收起</button></header>
+    <header><h3>研究方向</h3><button type="button" className="quiet" onClick={close}>收起</button></header>
     {directionQuestions.map(([label, options], index) => <fieldset key={label}>
       <legend>{label}</legend>
       {options.map(option => <label className="choice" key={option}>
@@ -66,7 +66,7 @@ function DirectionBuilder({ apply, close }) {
     <button type="button" disabled={!hasAnswer} onClick={() => apply([
       ...groups,
       note.trim() ? '具体研究方向\n' + note.trim() : '',
-    ].filter(Boolean).join('\n\n'))}>整理到记忆草稿</button>
+    ].filter(Boolean).join('\n\n'))}>写入记忆</button>
   </section>;
 }
 
@@ -91,8 +91,8 @@ function EditWarning({ module, cancel, proceed }) {
         }
       }}>
       <span className="research-symbol"><Icon name="notice" /></span>
-      <h2 id="edit-warning-title">编辑 {module.title} 前，请先确认</h2>
-      <p id="edit-warning-copy">请谨慎修改。{module.title === '记忆' ? '相关记忆' : '保存的准则'}会随讨论请求发送给你选择的 Agent。请勿填写密钥或不便分享的研究材料。</p>
+      <h2 id="edit-warning-title">确认编辑</h2>
+      <p id="edit-warning-copy">内容会发送给当前 Agent。请勿填写密钥。</p>
       <div className="actions">
         <button type="button" onClick={() => close(cancel)}>取消</button>
         <button type="button" className="primary" onClick={() => close(proceed)}>继续编辑</button>
@@ -177,13 +177,11 @@ function MemoryEntries({ openIdea }) {
           onClick={() => void consolidatePreview()}>{busy ? '处理中…' : '整理记忆'}</button>
       </div>
     </div>
-    <p className="muted">后续任务只会选取和当前讨论有关的已启用条目。重复出现的记忆会增强，长期未用会缓慢衰减。</p>
-    <p className="muted">在讨论中输入“请记住：长期信息”可直接写入记忆（限 1000 字符）；AI 推断的变化仍需你确认。</p>
     {preview && <section className="memory-consolidation" aria-label="记忆整理预览">
       <h4>{preview.before} 条 → {preview.after} 条</h4>
       {preview.groups?.length ? preview.groups.map((group, index) => <div key={index} className="memory-consolidation-row">
         <p>{group.text}</p><span className="muted">合并 {group.ids.length} 条</span></div>)
-        : <p className="muted">当前没有检测到需要合并的重复记忆。</p>}
+        : <p className="muted">无重复记忆</p>}
       <div className="inline-actions">
         {preview.groups?.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => void applyConsolidation()}>应用整理</button>}
         <button type="button" className="quiet" disabled={busy} onClick={() => setPreview(null)}>{preview.groups?.length ? '取消' : '关闭'}</button>
@@ -191,7 +189,7 @@ function MemoryEntries({ openIdea }) {
     </section>}
     {notice && <p className="success" role="status">{notice}</p>}
     {!entries.some(entry => statusFilter === 'all' || entry.status === statusFilter) && (
-      <p className="muted">当前筛选下暂无记忆条目。</p>
+      <p className="muted">暂无记忆</p>
     )}
     {entries.filter(entry => statusFilter === 'all' || entry.status === statusFilter).map(entry => <article key={entry.id} className="memory-entry">
       {editing?.id === entry.id ? <form onSubmit={event => { event.preventDefault(); void change(entry.id, 'edit', editing.text); }}>
@@ -258,8 +256,7 @@ function AgentSummaries({ openIdea }) {
       <label className="choice"><input type="checkbox" checked={auto} onChange={event => void toggle(event.target.checked)} />
         自动生成记忆建议</label>
     </div>
-    <p className="muted">讨论或研究任务完成后，Agent 会提炼长期有效的信息。建议经你确认后才会写入研究记忆。</p>
-    {!rows.length && <p className="muted">还没有 Agent 总结。完成任务后会自动出现。</p>}
+    {!rows.length && <p className="muted">暂无总结</p>}
     {rows.map(item => <article className="memory-entry" key={item.id}>
       <span className="memory-suggestion-kind">{memoryKindLabels[item.kind] || item.kind}</span>
       <p>{item.text}</p>
@@ -291,9 +288,8 @@ function LearnedProfile({ openIdea }) {
   }, []);
   return <section className="work-job memory-entries">
     <h3>研究画像建议</h3>
-    <p className="muted">根据讨论提出研究习惯和方法熟悉度建议，确认后才用于后续提问。可在记忆条目中编辑或撤回。</p>
     {error && <p className="error" role="alert">{error}</p>}
-    {!rows.length && <p className="muted">还没有足够的讨论依据。</p>}
+    {!rows.length && <p className="muted">暂无建议</p>}
     {rows.map(item => <article className="memory-entry" key={item.ideaId + item.kind + item.text}>
       <strong>{{ style: '研究习惯', familiar: '已熟悉的方法', learning: '正在探索的方法' }[item.kind]}</strong>
       <p>{item.text}</p>
@@ -409,8 +405,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
 
   if (!section) return <section className="research-settings research-overview" aria-label="研究记忆" key="overview">
     <div className="preference-section-intro">
-      <h2>研究记忆库</h2>
-      <p className="muted">集中管理 Agent 行为准则与长期研究背景，支持按条目溯源、置顶与撤回。</p>
+      <h2>研究记忆</h2>
     </div>
     <div className="research-profile-pulse">
       <span>生效记忆 <strong>{memorySummary.active}</strong> / {memorySummary.total} 条</span>
@@ -422,8 +417,8 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
         const doc = profile?.[id];
         const preview = (doc?.text || '').trim().replace(/\s+/g, ' ').slice(0, 76);
         const badge = id === 'memory'
-          ? (memorySummary.active > 0 ? `生效记忆 ${memorySummary.active} 条` : doc?.text ? '已配置研究背景' : '待补充方向')
-          : (doc?.history?.length ? `已修订 ${doc.history.length} 版` : '默认准则生效中');
+          ? (memorySummary.active > 0 ? `生效记忆 ${memorySummary.active} 条` : doc?.text ? '研究背景' : '未填写')
+          : (doc?.history?.length ? `已修订 ${doc.history.length} 版` : '默认准则');
         return <button key={id} className="research-module research-module-rich" data-module={id}
           ref={element => { cards.current[id] = element; }} type="button" disabled={loading || !profile} onClick={() => openModule(id)}>
           <span className="research-module-top">
@@ -434,12 +429,11 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
           <span className="research-module-desc">{preview ? (preview + ((doc?.text || '').trim().length > 76 ? '…' : '')) : item.description}</span>
           <span className="research-module-foot">
             <span>{formatDate(doc?.savedAt)}</span>
-            <span>{id === 'soul' ? '管理准则 →' : '管理记忆 →'}</span>
+            <span>{id === 'soul' ? '准则' : '记忆'}</span>
           </span>
         </button>;
       })}
     </nav>
-    <p className="research-profile-note"><Icon name="notice" />仅在相关任务中按需注入已启用的记忆条目，未确认的 AI 推断不会自动生效。</p>
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 
@@ -454,12 +448,12 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
       }}><Icon name="back" />返回研究记忆</button>
     </header>
     {section === 'memory' && <div className="segmented-pills memory-subtabs" role="group" aria-label="研究记忆内容">
-      <button type="button" aria-pressed={memoryTab === 'doc'} onClick={() => setMemoryTab('doc')}>核心背景文档</button>
+      <button type="button" aria-pressed={memoryTab === 'doc'} onClick={() => setMemoryTab('doc')}>研究背景</button>
       <button type="button" aria-pressed={memoryTab === 'entries'} onClick={() => setMemoryTab('entries')}>
         记忆条目<span className="task-count">{memorySummary.active}</span>
       </button>
       <button type="button" aria-pressed={memoryTab === 'suggestions'} onClick={() => setMemoryTab('suggestions')}>
-        Agent 建议与画像{memorySummary.pending > 0 && <span className="task-count">{memorySummary.pending}</span>}
+        Agent 建议{memorySummary.pending > 0 && <span className="task-count">{memorySummary.pending}</span>}
       </button>
     </div>}
     {section === 'memory' && memoryTab === 'entries' && <MemoryEntries openIdea={openIdea} />}
@@ -472,7 +466,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
         edit([draft?.text.trim() || document?.text.trim(), text].filter(Boolean).join('\n\n').slice(0, limit));
         setDirection(false);
       }} />
-      : <button className="quiet icon-label" type="button" onClick={() => setDirection(true)}><Icon name="compose" />用选项补充研究方向</button>)}
+      : <button className="quiet icon-label" type="button" onClick={() => setDirection(true)}><Icon name="compose" />研究方向</button>)}
     {memoryTab === 'doc' && document && <form className="research-document" onSubmit={save}>
       <header className="research-document-header">
         <div><h3>{meta.label}</h3><p>{meta.description}</p></div>
@@ -495,7 +489,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
             setDrafts(previous => ({ ...previous, [section]: { ...previous[section], text } }));
           }} />
       </div> : document.text ? <div className="research-preview">{document.text}</div>
-        : <div className="research-preview muted">还没有保存研究背景。{meta.guidance}</div>}
+        : <div className="research-preview muted">暂无内容</div>}
       <footer className="research-document-footer">
         <span className="muted">{draft ? draft.text.length + ' / ' + limit + ' 字符' : formatDate(document.savedAt)}
           {!draft && document.origin && ' · 来自已确认的讨论建议'}</span>

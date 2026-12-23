@@ -184,7 +184,7 @@ export function SessionRail({
       <div className="session-rail-controls">
         <label className="search-input-box">
           <Icon name="search" />
-          <input type="search" value={query} maxLength={120} placeholder="筛选思辨或论文…"
+          <input type="search" value={query} maxLength={120} placeholder="筛选思辨"
             aria-label="筛选思辨" onChange={event => setQuery(event.target.value)} />
         </label>
         <div className="session-filter-row">
@@ -216,7 +216,7 @@ export function SessionRail({
         </div>}
         {!filtered.length && <div className="session-empty">
           <Icon name="discussion" />
-          <p>{ideas.length ? '没有匹配的思辨' : '还没有思辨记录'}</p>
+          <p>{ideas.length ? '没有匹配的思辨' : '暂无思辨'}</p>
           {ideas.length > 0 && (query || filter !== 'all') && <button type="button" className="quiet"
             onClick={() => { setQuery(''); setFilter('all'); }}>重置筛选</button>}
         </div>}
@@ -254,7 +254,7 @@ export function Sidebar({
       active: mode === 'inbox' || mode === 'new',
       icon: 'socratic',
       label: '思辨',
-      title: '思辨-灵感 · 追问式灵感获取联合工作',
+      title: '思辨',
       dot: waitingCount > 0,
       onClick: () => {
         if (mode === 'inbox') return;
@@ -267,7 +267,7 @@ export function Sidebar({
       active: mode === 'agent',
       icon: 'agent',
       label: 'Agent',
-      title: '对话与工作 · 直连 Agent / 本地 Stdio 与远程 HTTP MCP / SKILL.md',
+      title: 'Agent',
       onClick: openAgent,
     },
     {
@@ -275,7 +275,7 @@ export function Sidebar({
       active: mode === 'library',
       icon: 'constellation',
       label: '灵感库',
-      title: '灵感库 · 卡片与关系星图',
+      title: '灵感库',
       onClick: openLibrary,
     },
     {
@@ -283,7 +283,7 @@ export function Sidebar({
       active: mode === 'papers',
       icon: 'book',
       label: '文献',
-      title: '文献库 · 检索、阅读与对比',
+      title: '文献库',
       onClick: openPapers,
     },
     {
@@ -291,7 +291,7 @@ export function Sidebar({
       active: mode === 'notes',
       icon: 'document',
       label: '笔记',
-      title: '笔记库 · 研究笔记与归档',
+      title: '笔记库',
       onClick: openNotes,
     },
     {
@@ -299,7 +299,7 @@ export function Sidebar({
       active: mode === 'tasks',
       icon: 'queue',
       label: '任务',
-      title: '后台任务 · 文献查证与整理队列',
+      title: '后台任务',
       dot: counts.attention > 0,
       onClick: openTasks,
     },
@@ -308,7 +308,7 @@ export function Sidebar({
       active: mode === 'studio',
       icon: 'layers',
       label: '制图',
-      title: '科研制图 · 数据图、流程图与演示文稿',
+      title: '科研制图',
       onClick: openStudio,
     },
   ];
@@ -339,14 +339,14 @@ export function Sidebar({
         title="快速记录 (Ctrl+Shift+Space)" aria-current={mode === 'capture' ? 'page' : undefined}
         onClick={() => quickCapture(false)}>
         <span className="dock-icon-frame"><Icon name="bolt" /></span>
-        <span className="dock-label sidebar-label">快记</span>
+        <span className="dock-label sidebar-label">快速记录</span>
       </button>
-      <button type="button" className="dock-item nav-entry" aria-label="用户指南" title="使用指南与功能演示"
+      <button type="button" className="dock-item nav-entry" aria-label="使用指南" title="使用指南"
         aria-current={mode === 'guide' ? 'page' : undefined} onClick={openGuide}>
         <span className="dock-icon-frame"><Icon name="guide" /></span>
         <span className="dock-label sidebar-label">指南</span>
       </button>
-      <button type="button" className="dock-item nav-entry" aria-label="偏好设置" title="偏好设置与模型接入"
+      <button type="button" className="dock-item nav-entry" aria-label="偏好设置" title="偏好设置"
         aria-current={mode === 'settings' ? 'page' : undefined} onClick={openSettings}>
         <span className="dock-icon-frame"><Icon name="preferences" /></span>
         <span className="dock-label sidebar-label">设置</span>

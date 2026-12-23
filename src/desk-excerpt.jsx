@@ -57,7 +57,7 @@ export function DeskExcerptCard({ draft, busy, error, onChange, onTranslate, onP
       </button>)}
     </div>
     <p className="desk-excerpt-role-hint">
-      {draft.editingId ? '这条已经记过，保存会更新角色和判断。' : `将写入笔记中的「${role.heading}」。`}
+      {draft.editingId ? '已记录' : role.heading}
     </p>
     {draft.source && <blockquote className="desk-excerpt-quote"><span>原文</span>{draft.source}</blockquote>}
     {draft.translation
@@ -65,15 +65,15 @@ export function DeskExcerptCard({ draft, busy, error, onChange, onTranslate, onP
         <span>{paragraphOnly ? '所在段译文' : '译文'}</span>
         {draft.translation}
       </blockquote>
-      : <p className="desk-excerpt-missing">这段还没有可对照的译文。可以先译这一句，或只保存原文和判断。</p>}
-    {paragraphOnly && <p className="desk-excerpt-missing">上面是整段译文，只作对照参考。要核对这一句，请先译这一句。</p>}
+      : <p className="desk-excerpt-missing">暂无译文</p>}
+    {paragraphOnly && <p className="desk-excerpt-missing">整段译文</p>}
     {draft.source && (!draft.translation || paragraphOnly) && <button type="button" className="quiet" disabled={busy} onClick={onTranslate}>
       {busy ? '正在翻译…' : '译这一句'}
     </button>}
     <label className="desk-excerpt-judgment">
-      <span>我的判断</span>
+      <span>判断</span>
       <textarea value={draft.judgment || ''} maxLength={800} rows={3}
-        placeholder="写下支持、质疑，或还要核对的实验与数字。"
+        placeholder="判断"
         onChange={event => onChange({ judgment: event.target.value })} />
     </label>
     {error && <p className="desk-excerpt-error" role="alert">{error}</p>}
@@ -103,7 +103,7 @@ export function DeskExcerptIndex({ excerpts, paper, onOpen, onPin, onEdit, onRem
   }
 
   if (!excerpts.length) {
-    return <p className="desk-excerpt-empty">还没有对照摘录。划选原文，或在当前段选择「记入对照」，原文、译文和判断会一起留在笔记里。</p>;
+    return <p className="desk-excerpt-empty">暂无摘录</p>;
   }
 
   return <div className="desk-excerpt-index" aria-label="对照摘录">
@@ -123,7 +123,7 @@ export function DeskExcerptIndex({ excerpts, paper, onOpen, onPin, onEdit, onRem
         </button>;
       })}
     </div>}
-    {open && !visible.length && <p className="desk-excerpt-empty">这一角色下还没有摘录。</p>}
+    {open && !visible.length && <p className="desk-excerpt-empty">暂无摘录</p>}
     {open && visible.length > 0 && <div className="desk-excerpt-index-list">
       {visible.slice().reverse().map(item => {
         const itemRole = excerptRole(item.role);

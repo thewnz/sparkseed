@@ -6,23 +6,23 @@ import './paper-search.css';
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = [
-  ['openalex', 'OpenAlex', '2.5亿+ 跨学科文献与权威引用通道'],
-  ['crossref', 'Crossref', '1.6亿+ 正式发表题录与 DOI'],
-  ['semantic', 'Semantic Scholar', '2.2亿+ 摘要、引用与开放 PDF'],
-  ['pubmed', 'PubMed', '3700万+ 农学、生物、医学权威库'],
-  ['europepmc', 'Europe PMC', '4300万+ MEDLINE/PMC 全库'],
-  ['dblp', 'DBLP', '700万+ 计算机/AI 顶会期刊'],
-  ['doaj', 'DOAJ', '1000万+ 同行评审开放获取期刊'],
-  ['openaire', 'OpenAIRE', '1.7亿+ 论文、学位论文与报告'],
-  ['arxiv', 'arXiv', '250万+ 预印本与开放 PDF'],
-  ['web', '合规搜索 API', '填入 Tavily/Brave Key 走官方接口'],
+  ['openalex', 'OpenAlex', 'OpenAlex'],
+  ['crossref', 'Crossref', 'Crossref'],
+  ['semantic', 'Semantic Scholar', 'Semantic Scholar'],
+  ['pubmed', 'PubMed', 'PubMed'],
+  ['europepmc', 'Europe PMC', 'Europe PMC'],
+  ['dblp', 'DBLP', 'DBLP'],
+  ['doaj', 'DOAJ', 'DOAJ'],
+  ['openaire', 'OpenAIRE', 'OpenAIRE'],
+  ['arxiv', 'arXiv', 'arXiv'],
+  ['web', '网页检索', '网页检索'],
 ];
 const defaults = sources.filter(([id]) => id !== 'web').map(([id]) => id);
 const statusText = row => row.status === 'ok' ? row.count + ' 条' : row.status === 'empty' ? '0 条'
   : row.status === 'error' ? '限流/异常' : '检索中';
 
 const SORT_OPTIONS = [
-  ['relevance', '权威与相关度'],
+  ['relevance', '相关度'],
   ['citationRate', '年均引用率'],
   ['citations', '总被引'],
   ['impactFactor', '影响因子'],
@@ -35,7 +35,7 @@ const AI_SORT_PRESETS = [
   '经典奠基高引论文',
   '开源可复现与 PDF',
   '年均热度飙升前沿',
-  '适合快速入门精读',
+  '入门综述',
 ];
 
 const ENGINE_LINKS = [
@@ -126,7 +126,7 @@ function Result({
 
         {!isOa && accessUrl && (
           <p className="search-copyright-link">
-            <span className="copyright-tag">非开放获取 · 版权受限</span>
+            <span className="copyright-tag">版权受限</span>
             <button type="button" className="link-inline" onClick={() => openInBrowser(accessUrl)}>
               {accessUrl}
             </button>
@@ -169,7 +169,7 @@ function Result({
           )}
           {(item.sources || [item.source]).map(name => <span className="source-chip" key={name}>{name}</span>)}
           {isOa && <span className="source-chip" data-badge="oa">开放获取 PDF</span>}
-          {!isOa && <span className="source-chip" data-badge="restricted">仅列地址 · 自行获取</span>}
+          {!isOa && <span className="source-chip" data-badge="restricted">版权受限</span>}
           {existing && <span className="source-chip" data-badge="saved">已收录</span>}
         </div>
       </div>
@@ -177,9 +177,9 @@ function Result({
       <div className="search-result-actions">
         {accessUrl && (
           <button className="quiet icon-label" type="button"
-            title={isOa ? '在学术浏览器打开原文页面' : '打开官方/校园网页面，自行查阅或下载'}
+            title={isOa ? '打开原文' : '打开官方地址'}
             onClick={() => openInBrowser(accessUrl)}>
-            <Icon name="web" />{isOa ? '浏览器' : '去官网'}
+            <Icon name="web" />{isOa ? '浏览器' : '官方地址'}
           </button>
         )}
         {existing ? (
@@ -197,10 +197,10 @@ function Result({
 
     {open && <div className="search-result-detail">
       {isOa ? (
-        item.abstract ? <p className="search-result-abstract">{item.abstract}</p> : <p className="muted">这个来源没有提供摘要预览。</p>
+        item.abstract ? <p className="search-result-abstract">{item.abstract}</p> : <p className="muted">暂无摘要</p>
       ) : (
         <p className="search-copyright-notice">
-          出于版权合规考虑，非开放获取文献仅展示名称、出处元数据与官方访问地址，软件不会自动下载或抓取正文；请通过校园网、机构图书馆或出版商官网自行获取。
+          版权受限
         </p>
       )}
       <dl>
@@ -414,7 +414,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
 
   function formatSynthesisMarkdown() {
     if (!synthesis) return '';
-    const lines = [`## 领域速览：${query.trim()}`, '', synthesis.overview];
+    const lines = [`## 领域综述：${query.trim()}`, '', synthesis.overview];
     if (synthesis.keyThemes?.length) {
       lines.push('', '### 核心主题');
       for (const t of synthesis.keyThemes) {
@@ -581,7 +581,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       setHasMore(rows.length >= 6);
       if (!rows.length) {
         const failed = (value.sources || []).filter(row => row.status === 'error');
-        setError(failed.length ? '部分学术数据源暂时受限，可稍后重试或点击「学术浏览器」手动查找。' : '没有找到匹配论文，试试调整核心术语或打开「学术浏览器」补充。');
+        setError(failed.length ? '部分数据源暂时受限。' : '没有找到匹配论文。');
       } else {
         void enrichVenueMetrics(rows, epoch);
       }
@@ -802,7 +802,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           <Icon name="search" className="search-form-lead-icon" />
           <label className="visually-hidden" htmlFor="paper-search-query">检索词</label>
           <input id="paper-search-query" ref={input} value={query} maxLength={300}
-            placeholder="输入研究问题、中英文核心领域、方法或 DOI，自动双通道召回顶刊顶会…"
+            placeholder="检索词"
             onChange={event => setQuery(event.target.value)} />
           {query && <button type="button" className="quiet search-clear-btn" aria-label="清除检索词"
             onClick={() => { setQuery(''); input.current?.focus(); }}><Icon name="close" /></button>}
@@ -815,7 +815,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       </form>
 
       {history.length > 0 && <div className="search-history-chips">
-        <span className="muted">近期：</span>
+        <span className="muted">近期</span>
         {history.map(term => <button key={term} type="button" className="filter-pill"
           onClick={() => void search(null, term)}>{term}</button>)}
         <button type="button" className="quiet search-history-clear" onClick={() => {
@@ -828,21 +828,21 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         <div className="source-toggles" role="group" aria-label="检索来源与解析">
           <button className="source-toggle ai-domain-toggle" type="button"
             aria-pressed={useAiDomain}
-            title="开启后先用 AI 解析核心领域并扩展中英文检索式"
+            title="AI 领域解析"
             onClick={() => setUseAiDomain(v => !v)}>
             <Icon name="spark" />
             <span>AI 领域解析</span>
           </button>
           <button className="source-toggle depth-toggle" type="button"
             aria-pressed={searchDepth === 'deep'}
-            title="深度扩搜：每库最多 50 条 + 35 条权威高引通道 + 3 条 AI 扩展检索式"
+            title="深度扩搜"
             onClick={() => setSearchDepth(d => d === 'deep' ? 'standard' : 'deep')}>
             <Icon name="layers" />
             <span>{searchDepth === 'deep' ? '深度扩搜' : '标准扩搜'}</span>
           </button>
           <button className="source-toggle browser-panel-toggle" type="button"
             aria-pressed={showBrowserBar || browserState.open}
-            title="打开独立沙盒学术浏览器，用户自行访问正版/校园网并一键采集题录"
+            title="学术浏览器"
             onClick={() => setShowBrowserBar(v => !v)}>
             <Icon name="web" />
             <span>学术浏览器{browserState.open ? ' · 已开' : ''}</span>
@@ -859,35 +859,34 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         </div>
         {statuses.some(row => row.status === 'error') && <p className="search-source-alert" role="status">
           {statuses.filter(row => row.status === 'error').map(row => `${sources.find(([id]) => id === row.id)?.[1] || row.label || row.id}：${row.message || '暂时无法返回结果'}`).join('；')}
-          。其余来源的结果仍可继续筛选。
         </p>}
 
         <details className="search-advanced">
-          <summary><Icon name="sliders" />检索配额与合规 API Key</summary>
+          <summary><Icon name="sliders" />API Key</summary>
           <form className="search-keys" onSubmit={event => void saveKeys(event)}>
             <label>Semantic Scholar Key
               <input type="password" autoComplete="off" value={keys.semantic} maxLength={200}
-                placeholder={hasKeys.semantic ? '已保存，留空继续使用' : '公共额度不足时填写'}
+                placeholder={hasKeys.semantic ? '已保存' : 'Semantic Scholar Key'}
                 onChange={event => setKeys({ ...keys, semantic: event.target.value })} />
             </label>
             <label>OpenAlex API Key
               <input type="password" autoComplete="off" value={keys.openalex} maxLength={200}
-                placeholder={hasKeys.openalex ? '已保存，留空继续使用' : '公共额度不足时填写'}
+                placeholder={hasKeys.openalex ? '已保存' : 'OpenAlex API Key'}
                 onChange={event => setKeys({ ...keys, openalex: event.target.value })} />
             </label>
             <label>NCBI PubMed Key
               <input type="password" autoComplete="off" value={keys.pubmed} maxLength={200}
-                placeholder={hasKeys.pubmed ? '已保存，留空继续使用' : '提升 PubMed 并发速率'}
+                placeholder={hasKeys.pubmed ? '已保存' : 'NCBI PubMed Key'}
                 onChange={event => setKeys({ ...keys, pubmed: event.target.value })} />
             </label>
-            <label>Tavily API Key（合规网页）
+            <label>Tavily API Key
               <input type="password" autoComplete="off" value={keys.tavily} maxLength={200}
-                placeholder={hasKeys.tavily ? '已保存，留空继续使用' : '官方 AI 学术网页搜索接口'}
+                placeholder={hasKeys.tavily ? '已保存' : 'Tavily API Key'}
                 onChange={event => setKeys({ ...keys, tavily: event.target.value })} />
             </label>
-            <label>Brave Search Key（合规网页）
+            <label>Brave Search Key
               <input type="password" autoComplete="off" value={keys.brave} maxLength={200}
-                placeholder={hasKeys.brave ? '已保存，留空继续使用' : '官方网页搜索接口备选'}
+                placeholder={hasKeys.brave ? '已保存' : 'Brave Search Key'}
                 onChange={event => setKeys({ ...keys, brave: event.target.value })} />
             </label>
             <button className="primary" type="submit"
@@ -895,23 +894,23 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
               保存 Key
             </button>
           </form>
-          <p className="muted">全部 Key 仅加密保存在本机。受版权保护的闭源文献一律只列出名称与官方地址，不自动下载或抓取正文。</p>
+          <p className="muted">本机保存</p>
           {keyNotice && <p className="success" role="status">{keyNotice}</p>}
         </details>
       </div>
     </div>
 
     {showBrowserBar && (
-      <section className="academic-browser-bar" aria-label="学术浏览器联动面板">
+      <section className="academic-browser-bar" aria-label="学术浏览器">
         <header className="browser-bar-head">
           <div className="browser-bar-title">
             <Icon name="web" />
-            <strong>学术浏览器联动</strong>
+            <strong>学术浏览器</strong>
             <span className="domain-origin-badge" data-ai={browserState.open || undefined}>
-              {browserState.open ? '独立沙盒已开启' : '点击下方引擎开启'}
+              {browserState.open ? '已开启' : '未开启'}
             </span>
           </div>
-          <span className="muted browser-bar-hint">支持校园网/正版登录；点击采集仅读取公开题录标签，绝不抓正文。</span>
+          <span className="muted browser-bar-hint">公开题录</span>
         </header>
 
         <div className="browser-engine-chips">
@@ -934,25 +933,25 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             onClick={() => void navBrowser('forward')}><Icon name="forward" /></button>
           <button type="button" className="quiet" disabled={!browserState.open} title="刷新" aria-label="刷新"
             onClick={() => void navBrowser('reload')}><Icon name="refresh" /></button>
-          <input value={browserUrlInput} placeholder="输入学术论文或期刊官网 URL（仅限 https:// 或 http://）"
+          <input value={browserUrlInput} placeholder="URL"
             onChange={e => setBrowserUrlInput(e.target.value)} />
           <button type="submit" className="quiet">前往</button>
           <button type="button" className="primary icon-label" disabled={!browserState.open || capturing}
             onClick={() => void captureFromBrowser()}>
-            <Icon name="import" />{capturing ? '采集中…' : '一键采集题录'}
+            <Icon name="import" />{capturing ? '采集中…' : '采集题录'}
           </button>
           {browserState.open && (
             <button type="button" className="quiet" onClick={() => void api.closeAcademicBrowser?.()?.catch(() => {})}>关闭</button>
           )}
         </form>
-        {browserState.title && <p className="browser-current-title muted">当前页面：{browserState.title}</p>}
+        {browserState.title && <p className="browser-current-title muted">{browserState.title}</p>}
       </section>
     )}
 
     {busy && <p className="active-thinking-bar paper-search-progress" role="status">
       {stage === 'analyzing'
-        ? '正在解析核心研究领域、提炼关键术语与扩展检索式…'
-        : `正在并行检索学术巨库 + 顶刊顶会高引权威通道并去重合并…`}
+        ? '正在解析领域…'
+        : '正在检索…'}
     </p>}
 
     {domainPlan && (
@@ -962,7 +961,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <Icon name="spark" />
             <strong>{domainPlan.domain}</strong>
             <span className="domain-origin-badge" data-ai={domainPlan.aiUsed || undefined}>
-              {domainPlan.aiUsed ? 'AI 已解析' : '本地词法解析'}
+              {domainPlan.aiUsed ? 'AI 解析' : '本地解析'}
             </span>
           </div>
           <div className="inline-actions">
@@ -994,7 +993,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                   </span>
                 ))}
                 <form className="domain-term-add" onSubmit={addCoreTerm}>
-                  <input value={newCoreTerm} maxLength={48} placeholder="+ 添加术语"
+                  <input value={newCoreTerm} maxLength={48} placeholder="术语"
                     onChange={event => setNewCoreTerm(event.target.value)} />
                 </form>
               </div>
@@ -1006,7 +1005,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 <div className="domain-chips">
                   {domainPlan.subTopics.map(topic => (
                     <button type="button" className="domain-subtopic-chip" key={topic}
-                      title="点击聚焦该细分方向并重新检索"
+                      title="按该方向重新检索"
                       onClick={() => focusSubTopic(topic)}>
                       {topic}
                     </button>
@@ -1018,10 +1017,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             {(domainPlan.expandedQueries?.length > 0 || domainPlan.excludeTerms?.length > 0) && (
               <div className="domain-meta-line">
                 {domainPlan.expandedQueries?.length > 0 && (
-                  <span><strong>扩展检索：</strong>{domainPlan.expandedQueries.join(' · ')}</span>
+                  <span><strong>扩展检索</strong>{domainPlan.expandedQueries.join(' · ')}</span>
                 )}
                 {domainPlan.excludeTerms?.length > 0 && (
-                  <span className="domain-exclude"><strong>排除干扰：</strong>{domainPlan.excludeTerms.join('、')}</span>
+                  <span className="domain-exclude"><strong>排除</strong>{domainPlan.excludeTerms.join('、')}</span>
                 )}
               </div>
             )}
@@ -1031,15 +1030,15 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     )}
 
     {results.length > 0 && (
-      <section className="synthesis-card" aria-label="AI 领域综述速览">
+      <section className="synthesis-card" aria-label="领域综述">
         <header className="synthesis-head">
           <div className="domain-insight-title">
             <Icon name="spark" />
-            <strong>AI 领域综述速览</strong>
+            <strong>领域综述</strong>
             <span className="domain-origin-badge" data-ai={synthesis?.aiUsed || undefined}>
               {synthesis
-                ? (synthesisStale ? '列表已更新 · 可重新汇总' : (synthesis.aiUsed ? '基于公开摘要生成' : '本地元数据速览'))
-                : '带 [1][2] 编号溯源'}
+                ? (synthesisStale ? '待更新' : (synthesis.aiUsed ? '公开摘要' : '本地题录'))
+                : '编号溯源'}
             </span>
           </div>
           <div className="inline-actions">
@@ -1069,7 +1068,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                     <div className="citation-jump-chips">
                       {(theme.citations || []).map(idx => (
                         <button key={idx} type="button" className="citation-jump"
-                          title="点击定位到对应文献卡片"
+                          title="定位文献"
                           onClick={() => jumpToCitation(idx)}>[{idx}]</button>
                       ))}
                     </div>
@@ -1096,7 +1095,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           </div>
         ) : (
           <p className="muted synthesis-empty-hint">
-            仅依据当前列表的公开题录与开放摘要，生成带 <strong>[1][2]</strong> 可点击引用的研究脉络速览，不涉及任何受保护正文。
+            研究脉络
           </p>
         )}
       </section>
@@ -1106,10 +1105,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       <div className="search-controls-stack">
         <div className="search-results-toolbar">
           <span className="muted tabular-val">
-            {rawHitCount > results.length ? `原始召回 ${rawHitCount} 条 · ` : ''}
-            去重合并 {displayedResults.length} / {results.length} 条
+            {rawHitCount > results.length ? `召回 ${rawHitCount} 条 · ` : ''}
+            {displayedResults.length} / {results.length} 条
             {topVenueCount > 0 && ` · 顶刊顶会 ${topVenueCount} 篇`}
-            {flagshipCount > 0 && `（权威通道 +${flagshipCount}）`}
+            {flagshipCount > 0 && ` · 高引 ${flagshipCount}`}
             {metricsBusy && ' · 正在补全影响因子…'}
           </span>
           <div className="inline-actions">
@@ -1129,7 +1128,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
               <button type="button" aria-pressed={viewMode === 'cards'} title="卡片视图" onClick={() => setViewMode('cards')}>
                 <Icon name="list" />
               </button>
-              <button type="button" aria-pressed={viewMode === 'matrix'} title="矩阵对比视图（类 Elicit/PaperQA）" onClick={() => setViewMode('matrix')}>
+              <button type="button" aria-pressed={viewMode === 'matrix'} title="矩阵对比" onClick={() => setViewMode('matrix')}>
                 <Icon name="grid" />
               </button>
             </div>
@@ -1157,7 +1156,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 <Icon name="spark" className="search-form-lead-icon" />
                 <label className="visually-hidden" htmlFor="ai-rank-criterion">自定义排序依据</label>
                 <input id="ai-rank-criterion" ref={aiInput} value={aiCriterion} maxLength={300}
-                  placeholder="输入你的排序依据，例如：优先近三年高影响因子综述、偏向轻量化部署或开源代码…"
+                  placeholder="排序依据"
                   onChange={event => setAiCriterion(event.target.value)} />
                 {aiCriterion && (
                   <button type="button" className="quiet search-clear-btn" aria-label="清空排序依据"
@@ -1167,11 +1166,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 )}
               </div>
               <button className="primary icon-label" type="submit" disabled={!aiCriterion.trim() || aiRankBusy}>
-                <Icon name="spark" />{aiRankBusy ? 'AI 评估中…' : 'AI 决定排序'}
+                <Icon name="spark" />{aiRankBusy ? '正在排序…' : '排序'}
               </button>
             </form>
             <div className="ai-rank-presets">
-              <span className="muted">常用依据：</span>
+              <span className="muted">依据</span>
               {AI_SORT_PRESETS.map(preset => (
                 <button key={preset} type="button" className="filter-pill" disabled={aiRankBusy}
                   onClick={() => void runAiRank(null, preset)}>
@@ -1296,8 +1295,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     ) : results.length > 0 && (
       <div className="page-empty-state" role="status">
         <Icon name="filter" />
-        <h2>当前筛选条件下没有匹配文献</h2>
-        <p className="muted">尝试关闭「只看顶会顶刊」「仅看开放 PDF」或放宽年份限制。</p>
+        <h2>没有匹配的文献</h2>
         <button type="button" className="quiet" onClick={() => { setOnlyTopVenue(false); setOnlyOa(false); setYearMin(0); }}>重置筛选</button>
       </div>
     )}
@@ -1306,19 +1304,18 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       <div className="search-load-more">
         <button type="button" className="quiet icon-label" disabled={loadingMore || busy} onClick={() => void loadMore()}>
           <Icon name="refresh" />
-          {loadingMore ? '正在从十大学术库加载下一页…' : `加载更多结果（第 ${currentPage + 1} 页）`}
+          {loadingMore ? '正在加载…' : `加载更多 · 第 ${currentPage + 1} 页`}
         </button>
       </div>
     )}
 
-    {!busy && !results.length && !error && <div className="page-empty-state" role="status">
+    {!busy && !results.length && !error && <div className="page-empty-state search-idle-state" role="status">
       <Icon name="spark" />
-      <h2>输入研究问题开始检索</h2>
-      <p className="muted">可同时检索 OpenAlex 等开放学术库，并生成带出处编号的领域综述。版权受限文献只列出名称与官方地址，不会自动下载正文。</p>
+      <h2>在线检索</h2>
     </div>}
 
     <footer className="search-external">
-      <span className="muted">在学术浏览器中直达：</span>
+      <span className="muted">学术浏览器</span>
       {ENGINE_LINKS.map(([label, makeUrl]) => (
         <button key={label} className="quiet icon-label" type="button" disabled={!query.trim()}
           onClick={() => void openInAcademicBrowser(makeUrl(query.trim()))}>

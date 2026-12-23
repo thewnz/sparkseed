@@ -1769,7 +1769,7 @@
 
 .compare-table {
   width: 100%;
-  min-width: 600px;
+  min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
   font-size: max(12px, 0.85rem);
@@ -1809,7 +1809,7 @@
   background: var(--surface-subtle);
   color: var(--ink);
   font-weight: 600;
-  min-width: 176px;
+  min-width: 132px;
 }
 
 .compare-table thead th:first-child {

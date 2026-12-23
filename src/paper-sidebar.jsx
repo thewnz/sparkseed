@@ -57,12 +57,12 @@ export function PaperSidebar({
   }, [categories, papers]);
 
   const smart = [
-    ['all', '全部馆藏', 'library', papers.length],
-    ['unread', '待读文献', 'document', papers.filter(paper => paper.read_status === 'unread' || !paper.read_status).length],
-    ['reading', '正在精读', 'book', papers.filter(paper => paper.read_status === 'reading').length],
-    ['done', '已读归档', 'check', papers.filter(paper => paper.read_status === 'done').length],
-    ['starred', '星标精选', 'star', papers.filter(paper => paper.favorite).length],
-    ['uncat', '未归分类', 'tag', papers.filter(paper => !paper.categoryIds?.length).length],
+    ['all', '全部', 'library', papers.length],
+    ['unread', '未读', 'document', papers.filter(paper => paper.read_status === 'unread' || !paper.read_status).length],
+    ['reading', '在读', 'book', papers.filter(paper => paper.read_status === 'reading').length],
+    ['done', '已读', 'check', papers.filter(paper => paper.read_status === 'done').length],
+    ['starred', '星标', 'star', papers.filter(paper => paper.favorite).length],
+    ['uncat', '未分类', 'tag', papers.filter(paper => !paper.categoryIds?.length).length],
   ];
 
   useEffect(() => {
@@ -201,7 +201,7 @@ export function PaperSidebar({
 
   return <aside className="paper-library-side" aria-label="论文库导航">
     <nav className="paper-nav" aria-label="论文筛选">
-      <div className="paper-side-section-label">馆藏过滤</div>
+      <div className="paper-side-section-label">筛选</div>
       {smart.map(([id, label, icon, count]) => <button key={id} type="button" className="paper-nav-item"
         aria-current={filter === id ? 'page' : undefined} onClick={() => setFilter(id)}>
         <Icon name={icon} />
@@ -212,7 +212,7 @@ export function PaperSidebar({
 
     <section className="paper-categories" aria-label="分类">
       <header className="paper-categories-head">
-        <span className="paper-side-section-label">学科目录树</span>
+        <span className="paper-side-section-label">分类</span>
         <button type="button" className="quiet icon-label" title="新建顶级分类"
           onClick={() => { setError(''); setEditing({ name: '', parentId: '', color: presetColors[0] }); }}>
           <Icon name="plus" />新建
@@ -222,7 +222,7 @@ export function PaperSidebar({
       {editing && <form className="category-form" onSubmit={event => void save(event)}>
         <label>分类名称
           <input autoFocus maxLength={60} value={editing.name}
-            onChange={event => setEditing({ ...editing, name: event.target.value })} placeholder="例如：小样本估计" />
+            onChange={event => setEditing({ ...editing, name: event.target.value })} placeholder="分类名称" />
         </label>
         <label>上级目录
           <select value={editing.parentId || ''}
@@ -249,7 +249,7 @@ export function PaperSidebar({
 
       {tree.length
         ? <div className="category-tree-list">{renderNodes(tree)}</div>
-        : <p className="sidebar-empty">暂无分类。新建后可直接拖拽论文归档。</p>}
+        : <p className="sidebar-empty">暂无分类</p>}
       {confirmCatId && <p className="category-delete-confirm" role="status">
         再点一次删除「{categories.find(category => category.id === confirmCatId)?.name || '该分类'}」。子分类也会删除，论文会保留。Esc 取消。
       </p>}
@@ -259,12 +259,12 @@ export function PaperSidebar({
     <details className="library-category-settings">
       <summary><Icon name="sliders" />期刊分区密钥</summary>
       <p className="muted">
-        {ratingConfig?.hasEasyScholar ? '已配置 easyScholar 密钥，可在右侧详情查询中科院 / JCR 分区。' : '选填 easyScholar 密钥，用于自动查询期刊分区与影响因子。'}
+        {ratingConfig?.hasEasyScholar ? 'easyScholar 密钥已配置' : 'easyScholar 密钥（选填）'}
       </p>
       <form className="easyscholar-form" onSubmit={event => void saveKey(event)}>
         <label className="visually-hidden" htmlFor="easyscholar-secret">easyScholar 密钥</label>
         <input id="easyscholar-secret" type="password" autoComplete="off" maxLength={200} value={secret}
-          placeholder={ratingConfig?.hasEasyScholar ? '已保存，输入新密钥可替换' : '填写 easyScholar Secret'}
+          placeholder={ratingConfig?.hasEasyScholar ? '已保存' : 'easyScholar Secret'}
           onChange={event => setSecret(event.target.value)} />
         <div className="inline-actions">
           <button className="quiet" disabled={!secret}>保存</button>

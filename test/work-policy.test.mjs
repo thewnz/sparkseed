@@ -21,8 +21,8 @@ test('策略版本由规则与运行方式共同决定，Mandate 记录授权依
   assert.equal(revalidateWorkMandate(inferred, quiet), false);
   assert.equal(revalidateWorkMandate(inferred, narrower), false);
   assert.equal(revalidateWorkMandate(workMandate({ policy: base, strength: 'explicit' }), quiet), true);
-  assert.equal(mandateLabel(inferred), '规则 · 新 Idea 文献初查');
-  assert.equal(mandateLabel(workMandate({ policy: base, strength: 'explicit' })), '你发起');
+  assert.equal(mandateLabel(inferred), '规则 · 新记录文献初查');
+  assert.equal(mandateLabel(workMandate({ policy: base, strength: 'explicit' })), '手动');
 });
 
 test('策略变化只产生提示，不撤销进行中的工作', () => {

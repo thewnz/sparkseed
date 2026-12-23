@@ -263,10 +263,10 @@ export function writingHints(source) {
   const text = String(source || '');
   const hints = [];
   if (text.trim() && !/\\begin\{abstract\}/.test(text) && /\\section\{引言\}/.test(text)) {
-    hints.push('论文草稿还没有摘要。可以用三句话写清问题、方法和结论。');
+    hints.push('暂无摘要');
   }
   if (/\\section\{引言\}/.test(text) && !citedKeys(text).length) {
-    hints.push('引言还没有引用。打开「引用文献」，从本地文献库插入一篇。');
+    hints.push('引言暂无引用');
   }
   if (/\\includegraphics/.test(text) && !/\\caption\{/.test(text)) {
     hints.push('插图还没有 \\caption，导出后图题会缺失。');

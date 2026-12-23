@@ -9,7 +9,7 @@ export const apiPresets = [
     campus: true,
     placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
     placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
-    hint: '需连接安徽农业大学校园网或校园 VPN 后使用。地址、模型与密钥均已预留空位，接入校园网后按实际分配填写即可，软件不会在后台自动探测。',
+    hint: '需连接安徽农业大学校园网或校园 VPN。',
   },
   { id: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o', protocol: 'openai' },
   { id: 'anthropic', label: 'Anthropic Claude', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', protocol: 'anthropic' },

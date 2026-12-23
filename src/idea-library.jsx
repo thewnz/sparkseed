@@ -49,9 +49,9 @@ function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
         <button type="button" className="quiet" title="打开完整档案" onClick={() => openDossier(idea.id)}>
           档案
         </button>
-        <button type="button" className="quiet card-discuss-btn icon-label" title="继续对话"
+        <button type="button" className="quiet card-discuss-btn icon-label" title="打开思辨"
           onClick={() => openDiscussion(idea.id)}>
-          <Icon name="discussion" />对话
+          <Icon name="discussion" />思辨
         </button>
         <IdeaRecordActions idea={idea} />
       </div>
@@ -126,8 +126,7 @@ function IdeaRatings({ idea }) {
   ];
   return <section className="dossier-section idea-ratings">
     <header className="dossier-section-head">
-      <h2><Icon name="star" />三维价值评估</h2>
-      <span className="muted">评分决定星图亮度与优先排序</span>
+      <h2><Icon name="star" />价值评估</h2>
     </header>
     <div className="idea-rating-fields">
       {options.map(([field, label, value]) => <RatingField key={field} idea={idea} field={field} label={label} value={value} />)}
@@ -138,16 +137,16 @@ function IdeaRatings({ idea }) {
 function DiscussionSummary({ idea, connected }) {
   const summary = idea.analysis;
   const running = ['queued', 'running'].includes(idea.synthesisStatus);
-  const state = running ? (summary ? '正在根据新讨论更新提炼…' : '正在提炼标题和结构化摘要…') :
-    idea.synthesisStatus === 'failed' ? '整理失败，可在右侧研究工作中重试。' :
-      idea.synthesisStatus === 'paused' ? '整理已暂停，可在右侧研究工作中继续。' :
-        !summary ? connected ? '等待 AI 自动跨轮提炼，也可点击右侧「整理关联」。' : '接入 Agent 后可自动提炼跨轮研究摘要。' : '';
+  const state = running ? (summary ? '正在更新…' : '正在整理…') :
+    idea.synthesisStatus === 'failed' ? '整理失败' :
+      idea.synthesisStatus === 'paused' ? '整理已暂停' :
+        !summary ? connected ? '待整理' : '未接入 Agent' : '';
 
   const hasSplitColumns = Boolean(summary?.confirmed?.length || summary?.open?.length);
 
   return <section className="dossier-section detail-summary">
     <header className="dossier-section-head">
-      <h2><Icon name="soul" />AI 跨轮思辨提炼</h2>
+      <h2><Icon name="soul" />讨论整理</h2>
       {running && <span className="status-pill" data-status="running">提炼中</span>}
     </header>
     {state && <p className="dossier-status-note muted" role="status">{state}</p>}
@@ -167,7 +166,7 @@ function DiscussionSummary({ idea, connected }) {
         </div>}
       </div>}
       {summary.next && <div className="synthesis-next-block">
-        <h3>下一步推进</h3>
+        <h3>下一步</h3>
         <p>{summary.next}</p>
       </div>}
     </div>}
@@ -274,10 +273,10 @@ export function IdeaLibrary({
             <Icon name={copiedDossier ? 'check' : 'copy'} />{copiedDossier ? '已复制' : '复制档案'}
           </button>
           {hasSkillMaterial &&
-            <button type="button" className="quiet icon-label" onClick={() => createSkill(idea)}><Icon name="skill" />提炼为技能</button>}
+            <button type="button" className="quiet icon-label" onClick={() => createSkill(idea)}><Icon name="skill" />生成技能</button>}
           <IdeaRecordActions idea={idea} />
           <button type="button" className="primary icon-label" onClick={() => openDiscussion(idea.id)}>
-            <Icon name="discussion" />继续对话
+            <Icon name="discussion" />打开思辨
           </button>
         </div>
       </header>
@@ -303,7 +302,7 @@ export function IdeaLibrary({
               <summary>
                 <Icon name="chevronRight" className="dossier-disclosure-chevron" />
                 <Icon name="discussion" />
-                <span>讨论过程回看</span>
+                <span>讨论记录</span>
                 <span className="pill-counter">{idea.discussion.length} 轮</span>
               </summary>
               <div className="detail-original-body dossier-thread-replay">
@@ -345,7 +344,7 @@ export function IdeaLibrary({
             </details>}
           </div>
 
-          <aside className="dossier-right-col" aria-label="研究工作与关联">
+          <aside className="dossier-right-col" aria-label="文献研究">
             <ResearchPanel key={idea.id} idea={idea} ideas={ideas} entries={entries} openIdea={select} openPaper={openPaper} />
           </aside>
         </div>
@@ -365,7 +364,7 @@ export function IdeaLibrary({
       </div> : <div className="library-heading-group">
         <h1>灵感库</h1>
         {ideas.length > 0 && <span className="library-count-pill">
-          {stats.total} 条{stats.highPotential > 0 ? ` · 高潜 ${stats.highPotential}` : ''}
+          {stats.total} 条{stats.highPotential > 0 ? ` · 高价值 ${stats.highPotential}` : ''}
         </span>}
       </div>}
 
@@ -417,7 +416,7 @@ export function IdeaLibrary({
         <Icon name="search" />
         <span className="visually-hidden">搜索灵感</span>
         <input type="search" value={query} onChange={event => { setQuery(event.target.value); setCardPreview(''); }}
-          placeholder="搜索想法标题、正文或关联论文…" />
+          placeholder="搜索灵感" />
         {query && <button type="button" className="quiet library-search-clear" aria-label="清空搜索"
           onClick={() => { setQuery(''); setCardPreview(''); }}><Icon name="close" /></button>}
       </label>
@@ -425,7 +424,7 @@ export function IdeaLibrary({
       <div className="chip-filter-bar" role="group" aria-label="快速筛选">
         {[
           ['all', '全部', null],
-          ['high', '高潜', stats.highPotential],
+          ['high', '高价值', stats.highPotential],
           ['pinned', '置顶', stats.pinned],
           ['waiting', '待答', stats.waiting],
           ['synthesized', '已整理', stats.synthesized],
@@ -459,20 +458,6 @@ export function IdeaLibrary({
           preferences={starOptions} changePreferences={changeStarOptions} reducedMotion={reducedStarMotion} />
       : ideas.length ? <div className="library-master-detail" data-inspector={Boolean(previewIdea) || undefined}>
           <div className="library-main-stage">
-            <div className="library-kpi-ribbon" role="group" aria-label="灵感库概览指标">
-              {[
-                ['all', 'accent', 'library', '全部灵感', ideas.length],
-                ['high', 'ok', 'stars', '高潜突破 (≥4分)', stats.highPotential],
-                ['waiting', 'warn', 'discussion', '待推进追问', stats.waiting],
-                ['synthesized', 'info', 'check', '已沉淀综述', stats.synthesized],
-              ].map(([id, tone, icon, label, value]) => (
-                <button key={id} type="button" className="library-kpi-tile" data-tone={tone}
-                  aria-pressed={quickFilter === id} onClick={() => setQuickFilter(quickFilter === id ? 'all' : id)}>
-                  <span className="library-kpi-icon"><Icon name={icon} /></span>
-                  <span><strong>{value}</strong><small>{label}</small></span>
-                </button>
-              ))}
-            </div>
             {cardIdeas.length ? (layoutMode === 'grid'
               ? <div className="library-grid">
                   {cardIdeas.map(item => <IdeaCard key={item.id} idea={item}
@@ -524,7 +509,7 @@ export function IdeaLibrary({
                       </time>
                       <div className="compact-col-actions compact-row-actions inline-actions">
                         <button type="button" className="quiet" onClick={() => select(item.id)}>档案</button>
-                        <button type="button" className="quiet card-discuss-btn" onClick={() => openDiscussion(item.id)}>对话</button>
+                        <button type="button" className="quiet card-discuss-btn" onClick={() => openDiscussion(item.id)}>思辨</button>
                         <IdeaRecordActions idea={item} />
                       </div>
                     </div>;
@@ -532,9 +517,8 @@ export function IdeaLibrary({
                 </div>)
               : <div className="library-no-results page-empty-state">
                   <Icon name="search" />
-                  <h2>没有找到匹配的灵感</h2>
-                  <p>试试更短的关键词，或重置当前筛选条件。</p>
-                  <button type="button" onClick={() => { setQuery(''); setQuickFilter('all'); }}>重置筛选与搜索</button>
+                  <h2>没有匹配的灵感</h2>
+                  <button type="button" onClick={() => { setQuery(''); setQuickFilter('all'); }}>清除筛选</button>
                 </div>}
           </div>
 
@@ -547,9 +531,8 @@ export function IdeaLibrary({
       : <div className="library-empty-stage">
           <div className="page-empty-state">
             <Icon name="stars" />
-            <h2>你的研究星系尚未点亮</h2>
-            <p className="muted">记录第一条研究想法后，它会在这里沉淀为卡片，并在全幅星图中化作星辰。</p>
-            <button type="button" className="primary icon-label" onClick={newIdea}><Icon name="compose" />新建第一条灵感</button>
+            <h2>灵感库</h2>
+            <button type="button" className="primary icon-label" onClick={newIdea}><Icon name="compose" />新建灵感</button>
           </div>
         </div>}
 

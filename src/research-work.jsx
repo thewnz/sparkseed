@@ -4,11 +4,12 @@ import { ideaTitle } from './idea-text.mjs';
 import { ResearchTaskDelete } from './research-task-delete.jsx';
 import { workStageLabel } from '../desktop/work-stage.mjs';
 import { mandateLabel, policyNoticeText } from './work-labels.mjs';
+import { questionPrompt } from './research-question.mjs';
 
 const api = window.recorder;
 const kinds = { initial: '文献初查', deep: '文献深查', synthesis: '研究整理' };
-const stages = { plan: '确定检索范围', search: '检索论文', read: '读取开放正文', review: '核对引文和整理证据', organize: '整理讨论和相关灵感' };
-const states = { queued: '排队中', running: '进行中', waiting: '待你确认', ready: '已完成', paused: '已暂停', failed: '失败' };
+const stages = { plan: '检索范围', search: '检索', read: '正文', review: '证据', organize: '整理' };
+const states = { queued: '排队中', running: '进行中', waiting: '待确认', ready: '已完成', paused: '已暂停', failed: '失败' };
 export { kinds as workKinds, stages as workStages, states as workStates };
 
 const jobStage = job => workStageLabel(job.workStage) || states[job.status] || job.status;
@@ -78,14 +79,14 @@ export function ResearchActivity({ jobs, open }) {
     <summary>
       <span className="research-activity-lead">
         {activeCount > 0 ? <span className="pulse-dot" aria-hidden="true" /> : <Icon name="radar" />}
-        <span>后台研究任务</span>
+        <span>研究任务</span>
         <span className="pill-counter">{pending.length}</span>
       </span>
       <button type="button" className="quiet icon-label research-activity-open" onClick={event => {
         event.preventDefault();
         event.stopPropagation();
         open();
-      }}><Icon name="search" />打开研究面板</button>
+      }}><Icon name="search" />研究</button>
     </summary>
     <ul aria-live="polite">{pending.map(job => <li key={job.id} data-status={job.status}>
       <strong>{kinds[job.kind]}</strong>
@@ -153,7 +154,7 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       </section>;
     })}
 
-    {comparable.length > 0 && <details className="work-collapsible"><summary>展开论文维度对照表（{comparable.length} 项）</summary>
+    {comparable.length > 0 && <details className="work-collapsible"><summary>论文对照 · {comparable.length}</summary>
       <div className="work-comparison"><table>
         <thead><tr><th>来源</th>{comparisonFields.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>
         <tbody>{comparable.map((card, index) => <tr key={index}>
@@ -163,7 +164,7 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       </table></div>
     </details>}
 
-    {!!report.papers.length && <details className="work-collapsible"><summary>查看全部检索文献（{report.papers.length} 篇）</summary>
+    {!!report.papers.length && <details className="work-collapsible"><summary>检索文献 · {report.papers.length}</summary>
       <ul className="work-points">{report.papers.map(paper => <li key={paper.id}>
         <span>{paper.title}</span> <small className="muted">{[paper.source, paper.version, paper.access].filter(Boolean).join(' · ')}</small>
         {(paper.url || paper.paperId) && <button className="quiet" onClick={() => paper.paperId
@@ -176,14 +177,13 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       </li>)}</ul>
     </details>}
 
-    {!!report.commentary?.length && <details className="work-collapsible"><summary>网页公开讨论与评论线索</summary>
-      <p className="muted">网页评论仅供查找线索，不参与论文证据判断。</p>
+    {!!report.commentary?.length && <details className="work-collapsible"><summary>网页评论</summary>
       <ul className="work-points">{report.commentary.map(row => <li key={row.url}>
         <button className="quiet" onClick={() => void run(() => api.openSourceLink(row.url))}>{row.title}</button> {row.description}
       </li>)}</ul>
     </details>}
 
-    {!!report.searches?.length && <details className="work-collapsible"><summary>查看本次检索策略与范围</summary>
+    {!!report.searches?.length && <details className="work-collapsible"><summary>检索范围</summary>
       <p className="muted">{new Date(report.searchedAt).toLocaleString('zh-CN')}</p>
       <ul className="work-points">{report.searches.map((entry, index) => <li key={index}>
         {entry.source} · {entry.query} · {entry.error || entry.count + ' 条'}
@@ -317,8 +317,8 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
     const selectable = !history && job.kind === 'initial' && ['waiting', 'ready'].includes(job.status) && report;
     const running = ['running', 'queued'].includes(job.status);
     const questionChosen = job.kind === 'initial' && job.status === 'ready';
-    const assessment = report?.assessment === '需要先选定查证问题。' && questionChosen
-      ? '查证问题已经选定。深查进度见上方的文献深查。'
+    const assessment = report?.assessment === questionPrompt
+      ? (questionChosen ? '已选定' : '')
       : report?.assessment;
 
     return <article className="work-job" key={job.id} data-job-id={job.id} tabIndex={-1}>
@@ -357,7 +357,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           setFocusJob('');
         });
       }}>
-        {report.questions.length > 0 && <h4>{questionChosen ? '还可以查证另一个问题' : '选择深入查证的具体问题'}</h4>}
+        {report.questions.length > 0 && <h4>查证问题</h4>}
         {report.questions.map(question => {
           const started = deepFor(question);
           const action = !started ? '开始深查' : ['running', 'queued'].includes(started.status) ? '深查进行中' : started.status === 'paused' ? '深查已暂停' : '查看深查';
@@ -371,8 +371,8 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           </button>;
         })}
         <div className="followup-custom">
-          <label className="visually-hidden" htmlFor={'work-focus-' + job.id}>自定义查证问题</label>
-          <input id={'work-focus-' + job.id} maxLength={300} placeholder="或输入自定义查证问题…" value={focusJob === job.id ? focus : ''}
+          <label className="visually-hidden" htmlFor={'work-focus-' + job.id}>查证问题</label>
+          <input id={'work-focus-' + job.id} maxLength={300} placeholder="查证问题" value={focusJob === job.id ? focus : ''}
             onChange={event => selectedFor(job, event.target.value)} />
           <button className="dock-accent-btn" disabled={busy || focusJob !== job.id || !focus.trim()}>开始深查</button>
         </div>
@@ -382,7 +382,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
 
   return <section className={docked ? 'library-section research-work research-work-docked' : 'library-section research-work'} ref={panel}>
     <header className="library-actions research-work-toolbar">
-      {!docked && <h2>研究工作</h2>}
+      {!docked && <h2>文献研究</h2>}
       <div className="inline-actions research-action-strip">
         <button className="quiet icon-label" disabled={busy || ['queued', 'running'].includes(currentInitial?.status)}
           onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'initial'))))}>
@@ -413,10 +413,10 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
         setShowHypothesis(false);
       });
     }}>
-      <label htmlFor="direct-hypothesis-input">你想用学术文献核实哪条具体假设？</label>
+      <label htmlFor="direct-hypothesis-input">假设</label>
       <div className="followup-custom">
         <input id="direct-hypothesis-input" value={hypothesis} maxLength={300}
-          onChange={event => setHypothesis(event.target.value)} placeholder="写出假设或待核实命题…" />
+          onChange={event => setHypothesis(event.target.value)} placeholder="假设" />
         <button className="dock-accent-btn" disabled={busy || !hypothesis.trim()}>启动深查</button>
       </div>
     </form>}
@@ -431,11 +431,10 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
 
     {!jobs.length && !loadError && <div className="workbench-empty-card">
       <Icon name="search" />
-      <strong>尚未发起文献查证</strong>
-      <p>点击上方「查论文」检索公开与本地文献，或点「查证假设」直接定向深查。</p>
+      <strong>文献查证</strong>
     </div>}
 
     {current.map(job => renderJob(job))}
-    {previous.length > 0 && <details className="work-history"><summary>查看历史查证版本（{previous.length}）</summary>{previous.map(job => renderJob(job, true))}</details>}
+    {previous.length > 0 && <details className="work-history"><summary>历史查证 · {previous.length}</summary>{previous.map(job => renderJob(job, true))}</details>}
   </section>;
 }

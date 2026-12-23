@@ -94,7 +94,7 @@ let memorySuggestions = [
     idea_id: 'idea-1', confidence: 0.75, status: 'accepted', created: '', updated: '' },
 ];
 let automationJobs = [
-  { id: 'j-1', kind: 'paper-plain', subject_type: 'paper', subject_id: 'p-ready', title: '生成《Koopman Operator Theory for Control》的白话摘要', status: 'waiting', stage: '等待你确认', mode: 'record', attempts: 1, requires_attention: 1, result: {}, error: null, created: new Date().toISOString() },
+  { id: 'j-1', kind: 'paper-plain', subject_type: 'paper', subject_id: 'p-ready', title: '生成《Koopman Operator Theory for Control》的摘要', status: 'waiting', stage: '待确认', mode: 'record', attempts: 1, requires_attention: 1, result: {}, error: null, created: new Date().toISOString() },
   { id: 'j-2', kind: 'paper-quiz', subject_type: 'paper', subject_id: 'p-linked', title: '为《Deep Learning for Time Series Forecasting》生成自测题', status: 'ended', stage: '已完成', mode: 'act', attempts: 1, requires_attention: 0, result: { ok: true }, error: null, created: new Date().toISOString() },
 ];
 let memoryEntries = [
@@ -127,8 +127,8 @@ const searchResults = [
     year: 2022, venue: 'SIAM Review', venueTier: 'top-journal', venueTierLabel: '顶刊',
     doi: '10.1000/deep-koopman-survey', arxiv: '2102.12086',
     abstract: 'A landmark survey covering Koopman operator theory, dynamic mode decomposition, neural embeddings, and control applications across science and engineering.',
-    url: 'https://doi.org/10.1000/deep-koopman-survey', pdfUrl: 'https://arxiv.org/pdf/2102.12086', source: 'OpenAlex 权威',
-    sources: ['OpenAlex 权威', 'Semantic Scholar', 'Crossref', 'DBLP'], citationCount: 1420, openAccess: true,
+    url: 'https://doi.org/10.1000/deep-koopman-survey', pdfUrl: 'https://arxiv.org/pdf/2102.12086', source: 'OpenAlex',
+    sources: ['OpenAlex', 'Semantic Scholar', 'Crossref', 'DBLP'], citationCount: 1420, openAccess: true,
     relevanceScore: 96, authorityScore: 94, matchedTerms: ['Koopman', 'survey', 'control', 'neural'], citationRate: 284.0,
     impactFactor: 10.6, rankLabel: 'SCI Q1' },
   { id: 'doi:10.1000/edmd-nature', title: 'Data-Driven Discovery of Nonlinear Dynamical Systems via Extended DMD', authors: ['Steven L. Brunton', 'J. Nathan Kutz'],
@@ -160,7 +160,7 @@ const searchResults = [
     doi: '10.1000/neurips-2024', arxiv: '2406.09912',
     abstract: 'Introduces an equivariant operator architecture that achieves state-of-the-art accuracy on PDE forecasting benchmarks.',
     url: 'https://doi.org/10.1000/neurips-2024', pdfUrl: 'https://arxiv.org/pdf/2406.09912', source: 'DBLP',
-    sources: ['DBLP', 'arXiv', 'OpenAlex 权威'], citationCount: 64, openAccess: true,
+    sources: ['DBLP', 'arXiv', 'OpenAlex'], citationCount: 64, openAccess: true,
     relevanceScore: 86, authorityScore: 74, matchedTerms: ['operator', 'Koopman'], citationRate: 21.33,
     impactFactor: null, rankLabel: 'CCF A' },
   { id: 'doi:10.1000/timeseries', title: 'Deep Learning for Time Series Forecasting: A Survey', authors: ['Bryan Lim', 'Stefan Zohren'],
@@ -500,7 +500,7 @@ window.recorder = {
       papers: selected.map(paper => ({ id: paper.id, title: paper.title, year: paper.year })) };
     if (options.generate !== true) {
       return { ...base, rows: [], generated: false, model: '', updated: null,
-        notice: '先看元数据对比；接入 Agent 后可补全问题、方法、结论与局限。' };
+        notice: '元数据对比' };
     }
     return { ...base, generated: true, model: 'preview', updated: new Date().toISOString(), notice: '',
       rows: [
@@ -810,10 +810,10 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.7.0', latest: '0.7.0', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.7.1', latest: '0.7.1', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.7.0',
+    appVersion: '0.7.1',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },

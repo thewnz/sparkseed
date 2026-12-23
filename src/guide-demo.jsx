@@ -5,17 +5,17 @@ import './guide-demo.css';
 
 const { example, excerpt, idea, paper, question, claim, translationSource, translationText } = guideExamples;
 const screens = {
-  workspace: ['guide', 'Sparkseed'], capture: ['capture', '快速记录'], discussion: ['socratic', '对话'],
-  notes: ['document', '记录本'], research: ['search', '查证'], merge: ['constellation', '整理与关联'],
-  papers: ['book', '文献库'], reader: ['book', '研读台'], memory: ['memory', '研究记忆'],
+  workspace: ['guide', 'Sparkseed'], capture: ['capture', '快速记录'], discussion: ['socratic', '思辨'],
+  notes: ['document', '笔记库'], research: ['search', '后台任务'], merge: ['constellation', '灵感库'],
+  papers: ['book', '文献库'], reader: ['book', '文献研读'], memory: ['memory', '研究记忆'],
   studio: ['layers', '科研制图'], agent: ['agent', '偏好设置'], skills: ['skill', '科研技能'], tasks: ['queue', '后台任务'],
   figure: ['layers', '科研制图'], api: ['agent', 'Agent 接入'], automation: ['bolt', '自动化规则'],
   figureSkills: ['skill', '制图技能'], citations: ['connection', '论文详情'], compare: ['split', '跨篇对比'],
-  evidence: ['shield', '证据核验台'], translation: ['book', '研读台'], flow: ['flow', '科研制图'],
+  evidence: ['shield', '证据台'], translation: ['book', '研读'], flow: ['flow', '科研制图'],
 };
 const studioTypes = [['chart', '数据图'], ['flow', '流程图'], ['constellation', '概念示意'], ['media', '自由配图'], ['document', '演示文稿']];
-const navigation = [['socratic', '思辨'], ['agent', 'Agent'], ['constellation', '灵感库'], ['book', '文献'], ['document', '笔记'],
-  ['queue', '任务'], ['layers', '制图'], ['bolt', '快记'], ['guide', '指南'], ['preferences', '设置']];
+const navigation = [['socratic', '思辨'], ['agent', 'Agent'], ['constellation', '灵感库'], ['book', '文献库'], ['document', '笔记库'],
+  ['queue', '后台任务'], ['layers', '科研制图'], ['bolt', '快速记录'], ['guide', '使用指南'], ['preferences', '偏好设置']];
 
 function DemoScreen({ name, state: s, action, typed }) {
   const target = label => action.target === label ? 'true' : undefined;
@@ -33,7 +33,7 @@ function DemoScreen({ name, state: s, action, typed }) {
   const studioTabs = selected => tabs(...studioTypes.map(([icon, label]) =>
     control(label, icon, selected === label ? 'selected' : undefined)));
   const discussion = <>
-    <div className="demo-row"><strong>{idea}</strong>{bar(control('研究工作', 'search'), control('记录本', 'document'))}</div>
+    <div className="demo-row"><strong>{idea}</strong>{bar(control('研究', 'search'), control('记录', 'document'))}</div>
     <div className="demo-message demo-user">{example}</div>
     {!s.sent && <div className="demo-message"><strong>你想先比较哪个环节？</strong>
       {bar(control('采样方法', s.picked ? 'check' : null, s.picked ? 'selected' : undefined),
@@ -42,28 +42,28 @@ function DemoScreen({ name, state: s, action, typed }) {
     {s.voice && status('正在听写，识别结束后发送…', '先比较分层采样和随机采样。', 'microphone')}
     {s.attachment && status('小样本研究汇报 · PPT', '讨论附件', 'document')}
     <div className="demo-compose">{s.picked && <small>已选 1 项</small>}
-      {bar(control('跳过'), control('说完即发送', 'microphone'), control('发送', 'send', 'icon'))}</div>
+      {bar(control('跳过'), control('语音发送', 'microphone'), control('发送', 'send', 'icon'))}</div>
   </>;
 
   switch (name) {
     case 'workspace':
       return <div className="demo-workspace">{nav(navigation)}
         <div className="demo-stack">{s.notebook ? <>
-          <strong>笔记库</strong>{status('待查：样本量对区间覆盖率的影响。', idea + ' · 讨论记录本', 'document')}
+          <strong>笔记库</strong>{status('待查：样本量对区间覆盖率的影响。', idea + ' · 记录', 'document')}
         </> : <><strong>{s.saved ? '讨论记录' : '新讨论'}</strong>
-          {s.saved ? status(s.saved, '刚刚 · 已保存', 'discussion') : field('第一条消息', '', '说说你的想法，半句话也可以…')}</>}
+          {s.saved ? status(s.saved, '刚刚 · 已保存', 'discussion') : field('第一条消息', '', '研究问题')}</>}
         </div></div>;
     case 'capture':
       return <>
-        {field('第一条消息', s.body, '说说你的想法，半句话也可以…')}
+        {field('第一条消息', s.body, '研究问题')}
         {s.sources && <div className="demo-split demo-source-fields">
           {field('论文名或链接', s.paper, '选填')}{field('页码', s.page, '选填')}
         </div>}
         {s.excerpt && <blockquote className="demo-quote">{s.excerpt}</blockquote>}
         {s.voice && status('正在听写，识别结束后自动保存…', '分层采样能改善小样本估计吗？', 'microphone')}
-        {bar(control(s.excerpt ? '替换引文' : '粘贴引文', 'excerpt'), control(s.paper ? '编辑位置' : '论文位置', 'location'),
-          control('引用论文', 'book'), control('听写到草稿', 'microphone'))}
-        {s.discussion ? bar(control('发送', 'send', 'icon')) : bar(control(s.voice ? '取消语音保存' : '说完即保存', 'microphone'),
+        {bar(control(s.excerpt ? '替换引文' : '粘贴引文', 'excerpt'), control(s.paper ? '已填出处' : '出处', 'location'),
+          control('论文', 'book'), control('听写', 'microphone'))}
+        {s.discussion ? bar(control('发送', 'send', 'icon')) : bar(control(s.voice ? '取消语音保存' : '语音保存', 'microphone'),
           control('保存', null, 'primary'), control('保存并讨论', 'forward'))}
       </>;
     case 'discussion':
@@ -73,17 +73,17 @@ function DemoScreen({ name, state: s, action, typed }) {
         <div className="demo-notes" data-split={s.split}>
           <div className="demo-message"><strong>{idea}</strong><p>{example}</p></div>
           <div className="demo-panel demo-note">
-            <div className="demo-row"><strong>记录本</strong>{bar(control(s.split ? '悬浮' : '并排'), control('关闭'))}</div>
+            <div className="demo-row"><strong>记录</strong>{bar(control(s.split ? '悬浮' : '并排'), control('关闭'))}</div>
             {bar(control('B'), control('I'), control('U'), control('字体'), control('字号'))}
-            {field('记录本正文', s.note, '写下要跟进的问题')}
+            {field('记录', s.note, '记录')}
             {s.note && <small className="demo-saved"><Icon name="check" /> 已归档到笔记库</small>}
           </div>
         </div></div>;
     case 'research':
       return <>
-        {tabs(control('查论文', 'search'), control('查证假设'), control('整理与关联', 'stars'))}
+        {tabs(control('查论文', 'search'), control('查证假设'), control('整理关联', 'stars'))}
         {s.running && status(s.running, '', 'history')}
-        {s.initial && <div className="demo-panel"><small>推荐查证问题</small>
+        {s.initial && <div className="demo-panel"><small>查证问题</small>
           <div className="demo-option" data-target={target('开始深查')}><span>{question}</span><small>开始深查 →</small></div>
         </div>}
         {s.findings && <>
@@ -104,13 +104,13 @@ function DemoScreen({ name, state: s, action, typed }) {
       </>;
     case 'papers':
       return <>
-        {tabs(control('我的论文', null, s.search ? undefined : 'selected'), s.search ? <strong key="search">检索</strong> : control('检索'), control('对比'))}
+        {tabs(control('本地文献', null, s.search ? undefined : 'selected'), s.search ? <strong key="search">在线检索</strong> : control('在线检索'), control('跨篇对比'))}
         {s.search ? <>
-          <div className="demo-input-row">{field('检索词', s.query, '输入主题、题名或 DOI')}{control('检索', 'search', 'primary')}</div>
+          <div className="demo-input-row">{field('检索词', s.query, '检索词')}{control('检索', 'search', 'primary')}</div>
           {bar(control('arXiv', 'check', 'selected'), control('Crossref', 'check', 'selected'), control('OpenAlex', 'check', 'selected'))}
           {s.results && <div className="demo-row"><div><strong>{paper}</strong><p>arXiv · 开放获取 · 演示样例</p></div>
             {control('收录并阅读', 'import', 'primary')}</div>}
-        </> : status('我的论文', '可以导入本地 PDF，或切换到检索。', 'book')}
+        </> : status('文献库', '暂无文献', 'book')}
       </>;
     case 'reader':
       return <>
@@ -128,7 +128,7 @@ function DemoScreen({ name, state: s, action, typed }) {
       const original = <div className="demo-panel demo-translation-page" key="source"><strong>原文 · 第 3 页</strong><p lang="en">{translationSource}</p></div>;
       const translated = <div className="demo-panel demo-translation-page" key="translation"><strong>本页译文 · 第 3 页</strong>
         {bar(control('翻译本页', null, 'primary'), control('翻译全文'))}
-        {s.translated ? <p>{translationText}</p> : <p>当前页还没有译文。</p>}</div>;
+        {s.translated ? <p>{translationText}</p> : <p>暂无译文</p>}</div>;
       return <>
         <div className="demo-row"><strong>{paper}</strong><small>PDF 第 3 页</small></div>
         {tabs(control('原文', null, view === 'original' ? 'selected' : undefined),
@@ -147,11 +147,11 @@ function DemoScreen({ name, state: s, action, typed }) {
         <small>证据关系 · {s.relation || '待核实'}</small>
         {bar(...['支持', '反例', '待核实'].map(label =>
           control(label, null, label === (s.relation || '待核实') ? 'selected' : undefined)))}
-        {field('备注（选填）', '', '记录适用条件')}
+        {field('备注', '', '备注')}
         {bar(control('取消'), control('保存证据', null, 'primary'))}
       </div>;
       return <>
-        <div className="demo-row"><strong>{idea}</strong>{bar(control('研究工作'), control('记录本'), control('证据台', 'book'))}</div>
+        <div className="demo-row"><strong>{idea}</strong>{bar(control('研究'), control('记录'), control('证据台', 'book'))}</div>
         <div className="demo-message demo-user"><span className="demo-paper-selection" data-selected={s.selected}
           data-target={target('讨论结论')}>{claim}</span></div>
         {(s.draft || s.saved) && <div className="demo-panel"><strong>证据台</strong>
@@ -178,7 +178,7 @@ function DemoScreen({ name, state: s, action, typed }) {
           <strong>{s.phase === 'saved' ? '整图已保存' : s.phase === 'layout' ? '整图布局' : '研究流程与框架'}</strong>
           {s.phase === 'layout' && !s.preview ? <p>3 块素材已审核</p>
             : bar(control('收集样本'), control('分层抽样', 'forward'), control('汇总估计', 'forward'))}
-          {bar(!s.phase ? control('确认框架，开始逐块审核', 'check', 'primary')
+          {bar(!s.phase ? control('确认框架', 'check', 'primary')
             : s.phase === 'saved' ? control('作品版本 · 1', 'history')
             : s.preview ? control('验收并保存', 'check', 'primary')
             : control('生成布局预览', 'stars', 'primary'), ...(s.phase === 'layout' && !s.preview ? [control('本地排版')] : []))}
@@ -193,7 +193,7 @@ function DemoScreen({ name, state: s, action, typed }) {
       </>;
     case 'studio':
       if (s.creating) return <div className="demo-panel"><strong>新建项目</strong>
-        {field('项目名称', s.name, '例如：课题组阶段汇报')}{bar(control('取消'), control('创建项目', null, 'primary'))}</div>;
+        {field('项目名称', s.name, '项目名称')}{bar(control('取消'), control('创建项目', null, 'primary'))}</div>;
       if (s.preview) return <>
         <div className="demo-slide"><small>第 1 页 / 3</small><strong>小样本研究汇报</strong><p>研究问题 · 抽样方法 · 评估计划</p></div>
         <div className="demo-row"><small>插入位置 · {idea}</small>{bar(control('导出 PPTX'), control('插入讨论', 'discussion'))}</div>
@@ -203,8 +203,8 @@ function DemoScreen({ name, state: s, action, typed }) {
         <div className="demo-row"><strong>项目 · 小样本研究汇报</strong><small>草稿已保存</small></div>
         {studioTabs(s.slides ? '演示文稿' : '数据图')}
         <div className="demo-option" data-target={target('参考讨论')}><span>参考讨论</span>
-          <span>{s.linked ? idea : '仅使用生成要求'} ▾</span></div>
-        {s.menu && <div className="demo-menu"><small>仅使用生成要求</small>{control(idea, 'discussion')}</div>}
+          <span>{s.linked ? idea : '生成要求'} ▾</span></div>
+        {s.menu && <div className="demo-menu"><small>生成要求</small>{control(idea, 'discussion')}</div>}
         {bar(control('生成演示文稿', 'stars', 'primary'))}
       </>;
     case 'figure': {
@@ -225,15 +225,15 @@ function DemoScreen({ name, state: s, action, typed }) {
         </div>;
       }
       if (s.phase === 'editor') return <div className="demo-panel">
-        {studioTabs('数据图')}{field('绘制方式', s.agent ? '用 Agent 定制' : '按表格绘图（可选模型建议）')}
-        {bar(control('需求问答（选填）'))}
-        {field('数据表', s.sample ? '轮次,准确率 · 1,78 · 2,85 · 3,90' : '', '粘贴 CSV / TSV')}
+        {studioTabs('数据图')}{field('绘制方式', s.agent ? 'Agent 绘图' : '本机渲染')}
+        {bar(control('绘图需求'))}
+        {field('数据表', s.sample ? '轮次,准确率 · 1,78 · 2,85 · 3,90' : '', '数据表')}
         {bar(control('载入示例'), control('导入文件', 'import'), s.agent ?
-          control('生成图稿', 'stars', 'primary') : control('仅本地绘制', 'stars', 'primary'))}
+          control('生成图稿', 'stars', 'primary') : control('本机渲染', 'stars', 'primary'))}
       </div>;
       if (s.phase === 'concept') return <div className="demo-panel">
         {studioTabs('概念示意')}{field('输出方式', '可编辑 SVG')}
-        {field('画面内容与关系', s.description ? '从采样、质检到汇总，按顺序排列三个步骤。' : '', '写下实体和连接方向')}
+        {field('画面内容与关系', s.description ? '从采样、质检到汇总，按顺序排列三个步骤。' : '', '画面内容与关系')}
         {bar(control('发送并生成草案', 'stars', 'primary'))}
       </div>;
       if (s.phase === 'concept-preview') return <div className="demo-panel"><strong>概念示意预览</strong>
@@ -262,10 +262,10 @@ function DemoScreen({ name, state: s, action, typed }) {
     case 'automation':
       return <><strong>运行方式</strong>
         {tabs(control('关闭'), control('只记录', null, s.ticket || s.finished ? 'selected' : undefined), control('自动执行'))}
-        <div className="demo-panel"><strong>任务票据</strong>{s.ticket || s.finished ? <>
-          {status('生成论文白话摘要', s.finished ? '已结束 · 结果保存在论文中' : '等待你确认', 'book')}
+        <div className="demo-panel"><strong>自动任务</strong>{s.ticket || s.finished ? <>
+          {status('生成论文摘要', s.finished ? '已结束' : '待确认', 'book')}
           {s.ticket && bar(control('批准执行', 'check', 'primary'), control('忽略'))}
-        </> : <p>符合规则的论文任务会登记在这里。</p>}</div></>;
+        </> : <p>暂无自动任务</p>}</div></>;
     case 'figureSkills':
       return <div className="demo-panel"><strong>{s.editing ? '编辑技能' : 'FigGenie · 论文插图（默认）'}</strong>
         {s.editing ? <>{field('SKILL.md', '根据研究目标选图，检查构图、标签和可读性。')}
@@ -287,34 +287,34 @@ function DemoScreen({ name, state: s, action, typed }) {
         </div>;
     case 'agent':
       return <>
-        {tabs(control('Agent 接入', 'agent', s.tab ? 'selected' : undefined), control('外观'), control('通用'))}
+        {tabs(control('Agent 接入', 'agent', s.tab ? 'selected' : undefined), control('外观与排版'), control('全局与存储'))}
         {s.model ? <div className="demo-panel"><strong>Codex CLI 模型</strong>
-          {field('模型名或别名', '', '留空使用 CLI 默认模型')}{bar(control('取消'), control('保存模型', null, 'primary'))}</div>
+          {field('模型', '', '模型')}{bar(control('取消'), control('保存模型', null, 'primary'))}</div>
           : s.tab ? <div className="demo-panel"><div className="demo-row"><strong>Codex CLI</strong>
           {s.primary && <small className="demo-saved">默认</small>}</div>
           <p>{s.testing ? '测试中…' : s.tested ? '连接可用' : '已安装 · 待测试'}</p>
           {(s.testing || s.tested) && <div className="demo-diagnostics">{['安装', '登录', '实际生成', '取消请求'].map((label, index) =>
             <span key={label}>{label}<small>{s.testing && index > 1 ? '检测中…' : '通过'}</small></span>)}</div>}
           {bar(control('模型'), control(s.testing ? '停止测试' : '测试'), ...(!s.primary ? [control('设为默认', null, 'primary')] : []))}
-        </div> : field('偏好设置', '从顶部进入 Agent 接入')}
+        </div> : field('偏好设置', 'Agent 接入')}
       </>;
     case 'skills':
       return <>
-        {tabs(control('科研讨论', null, 'selected'), control('图文生成'))}
-        {s.saved ? status('文献综述', '已启用 · 科研讨论', 'skill') : s.draft ? <div className="demo-panel">
+        {tabs(control('科研技能', null, 'selected'), control('制图技能'))}
+        {s.saved ? status('文献综述', '已启用 · 科研技能', 'skill') : s.draft ? <div className="demo-panel">
           {field('SKILL.md', '总结研究问题、纳入条件和关键证据，并列出来源。')}
           {bar(control('保存后启用', s.enabled ? 'check' : null, s.enabled ? 'selected' : undefined), control('保存技能', null, 'primary'))}
         </div> : <>
-          <div className="demo-input-row">{field('技能检索方向', s.query, '例如：文献综述或论文查证')}
-            {control('AI 在 GitHub 检索技能', 'search', 'primary')}</div>
+          <div className="demo-input-row">{field('技能检索', s.query, '技能检索')}
+            {control('检索技能', 'search', 'primary')}</div>
           {s.found && <div className="demo-row"><div><strong>文献综述</strong><p>GitHub · SKILL.md · 演示样例</p></div>{control('导入', 'import')}</div>}
         </>}
       </>;
     case 'tasks':
       return s.tray ? <div className="demo-menu demo-tray"><strong>Windows 系统托盘 · Sparkseed</strong>
-        <small>快速记录</small><small>语音快记（说完即保存）</small>{control('打开 Sparkseed', 'forward')}<small>退出</small>
+        <small>快速记录</small><small>语音记录</small>{control('打开 Sparkseed', 'forward')}<small>退出</small>
       </div> : <>
-        {tabs(control('需要处理'), control('进行中', null, s.complete ? undefined : 'selected'),
+        {tabs(control('待处理'), control('运行中', null, s.complete ? undefined : 'selected'),
           control('已完成', null, s.complete ? 'selected' : undefined))}
         <div className="demo-row"><div><strong>文献初查 · {idea}</strong><p>{s.complete ? '已完成' : '正在后台运行'}</p></div>
           {control(s.complete ? '查看结果' : '打开任务', 'forward')}</div>
@@ -413,7 +413,7 @@ export function GuideDemo({ id, autoPlay = true }) {
 
   return <div className="guide-demo" data-playing={playing}>
     <div className="guide-demo-window">
-      <header><Icon name={icon} /><strong>{page}</strong><span>示例演示</span></header>
+      <header><Icon name={icon} /><strong>{page}</strong><span>演示</span></header>
       <div className="guide-demo-screen" ref={screen} data-action={action.kind} data-started={started}>
         <DemoScreen key={'screen-' + index} name={name} state={state} action={action} typed={started ? typed : action.text} />
         {action.target && <div className="guide-demo-pointer-target" data-action={action.kind} ref={pointer} key={'pointer-' + index} aria-hidden="true">
