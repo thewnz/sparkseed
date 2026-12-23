@@ -21,6 +21,7 @@ import { mcpEndpoint, researchSources, scholarUrl, searchPublicSource, sourceBro
 import { downloadGitHubSkill, enabledSkills, findGitHubSkills, listSkills, removeSkill, saveSkill, seedDefaultFigureSkill, seedDefaultResearchSkills, skillFromMarkdown, skillGuidanceFor } from './skills.mjs';
 import { fitMainWindow, isWindowBounds, normalizeSidebarWidth } from './window-layout.mjs';
 import { packagedPaths } from './runtime-paths.mjs';
+import { compileTex, printHtmlToPdf } from './latex-pdf.mjs';
 import { checkRelease, updateUrl } from './release-check.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
@@ -797,6 +798,24 @@ function showCapture(voice = false) {
 
 function clean(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function latexAssistInstructions(task) {
+  const focus = task === 'rewrite' ? '改写选中文字，保留原意，给出可直接替换的 LaTeX。'
+    : task === 'formula' ? '把选中或附近的表述收成正确的 LaTeX 公式。'
+    : task === 'explain' ? '用中文解释当前文稿里最妨碍编译或阅读的问题。'
+    : '根据当前文稿给出下一步写作指导，优先处理结构、引用和公式。';
+  return `你是科研 LaTeX 写作助手。${focus}不要编造文献、数据或未给出的结论。replacement 和 insert 只能使用资料里已有的内容，或标准 LaTeX 命令。返回 JSON：{"summary":"一句中文建议","suggestions":[{"title":"短标题","detail":"说明","replacement":"可选，替换选区的文本","insert":"可选，插入光标处的文本"}]}。suggestions 最多 3 条。`;
+}
+
+function normalizeLatexAssist(result, model) {
+  const suggestions = Array.isArray(result?.suggestions) ? result.suggestions.slice(0, 3).map(item => ({
+    title: clean(item?.title, 40) || '建议',
+    detail: clean(item?.detail, 280),
+    replacement: typeof item?.replacement === 'string' ? item.replacement.slice(0, 4000) : '',
+    insert: typeof item?.insert === 'string' ? item.insert.slice(0, 4000) : '',
+  })).filter(item => item.detail || item.replacement || item.insert) : [];
+  return { model: clean(model, 80), summary: clean(result?.summary, 280) || '已看过当前文稿。', suggestions };
 }
 
 function handle(channel, windows, callback) {
@@ -1801,6 +1820,28 @@ function installHandlers() {
     store.notes.remove(clean(id, 80));
     publishNotes();
     return true;
+  });
+  handle('latex:pdf', workspace, async input => {
+    const source = typeof input?.source === 'string' ? input.source.slice(0, 100_000) : '';
+    const html = typeof input?.html === 'string' ? input.html.slice(0, 1_500_000) : '';
+    const compiled = source ? await compileTex(source) : null;
+    if (compiled?.pdf?.length) return { mode: 'tex', engine: compiled.engine, pdf: compiled.pdf, log: '' };
+    if (!html.trim()) throw new Error('没有可生成的文稿。');
+    const pdf = await printHtmlToPdf(html);
+    return { mode: 'preview', engine: '', pdf, log: compiled?.log || '' };
+  });
+  handle('latex:assist', workspace, async input => {
+    const task = ['guide', 'rewrite', 'formula', 'explain'].includes(input?.task) ? input.task : 'guide';
+    const source = typeof input?.source === 'string' ? input.source.slice(0, 12_000) : '';
+    const selection = typeof input?.selection === 'string' ? input.selection.slice(0, 4_000) : '';
+    const instruction = typeof input?.instruction === 'string' ? input.instruction.trim().slice(0, 500) : '';
+    if (!source.trim() && !selection.trim()) throw new Error('先打开一篇文稿，再请 AI 指导。');
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在设置中连接可用的模型，再打开 AI 指导。');
+    const result = await requestResearchJson(provider, configFor(provider), latexAssistInstructions(task), {
+      task, instruction, selection, source,
+    }, undefined, 1800);
+    return normalizeLatexAssist(result, providers[provider] || provider);
   });
   handle('notes:pin', workspace, (id, pinned) => {
     store.notes.pin(clean(id, 80), pinned === true);

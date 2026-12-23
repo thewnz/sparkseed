@@ -537,6 +537,36 @@ window.recorder = {
     return row;
   },
   removeNote: async id => { notes = notes.filter(note => note.id !== id); notifyNotes(); return true; },
+  renderLatexPdf: async () => null,
+  assistLatex: async input => {
+    await new Promise(resolve => setTimeout(resolve, 280));
+    const source = String(input?.source || '');
+    const selection = String(input?.selection || '').trim();
+    if (input?.task === 'rewrite' && selection) {
+      return {
+        model: '预览指导',
+        summary: '已把选中文字收成更适合放进论文的句子。采用前请再核对原意。',
+        suggestions: [{ title: '改写选区', detail: '保留原意，收成一句更完整的表述。', replacement: selection.trim() }],
+      };
+    }
+    if (input?.task === 'formula') {
+      return {
+        model: '预览指导',
+        summary: '可以把口头描述收成独立公式，并补上编号环境。',
+        suggestions: [{ title: '插入公式环境', detail: '在光标处放入 equation。', insert: '\\begin{equation}\n  y = f(x)\n\\end{equation}' }],
+      };
+    }
+    const missingCite = /\\section\{引言\}/.test(source) && !/\\cite\{/.test(source);
+    return {
+      model: '预览指导',
+      summary: missingCite
+        ? '引言还没有引用。先从文献库插入一篇，再把摘要收成问题、方法和结论。'
+        : '结构已经能往下写。停顿后我会继续看括号、引用和章节是否接得上。',
+      suggestions: missingCite
+        ? [{ title: '先引用一篇本地文献', detail: '打开引用文献，选中论文后插入到引言。' }]
+        : [{ title: '保持章节短标题', detail: '每个 \\section 只承担一个问题，预览和 PDF 会更好读。' }],
+    };
+  },
   pinNote: async (id, pinned) => {
     notes = notes.map(note => note.id === id ? { ...note, pinned: pinned ? 1 : 0 } : note);
     notifyNotes();

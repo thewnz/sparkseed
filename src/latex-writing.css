@@ -1,52 +1,78 @@
 .latex-writing {
+  position: relative;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  grid-template-columns: 196px minmax(280px, 1fr) minmax(280px, 0.92fr);
   min-height: 0;
   height: 100%;
-  background: var(--canvas);
+  background:
+    radial-gradient(1200px 280px at 70% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--canvas);
 }
 
 .latex-rail,
-.latex-side {
+.latex-pdf-pane {
   min-height: 0;
-  overflow: auto;
-  background: var(--paper);
+  background: color-mix(in srgb, var(--paper) 92%, var(--canvas));
 }
 
-.latex-rail { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.latex-side { border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+.latex-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
 
 .latex-rail-head,
-.latex-toolbar {
+.latex-toolbar,
+.latex-pdf-pane header,
+.latex-drawer header,
+.latex-drawer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.latex-rail-head { justify-content: space-between; }
+.latex-rail-head,
+.latex-drawer header { justify-content: space-between; }
+
 .latex-rail strong,
 .latex-toolbar input,
-.latex-side h2,
-.latex-blank h2 { font-size: max(13px, 0.92rem); }
+.latex-pdf-pane strong,
+.latex-drawer strong,
+.latex-blank h2,
+.latex-rail-outline h2 { font-size: max(13px, 0.92rem); }
 
 .latex-template-row,
 .latex-snippets,
 .latex-note-list,
 .latex-paper-list,
 .latex-outline,
-.latex-issues { display: flex; flex-direction: column; gap: 6px; }
+.latex-drawer-actions { display: flex; gap: 6px; }
 
-.latex-template-row { flex-direction: row; flex-wrap: wrap; }
+.latex-template-row,
+.latex-snippets,
+.latex-drawer-actions { flex-wrap: wrap; }
+
+.latex-note-list,
+.latex-paper-list,
+.latex-outline { flex-direction: column; }
+
 .latex-template-row button,
 .latex-note-list button,
 .latex-paper-list button,
 .latex-snippets button,
 .latex-toolbar span,
+.latex-toolbar button,
 .latex-note-list p,
 .latex-paper-list p,
-.latex-side p,
-.latex-issues,
-.latex-blank p { font-size: max(12px, 0.8rem); }
+.latex-rail-outline p,
+.latex-pdf-pane span,
+.latex-drawer p,
+.latex-checks,
+.latex-blank p,
+.latex-used { font-size: max(12px, 0.8rem); }
 
 .latex-note-list button,
 .latex-paper-list button {
@@ -56,22 +82,34 @@
   padding: 8px 10px;
   text-align: left;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface-subtle);
   color: var(--ink);
 }
 
-.latex-note-list button[aria-current="true"] {
+.latex-note-list button[aria-current="true"],
+.latex-paper-list button:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   background: var(--wash);
 }
 
 .latex-note-list span,
 .latex-paper-list span,
-.latex-toolbar span { color: var(--muted); white-space: nowrap; }
+.latex-toolbar span,
+.latex-pdf-pane span,
+.latex-guide-card span { color: var(--muted); }
+
 .latex-toolbar button,
 .latex-snippets button,
-.latex-template-row button { white-space: nowrap; }
+.latex-template-row button,
+.latex-toolbar span { white-space: nowrap; }
+
+.latex-rail-outline { margin-top: auto; padding-top: 8px; }
+.latex-rail-outline h2 { margin: 0 0 6px; }
+.latex-outline { list-style: none; padding: 0; margin: 0; }
+.latex-outline li[data-level="subsection"] { padding-left: 12px; }
+.latex-outline li[data-level="subsubsection"] { padding-left: 22px; }
+.latex-outline button { width: 100%; justify-content: flex-start; text-align: left; }
 
 .latex-editor-pane {
   display: flex;
@@ -80,17 +118,20 @@
   min-height: 0;
   overflow: hidden;
   position: relative;
+  background: var(--canvas);
 }
 
 .latex-toolbar {
   flex: none;
+  flex-wrap: wrap;
   min-height: 48px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
+  background: var(--glass-chrome);
 }
 
 .latex-toolbar input {
-  flex: 1 1 auto;
+  flex: 1 1 140px;
   min-width: 0;
   min-height: 32px;
   padding: 4px 8px;
@@ -100,9 +141,15 @@
   color: var(--ink);
 }
 
+.latex-pane-switch.segmented-pills {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 4;
+}
+
 .latex-snippets {
-  flex-direction: row;
-  flex-wrap: wrap;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -114,49 +161,98 @@
   overflow: auto;
   resize: none;
   border: 0;
-  padding: 14px 16px;
-  background: var(--canvas);
+  padding: 16px 18px 20px;
+  background: transparent;
   color: var(--ink);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   font-size: max(13px, 0.92rem);
-  line-height: 1.55;
+  line-height: 1.65;
 }
 
-.latex-blank { padding: 28px; display: grid; gap: 10px; align-content: start; }
+.latex-blank { padding: 36px 28px; display: grid; gap: 10px; align-content: start; max-width: 36em; }
 
-.latex-preview {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--canvas);
-  color: var(--ink);
-  font-size: max(13px, 0.9rem);
-  line-height: 1.6;
+.latex-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-secondary);
+}
+
+.latex-checks span {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--wash);
+}
+
+.latex-pdf-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+}
+
+.latex-pdf-pane header {
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.latex-pdf-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  max-height: 42vh;
+  padding: 16px 14px 24px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--ink) 4%, transparent), transparent 48px),
+    color-mix(in srgb, var(--canvas) 70%, #d9dee6);
 }
 
-.latex-preview h1, .latex-preview h2, .latex-preview h3 { margin: 0.6em 0 0.3em; }
-.latex-cite { color: var(--accent); }
-.latex-side input {
-  width: 100%;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--canvas);
-  color: var(--ink);
+.latex-sheet,
+.latex-pdf-page {
+  display: block;
+  width: min(100%, 520px);
+  margin: 0 auto 14px;
+  background: #fff;
+  color: #1c2430;
+  box-shadow: 0 10px 28px color-mix(in srgb, #1c2430 12%, transparent);
 }
 
-.latex-outline { list-style: none; padding: 0; margin: 0; }
-.latex-outline li[data-level="subsection"] { padding-left: 12px; }
-.latex-outline li[data-level="subsubsection"] { padding-left: 22px; }
-.latex-issues { margin: 0; padding-left: 18px; color: var(--ink-secondary); }
+.latex-sheet {
+  min-height: 680px;
+  padding: 42px 38px;
+  box-sizing: border-box;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.latex-sheet h1 { margin: 0 0 8px; font-size: 22px; text-align: center; }
+.latex-sheet h2 { margin: 1.1em 0 0.35em; font-size: 16px; }
+.latex-sheet h3 { margin: 0.9em 0 0.3em; font-size: 14px; }
+.latex-sheet p { margin: 0.4em 0; }
+.latex-author { text-align: center; color: #445; }
+.latex-cite { color: #1d4f7a; white-space: nowrap; }
+.latex-biblist { padding-left: 1.2em; }
+.latex-biblist li { margin: 0.35em 0; }
+.latex-figure { margin: 12px 0; padding: 16px; border: 1px solid #d5dde6; text-align: center; color: #5c6b7a; }
+.latex-pdf-page { height: auto; }
+.latex-pdf-empty { text-align: center; color: var(--muted); }
+
+.latex-measure {
+  position: absolute;
+  left: -12000px;
+  top: 0;
+  width: 520px;
+  pointer-events: none;
+}
 
 .latex-suggest {
   position: absolute;
   left: 16px;
-  bottom: 16px;
+  bottom: 52px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -177,28 +273,72 @@
   font-size: max(12px, 0.78rem);
 }
 
-@media (max-width: 1100px) {
-  .latex-writing {
-    display: flex;
-    flex-direction: column;
-  }
+.latex-drawer {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+
+.latex-drawer input {
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.latex-file-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; cursor: pointer; }
+.latex-guide-card { display: grid; gap: 8px; }
+.latex-guide-card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.latex-guide-card li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+@media (max-width: 1180px) {
+  .latex-writing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .latex-pane-switch.segmented-pills { display: inline-flex; }
+  .latex-writing { padding-top: 42px; }
+  .latex-writing[data-pane="source"] { grid-template-columns: minmax(0, 1fr); }
+  .latex-writing[data-pane="source"] .latex-pdf-pane,
+  .latex-writing[data-pane="pdf"] .latex-editor-pane { display: none; }
+  .latex-writing[data-pane="pdf"] { grid-template-columns: minmax(0, 1fr); }
   .latex-rail {
-    flex: 0 0 auto;
-    max-height: 176px;
-    overflow: auto;
+    grid-column: 1 / -1;
+    max-height: 168px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .latex-editor-pane {
-    flex: 1 1 auto;
-    min-height: 220px;
-  }
-  .latex-side {
-    flex: 0 0 auto;
-    max-height: 32vh;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  .latex-source { min-height: 0; }
-  .latex-preview { max-height: 18vh; }
+  .latex-note-list { flex-direction: row; overflow: auto; }
+  .latex-note-list button { width: auto; min-width: 148px; }
+  .latex-rail-outline { display: none; }
+}
+
+@media (max-width: 860px) {
+  .latex-writing { display: flex; flex-direction: column; }
+  .latex-pane-switch.segmented-pills { display: inline-flex; }
+  .latex-writing[data-pane="source"] .latex-pdf-pane,
+  .latex-writing[data-pane="pdf"] .latex-editor-pane { display: none; }
+  .latex-writing[data-pane="split"] .latex-pdf-pane { min-height: 280px; }
+  .latex-editor-pane { min-height: 240px; }
+  .latex-sheet { min-height: 520px; padding: 28px 22px; }
 }

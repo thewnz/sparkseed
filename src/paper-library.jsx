@@ -94,6 +94,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   const [compareIds, setCompareIds] = useState([]);
   const [importing, setImporting] = useState(false);
   const [draggingPdf, setDraggingPdf] = useState(false);
+  const [writingDrop, setWritingDrop] = useState(null);
   const dragDepth = useRef(0);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -365,12 +366,17 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     event.preventDefault();
     dragDepth.current = 0;
     setDraggingPdf(false);
-    const paths = Array.from(event.dataTransfer.files)
+    const files = Array.from(event.dataTransfer.files);
+    if (tab === 'write' && files.some(file => /\.(bib|tex)$/i.test(file.name))) {
+      setWritingDrop(files);
+      return;
+    }
+    const paths = files
       .filter(f => /\.pdf$/i.test(f.name))
       .map(f => api.getFilePath?.(f) || f.path || '')
       .filter(Boolean);
     if (!paths.length) {
-      setError('请拖入 PDF 格式的论文文件。');
+      setError(tab === 'write' ? '写作页可以拖入 .bib 或 .tex。PDF 请回到本地文献导入。' : '请拖入 PDF 格式的论文文件。');
       return;
     }
     setTab('mine');
@@ -520,7 +526,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         onSearch={() => setTab('search')} onImport={() => void importFiles()} />
     </div>
     {tab === 'write' && <div className="paper-write-page">
-      <LatexWriting papers={papers} />
+      <LatexWriting papers={papers} droppedFiles={writingDrop} onDropConsumed={() => setWritingDrop(null)} />
     </div>}
     {tab === 'mine' && <div className="paper-library-body" data-detail={showDetail} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
           {!sidebarCollapsed && <PaperSidebar papers={papers} categories={categories} filter={filter} setFilter={chooseFilter}

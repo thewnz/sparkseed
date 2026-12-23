@@ -82,6 +82,120 @@ export function latexTemplates() {
   ];
 }
 
+export function citedKeys(source) {
+  const keys = [];
+  for (const match of String(source || '').matchAll(/\\cite[tp]?\*?(?:\[[^\]]*\])?\{([^{}]+)\}/g)) {
+    for (const part of match[1].split(',')) {
+      const key = part.trim();
+      if (key && !keys.includes(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+export function parseBibtex(text) {
+  const source = String(text || '');
+  const entries = [];
+  const start = /@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,/g;
+  let match;
+  while ((match = start.exec(source))) {
+    const bodyStart = match.index + match[0].length;
+    let depth = 1;
+    let index = bodyStart;
+    while (index < source.length && depth > 0) {
+      if (source[index] === '{') depth++;
+      else if (source[index] === '}') depth--;
+      index++;
+    }
+    const body = source.slice(bodyStart, Math.max(bodyStart, index - 1));
+    const fields = {};
+    for (const field of body.matchAll(/([A-Za-z]+)\s*=\s*(\{(?:[^{}]|\{[^{}]*\})*\}|"[^"]*"|\d+)/g)) {
+      fields[field[1].toLowerCase()] = field[2].replace(/^\{|\}$|^"|"$/g, '').replace(/\s+/g, ' ').trim();
+    }
+    entries.push({
+      key: match[2].trim(),
+      type: match[1].toLowerCase(),
+      title: fields.title || '',
+      author: fields.author || '',
+      year: fields.year || '',
+      journal: fields.journal || fields.booktitle || fields.publisher || '',
+      doi: fields.doi || '',
+      url: fields.url || '',
+    });
+    start.lastIndex = index;
+  }
+  return entries.filter(entry => entry.key);
+}
+
+export function entryFromPaper(paper) {
+  return {
+    key: citeKey(paper),
+    type: 'article',
+    title: String(paper?.title || '').trim(),
+    author: String(paper?.author || '').trim(),
+    year: String(paper?.year || '').trim(),
+    journal: String(paper?.venue || '').trim(),
+    doi: String(paper?.doi || '').trim(),
+    url: String(paper?.source_url || '').trim(),
+    paperId: paper?.id || '',
+  };
+}
+
+export function formatBibtexEntry(entry) {
+  const fields = [
+    entry.author && `  author={${bibEscape(entry.author)}}`,
+    entry.title && `  title={${bibEscape(entry.title)}}`,
+    entry.journal && `  journal={${bibEscape(entry.journal)}}`,
+    entry.year && `  year={${bibEscape(entry.year)}}`,
+    entry.doi && `  doi={${bibEscape(entry.doi)}}`,
+    entry.url && `  url={${bibEscape(entry.url)}}`,
+  ].filter(Boolean);
+  return `@${entry.type || 'article'}{${entry.key},\n${fields.join(',\n')}\n}`;
+}
+
+export function bibitemFromEntry(entry) {
+  const author = entry.author || '佚名';
+  const title = entry.title || '未命名文献';
+  const tail = [entry.journal, entry.year].filter(Boolean).join(', ');
+  return `\\bibitem{${entry.key}} ${author}. ${title}.${tail ? ` ${tail}.` : ''}${entry.doi ? ` DOI: ${entry.doi}.` : ''}`;
+}
+
+export function ensureEntries(source, entries) {
+  let next = String(source || '');
+  for (const entry of entries) {
+    if (!entry?.key || next.includes(`\\bibitem{${entry.key}}`)) continue;
+    const item = bibitemFromEntry(entry);
+    if (/\\begin\{thebibliography\}/.test(next)) {
+      next = next.replace(/\\end\{thebibliography\}/, `${item}\n\\end{thebibliography}`);
+    } else if (/\\end\{document\}/.test(next)) {
+      next = next.replace(/\\end\{document\}/, `\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n\\end{document}`);
+    } else {
+      next = `${next.trim()}\n\n\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n`;
+    }
+  }
+  return next;
+}
+
+export function insertCite(source, keys, caret = String(source || '').length) {
+  const list = [...new Set((keys || []).map(key => String(key || '').trim()).filter(Boolean))];
+  const text = String(source || '');
+  if (!list.length) return { text, caret, cite: '' };
+  const cite = `\\cite{${list.join(', ')}}`;
+  const bibliography = text.search(/\\begin\{thebibliography\}|\\end\{document\}/);
+  let at = Math.max(0, Math.min(Number(caret) || 0, text.length));
+  if (bibliography >= 0 && at >= bibliography) at = bibliography;
+  const before = text.slice(0, at);
+  const after = text.slice(at);
+  const lead = before && !/\s$/.test(before) ? ' ' : '';
+  const tail = after && !/^\s|^[，。,.、；;：:]/.test(after) ? '' : '';
+  const next = `${before}${lead}${cite}${tail}${after}`;
+  return { text: next, caret: before.length + lead.length + cite.length, cite };
+}
+
+function bibEscape(value) {
+  return String(value ?? '').replaceAll('\\', '\\\\').replaceAll('{', '\\{').replaceAll('}', '\\}');
+}
+
 export function citeKey(paper) {
   const author = String(paper?.author || 'anon').split(/[,，;；]/)[0].replace(/[^A-Za-z\u4e00-\u9fff]/g, '').slice(0, 12) || 'anon';
   const year = String(paper?.year || 'nd').replace(/\D/g, '').slice(0, 4) || 'nd';
@@ -100,20 +214,8 @@ export function bibitem(paper) {
 }
 
 export function insertCitation(source, paper) {
-  const key = citeKey(paper);
-  const cite = `\\cite{${key}}`;
-  let next = String(source || '');
-  const item = bibitem(paper);
-  if (!next.includes(`\\bibitem{${key}}`)) {
-    if (/\\begin\{thebibliography\}/.test(next)) {
-      next = next.replace(/\\end\{thebibliography\}/, `${item}\n\\end{thebibliography}`);
-    } else if (/\\end\{document\}/.test(next)) {
-      next = next.replace(/\\end\{document\}/, `\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n\\end{document}`);
-    } else {
-      next = `${next.trim()}\n\n\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n`;
-    }
-  }
-  return { key, cite, text: next };
+  const entry = entryFromPaper(paper);
+  return { key: entry.key, cite: `\\cite{${entry.key}}`, text: ensureEntries(source, [entry]), entry };
 }
 
 export function latexOutline(source) {
@@ -157,8 +259,23 @@ export function commandSuggestions(prefix) {
   return commandHints.filter(([command]) => command.startsWith(query)).map(([command, label]) => ({ command, label }));
 }
 
-export function renderLatexPreview(source) {
+export function writingHints(source) {
   const text = String(source || '');
+  const hints = [];
+  if (text.trim() && !/\\begin\{abstract\}/.test(text) && /\\section\{引言\}/.test(text)) {
+    hints.push('论文草稿还没有摘要。可以用三句话写清问题、方法和结论。');
+  }
+  if (/\\section\{引言\}/.test(text) && !citedKeys(text).length) {
+    hints.push('引言还没有引用。打开「引用文献」，从本地文献库插入一篇。');
+  }
+  if (/\\includegraphics/.test(text) && !/\\caption\{/.test(text)) {
+    hints.push('插图还没有 \\caption，导出后图题会缺失。');
+  }
+  return hints;
+}
+
+export function renderLatexPreview(source) {
+  const text = String(source || '').replace(/(^|[^\\])%.*$/gm, '$1');
   const body = text
     .replace(/\\documentclass(?:\[[^\]]*\])?\{[^}]*\}/g, '')
     .replace(/\\usepackage(?:\[[^\]]*\])?\{[^}]*\}/g, '')
@@ -191,14 +308,18 @@ export function renderLatexPreview(source) {
   html = html.replace(/\\textbf\{([^{}]*)\}/g, '<strong>$1</strong>');
   html = html.replace(/\\textit\{([^{}]*)\}/g, '<em>$1</em>');
   html = html.replace(/\\emph\{([^{}]*)\}/g, '<em>$1</em>');
-  html = html.replace(/\\cite\{([^{}]*)\}/g, '<span class="latex-cite">[$1]</span>');
+  html = html.replace(/\\cite[tp]?\*?(?:\[[^\]]*\])?\{([^{}]*)\}/g, '<span class="latex-cite">[$1]</span>');
+  html = html.replace(/\\begin\{figure\}[\s\S]*?\\end\{figure\}/g, block => {
+    const caption = block.match(/\\caption\{([^{}]*)\}/)?.[1] || '插图';
+    return `<figure class="latex-figure"><div>图</div><figcaption>${caption}</figcaption></figure>`;
+  });
   html = html.replace(/\\ref\{([^{}]*)\}/g, '<span class="latex-cite">($1)</span>');
   html = html.replace(/\\label\{[^{}]*\}/g, '');
   html = html.replace(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/g, '<section class="latex-abstract"><strong>摘要</strong>$1</section>');
   html = html.replace(/\\begin\{thebibliography\}\{[^{}]*\}([\s\S]*?)\\end\{thebibliography\}/g, (_, items) => {
     const rows = [...items.matchAll(/\\bibitem\{([^{}]*)\}([\s\S]*?)(?=\\bibitem\{|$)/g)]
       .map(match => `<li><span class="latex-cite">[${match[1]}]</span> ${match[2].trim()}</li>`).join('');
-    return `<section class="latex-bibliography"><h2>参考文献</h2><ol>${rows}</ol></section>`;
+    return `<section class="latex-bibliography"><h2>参考文献</h2><ol class="latex-biblist">${rows}</ol></section>`;
   });
   html = html.replace(/\\begin\{(itemize|enumerate)\}([\s\S]*?)\\end\{\1\}/g, (_, kind, items) => {
     const tag = kind === 'enumerate' ? 'ol' : 'ul';

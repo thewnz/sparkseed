@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { citeKey, insertCitation, latexIssues, latexOutline, renderLatexPreview } from '../src/latex-preview.mjs';
+import { citeKey, ensureEntries, insertCitation, insertCite, latexIssues, latexOutline, parseBibtex, renderLatexPreview } from '../src/latex-preview.mjs';
 
 test('LaTeX 预览能显示章节、公式和引用', () => {
   const html = renderLatexPreview(String.raw`\section{方法}
@@ -26,6 +26,23 @@ test('大纲和括号检查能指出未完成的文稿', () => {
   const issues = latexIssues(source);
   assert.ok(issues.some(item => item.includes('itemize')));
   assert.ok(issues.some(item => item.includes('documentclass')));
+});
+
+test('BibTeX 可以导入，引用插在光标处并补进参考文献', () => {
+  const entries = parseBibtex(`@article{Mauroy2024,
+  title={Koopman Operator Theory for Control},
+  author={Alexandre Mauroy},
+  year={2024},
+  journal={IEEE TAC}
+}`);
+  assert.equal(entries[0].key, 'Mauroy2024');
+  assert.equal(entries[0].author, 'Alexandre Mauroy');
+  const source = '\\section{引言}\n已有讨论。\n\\end{document}\n';
+  const withBib = ensureEntries(source, entries);
+  const inserted = insertCite(withBib, ['Mauroy2024'], '\\section{引言}\n已有讨论。'.length);
+  assert.match(inserted.text, /已有讨论。 \\cite\{Mauroy2024\}/);
+  assert.match(inserted.text, /\\bibitem\{Mauroy2024\}/);
+  assert.ok(inserted.text.indexOf('\\cite{Mauroy2024}') < inserted.text.indexOf('\\begin{thebibliography}'));
 });
 
 test('配对完整的摘要和参考文献不会被误报', () => {
