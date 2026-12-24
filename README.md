@@ -8,7 +8,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Release-v0.7.2-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.2" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D2645?style=for-the-badge&logo=windows&logoColor=white" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%26%20macOS-1D2645?style=for-the-badge" alt="Windows & macOS" />
   <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
   <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
   <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
@@ -18,7 +18,7 @@
 
 <h3>面向科研人员、高校课题组与企业研发团队的本地多智能体科研桌面工作台</h3>
 
-[**📦 下载最新 v0.7.2 Windows 版**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部发布版本**](https://github.com/thewnz/sparkseed/releases)　·　[**📘 完整使用说明**](使用说明.md)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
+[**📦 下载 v0.7.2（Windows / macOS）**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部发布版本**](https://github.com/thewnz/sparkseed/releases)　·　[**📘 完整使用说明**](使用说明.md)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
 
 </div>
 
@@ -241,9 +241,13 @@
 
 ## 🚀 安装与从源码运行
 
-### 方式一：直接安装 Windows 独立客户端
-1. 前往 [**Releases 页面**](https://github.com/thewnz/sparkseed/releases/latest) 下载最新 `Sparkseed-0.7.2.exe`（Windows 10/11 x64），并可按发布页 SHA-256 核对安装包完整性。
-2. 快记、PDF 阅读、双链笔记与离线画板均可**完全离线使用**；如需启用 AI 追问、原文核验、双语精排或智能制图，在「偏好设置 → Agent 接入」中启用本机 CLI 或配置任意主流 / 私有模型接口。
+### 方式一：直接安装桌面客户端（Windows & macOS）
+1. 前往 [**Releases 页面**](https://github.com/thewnz/sparkseed/releases/latest) 下载对应平台安装包并核对 SHA-256：
+   - **Windows 10/11 (x64)**：`Sparkseed-0.7.2.exe`
+   - **macOS Apple Silicon (M1/M2/M3/M4)**：`Sparkseed-0.7.2-mac-arm64.dmg`（或 `.zip`）
+   - **macOS Intel (x64)**：`Sparkseed-0.7.2-mac-x64.dmg`（或 `.zip`）
+2. macOS 首次打开若系统提示未公证，请将 `Sparkseed.app` 拖入「应用程序」后在终端执行 `xattr -cr /Applications/Sparkseed.app` 即可正常启动。
+3. 快记、PDF 阅读、双链笔记与离线画板均可**完全离线使用**；如需启用 AI 追问、原文核验、双语精排或智能制图，在「偏好设置 → Agent 接入」中启用本机 CLI 或配置任意主流 / 私有模型接口。
 
 ### 方式二：从源码运行（推荐开发者）
 在 Windows 上安装 **Node.js 22+**（推荐 Node.js 24），在仓库根目录打开 PowerShell：
@@ -265,6 +269,9 @@ npm.cmd run build
 
 # 打包 Windows NSIS 独立安装包
 npm.cmd run dist:win
+
+# 在 macOS 上打包 Apple Silicon + Intel 双架构安装包 (.dmg / .zip)
+npm run dist:mac
 ```
 
 应用基于 Electron 45、React 19、Vite 8、PDF.js 与本地 SQLite 构建。完整开源许可与第三方致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，详细操作指引见 [使用说明.md](使用说明.md)。

@@ -8,7 +8,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Release-v0.7.2-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.2" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D2645?style=for-the-badge&logo=windows&logoColor=white" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%26%20macOS-1D2645?style=for-the-badge" alt="Windows & macOS" />
   <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
   <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
   <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
@@ -18,7 +18,7 @@
 
 <h3>A Local-First Multi-Agent Research Desktop Workbench for Scholars, Labs, and R&amp;D Teams</h3>
 
-[**📦 Download Windows v0.7.2**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
+[**📦 Download v0.7.2 (Windows / macOS)**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
 
 </div>
 
@@ -237,9 +237,13 @@ Replace six disconnected apps—**quick notes, reference manager, PDF translator
 
 ## 🚀 Install &amp; Run from Source
 
-### Option 1: Install the Windows Desktop App
-1. Download `Sparkseed-0.7.2.exe` (Windows 10/11 x64) from the [**Releases page**](https://github.com/thewnz/sparkseed/releases/latest) and verify its SHA-256 checksum.
-2. Quick capture, PDF reading, linked Markdown notes, and the offline diagram board work **100% offline**. Connect a local CLI or any API endpoint under **Preferences → Agent Access** for AI features.
+### Option 1: Install the Desktop App (Windows & macOS)
+1. Download the installer for your platform from the [**Releases page**](https://github.com/thewnz/sparkseed/releases/latest) and verify its SHA-256 checksum:
+   - **Windows 10/11 (x64)**: `Sparkseed-0.7.2.exe`
+   - **macOS Apple Silicon (arm64)**: `Sparkseed-0.7.2-mac-arm64.dmg` (or `.zip`)
+   - **macOS Intel (x64)**: `Sparkseed-0.7.2-mac-x64.dmg` (or `.zip`)
+2. On macOS, drag `Sparkseed.app` into `/Applications`. Because builds are currently unsigned, run `xattr -cr /Applications/Sparkseed.app` once in Terminal if Gatekeeper warns on first launch.
+3. Quick capture, PDF reading, linked Markdown notes, and the offline diagram board work **100% offline**. Connect a local CLI or any API endpoint under **Preferences → Agent Access** for AI features.
 
 ### Option 2: Run from Source (Developers)
 Install **Node.js 22+** (Node.js 24 recommended) on Windows and open PowerShell in the repository root:
@@ -261,6 +265,9 @@ npm.cmd run build
 
 # Build Windows NSIS installer
 npm.cmd run dist:win
+
+# Build macOS arm64 + x64 installers (.dmg / .zip) on macOS
+npm run dist:mac
 ```
 
 Built with Electron 45, React 19, Vite 8, PDF.js, and local SQLite. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and attributions.
