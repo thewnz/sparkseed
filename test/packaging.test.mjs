@@ -38,7 +38,7 @@ test('安装包包含桌面进程导入的共享源码', () => {
   }
 });
 
-test('跨平台打包会带上目标系统的画布原生组件', () => {
+test('跨平台打包会带上目标系统的画布原生组件', async () => {
   const { build, scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const canvas = build.extraResources.find(item => item.to === 'node_modules/@napi-rs');
   assert.ok(canvas.filter.includes('canvas-win32-${arch}*/**/*'));
@@ -46,4 +46,15 @@ test('跨平台打包会带上目标系统的画布原生组件', () => {
   assert.equal(build.afterPack, 'scripts/after-pack-canvas.mjs');
   assert.match(scripts['dist:win'], /ensure-win-canvas\.mjs/);
   assert.match(scripts['pack:win'], /ensure-win-canvas\.mjs/);
+  assert.match(scripts['dist:mac'], /ensure-mac-canvas\.mjs/);
+
+  const { resolveResourcesDir } = await import('../scripts/after-pack-canvas.mjs');
+  assert.equal(
+    resolveResourcesDir({
+      electronPlatformName: 'darwin',
+      appOutDir: '/tmp/mac-arm64',
+      packager: { appInfo: { productFilename: 'Sparkseed' } },
+    }),
+    join('/tmp/mac-arm64', 'Sparkseed.app', 'Contents', 'Resources'),
+  );
 });
