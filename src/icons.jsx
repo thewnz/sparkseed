@@ -76,10 +76,15 @@ const glyphs = {
     <circle cx="6.2" cy="17.6" r="1.2" fill="currentColor" />
   </>,
   pin: <>
-    <path d="m14.2 4.5 5.3 5.3-3.8 3.8-.8 3.2-6.7-6.7 3.2-.8 2.8-4.8ZM8.5 15.5 4.5 19.5" />
+    <path d="M9.2 4.6h5.6l1.1 3.4 2.4 1.5-2.2 2.2v2.4H7.9v-2.4L5.7 9.5l2.4-1.5 1.1-3.4Z" fill="currentColor" fillOpacity="0.16" />
+    <path d="M9.2 4.6h5.6l1.1 3.4 2.4 1.5-2.2 2.2v2.4H7.9v-2.4L5.7 9.5l2.4-1.5 1.1-3.4Z" />
+    <path d="M12 14.1v5.4" />
   </>,
   trash: <>
-    <path d="M4.8 7h14.4M9.5 7V4.8a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7m2.3 0-.8 11.8a1.5 1.5 0 0 1-1.5 1.4H9.5A1.5 1.5 0 0 1 8 18.8L7.2 7m3.2 3.5v5.2m3.2-5.2v5.2" />
+    <path d="M8.2 7.2h7.6l-.55 11.1a1.4 1.4 0 0 1-1.4 1.3H10.15a1.4 1.4 0 0 1-1.4-1.3L8.2 7.2Z" fill="currentColor" fillOpacity="0.14" />
+    <path d="M4.8 7h14.4M9.4 7V5.1a1 1 0 0 1 1-1h3.2a1 1 0 0 1 1 1V7" />
+    <path d="M8.2 7.2h7.6l-.55 11.1a1.4 1.4 0 0 1-1.4 1.3H10.15a1.4 1.4 0 0 1-1.4-1.3L8.2 7.2Z" />
+    <path d="M10.4 10.4v5.4M13.6 10.4v5.4" />
   </>,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
@@ -116,6 +121,9 @@ const glyphs = {
   </>,
   import: <>
     <path d="M5 14v4a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-4M12 4.5v10.2m-3.6-3.5L12 14.8l3.6-3.6" />
+  </>,
+  export: <>
+    <path d="M5 14v4a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-4M12 14.8V4.6m-3.6 3.5L12 4.6l3.6 3.5" />
   </>,
   excerpt: <>
     <path d="M9.5 7.5H6A1.5 1.5 0 0 0 4.5 9v9A1.5 1.5 0 0 0 6 19.5h9a1.5 1.5 0 0 0 1.5-1.5v-3.5" />
@@ -158,15 +166,16 @@ const glyphs = {
     <path d="m8 9.5 2.8 2.5L8 14.5m4.8 0h3.5" />
   </>,
   memory: <>
-    <path d="M12 3.8 18.8 7.6v8.8L12 20.2l-6.8-3.8V7.6L12 3.8Z" fill="currentColor" fillOpacity="0.11" />
-    <circle cx="12" cy="9.2" r="1.7" fill="currentColor" fillOpacity="0.3" />
-    <circle cx="8.6" cy="14.2" r="1.5" fill="currentColor" fillOpacity="0.25" />
-    <circle cx="15.4" cy="14.2" r="1.5" fill="currentColor" fillOpacity="0.25" />
-    <path d="M11 10.6 9.5 12.9M13 10.6l1.5 2.3M10.1 14.2h3.8" />
+    <path d="M6.2 5.2h8.4A1.6 1.6 0 0 1 16.2 6.8v12.1H7.4A1.2 1.2 0 0 1 6.2 17.7V5.2Z" fill="currentColor" fillOpacity="0.14" />
+    <path d="M16.2 6.8h1.8A1.3 1.3 0 0 1 19.3 8.1v9.6a1.3 1.3 0 0 1-1.3 1.3h-1.8" />
+    <path d="M8.6 9h5.2M8.6 12h5.2M8.6 15h3.4" />
+    <circle cx="16.8" cy="16.6" r="2.3" fill="currentColor" fillOpacity="0.2" />
+    <path d="M16.8 15.6v2M15.8 16.6h2" />
   </>,
   soul: <>
-    <circle cx="12" cy="12" r="7.8" fill="currentColor" fillOpacity="0.1" />
-    <path d="m14.8 9.2-1.8 3.8-3.8 1.8 1.8-3.8 3.8-1.8Z" fill="currentColor" fillOpacity="0.22" />
+    <path d="M12 4.4c-2.8 0-5 2.1-5 4.8 0 1.8.9 3.1 2.2 4.1v1.5h5.6v-1.5c1.3-1 2.2-2.3 2.2-4.1 0-2.7-2.2-4.8-5-4.8Z" fill="currentColor" fillOpacity="0.16" />
+    <path d="M9.6 16.6h4.8M10.4 18.8h3.2" />
+    <path d="M12 7.2v3.1l1.8 1.1" />
   </>,
   history: <>
     <path d="M4.6 10.2A7.8 7.8 0 1 1 6.2 17M4.4 6.5v4h4M12 8.2v4l2.8 1.8" />
@@ -175,8 +184,10 @@ const glyphs = {
     <path d="M12 4.5 3.8 19h16.4L12 4.5Zm0 5.2v4.2m0 2.8h.01" />
   </>,
   guide: <>
-    <circle cx="12" cy="12" r="8.2" fill="currentColor" fillOpacity="0.14" />
-    <path d="m14.8 9.2-1.8 4-4 1.8 1.8-4 4-1.8Z" fill="currentColor" fillOpacity="0.32" />
+    <path d="M5.2 5.2h8.4A1.6 1.6 0 0 1 15.2 6.8v12.2H6.6A1.4 1.4 0 0 1 5.2 17.6V5.2Z" fill="currentColor" fillOpacity="0.14" />
+    <path d="M15.2 6.8h2.2A1.4 1.4 0 0 1 18.8 8.2v9.6a1.4 1.4 0 0 1-1.4 1.4h-2.2" />
+    <path d="M8 8.6h4.4M8 11.4h4.4M8 14.2h2.8" />
+    <path d="M12.6 5.2v3.4l1.3-.8 1.3.8V5.2" fill="currentColor" fillOpacity="0.28" />
   </>,
   external: <path d="M14 4.5h5.5V10m0-5.5-8.5 8.5M18.5 13.5v4.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7A1.5 1.5 0 0 1 6 5.5h4.5" />,
   star: <path d="m12 4.2 2.3 4.8 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2-3.8-3.7 5.2-.7L12 4.2Z" fill="currentColor" fillOpacity="0.18" />,
@@ -230,8 +241,11 @@ const glyphs = {
   chevronRight: <path d="m9.5 6.5 5.5 5.5-5.5 5.5" />,
   filter: <path d="M4.5 5.5h15l-5.8 6.8v5.2l-3.4 1.8v-7L4.5 5.5Z" />,
   queue: <>
-    <rect x="4.5" y="5" width="15" height="14" rx="2.2" fill="currentColor" fillOpacity="0.14" />
-    <path d="m8 9.5 1.3 1.3 2.5-2.6M13.8 9.5h2.7M8 14.5h8.5" />
+    <rect x="4.2" y="4.4" width="15.6" height="15.2" rx="2.4" fill="currentColor" fillOpacity="0.12" />
+    <path d="M8.2 8.6h7.6M8.2 12h7.6M8.2 15.4h4.8" />
+    <circle cx="6.4" cy="8.6" r="0.9" fill="currentColor" />
+    <circle cx="6.4" cy="12" r="0.9" fill="currentColor" />
+    <circle cx="6.4" cy="15.4" r="0.9" fill="currentColor" />
   </>,
   radar: <>
     <circle cx="12" cy="12" r="8.2" fill="currentColor" fillOpacity="0.08" />
@@ -251,6 +265,13 @@ const glyphs = {
     <path d="M4.5 9.2h15M9.5 9.2v10.3" />
   </>,
   bibtex: <path d="M8.5 7C7.2 7 6.8 7.8 6.8 8.8v1.6c0 .9-.5 1.6-1.5 1.6 1 0 1.5.7 1.5 1.6v1.6c0 1 .4 1.8 1.7 1.8M15.5 7c1.3 0 1.7.8 1.7 1.8v1.6c0 .9.5 1.6 1.5 1.6-1 0-1.5.7-1.5 1.6v1.6c0 1-.4 1.8-1.7 1.8" />,
+  dossier: <>
+    <path d="M7.2 4.2h6.6L18.4 9v10.2a1.5 1.5 0 0 1-1.5 1.5H7.2A1.5 1.5 0 0 1 5.7 19.2V5.7A1.5 1.5 0 0 1 7.2 4.2Z" fill="currentColor" fillOpacity="0.12" />
+    <path d="M13.8 4.3V9h4.5" />
+    <path d="M8.6 12.1h6.2M8.6 15.1h4.2" />
+    <circle cx="16.4" cy="16.6" r="2.5" fill="currentColor" fillOpacity="0.2" />
+    <path d="M15.4 16.6h2" />
+  </>,
 };
 
 export function Icon({ name, className }) {

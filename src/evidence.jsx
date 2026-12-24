@@ -18,7 +18,7 @@ function LinkForm({ link, busy, submit, cancel }) {
       </select>
     </label>
     <label>适用条件与备注（选填）
-      <textarea name="note" rows={2} maxLength={2000} placeholder="例如：仅在样本量 N<50 时成立…" defaultValue={link?.note || ''} />
+      <textarea name="note" rows={2} maxLength={2000} placeholder="备注" defaultValue={link?.note || ''} />
     </label>
     <div className="inline-actions">
       <button type="button" className="quiet" disabled={busy} onClick={cancel}>取消</button>
@@ -68,6 +68,19 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   ideaIdRef.current = ideaId;
 
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
+
+  useEffect(() => {
+    if (!remove && !confirmUnlink && !editLink) return undefined;
+    function cancel(event) {
+      if (event.key !== 'Escape' || busy) return;
+      event.stopPropagation();
+      if (editLink) setEditLink('');
+      else if (confirmUnlink) setConfirmUnlink('');
+      else if (remove) setRemove('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [remove, confirmUnlink, editLink, busy]);
 
 
   const formOpen = composing || Boolean(editing) || (!loading && !rows.length);
@@ -188,16 +201,16 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
         <span className="workbench-pane-icon"><Icon name="shield" /></span>
         <div className="workbench-pane-copy">
           <div className="workbench-pane-title-row">
-            <h2>证据核验</h2>
+            <h2>证据台</h2>
             <span className="pill-counter">{rows.length}</span>
           </div>
-          {rows.length > 0 && <p>{stats.total} 处绑定 · 覆盖率 {coveragePct}%</p>}
+          {rows.length > 0 && <p>{stats.total} 处绑定</p>}
         </div>
       </div>
       <div className="inline-actions workbench-pane-actions">
         {rows.length > 0 && <button type="button" className="quiet icon-only-btn"
-          aria-label={copiedTable ? '已复制 Markdown 证据表' : '复制为 Markdown 证据表'}
-          title={copiedTable ? '已复制 Markdown 证据表' : '复制为 Markdown 证据表'}
+          aria-label={copiedTable ? '已复制' : '复制'}
+          title={copiedTable ? '已复制' : '复制'}
           onClick={() => void copyEvidenceMarkdown()}>
           <Icon name={copiedTable ? 'check' : 'copy'} />
         </button>}
@@ -209,17 +222,17 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
 
     <div className="evidence-panel-body">
       {!formOpen && rows.length > 0 && <button type="button" className="quiet icon-label evidence-add-claim"
-        onClick={() => setComposing(true)}><Icon name="plus" />登记待核对结论</button>}
+        onClick={() => setComposing(true)}><Icon name="plus" />新建结论</button>}
       {formOpen && <div className="evidence-composer-card">
         <form className="evidence-form" onSubmit={event => {
           event.preventDefault();
           void change({ action: editing ? 'rename' : 'create', claimId: editing, text }, closeComposer);
         }}>
           <label>
-            <span>{editing ? '编辑待核对结论' : '登记待核对结论'}</span>
+            <span>{editing ? '编辑结论' : '新建结论'}</span>
             <textarea key={editing} autoFocus={Boolean(editing || composing)} rows={2} maxLength={2000} value={text}
               onChange={event => setText(event.target.value)}
-              placeholder="在左侧划选讨论文字自动带入，或在此手写一条结论…" />
+              placeholder="结论" />
           </label>
           <div className="inline-actions">
             {rows.length > 0 && <button type="button" className="quiet" disabled={busy} onClick={closeComposer}>{editing ? "取消编辑" : "取消"}</button>}
@@ -233,8 +246,8 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
       {rows.length > 0 && <div className="evidence-filter-stack">
         <label className="search-input-box">
           <Icon name="search" />
-          <input type="search" value={claimQuery} maxLength={100} placeholder="筛选结论或引文…"
-            aria-label="筛选结论或引文" onChange={e => setClaimQuery(e.target.value)} />
+          <input type="search" value={claimQuery} maxLength={100} placeholder="筛选结论"
+            aria-label="筛选结论" onChange={e => setClaimQuery(e.target.value)} />
         </label>
         <div className="chip-filter-bar" role="group" aria-label="按证据关系筛选">
           {[
@@ -242,7 +255,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
             ['support', '支持', stats.support],
             ['counter', '反例', stats.counter],
             ['pending', '待核实', stats.pending],
-            ['unlinked', '未绑', stats.unlinked],
+            ['unlinked', '未绑定', stats.unlinked],
           ].map(([id, label, count]) => <button key={id} type="button" className="filter-pill"
             aria-pressed={relationFilter === id} onClick={() => setRelationFilter(id)}>
             <span>{label}</span><small>{count}</small>
@@ -256,9 +269,8 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
         {loading ? <p className="muted evidence-status-note" role="status">正在读取证据链…</p> :
           !rows.length ? <div className="workbench-empty-card">
             <Icon name="shield" />
-            <strong>用原文锚定判断</strong>
-            <p>保存一条结论后，点击「添加论文证据」即可在本地 PDF 中划选支持或反驳的原句。</p>
-          </div> : !filteredClaims.length ? <p className="muted evidence-status-note">当前筛选下没有匹配的结论。</p> : null}
+            <strong>证据台</strong>
+          </div> : !filteredClaims.length ? <p className="muted evidence-status-note">没有匹配的结论</p> : null}
 
         {filteredClaims.map(claim => <section className="evidence-claim" key={claim.id}>
           <div className="evidence-claim-head">
@@ -303,11 +315,11 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
                       <Icon name="eye" />查看原文
                     </button>
                     <button type="button" className="quiet" disabled={busy} onClick={() => { setConfirmUnlink(''); setEditLink(link.id); }}>编辑摘录</button>
-                    {confirmUnlink === link.id ? <>
+                    {confirmUnlink === link.id ? <span className="evidence-unlink-confirm">
                       <button type="button" className="quiet" disabled={busy} onClick={() => setConfirmUnlink('')}>取消</button>
                       <button type="button" className="delete-confirm" disabled={busy}
                         onClick={() => void change({ action: 'unlink', claimId: claim.id, linkId: link.id }, () => setConfirmUnlink(''))}>确认解绑</button>
-                    </> : <button type="button" className="quiet evidence-remove-trigger" disabled={busy}
+                    </span> : <button type="button" className="quiet evidence-remove-trigger" disabled={busy}
                       onClick={() => { setEditLink(''); setConfirmUnlink(link.id); }}>解绑</button>}
                   </div>}
               </article>)}

@@ -21,6 +21,7 @@ import { mcpEndpoint, researchSources, scholarUrl, searchPublicSource, sourceBro
 import { downloadGitHubSkill, enabledSkills, findGitHubSkills, listSkills, removeSkill, saveSkill, seedDefaultFigureSkill, seedDefaultResearchSkills, skillFromMarkdown, skillGuidanceFor } from './skills.mjs';
 import { fitMainWindow, isWindowBounds, normalizeSidebarWidth } from './window-layout.mjs';
 import { packagedPaths } from './runtime-paths.mjs';
+import { compileTex, printHtmlToPdf } from './latex-pdf.mjs';
 import { checkRelease, updateUrl } from './release-check.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
@@ -34,7 +35,7 @@ import { classifyInstructions, cleanCategoryNames } from './paper-classify.mjs';
 import { normalizeReaderLayout } from './reader-layout.mjs';
 import { automationDecision } from './automation-policy.mjs';
 import { glossaryInstructions, normalizeGlossary, normalizePlain, normalizeQuiz, plainInstructions, quizInstructions } from './desk-insights.mjs';
-import { enqueueResearch, executeResearch, followUpNeedsInitial, recordDiscussionReply } from './research-work.mjs';
+import { confirmResearchQuestion, enqueueResearch, executeResearch, followUpNeedsInitial, recordDiscussionReply } from './research-work.mjs';
 import { attentionOf, automationWorkStage } from './work-stage.mjs';
 import { normalizeWorkPolicy, workMandate, workPolicyEffect, workPolicyVersion } from './work-policy.mjs';
 import { Later, WorkEffects } from './work-effects.mjs';
@@ -388,7 +389,7 @@ function schedulePaperAutomation({ manual = false } = {}) {
       const event = store.work.recordEvent({ source: 'automation', subjectType: 'paper', subjectId: paper.id,
         kind: 'automation:paper-plain', actor: 'system', payload: { mode, provider: store.setting('provider') } });
       store.automation.enqueue({ kind: 'paper-plain', subjectType: 'paper', subjectId: paper.id,
-        title: '生成《' + paper.title.slice(0, 50) + '》的白话摘要', mode, originEventId: event.id,
+        title: '生成《' + paper.title.slice(0, 50) + '》的摘要', mode, originEventId: event.id,
         mandate: workMandate({ policy, strength: 'inferred', rules: ['paper-plain'], source: 'paper', subject: paper.id }) });
     }
     if (autoQuiz && store.papers.review.list(paper.id).length === 0) {
@@ -466,8 +467,8 @@ async function processAutomation() {
     store.automation.update(job.id, { status: 'running', stage: '正在执行', attempts: job.attempts + 1 });
     publishAutomation();
     if (decision === 'wait') {
-      store.automation.update(job.id, { status: 'waiting', stage: '等待你确认', requires_attention: true,
-        checkpoint: { proposal: job.kind === 'paper-plain' ? '生成第 1 页白话摘要' : '生成自测题卡' } });
+      store.automation.update(job.id, { status: 'waiting', stage: '待确认', requires_attention: true,
+        checkpoint: { proposal: job.kind === 'paper-plain' ? '生成第 1 页摘要' : '生成自测' } });
       return;
     }
     if (!store.setting('provider')) throw new Error('请先在偏好设置中接入 Agent。');
@@ -797,6 +798,24 @@ function showCapture(voice = false) {
 
 function clean(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function latexAssistInstructions(task) {
+  const focus = task === 'rewrite' ? '改写选中文字，保留原意，给出可直接替换的 LaTeX。'
+    : task === 'formula' ? '把选中或附近的表述收成正确的 LaTeX 公式。'
+    : task === 'explain' ? '用中文解释当前文稿里最妨碍编译或阅读的问题。'
+    : '根据当前文稿给出下一步写作指导，优先处理结构、引用和公式。';
+  return `你是科研 LaTeX 写作助手。${focus}不要编造文献、数据或未给出的结论。replacement 和 insert 只能使用资料里已有的内容，或标准 LaTeX 命令。返回 JSON：{"summary":"一句中文建议","suggestions":[{"title":"短标题","detail":"说明","replacement":"可选，替换选区的文本","insert":"可选，插入光标处的文本"}]}。suggestions 最多 3 条。`;
+}
+
+function normalizeLatexAssist(result, model) {
+  const suggestions = Array.isArray(result?.suggestions) ? result.suggestions.slice(0, 3).map(item => ({
+    title: clean(item?.title, 40) || '建议',
+    detail: clean(item?.detail, 280),
+    replacement: typeof item?.replacement === 'string' ? item.replacement.slice(0, 4000) : '',
+    insert: typeof item?.insert === 'string' ? item.insert.slice(0, 4000) : '',
+  })).filter(item => item.detail || item.replacement || item.insert) : [];
+  return { model: clean(model, 80), summary: clean(result?.summary, 280) || '已看过当前文稿。', suggestions };
 }
 
 function handle(channel, windows, callback) {
@@ -1717,10 +1736,10 @@ function installHandlers() {
         }
         const vr = artifact.figure.visionReview;
         artifact.figure.superAgentTrace = [
-          { role: 'router', label: 'Router · 规划路由', status: 'done', detail: `${pictureType} · ${workflow || 'auto'}` },
-          { role: 'researcher', label: 'Researcher · 依据校验', status: 'done', detail: artifact.figure.evidence?.nodes?.length ? `${artifact.figure.evidence.nodes.length} 条引文核验` : '结构与数据规范校验' },
-          { role: 'drawer', label: 'Drawer · 绘图引擎', status: 'done', detail: `${artifact.figure.model || '本地矢量引擎'}${vr?.refined ? ` · 精修 ${vr.rounds} 轮` : ''}` },
-          { role: 'critic', label: 'Vision Critic · 视觉复核', status: vr ? (vr.valid ? 'done' : 'attention') : 'skipped', detail: vr ? (vr.valid ? `视觉通过${vr.score != null ? ` (${vr.score}/10)` : ''}` : `发现 ${vr.issues.length} 项可修问题${vr.score != null ? ` (${vr.score}/10)` : ''}`) : '未接入视觉模型（仅几何质检）' },
+          { role: 'router', label: '规划', status: 'done', detail: `${pictureType} · ${workflow || 'auto'}` },
+          { role: 'researcher', label: '核验', status: 'done', detail: artifact.figure.evidence?.nodes?.length ? `${artifact.figure.evidence.nodes.length} 条引文核验` : '结构与数据校验' },
+          { role: 'drawer', label: '出图', status: 'done', detail: `${artifact.figure.model || '本机绘制'}${vr?.refined ? ` · 精修 ${vr.rounds} 轮` : ''}` },
+          { role: 'critic', label: '视觉质检', status: vr ? (vr.valid ? 'done' : 'attention') : 'skipped', detail: vr ? (vr.valid ? `视觉通过${vr.score != null ? ` (${vr.score}/10)` : ''}` : `发现 ${vr.issues.length} 项可修问题${vr.score != null ? ` (${vr.score}/10)` : ''}`) : '未接入视觉模型' },
         ];
       }
       signal.throwIfAborted();
@@ -1801,6 +1820,28 @@ function installHandlers() {
     store.notes.remove(clean(id, 80));
     publishNotes();
     return true;
+  });
+  handle('latex:pdf', workspace, async input => {
+    const source = typeof input?.source === 'string' ? input.source.slice(0, 100_000) : '';
+    const html = typeof input?.html === 'string' ? input.html.slice(0, 1_500_000) : '';
+    const compiled = source ? await compileTex(source) : null;
+    if (compiled?.pdf?.length) return { mode: 'tex', engine: compiled.engine, pdf: compiled.pdf, log: '' };
+    if (!html.trim()) throw new Error('没有可生成的文稿。');
+    const pdf = await printHtmlToPdf(html);
+    return { mode: 'preview', engine: '', pdf, log: compiled?.log || '' };
+  });
+  handle('latex:assist', workspace, async input => {
+    const task = ['guide', 'rewrite', 'formula', 'explain'].includes(input?.task) ? input.task : 'guide';
+    const source = typeof input?.source === 'string' ? input.source.slice(0, 12_000) : '';
+    const selection = typeof input?.selection === 'string' ? input.selection.slice(0, 4_000) : '';
+    const instruction = typeof input?.instruction === 'string' ? input.instruction.trim().slice(0, 500) : '';
+    if (!source.trim() && !selection.trim()) throw new Error('先打开一篇文稿，再请 AI 指导。');
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在设置中连接可用的模型，再打开 AI 指导。');
+    const result = await requestResearchJson(provider, configFor(provider), latexAssistInstructions(task), {
+      task, instruction, selection, source,
+    }, undefined, 1800);
+    return normalizeLatexAssist(result, providers[provider] || provider);
   });
   handle('notes:pin', workspace, (id, pinned) => {
     store.notes.pin(clean(id, 80), pinned === true);
@@ -1889,7 +1930,7 @@ function installHandlers() {
       paperIds, metadata, papers: summary,
       rows: cached?.rows || [], generated: Boolean(cached?.generated),
       model: cached?.model || '', updated: cached?.updated || null,
-      notice: cached?.generated ? '' : '先看元数据对比；接入 Agent 后可补全问题、方法、结论与局限。',
+      notice: cached?.generated ? '' : '元数据对比',
     };
   });
   handle('papers:list', workspace, () => store.papers.list());
@@ -3021,7 +3062,7 @@ function installHandlers() {
       throw new Error('原文献初查已不可用，请从当前结果重新确认。');
     }
     const job = enqueueResearch(store, idea, provider, kind, focus, true, currentWorkPolicy());
-    if (parent?.status === 'waiting') store.work.update(parent.id, 'ready', parent.progress);
+    if (parent) store.work.update(parent.id, parent.status === 'waiting' ? 'ready' : parent.status, confirmResearchQuestion(parent.progress, focus), parent.error || null);
     publishResearch(idea.id);
     void processResearch();
     return job.id;
@@ -3750,7 +3791,7 @@ else {
         tray.setToolTip(appTitle);
         tray.setContextMenu(Menu.buildFromTemplate([
           { label: '快速记录', click: showCapture },
-          { label: '语音快记（说完即保存）', click: () => showCapture(true) },
+          { label: '语音记录', click: () => showCapture(true) },
           { label: '打开 Sparkseed', click: () => showMain() },
           { type: 'separator' },
           { label: '退出', click: () => app.quit() },

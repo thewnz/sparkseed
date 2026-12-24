@@ -4,9 +4,9 @@ import { Icon } from './icons.jsx';
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = {
-  github: { icon: 'repository', description: '查找公开仓库与参考实现', browser: '在 GitHub 搜索' },
-  scholar: { icon: 'book', description: 'Crossref、arXiv 和 Europe PMC', browser: '在 Google Scholar 搜索' },
-  web: { icon: 'web', description: '查找评审、资料与公开讨论', browser: '在浏览器搜索' },
+  github: { icon: 'repository', description: 'GitHub', browser: '在 GitHub 搜索' },
+  scholar: { icon: 'book', description: '学术索引', browser: '在 Google Scholar 搜索' },
+  web: { icon: 'web', description: '网页', browser: '在浏览器搜索' },
 };
 
 function SourceForm({ source, save, cancel }) {
@@ -26,10 +26,10 @@ function SourceForm({ source, save, cancel }) {
   }}>
     <h3>{source.label} · MCP 连接</h3>
     <label>MCP 地址<input type="url" autoFocus required placeholder="https://example.com/mcp" {...field('endpoint')} /></label>
-    <label>搜索工具名<input required placeholder="例如 web_search" {...field('tool')} /></label>
-    <label>查询字段<input placeholder="自动识别 query、q 等字段" {...field('queryField')} /></label>
+    <label>搜索工具名<input required placeholder="搜索工具名" {...field('tool')} /></label>
+    <label>查询字段<input placeholder="查询字段" {...field('queryField')} /></label>
     <label>访问令牌<input type="password" autoComplete="off" disabled={form.clearToken}
-      placeholder={source.hasToken ? '已保存，留空继续使用' : '按服务要求填写'} {...field('token')} /></label>
+      placeholder={source.hasToken ? '已保存' : '访问令牌'} {...field('token')} /></label>
     {source.hasToken && <label className="choice"><input type="checkbox" checked={form.clearToken}
       onChange={event => setForm(previous => ({ ...previous, token: '', clearToken: event.target.checked }))} />移除已保存的令牌</label>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -74,8 +74,7 @@ export function ResearchTools({ onUse }) {
 
   return <section className="tools-settings">
     <div className="preference-section-intro">
-      <h2>外部学术检索源</h2>
-      <p className="muted">免费公开检索 GitHub、学术索引与网页资料，也支持绑定自定义 MCP 检索工具。</p>
+      <h2>外部检索源</h2>
     </div>
     <div className="connection-grid">
       {list.map(item => <button key={item.id} type="button" className="connection-card source-card" data-source={item.id} data-primary={item.id === selected}
@@ -85,7 +84,7 @@ export function ResearchTools({ onUse }) {
         <span className="connection-icon"><Icon name={sources[item.id]?.icon || 'search'} /></span>
         <strong>{item.label}</strong>
         <span>{sources[item.id]?.description || '自定义学术检索源'}</span>
-        <span>免登录搜索{item.configured && ' · 已配置 MCP'}</span>
+        <span>公开搜索{item.configured && ' · 已配置 MCP'}</span>
       </button>)}
     </div>
     {source && <div className="tools-panel preference-group">
@@ -105,7 +104,7 @@ export function ResearchTools({ onUse }) {
           <select value={mode} disabled={Boolean(busy)} onChange={event => {
             setMode(event.target.value); setResult(null); setError(''); setNotice('');
           }}>
-            <option value="public">公开搜索（免登录）</option>
+            <option value="public">公开搜索</option>
             <option value="mcp">自定义 MCP</option>
           </select>
         </label>}
@@ -116,7 +115,7 @@ export function ResearchTools({ onUse }) {
           <label className="visually-hidden" htmlFor="source-query">检索词</label>
           <input id="source-query" value={query} onChange={event => setQuery(event.target.value)} disabled={Boolean(busy)}
             maxLength={mode === 'mcp' ? 600 : 300}
-            placeholder={selected === 'github' ? '项目名称、关键词或 GitHub 搜索条件' : '关键词、标题或作者'} />
+            placeholder="检索词" />
           <button className="primary icon-label" disabled={Boolean(busy) || !query.trim()}><Icon name="search" />
             {busy === 'search' ? '检索中…' : '检索'}</button>
         </form>

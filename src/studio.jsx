@@ -11,8 +11,9 @@ import { FlowAssembly } from './flow-assembly.jsx';
 import { figureBriefComplete, figureBriefKind, figureBriefQuestions, figureBriefRecord } from '../desktop/figure-brief.mjs';
 import { FIGURE_TEXT_LIMITS, normalizeFigureDraft } from '../desktop/scientific-figure.mjs';
 import { builtInFigureSkills, overviewDetailLayout } from '../desktop/figure-workflow.mjs';
-import { pictureTypes, pictureTypeOf, pictureWorkflowOf } from '../desktop/picture-workflow.mjs';
+import { pictureTypeOf, pictureWorkflowOf } from '../desktop/picture-workflow.mjs';
 import { flowReferencePreviewData, getFlowReferenceProfile } from '../desktop/flow-reference-gallery.mjs';
+import { StudioDrawio } from './studio-drawio.jsx';
 import './studio.css';
 
 const api = window.recorder;
@@ -69,31 +70,37 @@ export function ArtifactPreview({ artifact, filmstrip = false, allowZoom = false
   </div>;
 }
 
-function PreviewPlaceholder({ mode }) {
+function PreviewPlaceholder({ mode, pictureType = 'data' }) {
   if (mode === 'slides') return <div className="studio-preview-sketch slide-sketch" aria-hidden="true">
     <div className="slide-sketch-sheet"><strong /><i /><i /><i /><span /></div>
     <div className="slide-sketch-pages"><i /><i /><i /></div>
   </div>;
-  if (mode === 'image') return <div className="studio-preview-sketch image-sketch" aria-hidden="true">
+  if (mode === 'image' || pictureType === 'illustration') return <div className="studio-preview-sketch image-sketch" aria-hidden="true">
     <div><Icon name="media" /></div>
+  </div>;
+  if (pictureType === 'flow') return <div className="studio-preview-sketch flow-sketch" aria-hidden="true">
+    <i /><span /><i /><span /><i />
+  </div>;
+  if (pictureType === 'concept') return <div className="studio-preview-sketch concept-sketch" aria-hidden="true">
+    <b /><i /><i /><i />
   </div>;
   return <div className="studio-preview-sketch figure-sketch" aria-hidden="true"><div><i /><i /><i /><i /><i /></div></div>;
 }
 
 const promptCopy = {
   slides: {
-    heading: '汇报文稿编排', label: '汇报主题、受众与核心结论',
-    placeholder: '写下汇报主题、听众背景、要展示的关键实验结果和建议页数…',
+    heading: '演示文稿', label: '汇报主题',
+    placeholder: '汇报主题',
     sample: '制作 6 页课题组阶段汇报。依次介绍研究问题、方法、实验设置、主要结果、局限和下一步计划。',
-    action: '生成演示文稿', preview: '幻灯片画布', empty: '生成后可逐页检视大纲与版面，确认后一键导出 PPTX。',
+    action: '生成演示文稿', preview: '幻灯片画布', empty: '暂无演示文稿',
   },
   image: {
-    heading: '视觉插图描述', label: '主体元素与构图风格',
-    placeholder: '写下画面主体、空间构图、低饱和色调倾向以及必须保留的标签文字…',
+    heading: '自由配图', label: '插图描述',
+    placeholder: '插图描述',
     sample: '画一张简洁的科研工作流插图。画面从左到右表现数据采集、分析和输出。留白充足，用低饱和蓝绿色区分步骤。',
-    action: '生成视觉插图', preview: '插图画布', empty: '生成后可在右侧画布展开核对细节并导出图片。',
+    action: '生成插图', preview: '插图画布', empty: '暂无插图',
   },
-  figure: { preview: '科研图稿画布', empty: '配置左侧材料并生成后，可在此核对版面、迭代版本与导出矢量图。' },
+  figure: { preview: '科研图稿画布', empty: '暂无图稿' },
 };
 
 export function StudioAttachment({ attachment, remove }) {
@@ -206,7 +213,7 @@ function StudioSettings({ config, entries, close, save, openAgents, imageContext
         {config.provider === 'legacy-custom' && <option value="legacy-custom">旧版工作台连接</option>}
       </select>
     </label>
-    {settings.provider === 'legacy-custom' && <p className="muted">旧版连接仍可使用。要统一管理 API，请在偏好设置接入后选择对应模型。</p>}
+    {settings.provider === 'legacy-custom' && <p className="muted">旧版连接</p>}
     {settings.provider && settings.provider !== 'legacy-custom' && <div className="studio-settings-fields">
       <label className="choice"><input type="checkbox" checked={settings.capabilities?.[settings.provider]?.vision === false}
         onChange={event => capabilityOverride('vision', event.target.checked ? false : undefined)} />该连接不发送图片（跳过视觉复核）</label>
@@ -227,7 +234,7 @@ function StudioSettings({ config, entries, close, save, openAgents, imageContext
     {imageContext !== 'concept' && <div className="studio-settings-fields">
       <label>图像模型
         <input maxLength={120} {...field('imageModel')}
-          placeholder={settings.imageMode === 'minimax' ? '默认 image-01，可读取官方模型' : '默认 gpt-image-2.5，可读取官方模型'} />
+          placeholder="模型" />
       </label>
       <button type="button" className="quiet" disabled={busy || imageModelLoading}
         onClick={() => void loadImageModels()}>{imageModelLoading ? '正在读取官方模型…' : '读取官方模型'}</button>
@@ -241,9 +248,9 @@ function StudioSettings({ config, entries, close, save, openAgents, imageContext
     </label>}
     {imageModelError && <p className="muted">{imageModelError}</p>}
     <p className="muted">{imageContext !== 'concept' && settings.imageMode === 'minimax'
-      ? settings.hasImageKey ? '已连接 MiniMax 图片服务。' : '请在偏好设置接入 MiniMax（api.minimax.io 或 api.minimax.chat）。'
-      : settings.hasGptImage ? '已连接 GPT Image。' : '未配置 OpenAI 图像密钥；若已接入 MiniMax，将自动改用 MiniMax 图片服务。'}</p>
-    {openAgents && <button type="button" className="quiet studio-connect-agent" disabled={busy} onClick={openAgents}>前往 Agent 接入管理 →</button>}
+      ? settings.hasImageKey ? '已连接 MiniMax' : '未连接 MiniMax'
+      : settings.hasGptImage ? '已连接 GPT Image' : '未连接图片服务'}</p>
+    {openAgents && <button type="button" className="quiet studio-connect-agent" disabled={busy} onClick={openAgents}>Agent 接入</button>}
   </>;
 
   return <StudioDialog title="制图与生成引擎设置" close={() => { if (!busy) close(); }}>
@@ -257,29 +264,28 @@ function StudioSettings({ config, entries, close, save, openAgents, imageContext
     }}>
       <p className="studio-settings-status" role="status">{imageContext
         ? (imageContext === 'illustration' && settings.imageMode === 'minimax' ? settings.hasImageKey : settings.hasGptImage)
-          ? '图片服务已就绪' : '请先连接图片服务'
-        : config.figureAgent ? '当前主引擎 · ' + config.figureAgent : '请选择已连接的模型，或前往 Agent 接入配置。'}</p>
+          ? '图片服务已连接' : '未连接图片服务'
+        : config.figureAgent ? '当前主引擎 · ' + config.figureAgent : '未连接绘图模型'}</p>
       {imageContext ? imageSettings : drawingSettings}
       <details className="studio-settings-more">
-        <summary>多角色分工与高级模型选项</summary>
+        <summary>模型选项</summary>
         <div className="studio-settings-fields">
           {imageContext && drawingSettings}
           {settings.provider && settings.provider !== 'legacy-custom' && <label>指定生成模型 ID
-            <input maxLength={240} placeholder="留空使用该连接的默认模型" {...field('model')} />
+            <input maxLength={240} placeholder="默认模型" {...field('model')} />
           </label>}
           <label>流程图规划与验收 (Leader)
             <select value={settings.leader || ''} onChange={event => chooseRole('leader', 'leaderModel', event)}>
               {connectionOptions('leader', '同主绘图模型')}
             </select>
           </label>
-          {connected('leader') && <label>验收模型 ID<input maxLength={240} placeholder="留空使用默认模型" {...field('leaderModel')} /></label>}
+          {connected('leader') && <label>验收模型 ID<input maxLength={240} placeholder="默认模型" {...field('leaderModel')} /></label>}
           <label>论文选图与视觉审核 (Vision)
             <select value={settings.vision || ''} onChange={event => chooseRole('vision', 'visionModel', event)}>
               {connectionOptions('vision', '同主绘图模型')}
             </select>
           </label>
-          {connected('vision') && <label>视觉模型 ID<input maxLength={240} placeholder="留空使用默认模型" {...field('visionModel')} /></label>}
-          <p className="muted">论文截图抽取与视觉复核需选用支持图像输入的模型。</p>
+          {connected('vision') && <label>视觉模型 ID<input maxLength={240} placeholder="默认模型" {...field('visionModel')} /></label>}
         </div>
       </details>
       {!imageContext && <details className="studio-settings-more">
@@ -310,7 +316,7 @@ function ProjectName({ project, save, close }) {
       finally { setBusy(false); }
     }}>
       <label>项目名称
-        <input autoFocus required maxLength={80} value={name} onChange={event => setName(event.target.value)} placeholder="例如：方法架构图与组会汇报" />
+        <input autoFocus required maxLength={80} value={name} onChange={event => setName(event.target.value)} placeholder="项目名称" />
       </label>
       {!project && <label>初始作品类型
         <select value={kind} onChange={event => setKind(event.target.value)}>
@@ -353,8 +359,9 @@ function DeleteProject({ project, close, remove }) {
   const [error, setError] = useState('');
   return <StudioDialog title="删除项目" close={() => { if (!busy) close(); }}>
     <div className="studio-delete-body">
-      <p>确定删除「{project.title}」及其草稿和 {project.versions.length} 个作品版本吗？</p>
-      <p className="muted">此操作无法撤销。已在思辨讨论中引用的历史作品快照仍可正常查看。</p>
+      <p>确定删除「{project.title}」？</p>
+      <p>草稿与 {project.versions.length} 个作品版本会一并删除。</p>
+      <p className="muted">此操作无法撤销。</p>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="studio-dialog-actions inline-actions">
         <button type="button" className="quiet" autoFocus disabled={busy} onClick={close}>取消</button>
@@ -379,25 +386,25 @@ function IdeaOptions({ ideas, selected, empty }) {
 function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, isLocalData = false, visionRefine = true, onToggleVisionRefine, artifact }) {
   const [open, setOpen] = useState(false);
   const resolve = (id, fallback) => entries.find(item => item.id === id)?.label || id || fallback;
-  const drawer = isLocalData ? '本地矢量引擎' : resolve(settings?.provider, settings?.figureAgent || '默认 Agent');
+  const drawer = isLocalData ? '本机绘制' : resolve(settings?.provider, settings?.figureAgent || '默认 Agent');
   const leader = resolve(settings?.leader, isLocalData ? '本地校验' : drawer);
   const visionDisabled = settings?.provider && settings?.capabilities?.[settings.provider]?.vision === false;
   const critic = visionDisabled ? '已关闭' : resolve(settings?.vision, isLocalData ? '几何质检' : drawer);
   const visionReview = artifact?.figure?.visionReview;
   const trace = artifact?.figure?.superAgentTrace;
   const roles = [
-    { id: 'router', title: 'Router · 规划', agent: leader, tone: 'cobalt' },
-    { id: 'researcher', title: 'Researcher · 核验', agent: isLocalData ? '数据约束' : '文献/规则', tone: 'teal' },
-    { id: 'drawer', title: 'Drawer · 出图', agent: drawer, tone: 'indigo' },
-    { id: 'critic', title: 'Vision Critic · 质检', agent: critic, tone: visionDisabled ? 'muted' : 'emerald' },
+    { id: 'router', title: '规划', agent: leader, tone: 'cobalt' },
+    { id: 'researcher', title: '核验', agent: isLocalData ? '数据约束' : '文献', tone: 'teal' },
+    { id: 'drawer', title: '出图', agent: drawer, tone: 'indigo' },
+    { id: 'critic', title: '视觉质检', agent: critic, tone: visionDisabled ? 'muted' : 'emerald' },
   ];
 
-  return <div className="superagent-panel" data-compact={!open || undefined} data-active={active || undefined} aria-label="多角色协同编排">
+  return <div className="superagent-panel" data-compact={!open || undefined} data-active={active || undefined} aria-label="制图流程">
     <div className="superagent-panel-head">
       <button type="button" className="superagent-brand-btn" aria-expanded={open} onClick={() => setOpen(v => !v)}
-        title="展开或收起四角色协同详情">
+        title="制图流程">
         <Icon name="agent" />
-        <strong>多角色协同</strong>
+        <strong>制图流程</strong>
         <span className="superagent-summary-chip">{drawer}</span>
         {visionReview && <span className="superagent-score-badge" data-valid={visionReview.valid}>
           {visionReview.score != null ? `视觉 ${visionReview.score}/10` : visionReview.valid ? '视觉通过' : '待修订'}
@@ -408,7 +415,7 @@ function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, 
       <div className="superagent-head-actions">
         {!visionDisabled && onToggleVisionRefine && (
           <button type="button" className="quiet superagent-toggle" aria-pressed={visionRefine}
-            title="接入视觉模型时，自动渲染 PNG → Vision Critic 审稿 → 回传自动精修（最多 2 轮）"
+            title="视觉精修"
             onClick={() => onToggleVisionRefine(!visionRefine)}>
             <span className="superagent-dot" data-on={visionRefine || undefined} />
             精修
@@ -462,6 +469,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [studioSurface, setStudioSurface] = useState(() => safeGet('sparkseed.studio.surface') === 'drawio' ? 'drawio' : 'ai');
   const [draftPreviewProject, setDraftPreviewProject] = useState(null);
   const [preferLiveData, setPreferLiveData] = useState(true);
   const previewToggle = useRef(null);
@@ -509,6 +517,18 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const figureTitle = current?.draft.figure?.title || '';
   const generatingHere = generating === activeId && Boolean(activeId) || busy === 'generate';
   const copy = promptCopy[illustration ? 'image' : mode];
+  const emptyHint = illustration ? promptCopy.image.empty
+    : mode === 'slides' ? promptCopy.slides.empty
+    : pictureType === 'flow' ? '暂无流程图'
+    : pictureType === 'concept' ? '暂无示意图'
+    : pictureType === 'data' ? '暂无数据图'
+    : copy.empty;
+  const draftBrief = String(
+    mode === 'slides' || illustration ? prompt || ''
+      : pictureType === 'flow' ? current?.draft.flowPrompt || ''
+        : pictureType === 'concept' ? current?.draft.concept || ''
+          : '',
+  ).trim();
 
   useEffect(() => {
     let active = true;
@@ -757,24 +777,34 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     openaiReady ? 'GPT Image' : minimaxReady ? 'MiniMax' : '';
   const canGenerate = Boolean(imageProvider && rasterProvider || settings?.figureAgent);
   const generatorLabel = imageProvider && rasterProvider ? rasterProvider : settings?.figureAgent;
-  const outputHint = imageProvider && !rasterProvider ? '未配置可用图片服务，将使用绘图模型生成可编辑 SVG。' : '';
+  const outputHint = imageProvider && !rasterProvider ? '未连接图片服务' : '';
 
-  return <section className="studio-page" data-mode={mode} data-expanded={expanded} aria-label="图文工作台" onKeyDown={event => {
+  return <section className="studio-page" data-mode={mode} data-surface={studioSurface} data-expanded={expanded} aria-label="图文工作台" onKeyDown={event => {
     if (event.key === 'Escape' && expanded) showPreview(false);
   }}>
     <header className="studio-command-bar">
       <div className="studio-command-left">
-        {!current && <div className="studio-brand-compact">
+        {(!current || studioSurface === 'drawio') && <div className="studio-brand-compact">
           <div>
             <h1>科研制图</h1>
-            <p>数据图 · 分块流程图 · 概念示意 · 汇报文稿</p>
           </div>
         </div>}
 
-        <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}
-          generating={generating} loading={!shelf} create={() => setDialog('create')} />
+        <div className="studio-surface-switch segmented-pills" role="group" aria-label="制图方式">
+          <button type="button" className="quiet" aria-pressed={studioSurface === 'ai'} onClick={() => {
+            setStudioSurface('ai');
+            safeSet('sparkseed.studio.surface', 'ai');
+          }}>AI 制图</button>
+          <button type="button" className="quiet" aria-pressed={studioSurface === 'drawio'} onClick={() => {
+            setStudioSurface('drawio');
+            safeSet('sparkseed.studio.surface', 'drawio');
+          }}>Draw</button>
+        </div>
 
-        {current && <>
+        {studioSurface === 'ai' && <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}
+          generating={generating} loading={!shelf} create={() => setDialog('create')} />}
+
+        {studioSurface === 'ai' && current && <>
           <span className="studio-save-state" data-state={saveState?.status || 'saved'} role="status"
             title={current.archived ? '已归档 · 只读' : saveLabel}>
             {current.archived ? '只读' : saveState?.status === 'saving' ? '保存中' : saveState?.status === 'error' ? '未保存' : '已保存'}
@@ -804,7 +834,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         </>}
       </div>
 
-      {current && !current.archived && !expanded && (
+      {studioSurface === 'ai' && current && !current.archived && !expanded && (
         <div className="studio-mode-tabs segmented-pills" role="group" aria-label="作品类型">
           {Object.entries(creationTypes).map(([id, label]) => <button type="button" className="quiet icon-label" key={id}
             aria-pressed={activeCreationType === id} disabled={generationLocked}
@@ -815,15 +845,15 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       )}
 
       <div className="inline-actions studio-heading-actions">
-        {current && !current.archived && <button type="button" className="quiet studio-model-pill icon-label"
+        {studioSurface === 'ai' && current && !current.archived && <button type="button" className="quiet studio-model-pill icon-label"
           disabled={!settings} onClick={() => setDialog('settings')}>
           <span className={generatorLabel ? 'connection-dot connected' : 'connection-dot'} aria-hidden="true" />
           <span>{generatorLabel ? generatorLabel : pictureType === 'data' && mode === 'figure' ? '本地绘图引擎' : '连接生成模型'}</span>
         </button>}
-        {!current && <button type="button" className="quiet icon-label" disabled={!settings} onClick={() => setDialog('settings')}>
+        {studioSurface === 'ai' && !current && <button type="button" className="quiet icon-label" disabled={!settings} onClick={() => setDialog('settings')}>
           <Icon name="preferences" />生成设置
         </button>}
-        {flowWorkspace && <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
+        {studioSurface === 'ai' && flowWorkspace && <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
           setHistoryVisible(!historyVisible);
           setCanvasTab('preview');
           if (historyVisible) setDraftPreviewProject(activeId);
@@ -871,12 +901,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       setNotice('项目已删除。');
     }} />}
 
-    <div className="studio-layout">
+    {studioSurface === 'drawio' ? <StudioDrawio /> : <div className="studio-layout">
       <div className="studio-work" data-mode={mode} data-flow={flowWorkspace} data-history={historyVisible}
         data-layout={current && !current.archived ? 'editor' : 'single'}>
         {current ? <>
           {saveState?.status === 'error' && <div className="studio-feedback studio-save-error" role="alert">
-            <span>草稿未写入磁盘：{errorText(saveState.error)}。输入仍保留在本窗口，请重试后再关闭软件。</span>
+            <span>草稿未写入磁盘：{errorText(saveState.error)}。输入仍保留在本窗口。</span>
             <button type="button" className="quiet" onClick={() => draftStore.update(activeId, current.draft)}>重试保存</button>
           </div>}
 
@@ -900,7 +930,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   <label className="figure-shared-title">
                     <span className="visually-hidden">图稿标题</span>
                     <input value={conceptVisible ? figureTitle : material?.title || ''} maxLength={FIGURE_TEXT_LIMITS.title}
-                      placeholder="图稿标题（用于导出与版本管理）" disabled={generationLocked}
+                      placeholder="图稿标题" disabled={generationLocked}
                       onChange={event => edit({
                         [conceptVisible ? 'figure' : materialKey]: {
                           ...normalizeFigureDraft(conceptVisible ? current.draft.figure : material),
@@ -917,12 +947,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   {pictureType === 'data' && <select className="studio-compact-select" aria-label="绘图引擎"
                     value={pictureWorkflow} disabled={generationLocked}
                     onChange={event => edit({ pictureWorkflow: event.target.value })}>
-                    <option value="hybrid">本地表格出图</option>
-                    <option value="agent">Agent 定制</option>
+                    <option value="hybrid">本机渲染</option>
+                    <option value="agent">Agent 绘图</option>
                   </select>}
                   <button type="button" className="quiet filter-pill icon-label" aria-pressed={intakeOpen}
                     onClick={() => setIntakeOpen(v => !v)}>
-                    {briefComplete ? <><Icon name="check" />需求已设</> : '需求问答'}
+                    {briefComplete ? <><Icon name="check" />绘图需求</> : '绘图需求'}
                   </button>
                 </div>
                 {outputHint && <p className="studio-route-hint">{outputHint}</p>}
@@ -937,14 +967,13 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   </> : <FigureIntake key={activeId} answers={figureBrief} previous={previousAnswers}
                     answer={answerFigure} back={backFigure} disabled={generationLocked} />}
                   <details className="figure-requirements">
-                    <summary>内置绘图技能规范（{builtInFigureSkills.length}）</summary>
+                    <summary>绘图技能（{builtInFigureSkills.length}）</summary>
                     <ul className="figure-skill-list">{builtInFigureSkills.map(skill => <li key={skill.name}>
                       <button type="button" className="quiet icon-label"
                         onClick={() => void api.openSourceLink(skill.source).catch(failure => setError(errorText(failure)))}>
                         {skill.name}<Icon name="external" />
                       </button>
                     </li>)}</ul>
-                    <p className="muted">可在「偏好设置 → 制图技能」导入自定义 SKILL.md。</p>
                   </details>
                 </div>}
 
@@ -992,21 +1021,21 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 {!prompt.trim() && <button type="button" className="quiet" disabled={generationLocked} onClick={() => {
                   edit({ [promptKey]: copy.sample });
                   promptInput.current?.focus();
-                }}>填入示例模板</button>}
+                }}>示例</button>}
               </div>
               <textarea id="studio-prompt-input" ref={promptInput} value={prompt} maxLength={3000} rows={illustration ? 6 : 5}
                 disabled={generationLocked} onChange={event => edit({ [promptKey]: event.target.value })}
                 placeholder={copy.placeholder} />
               <div className="studio-input-meta"><span>{saveLabel}</span><span>{prompt.length} / 3000</span></div>
               <div className="studio-composer-sources">
-                <label>关联思辨上下文
+                <label>思辨
                   <select value={current.draft.ideaId || ''} disabled={generationLocked} onChange={event => edit({ ideaId: event.target.value })}>
-                    <IdeaOptions ideas={ideas} selected={current.draft.ideaId || ''} empty="不附带讨论，仅按上方要求生成" />
+                    <IdeaOptions ideas={ideas} selected={current.draft.ideaId || ''} empty="无" />
                   </select>
                 </label>
-                {current.draft.type === 'slides' && !!rasterVersions.length && <label>选用项目内配图作封面
+                {current.draft.type === 'slides' && !!rasterVersions.length && <label>封面
                   <select value={current.draft.coverId || ''} disabled={generationLocked} onChange={event => edit({ coverId: event.target.value })}>
-                    <option value="">不使用封面图</option>
+                    <option value="">无</option>
                     {rasterVersions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
                   </select>
                 </label>}
@@ -1014,7 +1043,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
               <div className="studio-composer-footer">
                 <button type="button" className="quiet icon-label" onClick={() => setDialog(imageProvider ? 'image-settings' : 'settings')}
                   disabled={!settings || generationLocked}>
-                  <Icon name="preferences" /><span>{generatorLabel || '配置生成模型'}</span>
+                  <Icon name="preferences" /><span>{generatorLabel || '生成模型'}</span>
                 </button>
                 <div className="studio-generate-actions">
                   <button className="primary icon-label" disabled={generationLocked || !canGenerate || (!prompt.trim() && !hasIdea)}>
@@ -1024,6 +1053,11 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 </div>
               </div>
             </form>}
+            {showResults && <button type="button" className="quiet studio-jump-results"
+              onClick={() => {
+                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                document.querySelector('.studio-results')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+              }}>查看图面</button>}
           </div>
 
           <div className="studio-results" hidden={!showResults}>
@@ -1134,20 +1168,24 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   {viewingHistory && versions.length === 0
                     ? <div className="studio-stage-empty" role="status">
                         <span className="studio-stage-symbol"><Icon name="history" /></span>
-                        <p>暂无已保存版本。生成并保存后可在此对比与回溯。</p>
+                        <p>暂无版本</p>
                       </div>
                     : displayArtifact
                     ? <div className="studio-stage-zoom" style={{ '--studio-zoom': canvasZoom }}>
                         <ArtifactPreview key={displayArtifact.id} artifact={displayArtifact} filmstrip={mode === 'slides'} allowZoom />
                       </div>
                     : <div className="studio-stage-empty">
-                          {!versionId && !generatingHere ? <PreviewPlaceholder mode={mode} /> :
+                          {!versionId && !generatingHere ? <PreviewPlaceholder mode={mode} pictureType={illustration ? 'illustration' : pictureType} /> :
                             <span className="studio-stage-symbol"><Icon name={generatingHere ? 'layers' : modeIcon[mode]} /></span>}
-                          <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载画布作品…' : generatingHere ? '正在为您绘制作品…' : '画布就绪'}</p>
+                          <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载…' : generatingHere ? '正在绘制…' : '画布'}</p>
                           {failedRead === 'artifact' && <button type="button" onClick={() => {
                             setFailedRead(''); setError(''); setArtifactRetry(value => value + 1);
                           }}>重试加载</button>}
-                          {!versionId && !generatingHere && <small>{copy.empty}</small>}
+                          {!versionId && !generatingHere && <small>{emptyHint}</small>}
+                          {!versionId && !generatingHere && draftBrief && <div className="studio-draft-brief">
+                            <strong>当前草稿</strong>
+                            <p>{draftBrief.length > 280 ? draftBrief.slice(0, 280) + '…' : draftBrief}</p>
+                          </div>}
                         </div>}
                 </div>}
 
@@ -1157,10 +1195,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     <button type="button" onClick={() => {
                       setRevision(suggestedFixes.slice(0, 6).join('；'));
                       setCanvasTab('revise');
-                    }}>一键填入修订意见</button>
+                    }}>填入修订意见</button>
                   </div>}
                   {selectedArtifact.figure.superAgentTrace?.length > 0 && <div className="figure-review superagent-trace-card">
-                    <strong>多角色执行轨迹</strong>
+                    <strong>执行轨迹</strong>
                     <ol className="superagent-trace-list">
                       {selectedArtifact.figure.superAgentTrace.map(step => <li key={step.role} data-status={step.status}>
                         <span className="trace-role">{step.label}</span>
@@ -1175,7 +1213,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       {selectedArtifact.figure.visionReview.refined ? ` · 已自动精修 ${selectedArtifact.figure.visionReview.rounds} 轮` : ''}
                     </strong>
                     {selectedArtifact.figure.visionReview.valid
-                      ? <p className="muted">视觉审稿通过：布局、层级、标注与可读性均符合科研出版标准。</p>
+                      ? <p className="muted">视觉复核通过</p>
                       : <ul>{(selectedArtifact.figure.visionReview.issues || []).map((issue, idx) =>
                           <li key={idx}>{issue}{selectedArtifact.figure.visionReview.fixes?.[idx] ? ` → ${selectedArtifact.figure.visionReview.fixes[idx]}` : ''}</li>)}</ul>}
                   </div>}
@@ -1195,8 +1233,8 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       <li key={index}>{issue.location} · {issue.problem}{issue.fix ? ` 建议：${issue.fix}` : ''}</li>)}</ul>
                   </div>}
                   {selectedArtifact.figure.designBrief && !selectedArtifact.figure.visualReview &&
-                    <p className="muted">本版没有模型视觉复核结果。可将成图与下方要求逐项对照。</p>}
-                  {selectedArtifact.figure.engine === 'local' && <p className="muted">由原始材料在本机直接绘制。</p>}
+                    <p className="muted">暂无视觉复核</p>}
+                  {selectedArtifact.figure.engine === 'local' && <p className="muted">本机绘制</p>}
                   {selectedArtifact.figure.engine === 'assembly' && <div className="figure-review">
                     <strong>素材与论文依据</strong>
                     <ol>{(selectedArtifact.figure.assembly?.materials || []).map((item, index) => <li key={item.id || index}>
@@ -1211,7 +1249,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     return <div className="figure-review">
                       <strong>绘图提示词与参考插图</strong>
                       {design.purpose && <p>{design.purpose}</p>}
-                      {design.visualDraft && <p className="muted">由 {design.visualDraft.provider} 生成构图草案，再重绘为可编辑 SVG。</p>}
+                      {design.visualDraft && <p className="muted">{design.visualDraft.provider} · 构图草案</p>}
                       {design.composition && <details>
                         <summary>查看全图构图</summary>
                         <p>{design.composition.aspect}</p>
@@ -1226,7 +1264,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       {design.checks?.length > 0 && <><strong>成图核对项</strong><ul>{design.checks.map((item, i) => <li key={i}>{item}</li>)}</ul></>}
                       {design.concerns?.length > 0 && <><strong>待确认项</strong><ul>{design.concerns.map((item, i) => <li key={i}>{item}</li>)}</ul></>}
                       {design.error && <p className="muted">{design.error}</p>}
-                      {design.styleVersionId && <p className="muted">本版本复用了项目收藏的画风。</p>}
+                      {design.styleVersionId && <p className="muted">已复用画风</p>}
                       {design.referenceProfileId && (() => {
                         const profile = getFlowReferenceProfile(design.referenceProfileId);
                         return profile ? <div className="flow-gallery-result">
@@ -1234,7 +1272,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                           <div><strong>构图参考 · {profile.label}</strong><p className="muted">{design.referenceProfile?.reason || profile.description}</p></div>
                         </div> : null;
                       })()}
-                      {!design.references?.length && <p className="muted">本次未取得可用的论文插图。</p>}
+                      {!design.references?.length && <p className="muted">暂无论文插图</p>}
                       {!!design.references?.length && <div className="flow-reference-grid">
                         {design.references.map((item, index) => <figure key={index}>
                           <img src={item.data} alt={item.label} loading="lazy" />
@@ -1256,16 +1294,15 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   {selectedArtifact.figure.literature && <div className="figure-review">
                     <strong>参考论文</strong>
                     {selectedArtifact.figure.literature.error && <p>{selectedArtifact.figure.literature.error}</p>}
-                    {!selectedArtifact.figure.literature.papers.length && <p>本次没有取得可用论文。</p>}
+                    {!selectedArtifact.figure.literature.papers.length && <p>暂无参考论文</p>}
                     <ul>{selectedArtifact.figure.literature.papers.map(paper => <li key={paper.id}>
                       {paper.url ? <button type="button" className="quiet" onClick={() => void api.openSourceLink(paper.url).catch(failure => setError(errorText(failure)))}>{paper.title || paper.id}</button> : paper.title || paper.id}
                       {' · '}{paper.pages?.length || paper.sections?.length ? '已读取部分正文' : paper.abstract ? '摘要' : '题录'}
                     </li>)}</ul>
                   </div>}
                   {selectedArtifact.figure.evidence && <div className="figure-review flow-evidence">
-                    <strong>逐节点原文核验 · {selectedArtifact.figure.evidence.verified}/{selectedArtifact.figure.evidence.total} 个节点已定位原文</strong>
+                    <strong>原文核验 · {selectedArtifact.figure.evidence.verified}/{selectedArtifact.figure.evidence.total}</strong>
                     {selectedArtifact.figure.evidence.error && <p>{selectedArtifact.figure.evidence.error}</p>}
-                    <p className="muted">只核对引文是否出现在本次读取的论文摘要或正文片段；节点与论文方法的适用关系仍需人工判断。</p>
                     <ol>{selectedArtifact.figure.evidence.nodes.map(node => <li key={node.key}>
                       <strong>{node.stage} · {node.label}</strong>
                       {!node.citations.length && <span> · 未找到节点原文</span>}
@@ -1277,7 +1314,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       </div>)}
                     </li>)}</ol>
                   </div>}
-                  {selectedArtifact.figure.engine === 'hybrid' && <p className="muted">本机按原材料绘制。模型建议如下。</p>}
+                  {selectedArtifact.figure.engine === 'hybrid' && <p className="muted">本机绘制</p>}
                   {selectedArtifact.figure.suggestions && <div className="figure-review">
                     {selectedArtifact.figure.suggestions.title && <p>建议标题：{selectedArtifact.figure.suggestions.title}</p>}
                     {selectedArtifact.figure.suggestions.caption && <p>建议图注：{selectedArtifact.figure.suggestions.caption}</p>}
@@ -1285,7 +1322,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   </div>}
                   {selectedArtifact.figure.renderChecks && (() => {
                     const report = selectedArtifact.figure.renderChecks;
-                    if (report.unavailable) return <p className="muted">版面检查未完成，请查看导出预览。</p>;
+                    if (report.unavailable) return <p className="muted">版面检查未完成</p>;
                     return <p className="muted">版面检查：{report.width} × {report.height} px，{report.labels} 个文字标签。
                       {report.clipped ? ` ${report.clipped} 个疑似越界。` : ' 未发现文字越出画布。'}
                       {report.overlaps ? ` ${report.overlaps} 对文字疑似重叠。` : ''}
@@ -1302,7 +1339,6 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 </div>}
 
                 {canvasTab === 'review' && selectedArtifact?.concept && <div className="studio-canvas-subpanel figure-saved-review">
-                  <p>请核对术语、关系和步骤是否与原始材料一致。</p>
                   <p>{selectedArtifact.concept.prompt}</p>
                   <BriefSummary record={selectedArtifact.concept.brief} />
                   {selectedArtifact.concept.revision && <p>本版本的修改要求：{selectedArtifact.concept.revision}</p>}
@@ -1314,13 +1350,13 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     if (revision.trim() && !generationLocked) generate(selectedArtifact.concept ? 'concept' :
                       selectedArtifact.figure?.concept ? 'concept-vector' : 'figure', true, 'agent');
                   }}>
-                    <h3><Icon name="compose" />基于当前版本迭代修改</h3>
-                    <label><span>输入本次修订指令（将另存为新版本，不覆盖当前作品）</span>
+                    <h3><Icon name="compose" />修订</h3>
+                    <label><span>修改要求</span>
                       <textarea value={revision} onChange={event => setRevision(event.target.value)}
-                        disabled={generationLocked} rows={4} maxLength={1500} placeholder="例如：保留整体布局，修改第二个节点的术语，补清箭头方向…" />
+                        disabled={generationLocked} rows={4} maxLength={1500} placeholder="修改要求" />
                     </label>
                     <div className="studio-composer-footer">
-                      <span className="muted">{selectedArtifact.concept ? '连同当前图片发送至图像服务' : '连同当前 SVG 与原始材料发送至绘图 Agent'}</span>
+                      <span className="muted">{selectedArtifact.concept ? '图像服务' : '绘图 Agent'}</span>
                       <button className="primary icon-label" disabled={generationLocked || !revision.trim()}>
                         <Icon name="layers" />生成修订版
                       </button>
@@ -1331,18 +1367,18 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
 
               {isLiveOnly && <footer className="studio-output-actions">
                 <div className="studio-output-meta">
-                  <span className="muted">本地实时渲染 · {displayArtifact.figure?.summary || '修改数据即刻刷新'}</span>
+                  <span className="muted">本机渲染{displayArtifact.figure?.summary ? ' · ' + displayArtifact.figure.summary : ''}</span>
                 </div>
                 <div className="studio-export">
                   <button type="button" className="quiet icon-label" onClick={() => void copySvgText(displayArtifact.data)}>
                     <Icon name={copiedSvg ? 'check' : 'copy'} />{copiedSvg ? '已复制 SVG' : '复制 SVG'}
                   </button>
                   <button type="button" className="quiet icon-label" onClick={() => downloadLiveSvg(displayArtifact)}>
-                    <Icon name="import" />下载 SVG
+                    <Icon name="export" />下载 SVG
                   </button>
                   <button type="button" className="icon-label" disabled={generationLocked}
                     onClick={() => void generate(undefined, false, 'local')}>
-                    <Icon name="check" />保存为正式版本
+                    <Icon name="check" />保存版本
                   </button>
                 </div>
               </footer>}
@@ -1373,7 +1409,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   <button type="button" className="icon-label" disabled={Boolean(busy)} onClick={() => void run('export', async () => {
                     if (await api.exportStudio(selectedArtifact.id, selectedArtifact.figure ? effectiveFormat : undefined)) setNotice('文件已导出保存。');
                   })}>
-                    <Icon name="import" />导出{selectedArtifact.figure ? '' : selectedArtifact.type === 'slides' ? ' PPTX' : '图片'}
+                    <Icon name="export" />导出{selectedArtifact.figure ? '' : selectedArtifact.type === 'slides' ? ' PPTX' : '图片'}
                   </button>
                 </div>
                 <div className="studio-insert">
@@ -1394,10 +1430,9 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
           <div className="studio-first-hero">
             <span className="studio-stage-symbol"><Icon name="layers" /></span>
             <h2>{failedRead === 'project' || failedRead === 'initial' ? '无法读取制图项目' :
-              activeId || !shelf ? '正在加载制图坊…' : '选择一种科研表达形式，开启新项目'}</h2>
+              activeId || !shelf ? '正在加载…' : '科研制图'}</h2>
             {(failedRead === 'project' || failedRead === 'initial') &&
               <button type="button" onClick={() => { setFailedRead(''); setError(''); setRetry(value => value + 1); }}>重试读取</button>}
-            {!activeId && shelf && <p className="studio-first-lead">所有数据草稿、分块审核素材与作品历史版本均自动保存在本机项目中，随时可溯源或插回讨论。</p>}
           </div>
 
           {!activeId && shelf && <div className="studio-start-options studio-bento-grid">
@@ -1408,16 +1443,15 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 <span className="studio-start-icon"><Icon name={creationIcons[type]} /></span>
                 <span className="mini-tag">{creationFormats[type]}</span>
               </span>
-              <span className="studio-start-copy">
+                <span className="studio-start-copy">
                 <strong>{label}</strong>
-                <small>{type === 'slides' ? '结合研究讨论或提纲生成多页幻灯片，逐页预览并导出 PPTX。' : pictureTypes[type].description}</small>
               </span>
-              <span className="studio-start-cta">立即创建 <Icon name="forward" /></span>
+              <span className="studio-start-cta">新建 <Icon name="forward" /></span>
             </button>)}
           </div>}
         </div>}
       </div>
-    </div>
+    </div>}
 
     {(error || notice) && <div className={error ? 'error studio-feedback studio-toast' : 'studio-feedback studio-toast success'} role={error ? 'alert' : 'status'}>
       <span>{error || notice}</span>

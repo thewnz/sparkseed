@@ -13,7 +13,7 @@ import {
   parseBlocks,
   toggleCheckboxAtLine,
   tokenizeInline,
-} from './obsidian-markdown.mjs';
+} from './note-markdown.mjs';
 import './notes-library.css';
 
 const api = window.recorder;
@@ -125,7 +125,7 @@ const slashCommands = [
   { id: 'hr', label: '分割线', hint: '---', insert: '---\n' },
 ];
 
-function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onToggleTask }) {
+function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onToggleTask, emptyHint }) {
   const blocks = useMemo(() => parseBlocks(markdown), [markdown]);
 
   function renderInline(text, keyPrefix) {
@@ -135,20 +135,20 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
       if (tok.type === 'strong') return <strong key={k}>{tok.value}</strong>;
       if (tok.type === 'em') return <em key={k}>{tok.value}</em>;
       if (tok.type === 'del') return <del key={k}>{tok.value}</del>;
-      if (tok.type === 'code') return <code key={k} className="ob-inline-code">{tok.value}</code>;
+      if (tok.type === 'code') return <code key={k} className="vault-inline-code">{tok.value}</code>;
       if (tok.type === 'tag') {
-        return <button key={k} type="button" className="ob-inline-tag" onClick={() => onTagClick(tok.value)}>#{tok.value}</button>;
+        return <button key={k} type="button" className="vault-inline-tag" onClick={() => onTagClick(tok.value)}>#{tok.value}</button>;
       }
       if (tok.type === 'wikilink') {
         const exists = notesByTitle.has(tok.target.toLowerCase());
-        return <button key={k} type="button" className="ob-wikilink" data-resolved={exists ? 'true' : 'false'}
+        return <button key={k} type="button" className="vault-wikilink" data-resolved={exists ? 'true' : 'false'}
           title={exists ? `跳转到「${tok.target}」` : `创建并打开「${tok.target}」`}
           onClick={() => onWikiLink(tok.target)}>
           {tok.label}
         </button>;
       }
       if (tok.type === 'link') {
-        return <a key={k} href={tok.href} target="_blank" rel="noreferrer" className="ob-ext-link"
+        return <a key={k} href={tok.href} target="_blank" rel="noreferrer" className="vault-ext-link"
           onClick={event => {
             if (api.openSourceLink) {
               event.preventDefault();
@@ -161,38 +161,38 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
   }
 
   if (!blocks.length) {
-    return <div className="ob-preview-empty muted">开始输入 Markdown，支持 # 标题、- [ ] 待办、[[双向链接]]、#标签、&gt; [!note] 提示块与 / 斜杠命令…</div>;
+    return <div className="vault-preview-empty muted">{emptyHint || '预览'}</div>;
   }
 
-  return <div className="ob-markdown-preview">
+  return <div className="vault-markdown-preview">
     {blocks.map((block, idx) => {
       if (block.type === 'heading') {
         const Tag = `h${Math.min(4, Math.max(1, block.level))}`;
-        return <Tag key={idx} id={block.id} className="ob-md-heading">{renderInline(block.text, `h-${idx}`)}</Tag>;
+        return <Tag key={idx} id={block.id} className="vault-md-heading">{renderInline(block.text, `h-${idx}`)}</Tag>;
       }
-      if (block.type === 'hr') return <hr key={idx} className="ob-md-hr" />;
+      if (block.type === 'hr') return <hr key={idx} className="vault-md-hr" />;
       if (block.type === 'code') {
-        return <pre key={idx} className="ob-code-block" data-lang={block.lang || undefined}>
-          {block.lang && <span className="ob-code-lang">{block.lang}</span>}
+        return <pre key={idx} className="vault-code-block" data-lang={block.lang || undefined}>
+          {block.lang && <span className="vault-code-lang">{block.lang}</span>}
           <code>{block.content}</code>
         </pre>;
       }
       if (block.type === 'callout') {
-        return <aside key={idx} className="ob-callout" data-kind={block.kind}>
-          <div className="ob-callout-title">{block.title}</div>
-          <div className="ob-callout-body">
+        return <aside key={idx} className="vault-callout" data-kind={block.kind}>
+          <div className="vault-callout-title">{block.title}</div>
+          <div className="vault-callout-body">
             {block.content.split('\n').map((l, li) => <p key={li}>{renderInline(l, `co-${idx}-${li}`)}</p>)}
           </div>
         </aside>;
       }
       if (block.type === 'quote') {
-        return <blockquote key={idx} className="ob-quote">
+        return <blockquote key={idx} className="vault-quote">
           {block.content.split('\n').map((l, li) => <p key={li}>{renderInline(l, `q-${idx}-${li}`)}</p>)}
         </blockquote>;
       }
       if (block.type === 'table') {
-        return <div key={idx} className="ob-table-wrap">
-          <table className="ob-table">
+        return <div key={idx} className="vault-table-wrap">
+          <table className="vault-table">
             <thead>
               <tr>{block.header.map((cell, ci) => <th key={ci}>{renderInline(cell, `th-${idx}-${ci}`)}</th>)}</tr>
             </thead>
@@ -205,9 +205,9 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
         </div>;
       }
       if (block.type === 'ul') {
-        return <ul key={idx} className="ob-list">
+        return <ul key={idx} className="vault-list">
           {block.items.map((item, ii) => (
-            <li key={ii} className={item.task ? 'ob-task-item' : undefined} data-checked={item.checked || undefined}>
+            <li key={ii} className={item.task ? 'vault-task-item' : undefined} data-checked={item.checked || undefined}>
               {item.task && <input type="checkbox" aria-label={item.text || "待办"} checked={item.checked} onChange={() => onToggleTask(item.line)} />}
               <span>{renderInline(item.text, `ul-${idx}-${ii}`)}</span>
             </li>
@@ -215,11 +215,11 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
         </ul>;
       }
       if (block.type === 'ol') {
-        return <ol key={idx} className="ob-list ob-ol">
+        return <ol key={idx} className="vault-list vault-ol">
           {block.items.map((item, ii) => <li key={ii}>{renderInline(item.text, `ol-${idx}-${ii}`)}</li>)}
         </ol>;
       }
-      return <p key={idx} className="ob-para">
+      return <p key={idx} className="vault-para">
         {block.content.split('\n').map((l, li) => (
           <span key={li}>{li > 0 && <br />}{renderInline(l, `p-${idx}-${li}`)}</span>
         ))}
@@ -256,6 +256,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [deleting, setDeleting] = useState(false);
   const [pinning, setPinning] = useState(false);
   const [creating, setCreating] = useState(false);
+  const titleRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [choice, setChoice] = useState(0);
   const [wikiSuggest, setWikiSuggest] = useState(null); // { query, start, end }
@@ -269,7 +270,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const pending = usePendingSave(260, selectedId);
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 1080));
+    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 820));
     observer.observe(shellRef.current);
     return () => observer.disconnect();
   }, []);
@@ -323,7 +324,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     function dismiss(event) {
       const menu = templateMenuRef.current;
       if (menu?.open && !menu.contains(event.target)) menu.open = false;
-      if (compact && panel && !event.target.closest('.notes-rail, .ob-inspector, .ob-tabbar-controls, .ob-tabbar-right')) setPanel('');
+      if (compact && panel && !event.target.closest('.notes-rail, .vault-inspector, .vault-tabbar-controls, .vault-tabbar-right')) setPanel('');
     }
 
     function onKeyDown(event) {
@@ -451,7 +452,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     setOpenTabs(prev => prev.includes(selected.id) ? prev : [...prev, selected.id].slice(-8));
     editorRef.current?.scrollTo(0, 0);
     previewRef.current?.scrollTo(0, 0);
-    requestAnimationFrame(() => shellRef.current?.querySelector('.ob-tab[data-active]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
+    requestAnimationFrame(() => shellRef.current?.querySelector('.vault-tab[data-active]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
     savingVersion.current += 1;
     setTitle(selected.title || '');
     setTags((selected.tags || []).join(', '));
@@ -498,11 +499,33 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     });
   }
 
+  function focusNoteTitle() {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      titleRef.current?.focus();
+      titleRef.current?.select();
+    }));
+  }
+
+  function blankManualNote() {
+    return notes.find(note => note.sourceType !== 'idea'
+      && String(note.title || '').trim() === '未命名笔记'
+      && !String(note.text || '').trim());
+  }
+
   async function createNote(template = null, customTitle = '') {
     if (creating) return;
     setCreating(true);
     try {
       await pending.flush();
+      if (!template && !customTitle) {
+        const existing = blankManualNote();
+        if (existing) {
+          openNote(existing.id);
+          if (viewMode === 'preview') setViewModePersisted('edit');
+          focusNoteTitle();
+          return;
+        }
+      }
       const md = template?.markdown || '';
       const created = await api.saveNote({
         title: customTitle || template?.title || '未命名笔记',
@@ -515,7 +538,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       await reload(created.id);
       openNote(created.id);
       if (viewMode === 'preview') setViewModePersisted('edit');
-      requestAnimationFrame(() => editorRef.current?.focus());
+      focusNoteTitle();
     } catch (err) { setError(errorText(err)); }
     finally { setCreating(false); }
   }
@@ -624,7 +647,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       applyMarkdownChange(markdown.slice(0, selectionStart) + '  ' + markdown.slice(selectionEnd), selectionStart + 2);
       return;
     }
-    const options = shellRef.current.querySelectorAll('.ob-suggest-item');
+    const options = shellRef.current.querySelectorAll('.vault-suggest-item');
     if (options.length && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
       event.preventDefault();
       if (event.key === 'Enter') options[choice]?.click();
@@ -709,7 +732,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const manualCount = notes.filter(note => note.sourceType === 'manual').length;
   const ideaCount = notes.filter(note => note.sourceType === 'idea').length;
 
-  return <section ref={shellRef} className="notes-library-shell ob-vault-shell" data-compact={compact || undefined} aria-label="笔记库"
+  return <section ref={shellRef} className="notes-library-shell vault-shell" data-compact={compact || undefined} aria-label="笔记库"
     data-focus={focusMode || undefined}
     data-panel={compact && !focusMode ? panel : undefined}>
 
@@ -718,7 +741,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         <div className="notes-rail-title"><h2>笔记库</h2><span className="pill-counter">{notes.length}</span></div>
         <div className="inline-actions">
           <details ref={templateMenuRef} className="notes-template-menu">
-            <summary className="notes-template-trigger" title="从学术模板新建">模板</summary>
+            <summary className="notes-template-trigger" title="模板">模板</summary>
             <div className="notes-template-popover">
               {noteTemplates.map(tpl => <button key={tpl.id} type="button" onClick={() => {
                 templateMenuRef.current.open = false;
@@ -729,14 +752,14 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             </div>
           </details>
           <button type="button" className={selected ? 'primary icon-label notes-new-btn' : 'quiet icon-label notes-new-btn'}
-            onClick={() => void createNote()}><Icon name="plus" />新建</button>
+            disabled={creating} onClick={() => void createNote()}><Icon name="plus" />新建</button>
         </div>
       </header>
       <div className="notes-rail-controls">
         <div className="notes-list-head-row">
           <label className="search-input-box">
             <Icon name="search" />
-            <input type="search" value={query} maxLength={100} placeholder="搜索笔记或 #标签…"
+            <input type="search" value={query} maxLength={100} placeholder="搜索笔记"
               aria-label="搜索笔记" onChange={event => setQuery(event.target.value)} />
             {query && <button type="button" className="quiet icon-only-btn notes-search-clear" aria-label="清空搜索"
               onClick={() => setQuery('')}><Icon name="close" /></button>}
@@ -783,15 +806,15 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </div>
         : <div className="notes-empty">
             <Icon name="document" />
-            <p>{notes.length ? '没有匹配的笔记' : '知识库还是空的'}</p>
+            <p>{notes.length ? '没有匹配的笔记' : '暂无笔记'}</p>
             {notes.length > 0 && <button type="button" onClick={() => { setSource('all'); setTag(''); setQuery(''); }}>清除筛选</button>}
           </div>}
     </aside>}
 
-    <div className="notes-editor-pane ob-editor-pane">
+    <div className="notes-editor-pane vault-editor-pane">
       {/* Multi-Tab Strip */}
-      <div className="ob-tabbar">
-        <div className="ob-tabbar-controls">
+      <div className="vault-tabbar">
+        <div className="vault-tabbar-controls">
           <button type="button" className="quiet icon-only-btn" aria-pressed={showList}
             title={showList ? '收起笔记栏 (Ctrl+\\)' : '展开笔记栏 (Ctrl+\\)'}
             aria-label={showList ? '收起笔记栏' : '展开笔记栏'} onClick={toggleListCollapsed}>
@@ -799,50 +822,50 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </button>
         </div>
 
-        <div className="ob-tabs" role="group" aria-label="已打开的笔记">
+        <div className="vault-tabs" role="group" aria-label="已打开的笔记">
           {openTabs.map(tabId => {
             const tabNote = notes.find(n => n.id === tabId);
             if (!tabNote) return null;
             return <div key={tabId}
-              className="ob-tab" data-active={selected?.id === tabId || undefined}>
-              <button type="button" className="quiet ob-tab-open" aria-pressed={selected?.id === tabId} title={tabNote.title} onClick={() => openNote(tabId)}>
+              className="vault-tab" data-active={selected?.id === tabId || undefined}>
+              <button type="button" className="quiet vault-tab-open" aria-pressed={selected?.id === tabId} title={tabNote.title} onClick={() => openNote(tabId)}>
                 <Icon name="document" />
-                <span className="ob-tab-title">{tabNote.title}</span>
+                <span className="vault-tab-title">{tabNote.title}</span>
               </button>
-              <button type="button" className="ob-tab-close" aria-label={'关闭 ' + tabNote.title}
+              <button type="button" className="vault-tab-close" aria-label={'关闭 ' + tabNote.title}
                 onClick={event => closeTab(tabId, event)}><Icon name="close" /></button>
             </div>;
           })}
         </div>
-        <button type="button" className="quiet icon-label ob-tab-new" title="新建笔记" aria-label="新建笔记"
-          onClick={() => void createNote()}><Icon name="plus" /><span>新建笔记</span></button>
+        <button type="button" className="quiet icon-label vault-tab-new" title="新建笔记" aria-label="新建笔记"
+          disabled={creating} onClick={() => void createNote()}><Icon name="plus" /><span>新建笔记</span></button>
 
-        <div className="ob-tabbar-right">
-          <div className="segmented-pills ob-view-switch" role="group" aria-label="编辑与阅读视图">
+        <div className="vault-tabbar-right">
+          <div className="segmented-pills vault-view-switch" role="group" aria-label="编辑与阅读视图">
             {[['edit', '编辑'], ['split', '分屏'], ['preview', '阅读']].map(([id, label]) => (
-              <button key={id} type="button" className="quiet" aria-pressed={viewMode === id}
+              <button key={id} type="button" className="quiet" aria-pressed={viewMode === id} disabled={!selected}
                 title="切换视图 (Ctrl+E)" onClick={() => setViewModePersisted(id)}>{label}</button>
             ))}
           </div>
           <button type="button" className="quiet icon-only-btn" aria-pressed={focusMode}
-            title={focusMode ? '退出专注写作' : '专注写作（隐藏全部侧栏）'}
+            title={focusMode ? '退出专注写作' : '专注写作'}
             onClick={() => setFocusMode(v => !v)}><Icon name="focus" /></button>
           {selected && !focusMode && <button type="button" className="quiet icon-only-btn" aria-pressed={showInspector}
-            title={!showInspector ? '展开右侧大纲与反向链接' : '收起右侧大纲与反向链接'}
+            title={!showInspector ? '展开笔记信息' : '收起笔记信息'}
             onClick={toggleInspectorCollapsed}><Icon name="split" /></button>}
         </div>
       </div>
 
-      {error && <div className="ob-error-banner" role="alert">
+      {error && <div className="vault-error-banner" role="alert">
         {error}
         {!notes.length ? <button type="button" onClick={() => void reload()}>重新加载</button>
           : status === '保存失败' ? <button type="button" onClick={() => queueSave()}>重试保存</button>
           : <button type="button" onClick={() => setError('')}>关闭</button>}
       </div>}
       {loading ? <p className="notes-empty" role="status">正在加载笔记…</p> : selected ? <>
-        <header className="ob-note-header">
-          <div className="ob-title-row">
-            <input className="notes-title-input ob-title-input" value={title} maxLength={120} placeholder="无标题笔记"
+        <header className="vault-note-header">
+          <div className="vault-title-row">
+            <input ref={titleRef} className="notes-title-input vault-title-input" value={title} maxLength={120} placeholder="无标题笔记"
               aria-label="笔记标题"
               onChange={event => {
                 setTitle(event.target.value);
@@ -854,22 +877,22 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 <Icon name={copied ? 'check' : 'copy'} />
               </button>
               <button type="button" className="quiet icon-only-btn" title="导出 .md" aria-label="导出 .md"
-                onClick={exportMarkdown}><Icon name="import" /></button>
+                onClick={exportMarkdown}><Icon name="export" /></button>
               <button type="button" className="quiet icon-only-btn" disabled={pinning} aria-pressed={Boolean(selected.pinned)}
                 title={selected.pinned ? '取消置顶' : '置顶'} aria-label={selected.pinned ? '取消置顶' : '置顶'}
                 onClick={() => void togglePin()}><Icon name="pin" /></button>
-              <button type="button" className="quiet icon-only-btn ob-delete-btn" disabled={deleting} title="删除笔记" aria-label="删除笔记"
+              <button type="button" className="quiet icon-only-btn vault-delete-btn" disabled={deleting} title="删除笔记" aria-label="删除笔记"
                 onClick={() => setConfirmDelete(v => !v)}><Icon name="trash" /></button>
             </div>
           </div>
 
-          <div className="ob-meta-strip">
-            {linkedIdea && <button type="button" className="quiet icon-label ob-idea-chip" title={ideaTitle(linkedIdea)} onClick={() => openIdea(linkedIdea.id)}>
+          <div className="vault-meta-strip">
+            {linkedIdea && <button type="button" className="quiet icon-label vault-idea-chip" title={ideaTitle(linkedIdea)} onClick={() => openIdea(linkedIdea.id)}>
               <Icon name="discussion" /><span>关联对话：{ideaTitle(linkedIdea)}</span>
             </button>}
-            <label className="ob-tags-inline">
+            <label className="vault-tags-inline">
               <Icon name="tag" />
-              <input value={tags} maxLength={200} placeholder="添加标签（逗号分隔），正文也支持 #标签"
+              <input value={tags} maxLength={200} placeholder="标签"
                 aria-label="笔记标签"
                 onChange={event => {
                   setTags(event.target.value);
@@ -878,15 +901,15 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             </label>
           </div>
 
-          {confirmDelete && <div className="ob-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
-            <p>确认删除笔记「{selected.title}」？此操作不可撤销。</p>
+          {confirmDelete && <div className="vault-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
+            <p>确认删除笔记「{selected.title}」？关联的讨论记录会保留，此操作不可撤销。</p>
             <div className="inline-actions">
               <button type="button" className="quiet" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</button>
               <button type="button" className="delete-confirm" disabled={deleting} onClick={() => void remove()}>{deleting ? '删除中…' : '确认删除'}</button>
             </div>
           </div>}
 
-          {viewMode !== 'preview' && <div className="ob-format-bar" role="group" aria-label="Markdown 格式工具栏">
+          {viewMode !== 'preview' && <div className="vault-format-bar" role="group" aria-label="Markdown 格式工具栏">
             <button type="button" className="quiet" title="二级标题" onClick={() => insertLinePrefix('## ')}>H2</button>
             <button type="button" className="quiet" title="三级标题" onClick={() => insertLinePrefix('### ')}>H3</button>
             <button type="button" className="quiet" title="加粗" onClick={() => wrapSelection('**', '**', '加粗文本')}><strong>B</strong></button>
@@ -896,31 +919,31 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             <button type="button" className="quiet" title="引用" onClick={() => insertLinePrefix('> ')}>❝ 引用</button>
             <button type="button" className="quiet" title="Callout 提示块" onClick={() => insertLinePrefix('> [!note] 要点\n> ')}>提示块</button>
             <button type="button" className="quiet" title="插入双向链接" onClick={() => wrapSelection('[[', ']]', '目标笔记')}>[[双链]]</button>
-            <span className="ob-format-hint muted">支持 <code>/</code> 斜杠命令与 <code>[[</code> 双向链接补全</span>
+            <span className="vault-format-hint muted">Markdown</span>
           </div>}
         </header>
 
 
 
         {/* Main Writing / Preview Workspace */}
-        <div className="ob-workspace-body" data-mode={viewMode}>
-          {viewMode !== 'preview' && <div className="ob-source-pane">
+        <div className="vault-workspace-body" data-mode={viewMode}>
+          {viewMode !== 'preview' && <div className="vault-source-pane">
             <textarea
               ref={editorRef}
-              className="ob-markdown-input"
+              className="vault-markdown-input"
               value={markdown}
-              placeholder="在此撰写 Markdown 笔记… 输入 / 插入结构块，输入 [[ 链接其他笔记，输入 #标签 分类…"
-              aria-label="Markdown 笔记正文" aria-description="Tab 缩进，按 Esc 后再按 Tab 移出编辑器"
+              placeholder="笔记正文"
+              aria-label="Markdown 笔记正文"
               onChange={handleEditorInput}
               onKeyDown={handleEditorKeyDown}
               onBlur={() => { setWikiSuggest(null); setSlashMenu(null); void pending.flush(); }}
               onClick={() => { setWikiSuggest(null); setSlashMenu(null); }}
             />
             {wikiSuggest && (
-              <div className="ob-float-suggest" role="listbox" aria-label="双向链接补全">
-                <div className="ob-suggest-head">{wikiCandidates.length ? '链接到已有笔记' : '输入目标笔记标题'}</div>
+              <div className="vault-float-suggest" role="listbox" aria-label="双向链接补全">
+                <div className="vault-suggest-head">{wikiCandidates.length ? '链接到已有笔记' : '输入目标笔记标题'}</div>
                 {wikiCandidates.map((item, index) => (
-                  <button key={item.id} type="button" role="option" aria-selected={choice === index} className="ob-suggest-item"
+                  <button key={item.id} type="button" role="option" aria-selected={choice === index} className="vault-suggest-item"
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => insertWikiCompletion(item.title)}>
                     <Icon name="document" />
@@ -928,7 +951,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                   </button>
                 ))}
                 {wikiSuggest.query.trim() && !wikiCandidates.some(n => n.title.toLowerCase() === wikiSuggest.query.trim().toLowerCase()) && (
-                  <button type="button" role="option" aria-selected={choice === wikiCandidates.length} className="ob-suggest-item ob-suggest-create"
+                  <button type="button" role="option" aria-selected={choice === wikiCandidates.length} className="vault-suggest-item vault-suggest-create"
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => insertWikiCompletion(wikiSuggest.query.trim())}>
                     <Icon name="plus" />
@@ -938,10 +961,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               </div>
             )}
             {slashMenu && filteredSlash.length > 0 && (
-              <div className="ob-float-suggest" role="listbox" aria-label="斜杠命令">
-                <div className="ob-suggest-head">插入块（斜杠命令）</div>
+              <div className="vault-float-suggest" role="listbox" aria-label="斜杠命令">
+                <div className="vault-suggest-head">插入块（斜杠命令）</div>
                 {filteredSlash.map((cmd, index) => (
-                  <button key={cmd.id} type="button" role="option" aria-selected={choice === index} className="ob-suggest-item"
+                  <button key={cmd.id} type="button" role="option" aria-selected={choice === index} className="vault-suggest-item"
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => applySlashCommand(cmd)}>
                     <strong>{cmd.label}</strong>
@@ -952,50 +975,50 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             )}
           </div>}
 
-          {viewMode !== 'edit' && <div className="ob-preview-pane" ref={previewRef}>
+          {viewMode !== 'edit' && <div className="vault-preview-pane" ref={previewRef}>
             <MarkdownPreview
               markdown={markdown}
               notesByTitle={notesByTitle}
               onWikiLink={target => void handleWikiLinkClick(target)}
               onTagClick={t => { setSource('all'); setQuery(''); setTag(t); revealList(); }}
               onToggleTask={lineIdx => applyMarkdownChange(toggleCheckboxAtLine(markdown, lineIdx))}
+              emptyHint={viewMode === 'split' ? '预览' : ''}
             />
           </div>}
         </div>
 
         {/* Status Bar */}
-        <footer className="ob-statusbar">
-          <div className="ob-status-left">
+        <footer className="vault-statusbar">
+          <div className="vault-status-left">
             <span>{charCount} 字</span>
             <span>{lineCount} 行</span>
-            <span>预计阅读 {readMinutes} 分钟</span>
+            <span>阅读 {readMinutes} 分钟</span>
             <span>{outlinks.length} 出链 · {backlinks.length} 反链</span>
           </div>
-          <div className="ob-status-right">
+          <div className="vault-status-right">
             {inlineTags.length > 0 && <span>{inlineTags.length} 个正文标签</span>}
             <span className="save-dot" data-state={status === '保存失败' ? 'error' : status === '正在保存…' ? 'saving' : 'saved'} aria-hidden="true" />
             <span className="note-save-status" role="status">{status || '已同步'}</span>
           </div>
         </footer>
-      </> : <div className="notes-empty-editor ob-empty-canvas">
+      </> : <div className="notes-empty-editor vault-empty-canvas">
         <Icon name="document" />
-        <h3>{notes.length ? '选择一篇笔记' : '写下第一篇研究笔记'}</h3>
-        <p className="muted">输入 / 插入内容块，用 [[笔记标题]] 连接相关研究。</p>
+        <h3>{notes.length ? '选择笔记' : '笔记库'}</h3>
         <div className="inline-actions">
           <button type="button" className="primary icon-label" onClick={() => void createNote()}>
-            <Icon name="plus" />新建空白笔记
+            <Icon name="plus" />新建
           </button>
           <button type="button" className="quiet" onClick={() => void createNote(noteTemplates[0])}>
-            使用文献精读模板
+            文献精读
           </button>
         </div>
       </div>}
     </div>
 
     {/* Document inspector */}
-    {showInspector && selected && <aside className="ob-inspector" aria-label="大纲与双向链接面板">
-      <header className="ob-inspector-head">
-        <div className="segmented-pills ob-inspector-tabs" role="group" aria-label="笔记信息">
+    {showInspector && selected && <aside className="vault-inspector" aria-label="大纲与双向链接面板">
+      <header className="vault-inspector-head">
+        <div className="segmented-pills vault-inspector-tabs" role="group" aria-label="笔记信息">
           {[['outline', '大纲', headings.length], ['links', '双链', backlinks.length + outlinks.length], ['info', '属性', 0]].map(([id, label, count]) =>
             <button key={id} type="button" aria-pressed={inspectorTab === id} onClick={() => setInspectorTab(id)}>
               {label}{count > 0 && <small>{count}</small>}
@@ -1003,53 +1026,53 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         </div>
       </header>
 
-      <div className="ob-inspector-body">
+      <div className="vault-inspector-body">
         {inspectorTab === 'outline' && (
           headings.length > 0
-            ? <nav className="ob-outline-list" aria-label="文档大纲">
+            ? <nav className="vault-outline-list" aria-label="文档大纲">
                 {headings.map(h => (
-                  <button key={h.id} type="button" className="ob-outline-item" data-level={h.level}
+                  <button key={h.id} type="button" className="vault-outline-item" data-level={h.level}
                     onClick={() => jumpToHeading(h)}>
                     {h.text}
                   </button>
                 ))}
               </nav>
-            : <p className="muted ob-empty-hint">使用 # / ## / ### 标题即可自动生成可点击跳转的文档大纲。</p>
+            : <p className="muted vault-empty-hint">暂无大纲</p>
         )}
 
-        {inspectorTab === 'links' && <div className="ob-links-panel">
+        {inspectorTab === 'links' && <div className="vault-links-panel">
           <section>
-            <h4>反向链接（提及本篇 · {backlinks.length}）</h4>
+            <h4>反向链接 · {backlinks.length}</h4>
             {backlinks.length > 0
               ? backlinks.map(link => (
-                  <button key={link.id} type="button" className="ob-backlink-card" onClick={() => openNote(link.id)}>
+                  <button key={link.id} type="button" className="vault-backlink-card" onClick={() => openNote(link.id)}>
                     <strong>{link.title}</strong>
                     <p>{link.snippet}</p>
                   </button>
                 ))
-              : <p className="muted ob-empty-hint ob-backlinks-empty">在笔记中输入 [[笔记名]] 即可建立双向链接。</p>}
+              : <p className="muted vault-empty-hint vault-backlinks-empty">暂无反向链接</p>}
           </section>
           <section>
-            <h4>出链（本篇提及 · {outlinks.length}）</h4>
+            <h4>出链 · {outlinks.length}</h4>
             {outlinks.length > 0
               ? outlinks.map(link => {
                   const exists = notesByTitle.has(link.target.toLowerCase());
-                  return <button key={link.target} type="button" className="ob-outlink-row"
+                  return <button key={link.target} type="button" className="vault-outlink-row"
                     onClick={() => void handleWikiLinkClick(link.target)}>
-                    <span className="ob-outlink-dot" data-resolved={exists ? 'true' : 'false'} />
+                    <span className="vault-outlink-dot" data-resolved={exists ? 'true' : 'false'} />
                     <span>{link.target}</span>
                     <small className="muted">{exists ? '跳转' : '新建'}</small>
                   </button>;
                 })
-              : <p className="muted ob-empty-hint">在正文输入 [[目标笔记]] 即可建立知识网络双向连接。</p>}
+              : <p className="muted vault-empty-hint">暂无出链</p>}
           </section>
         </div>}
 
-        {inspectorTab === 'info' && <dl className="ob-properties">
+        {inspectorTab === 'info' && <dl className="vault-properties">
           <div><dt>来源类型</dt><dd>{sourceLabels[selected.sourceType] || '独立笔记'}</dd></div>
           <div><dt>创建时间</dt><dd>{selected.created ? timeFormat.format(new Date(selected.created)) : '—'}</dd></div>
           <div><dt>最近更新</dt><dd>{selected.updated ? timeFormat.format(new Date(selected.updated)) : '—'}</dd></div>
-          <div><dt>置顶状态</dt><dd className="ob-pin-status">
+          <div><dt>置顶状态</dt><dd className="vault-pin-status">
             {selected.pinned ? '已置顶' : '未置顶'}
             <button type="button" className="quiet" onClick={() => void togglePin()}>
               {selected.pinned ? '取消置顶' : '置顶'}

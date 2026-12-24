@@ -35,7 +35,7 @@ import {
   ideaTitle as title,
 } from './idea-text.mjs';
 import { workStageGroup } from '../desktop/work-stage.mjs';
-import { defaultOpenings, resolveAppearance } from '../desktop/appearance.mjs';
+import { resolveAppearance } from '../desktop/appearance.mjs';
 import './visual-refinement.css';
 import { useWorkspaceMotion } from './workspace-motion.jsx';
 import './workspace-motion.css';
@@ -49,11 +49,11 @@ function recentIdeaSnippet(row) {
     const snippet = text.slice(0, 56).trim();
     if (snippet && text !== heading && snippet !== heading) return snippet;
   }
-  return row.discussion?.length ? row.discussion.length + ' 轮思辨' : '等待开启追问';
+  return row.discussion?.length ? row.discussion.length + ' 轮' : '未开始';
 }
 
 function recentIdeaDate(row) {
-  for (const value of [row.updated, row.created]) {
+  for (const value of [row.created, row.updated]) {
     if (value && Number.isFinite(Date.parse(value))) return dates.format(new Date(value));
   }
   return '';
@@ -61,12 +61,6 @@ function recentIdeaDate(row) {
 
 const blank = { body: '', excerpt: '', paper: '', page: '' };
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
-const chooseOpening = (openings, avoid = '') => {
-  if (!openings.length) return '';
-  const candidates = openings.length > 1 ? openings.filter(item => item !== avoid) : openings;
-  return candidates[Math.floor(Math.random() * candidates.length)] || openings[0] || '';
-};
 
 const agentNames = {
   codex: 'Codex', claude: 'Claude Code', kimi: 'Kimi Code', agy: 'Antigravity CLI',
@@ -77,9 +71,9 @@ const agentNames = {
 };
 
 const modeNames = {
-  inbox: '思辨-灵感',
-  new: '新思辨',
-  agent: '对话与工作',
+  inbox: '思辨',
+  new: '新建思辨',
+  agent: 'Agent',
   library: '灵感库',
   papers: '文献库',
   notes: '笔记库',
@@ -93,7 +87,7 @@ function AgentBadge({ provider, entries = [], onSettings }) {
   const entry = entries.find(item => item.id === provider);
   const name = entry?.label || agentNames[provider] || (provider ? provider : '本地记录');
   return <button type="button" className="quiet backend agent-badge" data-connected={Boolean(provider)}
-    aria-label={'Agent 接入 · ' + name} title={'点击配置或切换 Agent · 当前：' + name} onClick={onSettings}>
+    aria-label={'Agent 接入 · ' + name} title={'Agent 接入 · ' + name} onClick={onSettings}>
     <span className={provider ? 'connection-dot connected' : 'connection-dot'} aria-hidden="true" />
     <span className="agent-code">{name}</span>
   </button>;
@@ -102,25 +96,25 @@ function AgentBadge({ provider, entries = [], onSettings }) {
 const starters = [
   {
     label: '假设界定',
-    desc: '把直觉拆成可检验的前提与变量',
+    desc: '',
     opening: '我想检验一个研究假设：\n- 核心问题：\n- 关键前提：\n- 待验证之处：',
     icon: 'compose',
   },
   {
     label: '方法迁移',
-    desc: '定位现有方法失效边界与改进点',
+    desc: '',
     opening: '我想把现有方法迁移到新场景，目前卡在：',
     icon: 'socratic',
   },
   {
     label: '对照设计',
-    desc: '权衡两条技术路线在样本与开销上的取舍',
+    desc: '',
     opening: '我在比较两个候选方案：\n方案 A：\n方案 B：\n核心取舍在于：',
     icon: 'split',
   },
   {
     label: '反例排查',
-    desc: '主动寻找可能推翻当前结论的边界条件',
+    desc: '',
     opening: '针对目前的结论，最可能失效或被质疑的场景是：',
     icon: 'shield',
   },
@@ -221,11 +215,11 @@ function IdeaComposer({
     <form className="composer studio-composer-box" onSubmit={event => { event.preventDefault(); void save(false); }}>
       <label className="visually-hidden" htmlFor={draftId}>第一条消息</label>
       <textarea id={draftId} ref={body} autoFocus rows={quick ? 5 : 4} maxLength={8000}
-        placeholder="写下你的研究念头、疑问或观察，半句话也可以开始…" {...field('body')} />
+        placeholder="研究问题" {...field('body')} />
 
       {showSources && <div className="sources composer-source-drawer" id={sourceId}>
-        <label><span>论文题名或 DOI / 链接</span><input maxLength={1000} placeholder="选填，记录灵感出处" {...field('paper')} /></label>
-        <label><span>页码</span><input maxLength={80} placeholder="如 3-4" {...field('page')} /></label>
+        <label><span>论文</span><input maxLength={1000} placeholder="论文" {...field('paper')} /></label>
+        <label><span>页码</span><input maxLength={80} placeholder="页码" {...field('page')} /></label>
       </div>}
 
       {(draft.excerpt || (!showSources && draft.paper) || artifact) && <div className="composer-attachments-tray">
@@ -266,8 +260,8 @@ function IdeaComposer({
             disabled={busy || (listening && voiceSaving)} onClick={() => void dictate(false)}>
             <Icon name="microphone" />{listening && !voiceSaving ? '停止听写' : '听写'}
           </button>
-          {!quick && onNotebook && <button type="button" className="quiet" aria-pressed={notebookOpen} title="展开侧边随手记" onClick={onNotebook}>
-            <Icon name="document" />随手记
+          {!quick && onNotebook && <button type="button" className="quiet" aria-pressed={notebookOpen} title="打开记录" onClick={onNotebook}>
+            <Icon name="document" />记录
           </button>}
         </div>
 
@@ -282,11 +276,12 @@ function IdeaComposer({
             </button>
           </> : <>
             <button type="button" className="quiet icon-label voice-action" disabled={busy || (listening && !voiceSaving)}
-              title={listening && voiceSaving ? '取消语音保存' : '语音说完后自动保存灵感'}
+              title={listening && voiceSaving ? '取消语音保存' : '语音保存'}
               onClick={() => void dictate(true)}>
-              <Icon name="microphone" />{listening && voiceSaving ? '取消语音保存' : '说完即存'}
+              <Icon name="microphone" />{listening && voiceSaving ? '取消语音保存' : '语音保存'}
             </button>
             <div className="capture-submit">
+              {draft.body.length > 0 && <span className="composer-char-hint">{draft.body.length} / 8000</span>}
               <button type="submit" className="quiet" disabled={!ready || busy || listening}>仅保存</button>
               <button type="button" className="primary icon-label" disabled={!ready || busy || listening}
                 onClick={() => void save(true)}>
@@ -319,31 +314,44 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
     </button>}
   </span>;
 
-  return <div className={'message ' + type} role="group" aria-label={isAgent ? 'Agent 回复' : '用户消息'}>
+  if (!isAgent) {
+    return <div className="message user-message" role="group" aria-label="用户消息">
+      <div className="message-user-stack">
+        {(roleLabel || tools) && <div className="message-user-meta">
+          {tools}
+          {roleLabel && <span className="message-role-badge">{roleLabel}</span>}
+        </div>}
+        <div className="message-card">
+          <div className="message-body">{children}</div>
+        </div>
+      </div>
+    </div>;
+  }
+
+  return <div className="message agent-message" role="group" aria-label="Agent 回复">
     <div className="message-card">
-      {isAgent && <div className="message-meta-row">
+      <div className="message-meta-row">
         <span className="message-role-badge" data-agent="true">
           <span className="agent-crest" aria-hidden="true"><Icon name="stars" /></span>
           {roleLabel || 'Sparkseed 追问'}
         </span>
         {tools}
-      </div>}
+      </div>
       <div className="message-body">{children}</div>
     </div>
-    {!isAgent && tools && <div className="message-user-actions">{tools}</div>}
   </div>;
 }
 
 function AgentActivity({ activity }) {
   if (!activity) return null;
-  const memory = [activity.soul && 'Soul', activity.memory && 'Memory'].filter(Boolean);
+  const memory = [activity.soul && '准则', activity.memory && '记忆'].filter(Boolean);
   const elapsed = typeof activity.elapsed === 'number'
     ? (activity.elapsed < 1000 ? activity.elapsed + ' 毫秒' : (activity.elapsed / 1000).toFixed(1) + ' 秒')
     : String(activity.elapsed || '');
   return <details className="agent-activity">
     <summary><Icon name="layers" />上下文与推理轨迹 {elapsed && <span>· {elapsed}</span>}</summary>
     <ul>
-      <li>读取了当前想法{activity.turns > 0 && '和最近 ' + activity.turns + ' 条讨论记录'}。</li>
+      <li>读取了当前记录{activity.turns > 0 && '和最近 ' + activity.turns + ' 条讨论记录'}。</li>
       {memory.length > 0 && <li>载入了已保存的 {memory.join(' 与 ')}。</li>}
       {activity.skills?.length > 0 && <li>注入了技能：{activity.skills.join('、')}。</li>}
       <li>已完成追问与选项结构校验。{elapsed && `耗时 ${elapsed}。`}</li>
@@ -369,9 +377,9 @@ function PaperReference({ paper, remove }) {
 
 function ReplyInput({ waiting, draft, setDraft, custom = false }) {
   const fields = <>
-    <label htmlFor="reply" className={custom ? undefined : 'visually-hidden'}>{custom ? '填写你自己的答案' : '继续补充想法'}</label>
+    <label htmlFor="reply" className={custom ? undefined : 'visually-hidden'}>{custom ? '补充判断' : '回复'}</label>
     <textarea id="reply" form="idea-reply" rows={2} maxLength={waiting ? 1500 : 8000} value={draft}
-      placeholder={custom ? '写下你自己的补充判断…' : waiting ? '勾选上方选项，或直接写下你的回应（Ctrl+Enter 发送）…' : '继续推进你的想法（Ctrl+Enter 发送）…'}
+      placeholder={custom ? '补充判断' : '回复'}
       onChange={event => setDraft(event.target.value)} onKeyDown={event => {
         if (event.key === 'Enter' && event.ctrlKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
           event.preventDefault();
@@ -382,7 +390,7 @@ function ReplyInput({ waiting, draft, setDraft, custom = false }) {
   return custom ? <div className="custom-choice-answer">{fields}</div> : fields;
 }
 
-function Reply({ enabled, provider, entries, pending, waiting, selected, custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
+function Reply({ enabled, provider, entries, pending, waiting, selected, choices = [], custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
   const [sending, setSending] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const { listen, listening, stop } = useDictation(enabled && !pending);
@@ -431,6 +439,9 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
 
   return <form id="idea-reply" className="reply composer studio-composer-box" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {!custom && <ReplyInput waiting={waiting} draft={draft} setDraft={setDraft} />}
+    {waiting && selected.length > 0 && <p className="reply-selection-summary" role="status">
+      将发送：{selected.map(index => choices[index]).filter(Boolean).join('；')}
+    </p>}
     {(paper || artifact) && <div className="composer-attachments-tray">
       <PaperReference paper={paper} remove={onRemovePaper} />
       {artifact && <StudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} />}
@@ -444,7 +455,7 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
       <div className="attachment-actions composer-tools" role="group" aria-label="输入和引用">
         <AgentBadge provider={provider} entries={entries} onSettings={onSettings} />
         {provider && <button type="button" className="quiet icon-label" aria-pressed={!autoFollowup}
-          title={autoFollowup ? '当前：发送后由 Agent 继续追问（点击切换为仅记录）' : '当前：仅记录想法，不触发 Agent 追问'}
+          title={autoFollowup ? '继续追问' : '仅记录'}
           onClick={() => setAutoFollowup(v => !v)}>
           <Icon name={autoFollowup ? 'socratic' : 'pause'} />{autoFollowup ? '自动追问' : '仅记录'}
         </button>}
@@ -464,8 +475,8 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, custom,
         <button className="quiet icon-label voice-action"
           type="button" disabled={pending || sending || (listening && !voiceSends)}
           aria-pressed={listening && voiceSends}
-          aria-label={listening && voiceSends ? '取消语音发送' : '说完即发送'}
-          title={listening && voiceSends ? '取消语音发送' : '说完即发送'}
+          aria-label={listening && voiceSends ? '取消语音发送' : '语音发送'}
+          title={listening && voiceSends ? '取消语音发送' : '语音发送'}
           onClick={() => void replyByVoice(true)}>
           <span>{listening && voiceSends ? '取消发送' : '语音发送'}</span>
         </button>
@@ -556,7 +567,8 @@ function IdeaConversation({
     if (!visible || !waitingForAnswer || !round?.options?.length) return;
     function onNumberKey(event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const choiceFocused = event.target?.closest?.('.choice');
+      if (!choiceFocused && event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       const num = Number(event.key);
       if (!Number.isInteger(num) || num < 1 || num > round.options.length) return;
       const idx = num - 1;
@@ -694,25 +706,25 @@ function IdeaConversation({
         <div className="chat-workbench-toggles">
           <div className="chat-utility-actions">
             {waitingForAnswer && window.speechSynthesis && <button type="button" className="quiet icon-only-btn"
-              title="朗读当前追问与选项" aria-label="朗读当前追问" onClick={readQuestion}>
+              title="朗读追问" aria-label="朗读追问" onClick={readQuestion}>
               <Icon name="play" />
             </button>}
             <button type="button" className="quiet icon-only-btn"
-              title={copiedThread ? '已复制 Markdown 纪要' : '复制整段讨论为 Markdown'}
-              aria-label={copiedThread ? '已复制 Markdown 纪要' : '复制整段讨论为 Markdown'}
+              title={copiedThread ? '已复制' : '复制'}
+              aria-label={copiedThread ? '已复制' : '复制'}
               onClick={() => void copyThreadMarkdown()}>
               <Icon name={copiedThread ? 'check' : 'copy'} />
             </button>
-            <button type="button" className="quiet icon-only-btn" title="导出讨论纪要为 Markdown (.md)"
-              aria-label="导出讨论纪要为 Markdown" onClick={exportThreadMarkdown}>
-              <Icon name="import" />
+            <button type="button" className="quiet icon-only-btn" title="导出"
+              aria-label="导出" onClick={exportThreadMarkdown}>
+              <Icon name="export" />
             </button>
             {onHandoffAgent && (
-              <button type="button" className="quiet icon-label" title="带入「Agent → 工作」模式继续执行（与思辨记录完全独立）"
+              <button type="button" className="quiet icon-label" aria-label="带入 Agent" title="带入 Agent"
                 onClick={() => onHandoffAgent({
                   mode: 'work',
                   title: title(idea),
-                  prompt: `请基于以下「思辨-灵感」脉络继续制定可执行方案或代码实现：\n\n${formatIdeaMarkdown(idea).slice(0, 2600)}`,
+                  prompt: `请基于以下思辨记录继续制定可执行方案或代码实现：\n\n${formatIdeaMarkdown(idea).slice(0, 2600)}`,
                   seq: Date.now(),
                 })}>
                 <Icon name="agent" />
@@ -721,12 +733,12 @@ function IdeaConversation({
             )}
           </div>
           <span className="chat-header-divider" aria-hidden="true" />
-          <div className="segmented-pills" role="group" aria-label="右侧协同面板">
-            <button type="button" className="quiet icon-label" aria-pressed={inspector === 'research'}
+          <div className="segmented-pills" role="group" aria-label="思辨面板">
+            <button type="button" className="quiet icon-label" aria-label="研究" aria-pressed={inspector === 'research'}
               onClick={() => selectInspector('research')}>
               <Icon name="search" /><span>研究</span>{activeJobsCount > 0 && <em className="mini-badge">{activeJobsCount}</em>}
             </button>
-            <button ref={evidenceButton} type="button" className="quiet icon-label" aria-expanded={inspector === 'evidence'}
+            <button ref={evidenceButton} type="button" className="quiet icon-label" aria-label="证据" aria-expanded={inspector === 'evidence'}
               aria-pressed={inspector === 'evidence'}
               onPointerDown={event => { if (window.getSelection()?.toString().trim()) event.preventDefault(); }}
               onClick={() => {
@@ -749,9 +761,9 @@ function IdeaConversation({
               }}>
               <Icon name="shield" /><span>证据</span>
             </button>
-            <button type="button" className="quiet icon-label" aria-pressed={inspector === 'notebook'}
+            <button type="button" className="quiet icon-label" aria-label="记录" aria-pressed={inspector === 'notebook'}
               onClick={() => selectInspector('notebook')}>
-              <Icon name="document" /><span>随手记</span>
+              <Icon name="document" /><span>记录</span>
             </button>
           </div>
         </div>
@@ -777,7 +789,7 @@ function IdeaConversation({
           </button>
         </div>}
         <div className="seed-origin-banner">
-          <Message type="user-message" roleLabel="初始想法" copyText={idea.body || idea.excerpt} onQuoteEvidence={sendToEvidence}>
+          <Message type="user-message" roleLabel="原始记录" copyText={idea.body || idea.excerpt} onQuoteEvidence={sendToEvidence}>
             {idea.body && <p className="body-text">{idea.body}</p>}
             {(idea.paper || idea.page) && <p className="source seed-source-pill">
               <Icon name="location" />{[idea.paper, idea.page && '第 ' + idea.page + ' 页'].filter(Boolean).join(' · ')}
@@ -799,7 +811,7 @@ function IdeaConversation({
                 {item.answer
                   ? <p className="resolved-question-text">{item.question}</p>
                   : <Question round={item} roundIndex={idea.discussion.filter(r => r.question).length} selected={selected} onSelect={setSelected} custom={custom}
-                      hint={item.options?.length ? `可多选 · 按 1–${item.options.length} 键勾选` : '可多选 · 可直接补充'}
+                      hint="可多选"
                       onCustom={checked => {
                         setCustom(checked);
                         if (checked) requestAnimationFrame(() => document.getElementById('reply')?.focus());
@@ -841,14 +853,14 @@ function IdeaConversation({
         {!pending && !waitingForAnswer && provider && idea.status !== 'failed' && !idea.error &&
           <div className="status-line chat-idle-bar">
             <span className="muted">
-              {autoFollowup ? '已暂停自动追问，可自由记录或手动触发下一问' : '当前为「仅记录」模式'}
+              {autoFollowup ? '已暂停追问' : '仅记录'}
             </span>
             <button className="quiet icon-label" onClick={() => { setAutoFollowup(true); void ask(); }}>
               <Icon name="socratic" />发起追问
             </button>
           </div>}
         <Reply enabled={visible && !hideChatThread} provider={provider} entries={entries} pending={pending}
-          waiting={waitingForAnswer} selected={selected} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
+          waiting={waitingForAnswer} selected={selected} choices={round?.options || []} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
           send={ask} onSettings={onSettings} paper={paper} onPickPaper={onPickPaper} onRemovePaper={onRemovePaper}
           draft={replyDraft} setDraft={setReplyDraft} artifact={artifact} removeArtifact={removeArtifact}
           autoFollowup={autoFollowup} setAutoFollowup={setAutoFollowup} />
@@ -856,7 +868,7 @@ function IdeaConversation({
       </div>
     </article>
 
-    {inspector && <section className="dialogue-side-dock" aria-label="思辨协同工作台">
+    {inspector && <section className="dialogue-side-dock" aria-label="思辨工作区">
       {inspector === 'research' && <div className="research-dock-shell">
         <header className="workbench-pane-header">
           <div className="workbench-pane-title">
@@ -870,11 +882,11 @@ function IdeaConversation({
             </div>
           </div>
           <div className="inline-actions workbench-pane-actions">
-            <button type="button" className="quiet icon-only-btn" title={workbenchFull ? '恢复分栏视图' : '展开全宽查看'}
-              aria-label={workbenchFull ? '恢复分栏视图' : '展开全宽查看'} onClick={() => setWorkbenchFull(v => !v)}>
+            <button type="button" className="quiet icon-only-btn" title={workbenchFull ? '分栏' : '全宽'}
+              aria-label={workbenchFull ? '分栏' : '全宽'} onClick={() => setWorkbenchFull(v => !v)}>
               <Icon name={workbenchFull ? 'minimize' : 'maximize'} />
             </button>
-            <button type="button" className="quiet icon-only-btn" title="关闭研究工作" aria-label="关闭研究工作"
+            <button type="button" className="quiet icon-only-btn" title="关闭文献研究" aria-label="关闭文献研究"
               onClick={() => { setInspector(''); setWorkbenchFull(false); }}>
               <Icon name="close" />
             </button>
@@ -883,7 +895,7 @@ function IdeaConversation({
         <div className="research-dock-scroll">
           <ResearchPanel key={idea.id} docked idea={idea} ideas={ideas} entries={entries} openIdea={openIdea} openPaper={openPaper}
             targetJob={targetJob} useRevision={revision => {
-              setReplyDraft(previous => [previous, '根据论文查证，想进一步修改 Idea。\n' + revision].filter(Boolean).join('\n\n')
+              setReplyDraft(previous => [previous, '根据论文查证，想进一步修改这条灵感。\n' + revision].filter(Boolean).join('\n\n')
                 .slice(0, waitingForAnswer ? 1500 : 8000));
               setWorkbenchFull(false);
               requestAnimationFrame(() => document.getElementById('reply')?.focus());
@@ -906,7 +918,10 @@ function ResearchWorkspace({ appearance }) {
   const [active, setActive] = useState('');
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('inbox');
-  const [sessionRailOpen, setSessionRailOpen] = useState(() => safeGet('sparkseed:session-rail') !== 'false');
+  const [sessionRailOpen, setSessionRailOpen] = useState(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return false;
+    return safeGet('sparkseed:session-rail') !== 'false';
+  });
   const [notebookMode, setNotebookMode] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
@@ -914,8 +929,20 @@ function ResearchWorkspace({ appearance }) {
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
 
   useEffect(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return;
     safeSet('sparkseed:session-rail', String(sessionRailOpen));
   }, [sessionRailOpen]);
+
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const media = matchMedia('(max-width: 960px)');
+    const sync = () => {
+      if (media.matches) setSessionRailOpen(false);
+      else setSessionRailOpen(safeGet('sparkseed:session-rail') !== 'false');
+    };
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   const isDialogueMode = ['inbox', 'new'].includes(mode);
   const toggleNotebook = () => setNotebookMode(previous => previous ? '' : 'float');
@@ -939,9 +966,6 @@ function ResearchWorkspace({ appearance }) {
   const [section, setSection] = useState('appearance');
   const [agentHandoff, setAgentHandoff] = useState(null);
   const [draft, setDraft] = useState(blank);
-  const openings = appearance?.openings || defaultOpenings;
-  const [opening, setOpening] = useState(() => chooseOpening(openings));
-  useEffect(() => { if (!openings.includes(opening)) setOpening(chooseOpening(openings)); }, [openings, opening]);
 
   const [navCollapsed, setNavCollapsed] = useState(() => safeGet('sparkseed:nav-collapsed') === 'true');
   const toggleNavRail = useCallback(() => {
@@ -962,6 +986,7 @@ function ResearchWorkspace({ appearance }) {
   const [settingsError, setSettingsError] = useState('');
   const [ideasError, setIdeasError] = useState('');
   const beforeSettings = useRef('inbox');
+  const beforeGuide = useRef('inbox');
   const navSeqRef = useRef(0);
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -1104,9 +1129,9 @@ function ResearchWorkspace({ appearance }) {
   }
 
   function openNew() {
-    setOpening(current => chooseOpening(openings, current));
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     setMode('new');
   }
   shortcutState.current = { openNew, isDialogueMode };
@@ -1176,6 +1201,7 @@ function ResearchWorkspace({ appearance }) {
     setResearchTarget(null);
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     setActive(id);
     setMode('inbox');
     content.current?.focus({ preventScroll: true });
@@ -1249,8 +1275,10 @@ function ResearchWorkspace({ appearance }) {
   }
 
   function openWorkspacePage(page, targetId = '') {
+    if (page === 'guide' && modeRef.current !== 'guide') beforeGuide.current = modeRef.current;
     setQuickOpen(false);
     setPaperPicker(null);
+    setNotebookMode('');
     navSeqRef.current += 1;
     setNavTarget({ id: targetId, seq: navSeqRef.current });
     setMode(page);
@@ -1277,7 +1305,7 @@ function ResearchWorkspace({ appearance }) {
         <button type="button" className="quiet icon-only-btn topbar-nav-toggle"
           aria-pressed={navCollapsed}
           aria-label={navCollapsed ? '展开主导航栏' : '收起主导航栏'}
-          title={navCollapsed ? '展开左侧主导航栏 (Ctrl+B)' : '收起左侧主导航栏以扩大阅读/写作视野 (Ctrl+B)'}
+          title={navCollapsed ? '展开主导航 (Ctrl+B)' : '收起主导航 (Ctrl+B)'}
           onClick={toggleNavRail}>
           <Icon name="sidebar" />
         </button>
@@ -1294,22 +1322,22 @@ function ResearchWorkspace({ appearance }) {
       </div>
 
       <button type="button" className="topbar-omni-search" onClick={() => setCommandOpen(true)}
-        aria-label="打开全局检索与命令面板 (Ctrl+K)">
+        aria-label="全局检索">
         <Icon name="search" />
-        <span>搜索对话、文献、笔记或命令…</span>
+        <span>搜索</span>
         <kbd>Ctrl K</kbd>
       </button>
 
       <div className="topbar-right">
         <button type="button" className="quiet topbar-pill icon-label"
-          title="快速记录灵感 (Ctrl+Shift+Space)"
-          aria-label="快速记录灵感"
+          title="快速记录 (Ctrl+Shift+Space)"
+          aria-label="快速记录"
           onClick={() => openQuickCapture(false)}>
           <Icon name="bolt" />
-          <span>快记</span>
+          <span>快速记录</span>
         </button>
         <button type="button" className="quiet topbar-theme-btn icon-label"
-          title="点击切换外观主题（清透浅色 / 温润纸张 / 深空石墨 / 极夜纯黑）"
+          title="切换主题"
           aria-label="切换外观主题"
           onClick={() => void cycleTheme()}>
           <Icon name={appearance?.palette === 'graphite' || appearance?.palette === 'black' ? 'moon' : 'sun'} />
@@ -1367,7 +1395,7 @@ function ResearchWorkspace({ appearance }) {
               }}
               createSkill={targetIdea => { setSkillDraft(draftDiscussionSkill(targetIdea)); openSettings('skills'); }} />
 
-          : mode === 'guide' ? <UserGuide onNavigate={navigateFromGuide} />
+          : mode === 'guide' ? <UserGuide onNavigate={navigateFromGuide} onClose={() => setMode(beforeGuide.current || 'inbox')} />
           : mode === 'papers' ? <PaperLibrary key={navTarget.id ? 'p-' + navTarget.seq : 'papers'} use={usePaper} initialPaperId={navTarget.id} />
           : mode === 'notes' ? <NotesLibrary key={navTarget.id ? 'n-' + navTarget.seq : 'notes'} ideas={ideas} openIdea={openDiscussion} initialNoteId={navTarget.id} />
           : mode === 'tasks' ? <ResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} />
@@ -1393,24 +1421,20 @@ function ResearchWorkspace({ appearance }) {
               <div className="empty launchpad-stage">
                 <div className="launchpad-hero">
                   <div className="launchpad-eyebrow">
-                    <span className="launchpad-kicker">思辨-灵感</span>
-                    {openings.length > 1 && <button type="button" className="quiet launchpad-shuffle"
-                      title="换一句开场提示" onClick={() => setOpening(current => chooseOpening(openings, current))}>
-                      <Icon name="refresh" />换一句
-                    </button>}
+                    <span className="launchpad-kicker">思辨</span>
                   </div>
-                  {opening && <h1 key={opening}>{opening}</h1>}
+                  <h1>新建思辨</h1>
                 </div>
 
                 <div className="launchpad-pulse-strip">
                   <button type="button" className="launchpad-pulse-pill" data-tone="iris" onClick={() => openWorkspacePage('library')}>
-                    <Icon name="library" />灵感<strong>{ideas.length}</strong>
+                    <Icon name="library" />灵感库<strong>{ideas.length}</strong>
                   </button>
                   <button type="button" className="launchpad-pulse-pill" data-tone="sky" onClick={() => openWorkspacePage('papers')}>
-                    <Icon name="papers" />文献<strong>{counts.papers || 0}</strong>
+                    <Icon name="papers" />文献库<strong>{counts.papers || 0}</strong>
                   </button>
                   <button type="button" className="launchpad-pulse-pill" data-tone="jade" onClick={() => openWorkspacePage('notes')}>
-                    <Icon name="notes" />笔记<strong>{counts.notes || 0}</strong>
+                    <Icon name="notes" />笔记库<strong>{counts.notes || 0}</strong>
                   </button>
                   <button type="button" className="launchpad-pulse-pill" data-tone={counts.attention > 0 ? 'amber' : 'iris'}
                     onClick={() => openWorkspacePage('tasks')}>
@@ -1426,8 +1450,8 @@ function ResearchWorkspace({ appearance }) {
                   artifact={draftArtifacts.new} removeArtifact={() => removeStudio('new')}
                   onPickPaper={() => setPaperPicker({ type: 'new' })} />
 
-                <div className="launchpad-starters-grid" aria-label="从一个方向开始">
-                  {starters.map(({ label, desc, opening: promptSeed, icon }, idx) => <button key={label}
+                <div className="launchpad-starters-grid" aria-label="思辨模板">
+                  {starters.map(({ label, opening: promptSeed, icon }, idx) => <button key={label}
                     data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}
                     className="starter-bento-card" type="button" onClick={() => {
                       setDraft(previous => ({ ...previous, body: previous.body ? previous.body + '\n' + promptSeed : promptSeed }));
@@ -1436,7 +1460,6 @@ function ResearchWorkspace({ appearance }) {
                     <span className="starter-card-icon"><Icon name={icon} /></span>
                     <span className="starter-card-copy">
                       <strong>{label}</strong>
-                      <small>{desc}</small>
                     </span>
                     <Icon name="forward" className="starter-card-arrow" />
                   </button>)}
@@ -1444,8 +1467,8 @@ function ResearchWorkspace({ appearance }) {
 
                 {ideas.length > 0 && <div className="launchpad-recent-strip">
                   <div className="launchpad-recent-head">
-                    <span>继续近期思辨</span>
-                    <button type="button" className="quiet" onClick={() => openWorkspacePage('library')}>查看全部 {ideas.length} 条 →</button>
+                    <span>近期思辨</span>
+                    <button type="button" className="quiet" onClick={() => openWorkspacePage('library')}>全部 {ideas.length} 条</button>
                   </div>
                   <div className="launchpad-recent-grid">
                     {ideas.slice(0, 4).map(row => {
@@ -1455,10 +1478,10 @@ function ResearchWorkspace({ appearance }) {
                         <span className="recent-spark-head">
                           <Icon name={row.pinned_at ? 'pin' : 'discussion'} />
                           <strong>{title(row)}</strong>
-                          <span className="recent-spark-status" data-status={status.key}>{status.label}</span>
                         </span>
+                        <span className="recent-spark-snippet">{recentIdeaSnippet(row)}</span>
                         <span className="recent-spark-meta">
-                          <span>{recentIdeaSnippet(row)}</span>
+                          <span className="recent-spark-status" data-status={status.key}>{status.label}</span>
                           <span className="recent-spark-date">{recentIdeaDate(row)}</span>
                         </span>
                       </button>;
@@ -1484,10 +1507,9 @@ function ResearchWorkspace({ appearance }) {
             <span className="workbench-pane-icon"><Icon name="bolt" /></span>
             <div>
               <h1 id="quick-capture-title">快速记录</h1>
-              <p>捕捉瞬时研究念头，当前工作区进度保持不变</p>
             </div>
           </div>
-          <button type="button" className="quiet icon-only-btn" aria-label="收起并保留草稿" title="收起并保留草稿 (Esc)"
+          <button type="button" className="quiet icon-only-btn" aria-label="关闭" title="关闭 (Esc)"
             onClick={() => closeQuickCapture()}>
             <Icon name="close" />
           </button>
@@ -1495,9 +1517,9 @@ function ResearchWorkspace({ appearance }) {
         <IdeaComposer quick enabled={!paperPicker} voiceRequest={voiceRequest} draft={quickDraft} setDraft={setQuickDraft}
           onClose={closeQuickCapture} onPickPaper={() => setPaperPicker({ type: 'quick' })} />
         <footer className="quick-capture-tips">
-          <span><kbd>Ctrl+Enter</kbd> 保存灵感</span>
+          <span><kbd>Ctrl+Enter</kbd> 保存</span>
           <span><kbd>Ctrl+Shift+Enter</kbd> 保存并讨论</span>
-          <span><kbd>Esc</kbd> 收起并保留草稿</span>
+          <span><kbd>Esc</kbd> 关闭</span>
         </footer>
       </section>
     </div>}
@@ -1545,8 +1567,8 @@ class WorkspaceErrorBoundary extends Component {
       return <div className="workspace-error-fallback" role="alert">
         <div className="workspace-error-card">
           <span className="workbench-pane-icon"><Icon name="notice" /></span>
-          <h2>当前页面遇到了渲染异常</h2>
-          <p className="muted">本地数据已安全保存，点击下方按钮即可恢复界面，无需重启软件。</p>
+          <h2>页面异常</h2>
+          <p className="muted">本地数据已保存。</p>
           <pre className="workspace-error-detail">{String(this.state.error?.message || this.state.error)}</pre>
           <div className="inline-actions">
             <button type="button" className="primary" onClick={() => this.setState({ error: null })}>恢复工作区</button>

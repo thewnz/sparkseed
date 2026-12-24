@@ -98,8 +98,17 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
   const [reviewError, setReviewError] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [confirmSample, setConfirmSample] = useState(false);
-  const sampleTimer = useRef(null);
-  useEffect(() => () => clearTimeout(sampleTimer.current), []);
+  const [pendingGridDelete, setPendingGridDelete] = useState(null);
+  useEffect(() => {
+    if (!confirmSample && !pendingGridDelete) return undefined;
+    function cancel(event) {
+      if (event.key !== 'Escape') return;
+      setConfirmSample(false);
+      setPendingGridDelete(null);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmSample, pendingGridDelete]);
   const exampleTitle = '示例：' + FIGURE_TYPES[draft.kind];
   const plan = useMemo(() => {
     if (!deferred.data.trim()) return null;
@@ -155,11 +164,21 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
   }
   function removeRow(rIdx) {
     if (grid.rows.length <= 2) return;
+    if (pendingGridDelete?.kind !== 'row' || pendingGridDelete.index !== rIdx) {
+      setPendingGridDelete({ kind: 'row', index: rIdx });
+      return;
+    }
+    setPendingGridDelete(null);
     update({ data: serializeGrid(grid.rows.filter((_, r) => r !== rIdx), grid.sep) });
   }
   function removeCol(cIdx) {
     const cols = grid.rows[0]?.length || 0;
     if (cols <= 2) return;
+    if (pendingGridDelete?.kind !== 'col' || pendingGridDelete.index !== cIdx) {
+      setPendingGridDelete({ kind: 'col', index: cIdx });
+      return;
+    }
+    setPendingGridDelete(null);
     update({ data: serializeGrid(grid.rows.map(row => row.filter((_, c) => c !== cIdx)), grid.sep) });
   }
   function handleTablePaste(event) {
@@ -255,21 +274,19 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
               const needsConfirm = draft.data.trim() && !Object.values(FIGURE_EXAMPLES).includes(draft.data);
               if (needsConfirm && !confirmSample) {
                 setConfirmSample(true);
-                clearTimeout(sampleTimer.current);
-                sampleTimer.current = setTimeout(() => setConfirmSample(false), 3200);
                 return;
               }
               setConfirmSample(false);
               setFileError('');
               change(figureExample(draft.kind));
-            }}>{confirmSample ? '确认替换?' : '示例'}</button>
+            }}>{confirmSample ? '确认替换' : '示例'}</button>
             <label className="figure-file"><Icon name="import" />导入
               <input type="file" accept=".csv,.tsv,.txt,.json" onChange={importFile} aria-label="导入 CSV、TSV 或科研图稿" />
             </label>
           </div>
         </div>
         {dataView === 'table' ? (grid.empty ? <div className="figure-grid-empty">
-          <p className="muted">还没有数据。可载入示例快速体验，或导入 CSV / 新建空白表。</p>
+          <p className="muted">暂无数据</p>
           <div className="inline-actions">
             <button type="button" className="primary" onClick={() => change(figureExample(draft.kind))}>载入{FIGURE_TYPES[draft.kind]}示例</button>
             <button type="button" className="quiet" onClick={addRow}>新建空白表</button>
@@ -283,8 +300,14 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
                     <div className="grid-col-head">
                       <input value={cell} title={cell} aria-label={`第 ${cIdx + 1} 列标题`}
                         onChange={e => updateCell(0, cIdx, e.target.value)} />
-                      {grid.rows[0].length > 2 && <button type="button" className="quiet grid-del-col" title="删除此列"
-                        aria-label={`删除第 ${cIdx + 1} 列`} onClick={() => removeCol(cIdx)}><Icon name="close" /></button>}
+                      {grid.rows[0].length > 2 && <button type="button"
+                        className={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? 'quiet grid-del-col is-confirm' : 'quiet grid-del-col'}
+                        title={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? '再次点击确认删除此列，Esc 取消' : '删除此列'}
+                        aria-label={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? `确认删除第 ${cIdx + 1} 列` : `删除第 ${cIdx + 1} 列`}
+                        aria-pressed={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx}
+                        onClick={() => removeCol(cIdx)}>
+                        <Icon name="trash" />
+                      </button>}
                     </div>
                   </th>)}
                   <th className="grid-action-col" />
@@ -299,30 +322,41 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
                         onChange={e => updateCell(rIdx, cIdx, e.target.value)} />
                     </td>)}
                     <td className="grid-action-col">
-                      <button type="button" className="quiet" title="删除此行" aria-label={`删除第 ${rIdx} 行`}
-                        disabled={grid.rows.length <= 2} onClick={() => removeRow(rIdx)}><Icon name="close" /></button>
+                      <button type="button"
+                        className={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? 'quiet is-confirm' : 'quiet'}
+                        title={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? '再次点击确认删除此行，Esc 取消' : '删除此行'}
+                        aria-label={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? `确认删除第 ${rIdx} 行` : `删除第 ${rIdx} 行`}
+                        aria-pressed={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx}
+                        disabled={grid.rows.length <= 2} onClick={() => removeRow(rIdx)}>
+                        <Icon name="trash" />
+                      </button>
                     </td>
                   </tr>;
                 })}
               </tbody>
             </table>
           </div>
+          {pendingGridDelete && <p className="figure-grid-confirm" role="status">
+            {pendingGridDelete.kind === 'row'
+              ? `删除第 ${pendingGridDelete.index} 行？再次点击该行删除按钮，Esc 取消。`
+              : `删除第 ${pendingGridDelete.index + 1} 列？再次点击该列删除按钮，Esc 取消。`}
+          </p>}
           <div className="figure-grid-actions">
-            <button type="button" className="quiet" onClick={addRow}>+ 添加行</button>
-            <button type="button" className="quiet" onClick={addCol}>+ 添加列</button>
+            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addRow(); }}>添加行</button>
+            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addCol(); }}>添加列</button>
             {plan && !plan.error && plan.summary && <span className="muted">{plan.summary}</span>}
           </div>
         </div>) : <>
           <textarea id="figure-data" {...field('data', FIGURE_MAX_DATA)} rows={7} spellCheck={false}
             placeholder={FIGURE_EXAMPLES[draft.kind]} aria-describedby="figure-data-hint" />
-          <p className="muted" id="figure-data-hint">可直接从 Excel 复制粘贴。首行为列名，第一列为横轴或类别，其余列为数值；空值请留空。</p>
+          <p className="muted" id="figure-data-hint">CSV / TSV</p>
           {plan && !plan.error && plan.summary && <p className="figure-data-summary">
             <Icon name="check" />{plan.summary}
           </p>}
         </>}
         {fileError && <p className="error" role="alert">{fileError}</p>}
         <div className="figure-quick-style-bar">
-          <div className="figure-style-group" role="group" aria-label="顶刊一键预设">
+          <div className="figure-style-group" role="group" aria-label="期刊预设">
             <span className="muted">期刊</span>
             {JOURNAL_PRESETS.map(preset => <button key={preset.id} type="button" className="filter-pill"
               aria-pressed={draft.theme === preset.theme && Number(draft.width) === preset.width}
@@ -351,27 +385,25 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
             <label><span>横轴名称与单位</span><input {...field('xLabel', FIGURE_TEXT_LIMITS.xLabel)} /></label>
             <label><span>纵轴名称与单位</span><input {...field('yLabel', FIGURE_TEXT_LIMITS.yLabel)} /></label>
             <label className="figure-caption"><span>图注</span><textarea {...field('caption', FIGURE_TEXT_LIMITS.caption)} rows={2}
-              placeholder="可注明数据来源、样本量或误差含义。" /></label>
+              placeholder="图注" /></label>
           </div>
         </details>
       </fieldset>
       <div className="figure-proof">
         {plan?.error ? <p className="error" role="alert">{plan.error}</p> : plan && <FigureReview result={plan} hideSummary={Boolean(plan.summary)} />}
-        <p className="muted">{workflow === 'agent' ? '绘图材料和需求会发送给 Agent，由它生成 SVG。' :
-          '表格数据可以直接在本机实时渲染并导出，模型建议为选填。'}</p>
+        <p className="muted">{workflow === 'agent' ? 'Agent 绘图' : '本机渲染'}</p>
         <div className="inline-actions">
           {workflow === 'hybrid' && <button className="primary" value="local"
             disabled={disabled || importing || !plan || !!plan.error || deferred !== draft}>保存数据图版本</button>}
           {model ? <button className={workflow === 'hybrid' ? 'quiet icon-label' : 'primary icon-label'} disabled={disabled || importing || !ready}>
-            <Icon name="stars" />{busy ? '正在生成…' : workflow === 'hybrid' ? '绘图并获取模型建议' : '生成图稿'}
+            <Icon name="stars" />{busy ? '正在生成…' : workflow === 'hybrid' ? '生成建议' : '生成图稿'}
           </button> : workflow === 'agent' ? <button type="button" className="quiet" disabled={disabled} onClick={openSettings}>连接绘图模型</button> : null}
           {busy && <button type="button" className="quiet" onClick={cancel}>停止</button>}
         </div>
         {review && plan && !plan.error && <details className="figure-options">
-          <summary>请 Agent 给出绘图建议</summary>
-          <p className="muted">发送需求回答、标题、图注和检查摘要，不发送图形或原始数据表。</p>
+          <summary>绘图建议</summary>
           <button className="quiet" type="button" disabled={disabled || importing || reviewing || deferred !== draft} onClick={() => void askReview()}>
-            {reviewing ? '正在评审…' : '发送并获取建议'}
+            {reviewing ? '正在评审…' : '获取建议'}
           </button>
           {reviewError && <p className="error" role="alert">{reviewError}</p>}
           {reviewResult?.draft === draft && <div className="figure-review" role="status">

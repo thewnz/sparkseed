@@ -80,9 +80,7 @@ export function parseDomainQueryHeuristic(query) {
   const domain = original.length <= 24 ? original : original.slice(0, 22) + '…';
   return {
     domain: domain || '未命名领域',
-    summary: isCjkQuery(original)
-      ? '本地词法解析（未连接 Agent）：保留原始主题词；接入 Agent 后可自动翻译并扩展英文核心检索式。'
-      : '本地词法解析（未连接 Agent）：已提取核心术语用于多源检索与相关度重排。',
+    summary: '本地词法解析',
     coreTerms: coreTerms.length ? coreTerms : (original ? [original] : []),
     subTopics: [],
     expandedQueries: cleanList(expanded, 3, 120),
@@ -422,7 +420,7 @@ export function rankPapersByCriterionHeuristic(papers, criterion, currentYear = 
   }).sort((a, b) => b.score - a.score);
 
   return {
-    summary: `本地规则重排（未连接 Agent）：已侧重「${strategyNotes.slice(0, 3).join(' + ')}」。接入 Agent 后可进行深度语义判读。`,
+    summary: strategyNotes.length ? `本地规则重排 · ${strategyNotes.slice(0, 3).join(' · ')}` : '本地规则重排',
     rankings,
     aiUsed: false,
   };

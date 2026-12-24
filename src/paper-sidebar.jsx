@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 function buildTree(categories) {
@@ -57,12 +57,12 @@ export function PaperSidebar({
   }, [categories, papers]);
 
   const smart = [
-    ['all', '全部馆藏', 'library', papers.length],
-    ['unread', '待读文献', 'document', papers.filter(paper => paper.read_status === 'unread' || !paper.read_status).length],
-    ['reading', '正在精读', 'book', papers.filter(paper => paper.read_status === 'reading').length],
-    ['done', '已读归档', 'check', papers.filter(paper => paper.read_status === 'done').length],
-    ['starred', '星标精选', 'star', papers.filter(paper => paper.favorite).length],
-    ['uncat', '未归分类', 'tag', papers.filter(paper => !paper.categoryIds?.length).length],
+    ['all', '全部', 'library', papers.length],
+    ['unread', '未读', 'document', papers.filter(paper => paper.read_status === 'unread' || !paper.read_status).length],
+    ['reading', '在读', 'book', papers.filter(paper => paper.read_status === 'reading').length],
+    ['done', '已读', 'check', papers.filter(paper => paper.read_status === 'done').length],
+    ['starred', '星标', 'star', papers.filter(paper => paper.favorite).length],
+    ['uncat', '未分类', 'tag', papers.filter(paper => !paper.categoryIds?.length).length],
   ];
 
   useEffect(() => {
@@ -91,13 +91,17 @@ export function PaperSidebar({
   const [confirmCatId, setConfirmCatId] = useState('');
   const [removingCatId, setRemovingCatId] = useState('');
   const [confirmClearKey, setConfirmClearKey] = useState(false);
-  const confirmCatTimer = useRef(null);
-  const confirmKeyTimer = useRef(null);
 
-  useEffect(() => () => {
-    clearTimeout(confirmCatTimer.current);
-    clearTimeout(confirmKeyTimer.current);
-  }, []);
+  useEffect(() => {
+    if (!confirmCatId && !confirmClearKey) return undefined;
+    function cancel(event) {
+      if (event.key !== 'Escape') return;
+      setConfirmCatId('');
+      setConfirmClearKey(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmCatId, confirmClearKey]);
 
   const invalidParentIds = useMemo(
     () => (editing?.id ? descendantIds(categories, editing.id) : new Set()),
@@ -108,8 +112,6 @@ export function PaperSidebar({
     if (removingCatId) return;
     if (confirmCatId !== category.id) {
       setConfirmCatId(category.id);
-      clearTimeout(confirmCatTimer.current);
-      confirmCatTimer.current = setTimeout(() => setConfirmCatId(curr => curr === category.id ? '' : curr), 3200);
       return;
     }
     setConfirmCatId('');
@@ -142,6 +144,7 @@ export function PaperSidebar({
       return <div className="category-node" key={category.id}>
         <div className="category-row"
           data-active={active || undefined}
+          data-confirm={confirmCatId === category.id || undefined}
           data-dragover={dragOverId === category.id || undefined}
           style={{ '--depth': depth }}
           onDragOver={event => {
@@ -164,7 +167,7 @@ export function PaperSidebar({
             })}>
             {hasChildren ? <Icon name={open ? 'chevronDown' : 'chevronRight'} /> : <span className="twisty-placeholder" />}
           </button>
-          <button className="category-main" type="button" onClick={() => setFilter('cat:' + category.id)}>
+          <button className="category-main" type="button" title={category.name} onClick={() => setFilter('cat:' + category.id)}>
             <span className="color-dot" style={{ background: category.color || 'var(--accent)' }} />
             <span className="category-name">{category.name}</span>
             <span className="category-count">{counts.get(category.id) || 0}</span>
@@ -182,10 +185,12 @@ export function PaperSidebar({
               <Icon name="compose" />
             </button>
             <button type="button" disabled={Boolean(removingCatId)}
-              title={confirmCatId === category.id ? '再次点击确认删除（不删论文）' : '删除分类'}
+              data-confirm={confirmCatId === category.id || undefined}
+              title={confirmCatId === category.id ? '再次点击确认删除（不删论文），Esc 取消' : '删除分类'}
               aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
+              aria-pressed={confirmCatId === category.id}
               onClick={() => void remove(category)}>
-              {confirmCatId === category.id ? <span>删?</span> : <Icon name="trash" />}
+              <Icon name="trash" />
             </button>
           </span>
         </div>
@@ -196,7 +201,7 @@ export function PaperSidebar({
 
   return <aside className="paper-library-side" aria-label="论文库导航">
     <nav className="paper-nav" aria-label="论文筛选">
-      <div className="paper-side-section-label">馆藏过滤</div>
+      <div className="paper-side-section-label">筛选</div>
       {smart.map(([id, label, icon, count]) => <button key={id} type="button" className="paper-nav-item"
         aria-current={filter === id ? 'page' : undefined} onClick={() => setFilter(id)}>
         <Icon name={icon} />
@@ -207,7 +212,7 @@ export function PaperSidebar({
 
     <section className="paper-categories" aria-label="分类">
       <header className="paper-categories-head">
-        <span className="paper-side-section-label">学科目录树</span>
+        <span className="paper-side-section-label">分类</span>
         <button type="button" className="quiet icon-label" title="新建顶级分类"
           onClick={() => { setError(''); setEditing({ name: '', parentId: '', color: presetColors[0] }); }}>
           <Icon name="plus" />新建
@@ -217,7 +222,7 @@ export function PaperSidebar({
       {editing && <form className="category-form" onSubmit={event => void save(event)}>
         <label>分类名称
           <input autoFocus maxLength={60} value={editing.name}
-            onChange={event => setEditing({ ...editing, name: event.target.value })} placeholder="例如：小样本估计" />
+            onChange={event => setEditing({ ...editing, name: event.target.value })} placeholder="分类名称" />
         </label>
         <label>上级目录
           <select value={editing.parentId || ''}
@@ -244,19 +249,22 @@ export function PaperSidebar({
 
       {tree.length
         ? <div className="category-tree-list">{renderNodes(tree)}</div>
-        : <p className="sidebar-empty">暂无分类。新建后可直接拖拽论文归档。</p>}
+        : <p className="sidebar-empty">暂无分类</p>}
+      {confirmCatId && <p className="category-delete-confirm" role="status">
+        再点一次删除「{categories.find(category => category.id === confirmCatId)?.name || '该分类'}」。子分类也会删除，论文会保留。Esc 取消。
+      </p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
 
     <details className="library-category-settings">
       <summary><Icon name="sliders" />期刊分区密钥</summary>
       <p className="muted">
-        {ratingConfig?.hasEasyScholar ? '已配置 easyScholar 密钥，可在右侧详情查询中科院 / JCR 分区。' : '选填 easyScholar 密钥，用于自动查询期刊分区与影响因子。'}
+        {ratingConfig?.hasEasyScholar ? 'easyScholar 密钥已配置' : 'easyScholar 密钥（选填）'}
       </p>
       <form className="easyscholar-form" onSubmit={event => void saveKey(event)}>
         <label className="visually-hidden" htmlFor="easyscholar-secret">easyScholar 密钥</label>
         <input id="easyscholar-secret" type="password" autoComplete="off" maxLength={200} value={secret}
-          placeholder={ratingConfig?.hasEasyScholar ? '已保存，输入新密钥可替换' : '填写 easyScholar Secret'}
+          placeholder={ratingConfig?.hasEasyScholar ? '已保存' : 'easyScholar Secret'}
           onChange={event => setSecret(event.target.value)} />
         <div className="inline-actions">
           <button className="quiet" disabled={!secret}>保存</button>
@@ -264,16 +272,13 @@ export function PaperSidebar({
             onClick={() => {
               if (!confirmClearKey) {
                 setConfirmClearKey(true);
-                clearTimeout(confirmKeyTimer.current);
-                confirmKeyTimer.current = setTimeout(() => setConfirmClearKey(false), 3200);
                 return;
               }
               setConfirmClearKey(false);
-              clearTimeout(confirmKeyTimer.current);
               void onRatingConfig({ clear: true })
                 .then(() => setKeyNotice('已移除密钥。'))
                 .catch(err => setKeyNotice(err.message));
-            }}>{confirmClearKey ? '确认移除?' : '移除密钥'}</button>}
+            }}>{confirmClearKey ? '确认移除' : '移除密钥'}</button>}
         </div>
       </form>
       {keyNotice && <p className="success" role="status">{keyNotice}</p>}

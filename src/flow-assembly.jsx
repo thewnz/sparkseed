@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { flowStyleQuestions } from '../desktop/flow-style-brief.mjs';
 import { flowReviewRules } from '../desktop/flow-review-rules.mjs';
-import { journalLayoutArchetypes, journalLayoutEvidence, layoutArchetypeBrief } from '../desktop/flow-layout-archetypes.mjs';
+import { journalLayoutArchetypes } from '../desktop/flow-layout-archetypes.mjs';
 
 import { createAssemblyReplay } from './assembly-replay.mjs';
 
@@ -25,7 +25,7 @@ function Asset({ asset, label, report }) {
     {asset.summary && <p>{asset.summary}</p>}
     {asset.source && <Source item={asset.source} report={report} />}
     {asset.citation && <details>
-      <summary>查看已核验的论文原文</summary>
+      <summary>论文原文</summary>
       <Source item={asset.citation} report={report} />
       <blockquote>{asset.citation.quote}</blockquote>
     </details>}
@@ -108,6 +108,14 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const candidate = flow?.candidate;
   useEffect(() => { setConfirmDiscard(false); }, [flow?.id, candidate?.id]);
+  useEffect(() => {
+    if (!confirmDiscard) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmDiscard(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmDiscard]);
   const completed = (flow?.materials || []).filter(Boolean).length;
   const next = (flow?.materials || []).indexOf(null);
   const index = candidate?.index ?? selected ?? (next < 0 ? 0 : next);
@@ -221,8 +229,8 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
           {stage > num ? <Icon name="check" /> : null}{label}
         </button>)}
     </div>
-    <p className="flow-assembly-current" role="status">{activeStage === 1 ? '先描述研究流程并确认阶段与连线，再进入素材审核。' :
-      activeStage === 2 ? `正在审核第 ${index + 1} / ${flow.blocks.length} 块；通过后自动跳到下一块。` : flow.layout?.saved ? '整图已验收。可从右侧预览导出，或重新排版生成新版本。' : '素材已齐全。确认整图预览后，点击验收并保存。'}</p>
+    <p className="flow-assembly-current" role="status">{activeStage === 1 ? '框架与风格' :
+      activeStage === 2 ? `逐块素材 ${index + 1} / ${flow.blocks.length}` : flow.layout?.saved ? '已保存' : '整图排版'}</p>
     {progress > 0 && <div className="flow-assembly-progress" aria-label="绘图进度"><span style={{ width: `${progress}%` }} /></div>}
     {loading && <p role="status" className="muted">正在读取流程图草稿…</p>}
     {(working || activity.length > 0) && <div className="flow-assembly-activity">
@@ -231,15 +239,15 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
         {['framework', 'material', 'layout', 'save'].includes(working) && <button type="button" className="quiet" onClick={cancel}>停止</button>}
       </div>
       {activity.length > 0 && <details open={working ? true : undefined}>
-        <summary>查看处理过程（{activity.length}）</summary>
+        <summary>处理记录（{activity.length}）</summary>
         <ol>{activity.map(({ label, detail }, i) => <li key={i}>{label}{detail && <span> · {detail}</span>}</li>)}</ol>
       </details>}
     </div>}
-    {!model && activeStage !== 3 && <div className="flow-assembly-actions"><span className="muted">连接绘图 Agent 后可分析流程和生成模块素材。</span>
+    {!model && activeStage !== 3 && <div className="flow-assembly-actions"><span className="muted">未连接绘图 Agent</span>
       <button type="button" className="quiet" onClick={openSettings}>生成设置</button></div>}
     {activeStage === 1 && <>
     <div className="flow-style-presets" role="group" aria-label="期刊风格预设">
-      <span className="muted">快捷风格：</span>
+      <span className="muted">风格</span>
       {[
         ['顶刊白底细线', { composition: 0, palette: 0, labels: 0, density: 0 }],
         ['双栏紧凑', { composition: 1, palette: 0, labels: 1, density: 1 }],
@@ -248,11 +256,11 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
         onClick={() => edit({ flowStyle: preset, flowStyleConfirmed: true })}>{label}</button>)}
     </div>
     <details className="flow-assembly-style">
-      <summary>自定义期刊样式（选填）<span>默认白底、细线、低饱和阶段色</span></summary>
+      <summary>期刊样式</summary>
       {styleDone ? <div className="flow-assembly-style-summary">
         <p>{flowStyleQuestions.map(({ id, options }) => Number.isInteger(flowStyle[id]) ? options[flowStyle[id]] : '默认').join(' · ')}</p>
         <button type="button" className="quiet" onClick={() => edit({ flowStyle: {}, flowStyleConfirmed: false })}>修改风格</button>
-      </div> : <div className="flow-assembly-style-questions">{flowStyleQuestions.map(({ id, question: text, options, help }) =>
+      </div> : <div className="flow-assembly-style-questions">{flowStyleQuestions.map(({ id, question: text, options }) =>
         <fieldset key={id} className="flow-assembly-style-question">
           <legend>{text}</legend>
           <div className="flow-assembly-style-options">{options.map((option, index) =>
@@ -261,24 +269,22 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
             <button type="button" className="chip muted" disabled={disabled}
               onClick={() => { const next = { ...flowStyle }; delete next[id]; edit({ flowStyle: next }); }}>跳过</button>
           </div>
-          {help && <p className="muted">{help}</p>}
         </fieldset>)}
         <div className="flow-assembly-actions">
-          <button type="button" className="primary" onClick={() => edit({ flowStyleConfirmed: true })}>使用当前选择</button>
-          <button type="button" className="quiet" onClick={() => edit({ flowStyle: {}, flowStyleConfirmed: true })}>全部使用默认</button>
+          <button type="button" className="primary" onClick={() => edit({ flowStyleConfirmed: true })}>确认</button>
+          <button type="button" className="quiet" onClick={() => edit({ flowStyle: {}, flowStyleConfirmed: true })}>全部默认</button>
         </div>
-        <p className="muted">未回答或跳过的问题使用默认期刊风格；答案会参与每块绘制、配色和整图排版。</p>
       </div>}
     </details>
     <details className="flow-assembly-section flow-advanced">
-      <summary>绘图要求与硬性约束（分析框架前选填）</summary>
+      <summary>绘图要求</summary>
       <fieldset className="flow-assembly-fields" disabled={disabled}>
         <label>绘图要求<textarea value={draft.flowRequirements || ''} rows={2} maxLength={3000}
-          placeholder="例如：英文标注，突出模型结构。" onChange={event => edit({ flowRequirements: event.target.value })} /></label>
+          placeholder="绘图要求" onChange={event => edit({ flowRequirements: event.target.value })} /></label>
         <label>硬性约束<textarea value={draft.flowConstraints || ''} rows={2} maxLength={3000}
-          placeholder="例如：保留反馈连线和指定公式。" onChange={event => edit({ flowConstraints: event.target.value })} /></label>
+          placeholder="硬性约束" onChange={event => edit({ flowConstraints: event.target.value })} /></label>
         <div className="flow-assembly-review-rules">
-          <span className="muted">评审规范（可选勾选，勾选后作为硬约束参与每块绘制与整图排版）：</span>
+          <span className="muted">评审规范</span>
           <div className="flow-assembly-style-options">{flowReviewRules.map(({ id, label }) =>
             <button key={id} type="button"
               className={(draft.flowReviewRules || []).includes(id) ? 'chip active' : 'chip'} disabled={disabled}
@@ -291,12 +297,12 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
       </fieldset>
     </details>
     <details className="flow-framework-details" data-confirmed={Boolean(flow?.confirmed)} open={!flow?.confirmed || replace ? true : undefined}>
-    <summary>{flow?.confirmed ? `已确认框架 · ${flow.blocks.length} 个模块 · 查看或重建` : '研究流程与框架'}</summary>
+    <summary>{flow?.confirmed ? `已确认框架 · ${flow.blocks.length} 个模块` : '流程框架'}</summary>
     <section className="flow-assembly-section" aria-label="流程框架" aria-busy={working === 'framework'}>
-      <div className="flow-assembly-heading"><h4>第 1 步 · 流程框架</h4>{flow?.confirmed && <span className="muted">已确认 · {flow.blocks.length} 块</span>}</div>
+      <div className="flow-assembly-heading"><h4>流程框架</h4>{flow?.confirmed && <span className="muted">已确认 · {flow.blocks.length} 块</span>}</div>
       {(!flow?.confirmed || replace) && <fieldset disabled={disabled} className="flow-assembly-fields">
         <label>流程描述<textarea value={draft.flowPrompt || ''} rows={4} maxLength={3000}
-          placeholder="写出起点、各阶段及先后关系，注明需要保留的分支或反馈。"
+          placeholder="流程描述"
           onChange={event => edit({ flowPrompt: event.target.value })} /></label>
         {material?.data && <label>已录入的步骤<textarea rows={3} maxLength={3000} value={material.data}
           onChange={event => edit({ data: event.target.value })} /></label>}
@@ -305,10 +311,9 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
             onClick={() => void perform('framework', { replace, description: draft.flowPrompt, steps: material?.data })}>{replace ? '根据新描述重建' : flow ? '重新分析框架' : '生成流程框架'}</button>
           {replace && <button type="button" className="quiet" onClick={() => setReplace(false)}>取消重建</button>}
         </div>
-        {replace && <p className="muted">重建成功后，新框架会重新开始逐块审核。已保存的作品版本仍可查看。</p>}
       </fieldset>}
       {flow && <details open={!flow.confirmed ? true : undefined}>
-        <summary>查看框架和阶段连线</summary>
+        <summary>框架与连线</summary>
         {flow.confirmed && <p className="flow-assembly-origin">{stepSource}</p>}
         <div className="flow-assembly-graphic"><img src={flow.frameworkImage} alt="空框架，显示阶段名称和箭头" /></div>
         <ol className="flow-assembly-outline">{(flow.edges || []).map(({ from, to, label }) =>
@@ -316,15 +321,15 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
       </details>}
       {flow && !replace && <div className="flow-assembly-actions">
         {flow.confirmed
-          ? <button type="button" className="quiet" disabled={disabled} onClick={() => setReplace(true)}>更新流程并重建框架</button>
-          : needsRebuild ? <p className="muted">流程描述或步骤已修改，请先重新分析框架。</p>
-          : <button type="button" className="primary" disabled={disabled} onClick={() => void perform('confirm')}>确认框架，开始逐块审核</button>}
+          ? <button type="button" className="quiet" disabled={disabled} onClick={() => setReplace(true)}>重建框架</button>
+          : needsRebuild ? <p className="muted">框架待更新</p>
+          : <button type="button" className="primary" disabled={disabled} onClick={() => void perform('confirm')}>确认框架</button>}
       </div>}
     </section>
     </details>
     </>}
-    {activeStage === 2 && flow?.confirmed && block && <section className="flow-assembly-section" aria-label="逐块审核素材" aria-busy={working === 'material'}>
-      <div className="flow-assembly-heading"><h4>第 2 步 · 逐块素材</h4><span className="muted">{completed}/{flow.blocks.length} 已通过</span></div>
+    {activeStage === 2 && flow?.confirmed && block && <section className="flow-assembly-section" aria-label="逐块素材" aria-busy={working === 'material'}>
+      <div className="flow-assembly-heading"><h4>逐块素材</h4><span className="muted">{completed}/{flow.blocks.length} 已通过</span></div>
       <div className="flow-compare-switch" role="group" aria-label="审核视图">
         <button type="button" className="quiet" aria-pressed={compareView === 'framework'} onClick={() => setCompareView('framework')}>整图参考</button>
         <button type="button" className="quiet" aria-pressed={compareView === 'module'} onClick={() => setCompareView('module')}>当前模块</button>
@@ -333,13 +338,13 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
         <div className="flow-compare-pane" data-pane="framework">
           <header><strong>{flow.layout ? '上次整图布局' : '框架参考'}</strong><span className="muted">{completed}/{flow.blocks.length} 块已通过</span></header>
           <div className="flow-compare-image" tabIndex={0}><img src={flow.layout?.image || flow.frameworkImage} alt={flow.layout ? '上次生成的整图布局' : '已确认框架参考'} /></div>
-          <p className="muted">参考图不会随模块自动更新；素材全部通过后再生成整图布局。</p>
+          <p className="muted">框架参考</p>
         </div>
         <div className="flow-compare-pane" data-pane="module">
           <header><strong>{candidate ? '待审核图稿' : approved ? '已通过素材' : '当前模块'}</strong><span className="muted">{block.label}</span></header>
           {candidate ? <Asset asset={candidate} label={block.label} report={setProblem} /> :
             approved ? <Asset asset={approved} label={block.label} report={setProblem} /> :
-            <p className="muted">尚未生成本块。选择素材来源后点击“生成本块”。</p>}
+            <p className="muted">暂无素材</p>}
           {candidate && approved && <details><summary>对照已通过的版本</summary><Asset asset={approved} label={block.label} report={setProblem} /></details>}
           {candidate && <p className="muted">待审核 · 第 {candidate.attempt || 1} 稿{candidate.revision ? '：' + candidate.revision : ''}</p>}
           <fieldset disabled={disabled} className="flow-assembly-fields">
@@ -350,10 +355,10 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
               <label>论文检索词<input value={query} maxLength={160}
                 placeholder={candidate?.query || approved?.query || block.query} onChange={event => updateBlock({ query: event.target.value })} /></label>
             </details>
-            <label>{candidate || approved ? '本块修改要求' : '本块素材要求（选填）'}<textarea rows={2} maxLength={1500}
-              placeholder="例如：只截取中间的网络结构，保留输入和输出标签。"
+            <label>{candidate || approved ? '修改要求' : '素材要求'}<textarea rows={2} maxLength={1500}
+              placeholder="素材要求"
               value={materialFeedback} onChange={event => updateBlock({ feedback: event.target.value })} /></label>
-            {candidate && <p className="flow-review-hint">{canRevise ? '已填写修改要求：先提交修改，或清空要求后通过当前稿。' : '请先核对当前稿；通过或放弃后，才能切换其他模块。'}</p>}
+            {candidate && <p className="flow-review-hint">{canRevise ? '待提交修改' : '待审核'}</p>}
           </fieldset>
         </div>
       </div>
@@ -387,12 +392,12 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
             if (!confirmDiscard) { setConfirmDiscard(true); return; }
             setConfirmDiscard(false);
             void perform('discard');
-          }}>{confirmDiscard ? '确认放弃?' : '放弃本稿'}</button>}
+          }}>{confirmDiscard ? '确认放弃' : '放弃本稿'}</button>}
         </div>
       </fieldset>
     </section>}
     {activeStage === 3 && <section className="flow-assembly-section" aria-label="整图布局" aria-busy={working === 'layout' || working === 'save'}>
-      <div className="flow-assembly-heading"><h4>第 3 步 · 整图布局</h4><span className="muted">{flow.layout?.saved ? '已验收并保存' : flow.layout ? '待整图验收' : flow.blocks.length + ' 块已审核'}</span></div>
+      <div className="flow-assembly-heading"><h4>整图排版</h4><span className="muted">{flow.layout?.saved ? '已保存' : flow.layout ? '待验收' : flow.blocks.length + ' 块已审核'}</span></div>
       <div className="flow-block-wall" role="group" aria-label="已审核模块">
         {flow.blocks.map(({ label }, i) => {
           const asset = flow.materials[i];
@@ -401,7 +406,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
               ? <img src={asset.data} alt={label + ' 缩略图'} />
               : <span className="muted">待生成</span>}</span>
             <strong><span className="flow-block-number">{i + 1}</span>{label.replace(/^\d+[.、．]\s*/, '')}</strong>
-            <small>{asset ? '已审核 · 点按重做' : '待生成'}</small>
+            <small>{asset ? '已审核' : '待生成'}</small>
           </button>;
         })}
       </div>
@@ -412,41 +417,40 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
       </>}
       <fieldset disabled={disabled} className="flow-assembly-fields">
         <div className="flow-layout-options">
-        <p className="muted">生成布局预览时，Agent 会结合已审核素材、连线和可用参考图规划整图。</p>
-        <label>{flow.layout ? '布局修改要求' : '布局要求（选填）'}<textarea rows={2} maxLength={1500}
-          placeholder="例如：改为纵向阅读，拉开阶段间距，放大模型块。"
+        <label>{flow.layout ? '布局修改要求' : '布局要求'}<textarea rows={2} maxLength={1500}
+          placeholder="布局要求"
           value={layoutFeedback} onChange={event => updateEditor({ layoutFeedback: event.target.value })} /></label>
         <div className="flow-assembly-layout-options">
         <label>构图<select value={composition} onChange={event => {
           updateEditor({ composition: event.target.value, ...(event.target.value === 'stacked' ? { layoutArchetype: '' } : {}) });
         }}>
-          <option value="">由 Agent 决定</option>
+          <option value="">自动</option>
           <option value="stacked">顺序拼接</option>
-          <option value="overviewDetail">总览＋详图（期刊风格）</option>
+          <option value="overviewDetail">总览＋详图</option>
         </select></label>
         <label>版式<select value={layoutArchetype} onChange={event => {
           updateEditor({ layoutArchetype: event.target.value, ...(event.target.value ? { composition: 'overviewDetail' } : {}) });
         }}>
-          <option value="">自动（按阶段数推荐）</option>
+          <option value="">自动</option>
           {Object.values(journalLayoutArchetypes).map(item =>
-            <option key={item.id} value={item.id}>{item.label} · 基准 {Math.round((journalLayoutEvidence.archetypes[item.id]?.share || 0) * 100)}%</option>)}
+            <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>
         </div>
         {flow.layout?.archetype && <p className="flow-assembly-archetype-tag">
           当前版式：{journalLayoutArchetypes[flow.layout.archetype]?.label || flow.layout.archetype}
         </p>}
-        <p className="muted flow-assembly-archetype-hint">{layoutArchetypeBrief(flow.blocks.length, layoutArchetype || flow.layout?.archetype)}</p>
+        <p className="muted flow-assembly-archetype-hint">{journalLayoutArchetypes[layoutArchetype || flow.layout?.archetype]?.label || '自动'}</p>
         </div>
         {!model && <div className="flow-assembly-actions">
-          <span className="muted">重新排版和整图验收需要连接绘图模型。</span>
+          <span className="muted">未连接绘图模型</span>
           <button type="button" className="quiet" onClick={openSettings}>连接模型</button>
         </div>}
         {layoutFeedback.trim() && <div className="flow-assembly-actions">
-          <span className="muted">文字修改要求由 Agent 处理。本地排版需要先清除这项要求。</span>
+          <span className="muted">布局修改要求</span>
           <button type="button" className="quiet" onClick={() => updateEditor({ layoutFeedback: '' })}>清除布局修改要求</button>
         </div>}
         <div className="flow-assembly-actions flow-actionbar">
-          <span className="flow-action-context">{flow.layout?.saved ? '此布局已保存为作品版本' : flow.layout ? '布局草稿 · 尚未保存作品' : '素材齐全 · 准备排版'}</span>
+          <span className="flow-action-context">{flow.layout?.saved ? '已保存' : flow.layout ? '布局草稿' : '待排版'}</span>
           <button type="button" className={flow.layout ? 'quiet' : 'primary'} disabled={!model}
             onClick={() => void perform('layout', { revision: layoutFeedback,
               composition: composition === 'stacked' ? 'stacked' : (layoutArchetype ? 'overviewDetail' : composition || undefined),

@@ -3,6 +3,7 @@ import { Icon } from './icons.jsx';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
+const rowDiffers = values => values.length > 1 && values.some(value => String(value || '—') !== String(values[0] || '—'));
 
 export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, onSearch, onImport }) {
   const [localSelected, setLocalSelected] = useState([]);
@@ -15,6 +16,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const [copied, setCopied] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [retry, setRetry] = useState(0);
   const version = useRef(0);
   const copiedTimer = useRef(null);
   const savedTimer = useRef(null);
@@ -32,21 +34,29 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
   const selectionKey = selected.join('|');
   const prevKey = useRef('');
   useEffect(() => {
-    if (selected.length < 2) { prevKey.current = selectionKey; setResult(null); setError(''); setBusy(''); return; }
+    if (selected.length < 2) { version.current += 1; prevKey.current = selectionKey; setResult(null); setError(''); setBusy(''); return; }
     const request = ++version.current;
     const isNewSelection = prevKey.current !== selectionKey;
     prevKey.current = selectionKey;
-    if (isNewSelection) setBusy('load');
+    if (isNewSelection) { setBusy('load'); setResult(null); }
+    else setBusy(current => current || 'load');
     setError('');
+    const timer = window.setTimeout(() => {
+      if (request !== version.current) return;
+      version.current += 1;
+      setBusy('');
+      setError('读取对比结果超时，请重试。');
+    }, 20000);
     void api.comparePapers(selected).then(value => {
       if (request === version.current) setResult(value);
     }, reason => {
       if (request === version.current) { setError(errorText(reason)); setResult(null); }
     }).finally(() => {
+      window.clearTimeout(timer);
       if (request === version.current) setBusy('');
     });
-    return () => { /* version guard prevents stale updates */ };
-  }, [selectionKey]);
+    return () => { window.clearTimeout(timer); };
+  }, [selectionKey, retry]);
 
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -139,7 +149,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
 
       <label className="paper-filter search-input-box">
         <span className="visually-hidden">筛选论文</span><Icon name="search" />
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="筛选馆藏文献…" />
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="筛选文献" />
         {query && <button type="button" className="quiet search-clear-btn" aria-label="清除筛选"
           onClick={() => setQuery('')}><Icon name="close" /></button>}
       </label>
@@ -155,15 +165,14 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
             <small>{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || '未填写作者与出处'}</small>
           </span>
         </label>)}
-        {!visible.length && <p className="muted">{papers.length ? '没有匹配的论文。' : '论文库还是空的。'}</p>}
+        {!visible.length && <p className="muted">{papers.length ? '没有匹配的文献' : '暂无文献'}</p>}
       </div>
     </aside>
 
     <section className="compare-stage" aria-busy={Boolean(busy)}>
       <header className="compare-stage-head">
         <div>
-          <h2>跨篇文献对比矩阵</h2>
-          <p>横向对齐研究问题、方法路径、实验基准与局限性；对比结果自动缓存在本机</p>
+          <h2>跨篇对比</h2>
         </div>
         <div className="inline-actions">
           {result && <button type="button" className="quiet icon-label" onClick={() => void copyMarkdown()}>
@@ -174,28 +183,30 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
           </button>}
           <button type="button" className="primary icon-label" disabled={selected.length < 2 || Boolean(busy)}
             onClick={() => void generate()}>
-            <Icon name="socratic" />{busy === 'generate' ? '正在提炼…' : result?.generated ? '重新生成对比' : '生成深度对比'}
+            <Icon name="socratic" />{busy === 'generate' ? '正在生成…' : result?.generated ? '重新生成' : '生成对比'}
           </button>
         </div>
       </header>
 
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error} <button type="button" className="quiet" onClick={() => setRetry(value => value + 1)}>重新读取</button></p>}
+      {busy === 'generate' && <p className="muted" role="status">正在生成对比…</p>}
 
       {selected.length < 2
         ? <div className="compare-empty page-empty-state">
             <Icon name="split" />
-            <h3>{papers.length < 2
-              ? '再补充 1 篇论文即可开启跨篇对比'
-              : selected.length ? '再勾选 1 篇即可生成对比矩阵' : '勾选 2–4 篇同方向或竞争方法论文'}</h3>
-            <p className="muted">{papers.length < 2
-              ? '当前馆藏少于 2 篇，可前往「在线检索」拉取同方向论文，或直接导入本地 PDF。'
-              : '从左侧列表挑选论文，即可先对比题录元数据，再由 Agent 归纳核心方法与局限。'}</p>
+            <h3>{papers.length < 2 ? '文献不足，至少需要 2 篇' : '选择 2–4 篇文献开始对比'}</h3>
+            <p className="muted">{papers.length < 2 ? '先在线检索或导入 PDF 文献，再生成多维对比矩阵。' : '在左侧勾选需要比较的文献，即可对照元数据并生成深度方法维度对比。'}</p>
             {papers.length < 2 && (onSearch || onImport) && <div className="inline-actions">
-              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />去在线检索找论文</button>}
-              {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入本地 PDF</button>}
+              {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />在线检索</button>}
+              {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入 PDF</button>}
             </div>}
           </div>
-        : busy === 'load' ? <p className="muted" role="status">正在读取已保存的对比矩阵…</p>
+        : busy === 'load' && !result ? <div className="compare-loading" role="status">
+            <p className="muted">正在读取已保存的对比矩阵…</p>
+            <div className="compare-skeleton" aria-hidden="true">
+              {selected.map(id => <span key={id}>{papers.find(paper => paper.id === id)?.title || '文献'}</span>)}
+            </div>
+          </div>
         : result && <div className="compare-table-wrap">
             <table className="compare-table">
               <caption className="visually-hidden">{columns.map(paper => paper.title).join('、')} 的跨篇对比</caption>
@@ -208,16 +219,16 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
                 </th>)}
               </tr></thead>
               <tbody>
-                {metaRows.map(row => <tr key={row.label} className="compare-meta-row">
-                  <th scope="row">{row.label}</th>
+                {metaRows.map(row => <tr key={row.label} className="compare-meta-row" data-differs={rowDiffers(row.values) || undefined}>
+                  <th scope="row">{row.label}{rowDiffers(row.values) && <small className="compare-diff-flag">有差异</small>}</th>
                   {row.values.map((value, index) => <td key={index}>
                     {/^★+$/.test(value) ? <span className="compare-rating">{value}</span> : value}
                   </td>)}
                 </tr>)}
                 {agentRows.length > 0 && <>
                   <tr className="compare-divider"><th colSpan={columns.length + 1}>Agent 深度归纳维度</th></tr>
-                  {agentRows.map(row => <tr key={row.label}>
-                    <th scope="row">{row.label}</th>
+                  {agentRows.map(row => <tr key={row.label} data-differs={rowDiffers(row.values) || undefined}>
+                    <th scope="row">{row.label}{rowDiffers(row.values) && <small className="compare-diff-flag">有差异</small>}</th>
                     {row.values.map((value, index) => <td key={index}>{value || '—'}</td>)}
                   </tr>)}
                 </>}

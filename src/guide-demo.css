@@ -9,14 +9,15 @@
   border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 65%, var(--canvas)), var(--canvas));
   box-shadow: var(--card-rim);
-  font-size: .9rem;
+  font-size: max(12px, .9rem);
 }
-.guide-demo-window > header span { margin-left: auto; color: var(--muted); font-size: .76rem; }
+.guide-demo-window > header span { margin-left: auto; color: var(--muted); font-size: 12px; }
 .guide-demo svg { width: 15px; height: 15px; flex: none; color: var(--accent); vertical-align: middle; }
 .guide-demo-screen { position: relative; display: grid; align-content: start; gap: 9px;
-  padding: clamp(10px, 2cqw, 17px); min-height: 292px; font-size: .91rem; }
+  padding: clamp(10px, 2cqw, 17px); min-height: 348px; font-size: max(12px, .91rem); }
 .guide-demo-screen { background: var(--paper); color: var(--ink); }
 .guide-demo-screen p, .guide-demo-screen small { color: var(--ink-secondary); line-height: 1.55; }
+.guide-demo-screen small { font-size: 12px; }
 .demo-stack { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .demo-workspace { display: grid; grid-template-columns: minmax(100px, .28fr) minmax(0, 1fr); gap: 12px; }
 .demo-nav { display: flex; flex-direction: column; gap: 3px; padding: 5px; border: 1px solid var(--line);
@@ -45,7 +46,7 @@
 .demo-tabs > strong { color: var(--accent); padding-inline: 6px; }
 .demo-control { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; min-height: 27px;
   border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink);
-  font-size: .82rem; line-height: 1.45; }
+  font-size: 12px; line-height: 1.45; }
 .demo-control:is([data-variant="primary"], [data-variant="icon"]) {
   border-color: var(--action); background: var(--action); color: var(--action-ink); }
 .demo-control:is([data-variant="primary"], [data-variant="icon"]) svg { color: currentColor; }
@@ -81,10 +82,10 @@
 .demo-slide { display: grid; gap: 3px; min-height: 155px; text-align: center; align-content: center;
   background: radial-gradient(ellipse at 78% 25%, var(--wash), transparent 74%), var(--canvas); }
 .demo-slide strong { font-size: 1.4em; }
-.demo-chart-label { font-size: .8em; color: var(--muted); }
+.demo-chart-label { font-size: max(12px, .8em); color: var(--muted); }
 .demo-figure-chart { display: flex; justify-content: center; gap: clamp(8px, 3cqw, 24px); }
 .demo-figure-chart > span { display: grid; justify-items: center; align-items: end; grid-template-rows: 65px auto;
-  gap: 3px; font-size: .78em; white-space: nowrap; }
+  gap: 3px; font-size: max(12px, .78em); white-space: nowrap; }
 .demo-figure-chart i { width: 18px; border-radius: 3px 3px 0 0; background: var(--accent); }
 .demo-figure-chart > :nth-child(1) i { height: 78%; }
 .demo-figure-chart > :nth-child(2) i { height: 85%; }
@@ -93,14 +94,14 @@
   border: 1px solid var(--glass-edge); border-radius: 9px; background: var(--paper); box-shadow: var(--glass-depth); }
 .demo-tray { margin: 20px 6px; }
 .demo-caret { display: inline-block; margin-inline-start: 2px; height: 1em; vertical-align: -.12em; border-left: 2px solid var(--accent); }
-.guide-demo-caption { display: grid; gap: 3px; min-height: 57px; padding-inline-start: 12px; border-inline-start: 2px solid var(--accent); font-size: .9rem; color: var(--muted); }
+.guide-demo-caption { display: grid; gap: 3px; min-height: 57px; padding-inline-start: 12px; border-inline-start: 2px solid var(--accent); font-size: max(12px, .9rem); color: var(--muted); }
 .guide-demo-caption strong { color: var(--ink); }
 .guide-demo-player, .guide-demo-steps { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .guide-demo-player { border-top: 1px solid var(--line); padding-top: 9px; gap: 8px; }
 .guide-demo-player > button { min-width: 68px; }
-.guide-demo-counter { white-space: nowrap; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.guide-demo-counter { white-space: nowrap; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .guide-demo-steps { margin-inline-start: auto; }
-.guide-demo-steps button { min-height: 34px; min-width: 32px; padding: 0 5px; font-size: .8rem; }
+.guide-demo-steps button { min-height: 34px; min-width: 32px; padding: 0 5px; font-size: 12px; }
 .guide-demo-steps button[aria-pressed="true"] { background: var(--wash); color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 .guide-demo-pointer-target { display: none; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -134,7 +135,7 @@
 @keyframes demo-select { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
 @keyframes demo-click { from { opacity: .9; transform: scale(.2); } to { opacity: 0; transform: scale(1.8); } }
 @container workspace (max-width: 570px) {
-  .guide-demo-screen { font-size: .85rem; padding: 9px; min-height: 282px; }
+  .guide-demo-screen { font-size: max(12px, .85rem); padding: 9px; min-height: 282px; }
   .demo-workspace { gap: 6px; }
   .demo-nav { padding: 3px; }
   .demo-control { padding-inline: 5px; }

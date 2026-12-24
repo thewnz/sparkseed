@@ -18,6 +18,16 @@ const WORK_STARTERS = [
   '截取桌面画面并分析当前打开的窗口',
 ];
 
+const CHAT_FOLLOWUPS = [
+  '用三句话概括刚才的结论，并标出还没确认的地方',
+  '把这次回答整理成可以写进研究笔记的要点',
+];
+
+const WORK_FOLLOWUPS = [
+  '把刚才的结果整理成下一步可执行清单',
+  '指出这次操作里还没有验证的风险',
+];
+
 const CAPABILITY_CHIPS = [
   '文件与代码',
   '关键词检索',
@@ -111,21 +121,24 @@ function renderInline(text, keyPrefix = 'i') {
 }
 
 function CodeBlock({ lang, code }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {}
+      setCopied('ok');
+      setTimeout(() => setCopied(''), 1400);
+    } catch {
+      setCopied('fail');
+      setTimeout(() => setCopied(''), 1800);
+    }
   }
   return (
     <div className="awb-md-pre-wrap">
       <div className="awb-md-code-head">
         <span className="awb-md-lang">{lang || 'code'}</span>
         <button type="button" className="quiet awb-md-copy" onClick={handleCopy}>
-          <Icon name={copied ? 'check' : 'copy'} />
-          <span>{copied ? '已复制' : '复制'}</span>
+          <Icon name={copied === 'ok' ? 'check' : 'copy'} />
+          <span>{copied === 'ok' ? '已复制' : copied === 'fail' ? '复制失败' : '复制'}</span>
         </button>
       </div>
       <pre className="awb-md-pre"><code>{code}</code></pre>
@@ -309,7 +322,7 @@ function McpServerModal({ initial, onClose, onSaved }) {
         <header className="awb-dialog-head">
           <div>
             <h3 id="awb-mcp-dialog-title">{initial?.id ? '编辑 MCP 服务' : '添加 MCP 服务'}</h3>
-            <p>支持本地 Stdio（npx / node / python）与远程 StreamableHTTP 两种传输协议</p>
+            <p>MCP</p>
           </div>
           <button type="button" className="quiet icon-only-btn" aria-label="关闭" onClick={onClose}>
             <Icon name="close" />
@@ -343,7 +356,7 @@ function McpServerModal({ initial, onClose, onSaved }) {
         <label className="awb-field">
           <span>服务名称</span>
           <input type="text" value={name} onChange={e => setName(e.target.value)}
-            placeholder={transport === 'stdio' ? '例如：filesystem' : '例如：semantic-scholar'} required maxLength={60} />
+            placeholder="服务名称" required maxLength={60} />
         </label>
 
         {transport === 'stdio' ? (
@@ -355,13 +368,13 @@ function McpServerModal({ initial, onClose, onSaved }) {
                   placeholder="npx / node / python" required />
               </label>
               <label className="awb-field">
-                <span>启动参数（空格分隔）</span>
+                <span>启动参数</span>
                 <input type="text" value={argsText} onChange={e => setArgsText(e.target.value)}
                   placeholder="-y @modelcontextprotocol/server-filesystem ." />
               </label>
             </div>
             <label className="awb-field">
-              <span>环境变量（可选 JSON）</span>
+              <span>环境变量</span>
               <textarea rows={3} value={envText} onChange={e => setEnvText(e.target.value)}
                 placeholder={'{\n  "EXAMPLE_KEY": "value"\n}'} spellCheck={false} />
             </label>
@@ -369,14 +382,14 @@ function McpServerModal({ initial, onClose, onSaved }) {
         ) : (
           <>
             <label className="awb-field">
-              <span>服务地址（HTTPS 或本机 HTTP）</span>
+              <span>服务地址</span>
               <input type="url" value={url} onChange={e => setUrl(e.target.value)}
                 placeholder="https://mcp.example.com/mcp" required />
             </label>
             <label className="awb-field">
-              <span>Bearer Token（可选，加密存储）</span>
+              <span>Token</span>
               <input type="password" value={token} onChange={e => { setToken(e.target.value); if (e.target.value) setClearToken(false); }}
-                placeholder={initial?.hasToken ? '已保存密钥；留空保留原值' : '无需鉴权可留空'} autoComplete="off" />
+                placeholder={initial?.hasToken ? '已保存' : 'Token'} autoComplete="off" />
             </label>
             {initial?.hasToken && (
               <label className="awb-checkbox">
@@ -483,8 +496,6 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [confirmMcpId, setConfirmMcpId] = useState('');
-  const confirmTimerRef = useRef(null);
-  const confirmMcpTimerRef = useRef(null);
   const deletingSessionRef = useRef(false);
   const deletingMcpRef = useRef(false);
   const skipRenameBlurRef = useRef(false);
@@ -594,17 +605,18 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && (confirmDeleteId || confirmMcpId)) {
+        e.preventDefault();
+        setConfirmDeleteId('');
+        setConfirmMcpId('');
+        return;
+      }
       if (e.key === '[') { e.preventDefault(); toggleLeftOpen(); }
       else if (e.key === ']' && wbMode === 'work') { e.preventDefault(); toggleInspectorOpen(); }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [wbMode]);
-
-  useEffect(() => () => {
-    clearTimeout(confirmTimerRef.current);
-    clearTimeout(confirmMcpTimerRef.current);
-  }, []);
+  }, [wbMode, confirmDeleteId, confirmMcpId]);
 
   useEffect(() => {
     void refreshExtras();
@@ -616,7 +628,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     const targetMode = handoff.mode === 'chat' ? 'chat' : 'work';
     setWbMode(targetMode);
     setDraft(handoff.prompt);
-    setHandoffNotice(handoff.title ? `已从「思辨-灵感」带入：${handoff.title}` : '已从「思辨-灵感」带入上下文，可直接编辑后发送');
+    setHandoffNotice(handoff.title ? `已从思辨带入：${handoff.title}` : '已从思辨带入');
     requestAnimationFrame(() => composerRef.current?.focus());
     onConsumeHandoff?.();
   }, [handoff?.seq]);
@@ -765,11 +777,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (deletingSessionRef.current) return;
     if (confirmDeleteId !== id) {
       setConfirmDeleteId(id);
-      clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = setTimeout(() => setConfirmDeleteId(curr => curr === id ? '' : curr), 3200);
       return;
     }
-    clearTimeout(confirmTimerRef.current);
     setConfirmDeleteId('');
     deletingSessionRef.current = true;
     try {
@@ -787,7 +796,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
       await navigator.clipboard.writeText(msg.content || '');
       setCopiedId(msg.id);
       setTimeout(() => setCopiedId(curr => curr === msg.id ? '' : curr), 1500);
-    } catch {}
+    } catch {
+      setCopiedId('fail:' + msg.id);
+      setTimeout(() => setCopiedId(curr => curr === 'fail:' + msg.id ? '' : curr), 1800);
+    }
   }
 
   async function handlePickCwd() {
@@ -884,11 +896,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     if (deletingMcpRef.current) return;
     if (confirmMcpId !== id) {
       setConfirmMcpId(id);
-      clearTimeout(confirmMcpTimerRef.current);
-      confirmMcpTimerRef.current = setTimeout(() => setConfirmMcpId(curr => curr === id ? '' : curr), 3200);
       return;
     }
-    clearTimeout(confirmMcpTimerRef.current);
     setConfirmMcpId('');
     deletingMcpRef.current = true;
     try {
@@ -975,6 +984,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }), [allCalls]);
 
   const starters = wbMode === 'work' ? WORK_STARTERS : CHAT_STARTERS;
+  const followups = wbMode === 'work' ? WORK_FOLLOWUPS : CHAT_FOLLOWUPS;
   const messages = activeSession?.messages || [];
   const filteredSessions = useMemo(() => {
     const q = sessionQuery.trim().toLowerCase();
@@ -987,19 +997,19 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
   }
 
   return (
-    <section className="agent-wb" data-wb-mode={wbMode} aria-label="对话与工作 Agent 工作台">
+    <section className="agent-wb" data-wb-mode={wbMode} aria-label="Agent">
       <header className="agent-wb-bar">
         <div className="awb-bar-left">
           <span className="awb-brand-icon"><Icon name="agent" /></span>
-          <strong className="awb-brand-title">对话与工作</strong>
-          <button type="button" className="awb-provider-pill" title="切换或配置默认 Agent"
+          <strong className="awb-brand-title">Agent</strong>
+          <button type="button" className="awb-provider-pill" title="Agent 接入"
             onClick={() => onOpenSettings?.('agents')}>
             <span className={`awb-dot${activeEntry?.ready ? ' is-ready' : ''}`} aria-hidden="true" />
             <span>{activeEntry?.label || '未选择 Agent'}</span>
           </button>
         </div>
 
-        <div className="awb-mode-switch" role="tablist" aria-label="工作台模式切换">
+        <div className="awb-mode-switch" role="tablist" aria-label="模式">
           <button type="button" role="tab" aria-selected={wbMode === 'chat'}
             className={wbMode === 'chat' ? 'is-active' : ''}
             onClick={() => { if (!running) setWbMode('chat'); }}>
@@ -1074,14 +1084,14 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                 {sessions.length >= 4 && (
                   <div className="awb-session-search">
                     <Icon name="search" />
-                    <input value={sessionQuery} placeholder="筛选会话…" onChange={e => setSessionQuery(e.target.value)} />
+                    <input value={sessionQuery} placeholder="筛选会话" onChange={e => setSessionQuery(e.target.value)} />
                     {sessionQuery && <button type="button" className="quiet awb-icon-xs" aria-label="清空"
                       onClick={() => setSessionQuery('')}><Icon name="close" /></button>}
                   </div>
                 )}
                 <div className="awb-session-list">
                 {!filteredSessions.length ? (
-                  <p className="awb-rail-empty">{sessions.length ? '没有匹配的会话。' : '暂无历史会话，发送第一条消息即可开始。'}</p>
+                  <p className="awb-rail-empty">{sessions.length ? '没有匹配的会话' : '暂无会话'}</p>
                 ) : filteredSessions.map(s => (
                   <div key={s.id} role="button" tabIndex={0}
                     className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
@@ -1126,8 +1136,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     <span className="awb-session-meta">{formatTime(s.updated)}</span>
                     <button type="button" className={`quiet awb-session-del${confirmDeleteId === s.id ? ' is-confirm' : ''}`}
                       title={confirmDeleteId === s.id ? '再次点击确认删除' : '删除会话'}
+                      aria-label={confirmDeleteId === s.id ? '确认删除会话' : '删除会话'}
+                      aria-pressed={confirmDeleteId === s.id}
                       onClick={e => void removeSession(s.id, e)}>
-                      {confirmDeleteId === s.id ? <span>确认</span> : <Icon name="trash" />}
+                      {confirmDeleteId === s.id ? <span>确认删除</span> : <Icon name="trash" />}
                     </button>
                   </div>
                 ))}
@@ -1143,7 +1155,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     <button type="button" className="quiet awb-link-xs" disabled={running} onClick={handlePickCwd}>选择</button>
                   </div>
                   <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
-                    {activeSession?.cwd || '尚未绑定目录（点击选择）'}
+                    {activeSession?.cwd || '未绑定目录'}
                   </div>
                 </div>
 
@@ -1151,12 +1163,12 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                   <div className="awb-rail-head">
                     <span>MCP 服务（{mcpServers.length}）</span>
                     <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({})}>
-                      + 添加
+                      添加
                     </button>
                   </div>
                   <div className="awb-mcp-list">
                     {!mcpServers.length ? (
-                      <p className="awb-rail-empty">支持添加本地 Stdio（npx / node / python）或远程 StreamableHTTP MCP。</p>
+                      <p className="awb-rail-empty">暂无 MCP 服务</p>
                     ) : mcpServers.map(server => {
                       const diag = diagResults[server.id];
                       const ok = diag ? diag.ok : server.status?.connected;
@@ -1213,7 +1225,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                             <button type="button" className="quiet awb-link-xs awb-danger"
                               title={confirmMcpId === server.id ? '再次点击确认删除该 MCP 服务' : '删除 MCP 服务'}
                               onClick={() => void handleDeleteMcp(server.id)}>
-                              {confirmMcpId === server.id ? '确认?' : '删除'}
+                              {confirmMcpId === server.id ? '确认删除' : '删除'}
                             </button>
                           </div>
                         </div>
@@ -1233,14 +1245,12 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     </button>
                   </div>
                   <div className="awb-computer-card">
-                    <p>{computer.enabled
-                      ? '可读取分辨率 / 窗口 / 截屏；点击、输入、快捷键与前置窗口均需确认。'
-                      : '默认关闭。开启后可使用截屏、窗口管理、鼠标与键盘操作。'}</p>
+                    <p>{computer.enabled ? '操作确认' : '已关闭'}</p>
                     {computer.enabled && (
                       <button type="button" className="quiet awb-link-xs" disabled={computerBusy}
                         onClick={handleTestScreenshot}>
                         <Icon name="eye" />
-                        <span>立即截屏预览</span>
+                        <span>截屏</span>
                       </button>
                     )}
                   </div>
@@ -1260,7 +1270,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     ))}
                     {skills.length > 8 && (
                       <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('skills')}>
-                        其余 {skills.length - 8} 项技能请在「管理」中查看 →
+                        其余 {skills.length - 8} 项
                       </button>
                     )}
                   </div>
@@ -1275,17 +1285,15 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
             <div className="awb-context-bar" data-mode={wbMode}>
               <span className="awb-context-lead">
                 <Icon name={wbMode === 'work' ? 'terminal' : 'shield'} />
-                <strong>{wbMode === 'work' ? '工作模式' : '直连对话'}</strong>
+                <strong>{wbMode === 'work' ? '工作模式' : '对话模式'}</strong>
               </span>
               <span className="awb-context-text">
-                {wbMode === 'work'
-                  ? `文件 · 网页 · MCP · 技能${computer.enabled ? ' · 电脑操控' : ''}`
-                  : '完整应用设置读写权限 · 与「思辨-灵感」完全独立'}
+                {wbMode === 'work' && computer.enabled ? '电脑操控' : null}
               </span>
-              <span className="awb-context-chip">写操作需确认</span>
+              <span className="awb-context-chip">操作确认</span>
               {messages.length > 0 && (
                 <button type="button" className="quiet awb-collapse-all-btn"
-                  title={allMsgsCollapsed ? '展开全部对话消息' : '收起全部对话消息以便快速浏览'}
+                  title={allMsgsCollapsed ? '展开全部' : '收起全部'}
                   onClick={toggleCollapseAll}>
                   <Icon name={allMsgsCollapsed ? 'chevronRight' : 'chevronDown'} />
                   <span>{allMsgsCollapsed ? '展开全部' : '收起全部'}</span>
@@ -1306,10 +1314,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
             {!messages.length && !running ? (
               <div className="awb-empty">
                 <div className="awb-empty-icon"><Icon name={wbMode === 'work' ? 'layers' : 'agent'} /></div>
-                <h2>{wbMode === 'work' ? '在工作区中协同执行任务' : '直接对话并管理 Sparkseed'}</h2>
-                <p>{wbMode === 'work'
-                  ? '具备成熟 Agent 完整工具链，分步规划并经你批准后执行修改与桌面操作。'
-                  : '可以直接查询应用状态、外观、技能与 MCP；提出修改要求后，会先生成 Diff 确认卡供你批准。'}</p>
+                <h2>{wbMode === 'work' ? '工作模式' : '对话模式'}</h2>
                 {wbMode === 'work' && (
                   <div className="awb-cap-grid" aria-label="已内置能力">
                     {CAPABILITY_CHIPS.map(label => (
@@ -1356,7 +1361,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                           <button type="button" className="quiet awb-copy-btn" title="复制回复"
                             onClick={() => handleCopyMessage(msg)}>
                             <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                            <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                            <span>{copiedId === msg.id ? '已复制' : copiedId === 'fail:' + msg.id ? '复制失败' : '复制'}</span>
                           </button>
                         )}
                       </span>
@@ -1415,6 +1420,9 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
           </div>
 
           <div className="awb-composer-wrap">
+            {messages.length > 0 && !running && !draft.trim() && <div className="awb-followups" aria-label="继续追问">
+              {followups.map(text => <button key={text} type="button" className="quiet" onClick={() => void handleSend(text)}>{text}</button>)}
+            </div>}
             {error && <p className="awb-inline-error" role="alert">{error}</p>}
             <form className="awb-composer" onSubmit={e => { e.preventDefault(); void handleSend(); }}>
               <textarea
@@ -1429,16 +1437,14 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     void handleSend();
                   }
                 }}
-                placeholder={wbMode === 'work'
-                  ? '描述你要执行的任务（Enter 发送，Shift+Enter 换行）…'
-                  : '直接向 Agent 提问，或让它帮你检查/修改 Sparkseed 设置…'}
+                placeholder={wbMode === 'work' ? '任务' : '消息'}
                 disabled={running}
               />
               <div className="awb-composer-foot">
                 <span className="awb-composer-hint">
                   {wbMode === 'work'
                     ? `工具就绪 · MCP ${mcpServers.filter(s => s.enabled).length} 个 · 技能 ${skills.filter(s => s.enabled).length} 个`
-                    : '所有设置修改都会先展示 Diff 确认卡'}
+                    : '操作确认'}
                 </span>
                 {running ? (
                   <button type="button" className="awb-stop-btn awb-btn-sm" onClick={handleStop}>
@@ -1517,7 +1523,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
             ) : (
               <div className="awb-inspector-empty">
                 <span className="awb-inspector-empty-icon"><Icon name="sliders" /></span>
-                <p>点击任意工具调用标签，在此查看完整参数与返回结果。</p>
+                <p>暂无工具详情</p>
               </div>
             )}
           </aside>

@@ -4,6 +4,9 @@ import { normalizeText } from './literature.mjs';
 import { relevantMemory } from './research.mjs';
 import { enabledSkills } from './skills.mjs';
 import { researchCandidates } from '../src/idea-map.mjs';
+import { confirmResearchQuestion, questionPrompt } from '../src/research-question.mjs';
+
+export { confirmResearchQuestion, questionPrompt };
 
 const text = (value, limit = 1000) => normalizeText(value).slice(0, limit);
 const list = (value, limit) => Array.isArray(value) ? value.slice(0, limit) : [];
@@ -164,7 +167,7 @@ export async function executeResearch(job, { ask, collect, checkpoint, signal })
     return {
       ...progress,
       attention: questions.length ? { kind: 'question', question: questions[0], options: questions } : null,
-      result: { questions, cards: [], papers: [], assessment: '需要先选定查证问题。' },
+      result: { questions, cards: [], papers: [], assessment: questionPrompt },
     };
   }
   if (!progress.found || progress.found.pendingSearch || progress.found.pendingRead) {

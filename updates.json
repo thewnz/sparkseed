@@ -1,5 +1,5 @@
 {
-  "version": "0.1.8",
-  "downloadUrl": "https://github.com/thewnz/sparkseed-releases/releases/tag/v0.1.8",
-  "notes": "流程图审核界面升级：双栏显示拼接预览与当前模块，新增模块缩略图墙；多引擎自动路由与顶会顶刊质量门槛；只接入一个 API 也能完整生成流程图。"
+  "version": "0.7.2",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.2",
+  "notes": "Sparkseed 0.7.2：思辨对话改用对齐的记录卡片，科研制图的 Draw 图稿栏可以收起，也可以删除过往图稿。"
 }

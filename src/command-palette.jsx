@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
-import { ideaDates, ideaDisplayStatus, ideaPreview, ideaTitle } from './idea-text.mjs';
+import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 
 const api = window.recorder;
 const scopes = [
   ['all', '全部'],
-  ['ideas', '想法'],
-  ['papers', '文献'],
-  ['notes', '笔记'],
+  ['ideas', '灵感库'],
+  ['papers', '文献库'],
+  ['notes', '笔记库'],
   ['actions', '操作'],
 ];
 
@@ -35,6 +35,7 @@ export function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0);
   const [papers, setPapers] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [recentQueries, setRecentQueries] = useState([]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -60,101 +61,89 @@ export function CommandPalette({
     const actions = [
       {
         id: 'act:new', scope: 'actions', group: '快捷操作', icon: 'compose',
-        title: '新建对话', subtitle: '从一句想法、引文或问题开始追问', kbd: 'Ctrl+N',
-        previewTitle: '新建研究对话',
-        previewBody: '支持文字、语音听写、剪贴板引文与论文页码定位，随时发起新一轮追问或记录。',
+        title: '新建思辨', kbd: 'Ctrl+N',
+        previewTitle: '新建思辨',
         run: () => onNavigate('new'),
       },
       {
         id: 'act:capture', scope: 'actions', group: '快捷操作', icon: 'bolt',
-        title: '快速记录（不离开当前页）', subtitle: '弹出轻量记录窗，保存后自动回到原位置', kbd: shortcut || 'Ctrl+Shift+Space',
-        previewTitle: '全局快速记录',
-        previewBody: '适合阅读或思考过程中快速记录片段灵感、粘贴引文或语音速记。',
+        title: '快速记录', kbd: shortcut || 'Ctrl+Shift+Space',
+        previewTitle: '快速记录',
         run: () => onQuickCapture(false),
       },
       {
         id: 'act:voice', scope: 'actions', group: '快捷操作', icon: 'microphone',
-        title: '语音快记（说完即存）', subtitle: '调用本机语音听写并自动保存为新想法',
-        previewTitle: '语音速记',
-        previewBody: '通过 Windows 本机语音识别转写并直接保存，不打断当前工作流。',
+        title: '语音记录',
+        previewTitle: '语音记录',
         run: () => onVoiceCapture(),
       },
       {
-        id: 'nav:agent', scope: 'actions', group: '切换工作区', icon: 'agent',
-        title: '打开 Agent 工作台', subtitle: '对话模式与本地工作模式（MCP / 技能 / 电脑操控）',
-        previewTitle: 'Agent 工作台',
-        previewBody: '在纯对话与具备 MCP 工具、技能及可选桌面操控的工作模式之间无缝切换。',
+        id: 'nav:agent', scope: 'actions', group: '工作区', icon: 'agent',
+        title: 'Agent',
+        previewTitle: 'Agent',
         run: () => onNavigate('agent'),
       },
       {
-        id: 'nav:library', scope: 'actions', group: '切换工作区', icon: 'constellation',
-        title: '打开灵感库', subtitle: `卡片画廊、清单与关联星图 · 共 ${ideas.length} 条`,
+        id: 'nav:library', scope: 'actions', group: '工作区', icon: 'constellation',
+        title: '灵感库', badge: `${ideas.length} 条`,
         previewTitle: '灵感库',
-        previewBody: '按可用度、重要性和研究价值评估想法，支持画廊、列表和关系星图三种视图。',
+        previewBody: `${ideas.length} 条`,
         run: () => onNavigate('library'),
       },
       {
-        id: 'nav:papers', scope: 'actions', group: '切换工作区', icon: 'book',
-        title: '打开文献库', subtitle: `本地 PDF、在线检索与跨篇对比 · 共 ${papers.length} 篇`,
+        id: 'nav:papers', scope: 'actions', group: '工作区', icon: 'book',
+        title: '文献库', badge: `${papers.length} 篇`,
         previewTitle: '文献库',
-        previewBody: '管理本地 PDF 与题录，支持原译对照精读、划词批注、引文追踪和跨篇矩阵对比。',
+        previewBody: `${papers.length} 篇`,
         run: () => onNavigate('papers'),
       },
       {
-        id: 'nav:notes', scope: 'actions', group: '切换工作区', icon: 'document',
-        title: '打开笔记库', subtitle: `结构化研究笔记与讨论归档 · 共 ${notes.length} 篇`,
+        id: 'nav:notes', scope: 'actions', group: '工作区', icon: 'document',
+        title: '笔记库', badge: `${notes.length} 篇`,
         previewTitle: '笔记库',
-        previewBody: '汇总讨论中的随手记与独立撰写的研究手稿，支持专注写作模式与学术模板。',
+        previewBody: `${notes.length} 篇`,
         run: () => onNavigate('notes'),
       },
       {
-        id: 'nav:tasks', scope: 'actions', group: '切换工作区', icon: 'queue',
-        title: '打开任务队列', subtitle: '查看文献初查、深查与整理进度',
-        previewTitle: '研究任务队列',
-        previewBody: '追踪后台文献查证、跨轮整理任务及待确认的查证问题。',
+        id: 'nav:tasks', scope: 'actions', group: '工作区', icon: 'queue',
+        title: '后台任务',
+        previewTitle: '后台任务',
         run: () => onNavigate('tasks'),
       },
       {
-        id: 'nav:studio', scope: 'actions', group: '切换工作区', icon: 'layers',
-        title: '打开科研制图', subtitle: '数据图、流程图、概念图与演示文稿',
-        previewTitle: '科研制图工作台',
-        previewBody: '支持本地数据出图、分步审核流程图、概念示意图及汇报 PPTX 制作。',
+        id: 'nav:studio', scope: 'actions', group: '工作区', icon: 'layers',
+        title: '科研制图',
+        previewTitle: '科研制图',
         run: () => onNavigate('studio'),
       },
       {
-        id: 'act:theme', scope: 'actions', group: '外观与设置', icon: 'appearance',
-        title: '切换界面主题', subtitle: '在浅色、纸张、石墨、纯黑之间切换',
-        previewTitle: '外观主题切换',
-        previewBody: '即时切换 4 套低疲劳主题配色，保持内容与草稿状态不变。',
+        id: 'act:theme', scope: 'actions', group: '设置', icon: 'appearance',
+        title: '切换主题',
+        previewTitle: '切换主题',
         run: () => onCycleTheme(),
       },
       ...(onToggleGlass ? [{
-        id: 'act:glass', scope: 'actions', group: '外观与设置', icon: 'stars',
-        title: glassEnabled ? '切换为经典实面材质' : '开启通透纸面玻璃材质',
-        subtitle: glassEnabled ? '关闭毛玻璃通透层次，回归经典纯纸实面' : '为顶栏、浮窗与悬浮胶囊开启柔和磨砂玻璃质感',
-        previewTitle: '界面材质切换',
-        previewBody: '在「通透纸面玻璃」与「经典纯纸实面」之间一键切换，阅读正文与画布始终保持锐利清晰。',
+        id: 'act:glass', scope: 'actions', group: '设置', icon: 'stars',
+        title: glassEnabled ? '关闭玻璃材质' : '开启玻璃材质',
+        previewTitle: glassEnabled ? '关闭玻璃材质' : '开启玻璃材质',
         run: () => onToggleGlass(),
       }] : []),
       {
-        id: 'set:agents', scope: 'actions', group: '外观与设置', icon: 'agent',
-        title: 'Agent 与模型设置', subtitle: '管理本机 CLI 与兼容 API 连接',
-        previewTitle: 'Agent 接入管理',
-        previewBody: '配置 Codex、Claude Code、DeepSeek、OpenAI 等兼容接口。',
+        id: 'set:agents', scope: 'actions', group: '设置', icon: 'agent',
+        title: 'Agent 接入',
+        previewTitle: 'Agent 接入',
         run: () => onOpenSettings('agents'),
       },
       {
-        id: 'set:memory', scope: 'actions', group: '外观与设置', icon: 'memory',
-        title: '管理研究记忆', subtitle: '长期研究背景（Memory）与行为准则（Soul）',
-        previewTitle: '研究记忆与准则',
-        previewBody: '集中管理长期研究方向卡片与 Agent 协作规则，支持溯源与撤回。',
+        id: 'set:memory', scope: 'actions', group: '设置', icon: 'memory',
+        title: '研究记忆',
+        previewTitle: '研究记忆',
         run: () => onOpenSettings('research'),
       },
       {
-        id: 'nav:guide', scope: 'actions', group: '外观与设置', icon: 'guide',
-        title: '查看使用指南', subtitle: '分步功能演示与工作流说明',
+        id: 'nav:guide', scope: 'actions', group: '设置', icon: 'guide',
+        title: '使用指南',
         previewTitle: '使用指南',
-        previewBody: '包含所有核心模块的交互式演示与操作说明。',
         run: () => onNavigate('guide'),
       },
     ];
@@ -164,10 +153,10 @@ export function CommandPalette({
       return {
         id: 'idea:' + item.id,
         scope: 'ideas',
-        group: '想法与对话',
+        group: '灵感库',
         icon: item.pinned_at ? 'pin' : 'discussion',
         title: ideaTitle(item),
-        subtitle: ideaPreview(item) || item.paper || '点击进入对话',
+        subtitle: ideaLead(item) || item.paper || '',
         badge: state.label,
         previewTitle: ideaTitle(item),
         previewMeta: [item.created && !Number.isNaN(Date.parse(item.created)) ? ideaDates.format(new Date(item.created)) : '', item.paper, `${item.discussion?.length || 0} 轮`].filter(Boolean),
@@ -183,11 +172,11 @@ export function CommandPalette({
       group: '文献库',
       icon: 'book',
       title: paper.title,
-      subtitle: [paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || '打开文献详情',
+      subtitle: [paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || '',
       badge: paper.status === 'linked' ? '题录' : 'PDF',
       previewTitle: paper.title,
       previewMeta: [paper.author, paper.year, paper.venue, paper.doi].filter(Boolean),
-      previewBody: paper.abstract || '该文献暂未收录摘要，点击即可进入文献详情或研读台。',
+      previewBody: paper.abstract || '暂无摘要',
       run: () => onNavigate('papers', paper.id),
     }));
 
@@ -210,11 +199,11 @@ export function CommandPalette({
         : scope === 'notes' ? noteItems
           : scope === 'actions' ? actions
             : term ? [...ideaItems, ...paperItems, ...noteItems, ...actions]
-              : [...actions.slice(0, 8), ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3), ...actions.slice(8)];
+              : [...actions, ...ideaItems.slice(0, 4), ...paperItems.slice(0, 3), ...noteItems.slice(0, 3)];
 
-    if (!term) return scopedPool.slice(0, 28);
+    if (!term) return scopedPool.slice(0, 32);
     return scopedPool.filter(item =>
-      (item.title + ' ' + item.subtitle + ' ' + item.group + ' ' + (item.previewMeta?.join(' · ') || '')).toLowerCase().includes(term)
+      (item.title + ' ' + (item.subtitle || '') + ' ' + item.group + ' ' + (item.previewMeta?.join(' · ') || '')).toLowerCase().includes(term)
     ).slice(0, 32);
   }, [query, scope, ideas, papers, notes, shortcut, glassEnabled, onToggleGlass, onNavigate, onQuickCapture, onVoiceCapture, onCycleTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea]);
 
@@ -253,6 +242,8 @@ export function CommandPalette({
 
   function execute(item) {
     if (!item) return;
+    const term = query.trim();
+    if (term) setRecentQueries(previous => [term, ...previous.filter(value => value !== term)].slice(0, 5));
     onClose();
     item.run();
   }
@@ -287,8 +278,8 @@ export function CommandPalette({
       <header className="command-palette-search">
         <Icon name="search" />
         <input ref={input} type="search" value={query} maxLength={160}
-          placeholder="搜索想法、论文、笔记，或输入命令…"
-          aria-label="搜索想法、论文、笔记或命令"
+          placeholder="搜索"
+          aria-label="搜索"
           onChange={event => setQuery(event.target.value)} />
         <kbd>ESC</kbd>
       </header>
@@ -301,7 +292,11 @@ export function CommandPalette({
 
       <div className="command-palette-body">
         <div className="command-palette-list" ref={listRef} role="listbox" aria-label="检索与命令结果">
-          {grouped.length ? grouped.map(section => <div className="command-palette-group" key={section.group}>
+          {!query.trim() && recentQueries.length > 0 && <div className="command-palette-recent" aria-label="最近搜索">
+            <span>最近搜索</span>
+            {recentQueries.map(term => <button key={term} type="button" className="quiet" onClick={() => { setQuery(term); input.current?.focus(); }}>{term}</button>)}
+          </div>}
+          {grouped.length ? grouped.map((section, sectionIndex) => <div className="command-palette-group" key={section.group + ':' + sectionIndex}>
             <div className="command-palette-group-label">{section.group}</div>
             {section.items.map(item => {
               flatCursor += 1;
@@ -322,7 +317,7 @@ export function CommandPalette({
             })}
           </div>) : <div className="command-palette-empty">
             <Icon name="search" />
-            <p>没有匹配的条目或命令</p>
+            <p>无匹配结果</p>
           </div>}
         </div>
 
@@ -336,8 +331,8 @@ export function CommandPalette({
             {activeItem.previewMeta?.length > 0 && <div className="command-preview-meta">
               {activeItem.previewMeta.map((value, index) => <span className="command-item-badge" key={index}>{value}</span>)}
             </div>}
-            <p className="command-preview-body">{activeItem.previewBody || activeItem.subtitle}</p>
-            <div className="command-preview-hint"><kbd>Enter</kbd> 打开 · <kbd>Tab</kbd> 切分类</div>
+            {(activeItem.previewBody || activeItem.subtitle) && <p className="command-preview-body">{activeItem.previewBody || activeItem.subtitle}</p>}
+            <div className="command-preview-hint"><kbd>Enter</kbd><kbd>Tab</kbd></div>
             <div className="command-preview-actions">
               <button type="button" className="primary icon-label" onClick={() => execute(activeItem)}>
                 打开 <Icon name="forward" />
@@ -349,15 +344,15 @@ export function CommandPalette({
                 <Icon name="constellation" />在灵感库查看
               </button>}
             </div>
-          </> : <p className="muted">选择左侧条目可在此预览详情。</p>}
+          </> : <p className="muted">未选择条目</p>}
         </aside>
       </div>
 
       <footer className="command-palette-footer">
-        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
-        <span><kbd>Tab</kbd> 切换范围</span>
-        <span><kbd>Enter</kbd> 执行</span>
-        <span><kbd>Ctrl+K</kbd> 随时唤起</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd></span>
+        <span><kbd>Tab</kbd></span>
+        <span><kbd>Enter</kbd></span>
+        <span><kbd>Ctrl+K</kbd></span>
       </footer>
     </div>
   </dialog>, document.body);

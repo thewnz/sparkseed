@@ -4,11 +4,12 @@ import { ideaTitle } from './idea-text.mjs';
 import { ResearchTaskDelete } from './research-task-delete.jsx';
 import { workStageLabel } from '../desktop/work-stage.mjs';
 import { mandateLabel, policyNoticeText } from './work-labels.mjs';
+import { questionPrompt } from './research-question.mjs';
 
 const api = window.recorder;
 const kinds = { initial: '文献初查', deep: '文献深查', synthesis: '研究整理' };
-const stages = { plan: '确定检索范围', search: '检索论文', read: '读取开放正文', review: '核对引文和整理证据', organize: '整理讨论和相关 Idea' };
-const states = { queued: '排队中', running: '进行中', waiting: '待你确认', ready: '已完成', paused: '已暂停', failed: '失败' };
+const stages = { plan: '检索范围', search: '检索', read: '正文', review: '证据', organize: '整理' };
+const states = { queued: '排队中', running: '进行中', waiting: '待确认', ready: '已完成', paused: '已暂停', failed: '失败' };
 export { kinds as workKinds, stages as workStages, states as workStates };
 
 const jobStage = job => workStageLabel(job.workStage) || states[job.status] || job.status;
@@ -46,9 +47,12 @@ export function RetryAgent({ entries, provider, label = '继续', run, disabled 
   </form>;
 }
 
+const workJobId = started => typeof started === 'string' ? started : started?.id || '';
+
 export function useResearchJobs(id) {
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
+  const reloadRef = useRef(async () => {});
   useEffect(() => {
     let live = true;
     let version = 0;
@@ -59,11 +63,12 @@ export function useResearchJobs(id) {
         if (live && version === request) { setJobs(rows); setError(''); }
       } catch (err) { if (live && version === request) setError(errorText(err)); }
     }
+    reloadRef.current = reload;
     const off = api.onResearchWorkChanged(changed => { if (!changed || changed === id) void reload(); });
     void reload();
     return () => { live = false; off(); };
   }, [id]);
-  return { jobs, error };
+  return { jobs, error, reload: () => reloadRef.current() };
 }
 
 export function ResearchActivity({ jobs, open }) {
@@ -74,14 +79,14 @@ export function ResearchActivity({ jobs, open }) {
     <summary>
       <span className="research-activity-lead">
         {activeCount > 0 ? <span className="pulse-dot" aria-hidden="true" /> : <Icon name="radar" />}
-        <span>后台研究任务</span>
+        <span>研究任务</span>
         <span className="pill-counter">{pending.length}</span>
       </span>
       <button type="button" className="quiet icon-label research-activity-open" onClick={event => {
         event.preventDefault();
         event.stopPropagation();
         open();
-      }}><Icon name="search" />打开研究面板</button>
+      }}><Icon name="search" />研究</button>
     </summary>
     <ul aria-live="polite">{pending.map(job => <li key={job.id} data-status={job.status}>
       <strong>{kinds[job.kind]}</strong>
@@ -149,7 +154,7 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       </section>;
     })}
 
-    {comparable.length > 0 && <details className="work-collapsible"><summary>展开论文维度对照表（{comparable.length} 项）</summary>
+    {comparable.length > 0 && <details className="work-collapsible"><summary>论文对照 · {comparable.length}</summary>
       <div className="work-comparison"><table>
         <thead><tr><th>来源</th>{comparisonFields.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>
         <tbody>{comparable.map((card, index) => <tr key={index}>
@@ -159,7 +164,7 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       </table></div>
     </details>}
 
-    {!!report.papers.length && <details className="work-collapsible"><summary>查看全部检索文献（{report.papers.length} 篇）</summary>
+    {!!report.papers.length && <details className="work-collapsible"><summary>检索文献 · {report.papers.length}</summary>
       <ul className="work-points">{report.papers.map(paper => <li key={paper.id}>
         <span>{paper.title}</span> <small className="muted">{[paper.source, paper.version, paper.access].filter(Boolean).join(' · ')}</small>
         {(paper.url || paper.paperId) && <button className="quiet" onClick={() => paper.paperId
@@ -172,14 +177,13 @@ function Findings({ report, job, openPaper, useRevision, run }) {
       </li>)}</ul>
     </details>}
 
-    {!!report.commentary?.length && <details className="work-collapsible"><summary>网页公开讨论与评论线索</summary>
-      <p className="muted">网页评论仅供查找线索，不参与论文证据判断。</p>
+    {!!report.commentary?.length && <details className="work-collapsible"><summary>网页评论</summary>
       <ul className="work-points">{report.commentary.map(row => <li key={row.url}>
         <button className="quiet" onClick={() => void run(() => api.openSourceLink(row.url))}>{row.title}</button> {row.description}
       </li>)}</ul>
     </details>}
 
-    {!!report.searches?.length && <details className="work-collapsible"><summary>查看本次检索策略与范围</summary>
+    {!!report.searches?.length && <details className="work-collapsible"><summary>检索范围</summary>
       <p className="muted">{new Date(report.searchedAt).toLocaleString('zh-CN')}</p>
       <ul className="work-points">{report.searches.map((entry, index) => <li key={index}>
         {entry.source} · {entry.query} · {entry.error || entry.count + ' 条'}
@@ -201,7 +205,7 @@ function Connection({ job, connection, decision, idea, openIdea, run }) {
     </summary>
     <p>{connection.reason}</p>
     <div className="inline-actions">
-      <button className="quiet" onClick={() => openIdea(idea.id)}>查看原 Idea</button>
+      <button className="quiet" onClick={() => openIdea(idea.id)}>查看原记录</button>
       {decision !== 'confirmed' && <button onClick={() => void run(() => api.decideIdeaRelation(job.id, idea.id, 'confirmed'))}>确认关系</button>}
       {decision !== 'ignored' && <button className="quiet" onClick={() => void run(() => api.decideIdeaRelation(job.id, idea.id, 'ignored'))}>忽略</button>}
     </div>
@@ -216,7 +220,7 @@ function Connection({ job, connection, decision, idea, openIdea, run }) {
           await api.combineResearchIdeas(job.id, idea.id, draft);
           setDraft('');
         })}>
-        <Icon name="compose" />保存为新 Idea
+        <Icon name="compose" />保存为新灵感
       </button>}
     </>}
   </details>;
@@ -257,19 +261,19 @@ function Synthesis({ job, ideas, relations, openIdea, run }) {
       return other && <Connection key={connection.id + ':' + (connection.kind || '互补')} job={job} connection={connection} decision={decision} idea={other} openIdea={openIdea} run={run} />;
     })}
     {memory && <div className="work-memory">
-      <h4><Icon name="memory" />Memory 更新建议</h4>
+      <h4><Icon name="memory" />记忆更新建议</h4>
       <p>{memory.text}</p>
       <p className="muted">{memory.reason}</p>
-      {memory.decision ? <small className="mini-tag">{memory.decision === 'accept' ? '已写入 Memory' : '已略过'}</small> : <div className="inline-actions">
+      {memory.decision ? <small className="mini-tag">{memory.decision === 'accept' ? '已写入记忆' : '已略过'}</small> : <div className="inline-actions">
         <button className="quiet" onClick={() => void run(() => api.decideResearchMemory(job.id, 'reject'))}>略过</button>
-        <button className="dock-accent-btn" onClick={() => void run(() => api.decideResearchMemory(job.id, 'accept'))}>加入 Memory</button>
+        <button className="dock-accent-btn" onClick={() => void run(() => api.decideResearchMemory(job.id, 'accept'))}>加入记忆</button>
       </div>}
     </div>}
   </>;
 }
 
 export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, entries = [], targetJob = '', docked = false }) {
-  const { jobs, error: loadError } = useResearchJobs(idea.id);
+  const { jobs, error: loadError, reload } = useResearchJobs(idea.id);
   const relations = useIdeaRelations();
   const [error, setError] = useState('');
   const [files, setFiles] = useState(null);
@@ -297,7 +301,7 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
     if (busy) return;
     setBusy(true);
     setError('');
-    try { await action(); }
+    try { await action(); await reload(); }
     catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   }
@@ -307,11 +311,15 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
   const sources = (idea.origins || []).map(id => ideas.find(row => row.id === id)).filter(Boolean);
   const currentInitial = current.find(job => job.kind === 'initial');
   const selectedFor = (job, question) => { setFocusJob(job.id); setFocus(question); };
-
+  const deepFor = question => current.find(row => row.kind === 'deep' && row.question === question);
   const renderJob = (job, history = false) => {
     const report = job.progress.result;
     const selectable = !history && job.kind === 'initial' && ['waiting', 'ready'].includes(job.status) && report;
     const running = ['running', 'queued'].includes(job.status);
+    const questionChosen = job.kind === 'initial' && job.status === 'ready';
+    const assessment = report?.assessment === questionPrompt
+      ? (questionChosen ? '已选定' : '')
+      : report?.assessment;
 
     return <article className="work-job" key={job.id} data-job-id={job.id} tabIndex={-1}>
       <header className="work-job-head">
@@ -337,26 +345,34 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
       {job.error && <p className="error" role="alert">{job.error}</p>}
       {report && (job.kind === 'synthesis'
         ? <Synthesis job={job} ideas={ideas} relations={relations} openIdea={openIdea} run={run} />
-        : <Findings report={report} job={job} openPaper={openPaper} useRevision={useRevision} run={run} />)}
+        : <Findings report={assessment === report.assessment ? report : { ...report, assessment }} job={job} openPaper={openPaper} useRevision={useRevision} run={run} />)}
 
       {selectable && <form className="work-followup" onSubmit={event => {
         event.preventDefault();
         const question = focus.trim();
         if (!question) return;
         void run(async () => {
-          setStartedJob(await api.startResearchWork(idea.id, 'deep', question, job.id));
+          setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', question, job.id)));
           setFocus('');
           setFocusJob('');
         });
       }}>
-        {report.questions.length > 0 && <h4>选择深入查证的具体问题</h4>}
-        {report.questions.map(question => <button type="button" className="quiet followup-option" key={question} disabled={busy}
-          onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'deep', question, job.id)))}>
-          <span>{question}</span><small>开始深查 <Icon name="forward" /></small>
-        </button>)}
+        {report.questions.length > 0 && <h4>查证问题</h4>}
+        {report.questions.map(question => {
+          const started = deepFor(question);
+          const action = !started ? '开始深查' : ['running', 'queued'].includes(started.status) ? '深查进行中' : started.status === 'paused' ? '深查已暂停' : '查看深查';
+          return <button type="button" className="quiet followup-option" key={question} disabled={busy}
+            data-started={started ? started.status : undefined}
+            onClick={() => {
+              if (started) { setStartedJob(started.id); return; }
+              void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', question, job.id))));
+            }}>
+            <span>{question}</span><small>{action} <Icon name="forward" /></small>
+          </button>;
+        })}
         <div className="followup-custom">
-          <label className="visually-hidden" htmlFor={'work-focus-' + job.id}>自定义查证问题</label>
-          <input id={'work-focus-' + job.id} maxLength={300} placeholder="或输入自定义查证问题…" value={focusJob === job.id ? focus : ''}
+          <label className="visually-hidden" htmlFor={'work-focus-' + job.id}>查证问题</label>
+          <input id={'work-focus-' + job.id} maxLength={300} placeholder="查证问题" value={focusJob === job.id ? focus : ''}
             onChange={event => selectedFor(job, event.target.value)} />
           <button className="dock-accent-btn" disabled={busy || focusJob !== job.id || !focus.trim()}>开始深查</button>
         </div>
@@ -366,10 +382,10 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
 
   return <section className={docked ? 'library-section research-work research-work-docked' : 'library-section research-work'} ref={panel}>
     <header className="library-actions research-work-toolbar">
-      {!docked && <h2>研究工作</h2>}
+      {!docked && <h2>文献研究</h2>}
       <div className="inline-actions research-action-strip">
         <button className="quiet icon-label" disabled={busy || ['queued', 'running'].includes(currentInitial?.status)}
-          onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'initial')))}>
+          onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'initial'))))}>
           <Icon name="search" />查论文
         </button>
         <button className="quiet icon-label" type="button" aria-expanded={showHypothesis} aria-controls="direct-hypothesis"
@@ -377,14 +393,14 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
           <Icon name="shield" />查证假设
         </button>
         <button className="quiet icon-label" disabled={busy || current.some(job => job.kind === 'synthesis' && ['running', 'queued'].includes(job.status))}
-          onClick={() => void run(async () => setStartedJob(await api.startResearchWork(idea.id, 'synthesis')))}>
+          onClick={() => void run(async () => setStartedJob(workJobId(await api.startResearchWork(idea.id, 'synthesis'))))}>
           <Icon name="stars" />整理关联
         </button>
         <button className="quiet icon-label" disabled={busy} title="导出 Markdown 与 BibTeX 备忘录" onClick={() => void run(async () => {
           const result = await api.exportMemo(idea.id);
           if (result) setFiles(result);
         })}>
-          <Icon name="import" />导出
+          <Icon name="export" />导出
         </button>
       </div>
     </header>
@@ -392,15 +408,15 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
     {showHypothesis && <form id="direct-hypothesis" className="work-followup hypothesis-drawer" onSubmit={event => {
       event.preventDefault();
       void run(async () => {
-        setStartedJob(await api.startResearchWork(idea.id, 'deep', hypothesis.trim()));
+        setStartedJob(workJobId(await api.startResearchWork(idea.id, 'deep', hypothesis.trim())));
         setHypothesis('');
         setShowHypothesis(false);
       });
     }}>
-      <label htmlFor="direct-hypothesis-input">你想用学术文献核实哪条具体假设？</label>
+      <label htmlFor="direct-hypothesis-input">假设</label>
       <div className="followup-custom">
         <input id="direct-hypothesis-input" value={hypothesis} maxLength={300}
-          onChange={event => setHypothesis(event.target.value)} placeholder="写出假设或待核实命题…" />
+          onChange={event => setHypothesis(event.target.value)} placeholder="假设" />
         <button className="dock-accent-btn" disabled={busy || !hypothesis.trim()}>启动深查</button>
       </div>
     </form>}
@@ -415,11 +431,10 @@ export function ResearchPanel({ idea, ideas, openIdea, openPaper, useRevision, e
 
     {!jobs.length && !loadError && <div className="workbench-empty-card">
       <Icon name="search" />
-      <strong>尚未发起文献查证</strong>
-      <p>点击上方「查论文」检索公开与本地文献，或点「查证假设」直接定向深查。</p>
+      <strong>文献查证</strong>
     </div>}
 
     {current.map(job => renderJob(job))}
-    {previous.length > 0 && <details className="work-history"><summary>查看历史查证版本（{previous.length}）</summary>{previous.map(job => renderJob(job, true))}</details>}
+    {previous.length > 0 && <details className="work-history"><summary>历史查证 · {previous.length}</summary>{previous.map(job => renderJob(job, true))}</details>}
   </section>;
 }

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
+import { extractPdfPageBlocks, PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
+import { alignLegacyTranslationToBlocks } from './pdf-layout.mjs';
 import { BilingualReader } from './bilingual-reader.jsx';
 import { PaperAnnotations } from './paper-annotations.jsx';
 import { PaperNote } from './paper-note.jsx';
 import { DeskTriage } from './desk-triage.jsx';
 import { DeskUnderstand } from './desk-understand.jsx';
 import { DeskQuiz } from './desk-quiz.jsx';
+import { DeskExcerptCard, DeskExcerptIndex, DeskPinBar, DeskSegmentBar } from './desk-excerpt.jsx';
+import { excerptIdentity, findMatchingExcerpt, insertExcerptIntoNote, normalizeExcerpt, pairReadingExcerpt, readExcerptIndex, removeExcerptFromNote, replaceExcerptInNote } from './desk-excerpt.mjs';
 import { EvidenceConfirmation } from './evidence.jsx';
-import { safeGet, safeSet } from './safe-storage.mjs';
+import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
 import './reader.css';
 import './desk.css';
 
@@ -31,13 +34,24 @@ const annotationKindLabel = { highlight: '划线', underline: '下划线', note:
 
 export default function PaperDetails(props) {
   return props.paper.status === 'linked'
-    ? <LinkedPaper paper={props.paper} back={props.back} backLabel={props.backLabel || '文献库'} />
+    ? <LinkedPaper paper={props.paper} back={props.back} backLabel={props.backLabel || '文献库'} onRemove={props.onRemove} />
     : <ReadablePaper {...props} />;
 }
 
-function LinkedPaper({ paper, back, backLabel = '文献库' }) {
+function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  useEffect(() => {
+    if (!confirmRemove) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmRemove(false);
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmRemove]);
   const isTrustedOa = Boolean(paper.pdf_url && /^https?:\/\/(?:www\.)?(?:arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com)\//i.test(paper.pdf_url));
   function open(url) {
     if (url) void api.openSourceLink(url).catch(err => setNotice(errorText(err)));
@@ -76,20 +90,27 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
     </header>
     <div className="paper-page linked-paper">
       <div className="dossier-card">
+        <div className="dossier-card-head">
+          <h2><Icon name="dossier" />题录档案</h2>
+          <span className="mini-tag">{isTrustedOa ? '开放获取 · 仅题录' : '仅保存题录'}</span>
+        </div>
         <p className="paper-linked-note">
           <Icon name="notice" />
           {isTrustedOa
-            ? '这篇开放获取文献目前仅收录了题录信息，可一键尝试下载至本地馆藏。'
-            : '该文献非开放获取（可能受版权保护），出于合规要求仅保存名称与官方访问地址，请通过校园网/图书馆正版渠道自行获取。'}
+            ? '开放获取 · 仅题录'
+            : '版权受限'}
         </p>
-        <div className="linked-paper-meta">
-          {[paper.year, paper.venue].filter(Boolean).map(item => <span className="mini-tag" key={item}>{item}</span>)}
-          {paper.doi && <span className="mini-tag">DOI · {paper.doi}</span>}
-          {paper.arxiv_id && <span className="mini-tag">arXiv · {paper.arxiv_id}</span>}
-        </div>
+        <dl className="linked-paper-facts">
+          <div><dt>作者</dt><dd>{paper.author || '未填写'}</dd></div>
+          <div><dt>年份</dt><dd>{paper.year || '未填写'}</dd></div>
+          <div><dt>出处</dt><dd>{paper.venue || '未填写'}</dd></div>
+          <div><dt>馆藏</dt><dd>{isTrustedOa ? '开放获取' : '仅题录'}</dd></div>
+          {paper.doi && <div><dt>DOI</dt><dd>{paper.doi}</dd></div>}
+          {paper.arxiv_id && <div><dt>arXiv</dt><dd>{paper.arxiv_id}</dd></div>}
+        </dl>
         <div className="linked-paper-actions">
           {paper.source_url && <button className="primary icon-label" onClick={() => open(paper.source_url)}>
-            <Icon name="external" />{isTrustedOa ? '浏览器打开原文' : '去官网/校园网查看'}
+            <Icon name="external" />{isTrustedOa ? '打开原文' : '打开官方地址'}
           </button>}
           {paper.source_url && <button className="quiet icon-label" onClick={() => void copyUrl(paper.source_url)}>
             <Icon name="copy" />复制官方地址
@@ -97,10 +118,32 @@ function LinkedPaper({ paper, back, backLabel = '文献库' }) {
           {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" onClick={() => open(paper.pdf_url)}>
             <Icon name="document" />查看开放 PDF
           </button>}
-          {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" disabled={busy} onClick={() => void retry()}>
-            <Icon name="refresh" />{busy ? '正在下载…' : '下载开放 PDF 至馆藏'}
+          {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" disabled={busy || removing} onClick={() => void retry()}>
+            <Icon name="refresh" />{busy ? '正在下载…' : '下载开放 PDF'}
+          </button>}
+          {onRemove && <button type="button" className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'}
+            disabled={busy || removing}
+            aria-pressed={confirmRemove}
+            title={confirmRemove ? '再次点击确认移出本地库，Esc 取消' : '从文献库删除这篇题录'}
+            onClick={() => {
+              if (!confirmRemove) {
+                setConfirmRemove(true);
+                setNotice('');
+                return;
+              }
+              setRemoving(true);
+              void Promise.resolve(onRemove(paper.id)).catch(err => {
+                setConfirmRemove(false);
+                setRemoving(false);
+                setNotice(errorText(err));
+              });
+            }}>
+            <Icon name="trash" />{removing ? '删除中…' : confirmRemove ? '确认删除' : '删除题录'}
           </button>}
         </div>
+        {confirmRemove && <p className="linked-paper-delete-confirm" role="alertdialog" aria-label="确认删除题录">
+          再次点击「确认删除」会移出这篇题录。关联的批注、读书笔记、术语和自测卡片会一起删除。已绑定的证据引文快照会保留。按 Esc 取消。
+        </p>}
         {notice && <p className="success" role="status">{notice}</p>}
         {isTrustedOa && paper.abstract && <section className="linked-paper-section">
           <h2>论文摘要</h2>
@@ -150,7 +193,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const [deckWidth, setDeckWidth] = useState(() => {
     const val = Number(safeGet('sparkseed:desk-deck-width'));
-    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 376;
+    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 440;
   });
   const deckDrag = useRef(null);
   const readerRef = useRef(null);
@@ -228,8 +271,18 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const splitDrag = useRef(null);
   const panesRef = useRef(null);
+  const blocksByPageRef = useRef({});
+  const excerptTranslateSeq = useRef(0);
   const [glossaryVersion, setGlossaryVersion] = useState(0);
   const [glossaryFocus, setGlossaryFocus] = useState(0);
+  const [excerpts, setExcerpts] = useState(() => readExcerptIndex(safeGet('sparkseed:paper-excerpts:' + paper.id)));
+  const [pin, setPin] = useState(() => {
+    try { return normalizeExcerpt(JSON.parse(safeGet('sparkseed:paper-pin:' + paper.id) || 'null')); }
+    catch { return null; }
+  });
+  const [excerptDraft, setExcerptDraft] = useState(null);
+  const [excerptBusy, setExcerptBusy] = useState(false);
+  const [excerptError, setExcerptError] = useState('');
   const active = useRef(null);
   const mounted = useRef(true);
   const currentPageNumber = useRef(page);
@@ -333,8 +386,37 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   function handlePageBlocks(pageNumber, blocks) {
-    setBlocksByPage(prev => prev[pageNumber] === blocks ? prev : { ...prev, [pageNumber]: blocks });
+    setBlocksByPage(prev => {
+      if (prev[pageNumber] === blocks) return prev;
+      const next = { ...prev, [pageNumber]: blocks };
+      blocksByPageRef.current = next;
+      return next;
+    });
   }
+
+  useEffect(() => {
+    blocksByPageRef.current = blocksByPage;
+  }, [blocksByPage]);
+
+  useEffect(() => {
+    if (!pdf || total < 1) return;
+    if (readingView !== 'reflow' && readingView !== 'translated') return;
+    let live = true;
+    const start = Math.max(1, page - 2);
+    const end = Math.min(total, page + 2);
+    void (async () => {
+      for (let pageNumber = start; pageNumber <= end; pageNumber += 1) {
+        if (!live) return;
+        if (blocksByPageRef.current[pageNumber]?.length) continue;
+        try {
+          const blocks = await extractPdfPageBlocks(pdf, pageNumber);
+          if (!live || !blocks.length || blocksByPageRef.current[pageNumber]?.length) continue;
+          handlePageBlocks(pageNumber, blocks);
+        } catch { /* 切回原文后，原文栏渲染仍会补上段落 */ }
+      }
+    })();
+    return () => { live = false; };
+  }, [pdf, page, total, readingView]);
 
   async function translateBlock(pageNumber, block, force = false) {
     if (!block?.text || busyBlockId || active.current) return;
@@ -590,6 +672,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         return;
       }
       if (event.key === 'Escape') {
+        if (excerptDraft) { setExcerptDraft(null); return; }
         if (moreMenuRef.current?.open) { moreMenuRef.current.open = false; return; }
         if (outlineOpen && !outlinePinned) { setOutlineOpen(false); return; }
         if (selection) { setSelection(null); return; }
@@ -608,11 +691,31 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       } else if (event.key === ']' && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         setDeckOpenPersisted(v => !v);
+      } else if (event.key === 'e' && !event.ctrlKey && !event.metaKey && !excerptDraft) {
+        const live = window.getSelection();
+        const liveQuote = live?.toString().trim() || '';
+        const anchorNode = live?.anchorNode;
+        const anchorEl = anchorNode?.nodeType === 1 ? anchorNode : anchorNode?.parentElement;
+        const quote = selection?.quote || liveQuote;
+        if (quote) {
+          event.preventDefault();
+          openExcerpt({
+            page: selection?.page || page,
+            quote,
+            fromTranslation: Boolean(anchorEl?.closest?.('.desk-translation-text, .reader-article-stream')),
+          });
+          return;
+        }
+        const blocks = (blocksByPage[page] || []).filter(block => block.kind !== 'figure' && block.text?.trim());
+        const target = activeBlock?.text ? activeBlock : blocks[0];
+        if (!target) return;
+        event.preventDefault();
+        openExcerpt({ page: target.page || page, quote: target.text, block: target });
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [page, total, readingView, outlineOpen, outlinePinned, selection, annotations, leftCollapsed, deckOpen]);
+  }, [page, total, readingView, outlineOpen, outlinePinned, selection, annotations, leftCollapsed, deckOpen, excerptDraft, activeBlock, blocksByPage, excerpts]);
 
   async function cycleReadStatus() {
     const prev = readStatus;
@@ -658,6 +761,157 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     } catch { /* ignore */ }
   }
 
+  function translationsForPage(pageNumber) {
+    const saved = { ...(blockTranslations[pageNumber] || {}) };
+    const legacy = alignLegacyTranslationToBlocks(translationsMap[pageNumber] || '', blocksByPage[pageNumber] || []);
+    for (const [id, text] of Object.entries(legacy)) {
+      if (!saved[id]?.text && text) saved[id] = { text };
+    }
+    return saved;
+  }
+
+  function openExcerpt(payload = {}) {
+    const targetPage = Number.isInteger(payload.page) && payload.page > 0 ? payload.page : page;
+    const quote = payload.quote || payload.block?.text || '';
+    const selectionTranslation = result?.page === targetPage && result?.source && quote && result.source === quote ? result.text : '';
+    const paired = pairReadingExcerpt({
+      quote,
+      page: targetPage,
+      fromTranslation: Boolean(payload.fromTranslation),
+      blocks: blocksByPage[targetPage] || [],
+      translations: translationsForPage(targetPage),
+      activeBlock: payload.block || activeBlock,
+      selectionTranslation,
+    });
+    if (!paired.source && !paired.translation) return;
+    const existing = findMatchingExcerpt(excerpts, paired);
+    setExcerptError('');
+    setExcerptDraft({
+      ...paired,
+      role: payload.role || existing?.role || 'claim',
+      judgment: payload.judgment ?? existing?.judgment ?? '',
+      editingId: existing?.id || '',
+      translation: existing?.translationScope === 'selection' ? existing.translation : paired.translation,
+      translationScope: existing?.translationScope === 'selection' ? 'selection' : paired.translationScope,
+      partial: existing?.translationScope === 'selection' ? false : paired.partial,
+    });
+    if (paired.partial && paired.source && existing?.translationScope !== 'selection') {
+      void translateExcerpt(paired.source, paired.page);
+    }
+  }
+
+  function pinExcerpt(source = excerptDraft) {
+    const next = normalizeExcerpt({ ...source, id: source?.id || 'pin', role: source?.role || 'claim' });
+    if (!next) return;
+    setPin(next);
+    safeSet('sparkseed:paper-pin:' + paper.id, JSON.stringify(next));
+  }
+
+  function clearPin() {
+    setPin(null);
+    safeRemove('sparkseed:paper-pin:' + paper.id);
+  }
+
+  async function flushPaperNote() {
+    let pending;
+    window.dispatchEvent(new CustomEvent('sparkseed:paper-note-flush', {
+      detail: {
+        paperId: paper.id,
+        wait(promise) { pending = Promise.resolve(promise); },
+      },
+    }));
+    await pending;
+  }
+
+  function reloadPaperNote() {
+    window.dispatchEvent(new CustomEvent('sparkseed:paper-note-reload', { detail: { paperId: paper.id } }));
+  }
+
+  async function translateExcerpt(source = excerptDraft?.source, targetPage = excerptDraft?.page) {
+    if (!source) return;
+    const seq = ++excerptTranslateSeq.current;
+    setExcerptBusy(true);
+    setExcerptError('');
+    try {
+      const text = await api.translatePaper({
+        id: paper.id, page: targetPage, selection: source, request: crypto.randomUUID(),
+      });
+      if (seq !== excerptTranslateSeq.current) return;
+      if (!text) throw new Error('这一句暂时无法翻译。');
+      setExcerptDraft(prev => prev && prev.source === source
+        ? { ...prev, translation: text, translationScope: 'selection', partial: false }
+        : prev);
+    } catch (err) {
+      if (seq === excerptTranslateSeq.current) setExcerptError(errorText(err));
+    } finally {
+      if (seq === excerptTranslateSeq.current) setExcerptBusy(false);
+    }
+  }
+
+  function rememberExcerpts(rows) {
+    const next = rows.slice(-40);
+    setExcerpts(next);
+    safeSet('sparkseed:paper-excerpts:' + paper.id, JSON.stringify(next));
+  }
+
+  async function saveExcerpt() {
+    const previous = excerptDraft?.editingId
+      ? excerpts.find(row => row.id === excerptDraft.editingId)
+      : findMatchingExcerpt(excerpts, excerptDraft);
+    const excerpt = normalizeExcerpt({
+      ...excerptDraft,
+      id: previous?.id || crypto.randomUUID(),
+      createdAt: previous?.createdAt || new Date().toISOString(),
+    });
+    if (!excerpt) { setExcerptError('先选一段原文或译文。'); return; }
+    const stored = { ...excerpt, partial: Boolean(excerptDraft.partial) };
+    setExcerptBusy(true);
+    setExcerptError('');
+    try {
+      await flushPaperNote();
+      const existing = await api.getPaperNote(paper.id);
+      const next = previous
+        ? replaceExcerptInNote(existing?.text || '', existing?.html || '', previous, stored)
+        : insertExcerptIntoNote(existing?.text || '', existing?.html || '', stored);
+      await api.savePaperNote(paper.id, next);
+      reloadPaperNote();
+      rememberExcerpts(previous ? excerpts.map(row => row.id === previous.id ? stored : row) : [...excerpts, stored]);
+      setExcerptDraft(null);
+      setDeckTab('annotations');
+      setAnnotationTab('note');
+      setDeckOpenPersisted(true);
+      queueMicrotask(() => document.querySelector('.desk-deck-body .paper-note-editor')?.scrollIntoView({ block: 'nearest' }));
+    } catch (err) { setExcerptError(errorText(err)); }
+    finally { setExcerptBusy(false); }
+  }
+
+  function openSavedExcerpt(item) {
+    go(item.page);
+    const blocks = blocksByPage[item.page] || [];
+    const block = blocks.find(entry => entry.id === item.blockId)
+      || blocks.find(entry => item.source && entry.text && (entry.text.includes(item.source) || item.source.includes(entry.text)));
+    if (block) setActiveBlock(block);
+  }
+
+  function editExcerpt(item) {
+    go(item.page);
+    setExcerptError('');
+    setExcerptDraft({ ...item, editingId: item.id });
+  }
+
+  async function removeExcerpt(item) {
+    try {
+      await flushPaperNote();
+      const existing = await api.getPaperNote(paper.id);
+      const next = removeExcerptFromNote(existing?.text || '', existing?.html || '', item);
+      await api.savePaperNote(paper.id, next);
+      reloadPaperNote();
+      rememberExcerpts(excerpts.filter(row => row.id !== item.id));
+      if (excerptDraft?.editingId === item.id) setExcerptDraft(null);
+      if (pin && excerptIdentity(pin) === excerptIdentity(item)) clearPin();
+    } catch (err) { setError(errorText(err)); }
+  }
+
   async function appendToPaperNote(text, key = 'note-' + page, targetPage = page) {
     if (!text?.trim()) return;
     const excerptPage = Number.isInteger(targetPage) && targetPage > 0 ? targetPage : page;
@@ -682,11 +936,17 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     .split(/\n{2,}/)
     .map(p => p.trim())
     .filter(Boolean);
+  const pageTextBlocks = (blocksByPage[page] || []).filter(block => block.kind !== 'figure' && block.text?.trim());
+  const segmentBlock = activeBlock?.text ? activeBlock : (pageTextBlocks[0] || null);
+  const segmentPage = segmentBlock?.page || page;
+  const segmentTranslation = segmentBlock ? (translationsForPage(segmentPage)[segmentBlock.id]?.text || '') : '';
+  const segmentRecorded = Boolean(segmentBlock && findMatchingExcerpt(excerpts, { page: segmentPage, source: segmentBlock.text }));
 
   return <article className="paper-reader reader-workspace desk-reader" ref={readerRef}
     data-dock={deckOpen ? dockMode : 'closed'}
     data-left-collapsed={leftCollapsed ? 'true' : undefined}
     data-paper-tone={paperTone}
+    data-excerpt-open={excerptDraft ? 'true' : undefined}
     data-outline-pinned={!leftCollapsed && outlineOpen && outlinePinned ? 'true' : undefined}
     style={{ '--desk-deck-width': deckWidth + 'px', '--desk-trans-font': translationFont + 'px' }}>
     <header className="desk-bar">
@@ -768,6 +1028,21 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       <div className="desk-progress-fill" style={{ width: `${progressPct}%` }} />
     </div>
 
+    <DeskPinBar pin={pin} onJump={() => go(pin.page)} onClear={clearPin} />
+    <DeskSegmentBar block={segmentBlock} page={segmentPage} current={Boolean(activeBlock?.text)}
+      translation={segmentTranslation} recorded={segmentRecorded}
+      onRecord={() => openExcerpt({ page: segmentPage, quote: segmentBlock.text, block: segmentBlock })}
+      onPin={() => {
+        const paired = pairReadingExcerpt({
+          quote: segmentBlock.text,
+          page: segmentPage,
+          blocks: blocksByPage[segmentPage] || [],
+          translations: translationsForPage(segmentPage),
+          activeBlock: segmentBlock,
+        });
+        pinExcerpt(findMatchingExcerpt(excerpts, paired) || paired);
+      }} />
+
     {(loadError || error || paper.status === 'failed') && <div className="desk-error">
       <p role="alert">{loadError || error || paper.error}</p>
       {paper.status === 'failed' && <button type="button" onClick={() => void api.retryPaper(paper.id).catch(err => setError(errorText(err)))}>重新解析</button>}
@@ -825,7 +1100,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               try { setMatches(query.trim() ? await api.searchPaper(paper.id, query) : null); }
               catch (err) { setError(errorText(err)); }
             }}>
-              <input value={query} aria-label="搜索正文" maxLength={160} placeholder="输入关键词搜索全篇…"
+              <input value={query} aria-label="搜索正文" maxLength={160} placeholder="检索词"
                 onChange={event => { setQuery(event.target.value); if (!event.target.value.trim()) setMatches(null); }} />
               {query && <button type="button" className="quiet" aria-label="清空搜索"
                 onClick={() => { setQuery(''); setMatches(null); }}><Icon name="close" /></button>}
@@ -833,11 +1108,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             </form>
             {matches && <div className="desk-matches" aria-live="polite">
               {matches.length ? <>
-                <p className="muted desk-matches-count">共在 {matches.length} 页找到匹配</p>
+                <p className="muted desk-matches-count">{matches.length} 页</p>
                 {matches.map(match => <button key={match.page} type="button" onClick={() => go(match.page)}>
                   <strong>第 {match.page} 页</strong><span>{match.preview}</span>
                 </button>)}
-              </> : <p className="muted">没有找到匹配的文字。</p>}
+              </> : <p className="muted">无匹配</p>}
             </div>}
           </> : outlineTab === 'marks' ? (
             sortedMarks.length ? <div className="desk-marks-list">
@@ -852,9 +1127,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 </span>
                 {(mark.quote || mark.note) && <span className="mark-jump-text">{mark.note || mark.quote}</span>}
               </button>)}
-            </div> : <p className="muted">还没有书签或划线标注。在 PDF 中划选文字或点击底部「加书签」即可记录。</p>
+            </div> : <p className="muted">暂无标注</p>
           ) : (outline.length ? <PdfOutline pdf={pdf} items={outline} onPage={p => go(p, '', true)} />
-            : <p className="muted">{pdf ? '原 PDF 未内嵌章节目录。' : '正在加载目录…'}</p>)}
+            : <p className="muted">{pdf ? '暂无目录' : '正在加载目录…'}</p>)}
         </aside>}
 
         <div ref={panesRef} className="desk-reading-panes" data-view={readingView} data-layout={translationLayout} data-translation-first={translationFirst}>
@@ -866,22 +1141,23 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onPageBlocks={handlePageBlocks}
               onBlockClick={blk => {
                 setActiveBlock(blk);
-                const target = translationPane.current?.querySelector(`.neo-block[data-block-id="${CSS.escape(blk.id)}"]`);
+                const target = translationPane.current?.querySelector(`.reader-block[data-block-id="${CSS.escape(blk.id)}"]`);
                 if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
               onPageChange={handleScrollPageChange}
               onSelect={setSelection} onCreate={createAnnotation} onAnnotationClick={openAnnotation}
               onDefineTerm={(text, targetPage) => void defineTerm(text, targetPage)}
               onTranslate={(text, targetPage) => { if (readingView === 'original') switchReadingView('parallel'); void translate('selection', text, targetPage); }}
+              onExcerpt={anchor => openExcerpt({ page: anchor.page, quote: anchor.quote })}
               onAttach={use ? (text, targetPage) => attach(text, '', targetPage) : undefined}
               onBindEvidence={evidenceClaim ? setEvidenceSelection : undefined} />
-            {evidenceClaim && !evidenceSelection && <p className="evidence-reader-hint">划选原文文字，在弹出工具条点击「绑定证据」</p>}
+            {evidenceClaim && !evidenceSelection && <p className="evidence-reader-hint">绑定证据</p>}
             {evidenceClaim && evidenceSelection && <EvidenceConfirmation claim={evidenceClaim} paper={paper}
               selection={evidenceSelection} cancel={() => setEvidenceSelection(null)} save={saveEvidence} />}
             <div className="desk-bottom-pill" role="toolbar" aria-label="快捷翻页与书签">
               {jumpBackPage > 0 && jumpBackPage !== page && (
                 <>
-                  <button type="button" className="quiet neo-return-jump" onClick={() => {
+                  <button type="button" className="quiet reader-return-jump" onClick={() => {
                     const ret = jumpBackPage;
                     setJumpBackPage(0);
                     go(ret);
@@ -973,6 +1249,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onCopyParagraph={(text, key) => void copyParagraph(text, key)}
               copiedPara={copiedPara}
               onAppendToNote={(text, key, targetPage) => void appendToPaperNote(text, key, targetPage)}
+              onExcerpt={openExcerpt}
               onAttach={use ? (text, p) => attach(text, text, p) : undefined}
               canTranslate={Boolean(currentPage?.text || ready)}
             />
@@ -1003,13 +1280,15 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         onLostPointerCapture={e => { if (deckDrag.current?.id === e.pointerId) deckDrag.current = null; }} />}
 
       <section className="desk-deck" data-open={deckOpen}>
-        <div className="desk-deck-tabs" role="tablist" aria-label="研读台">
+        <div className="desk-deck-tabs">
+          <div className="desk-deck-tablist" role="tablist" aria-label="研读台">
           {deckTabs.map(([id, label, icon]) => <button key={id} type="button" role="tab"
             aria-selected={deckTab === id} onClick={() => { setDeckTab(id); setDeckOpenPersisted(true); }}>
             <Icon name={icon} />
             <span>{label}</span>
             {id === 'annotations' && annotations.length > 0 && <small>{annotations.length}</small>}
           </button>)}
+          </div>
           <div className="desk-deck-controls">
             {deckOpen && <button type="button" className="quiet desk-layout-btn" title="切换右侧分栏 / 底部分栏"
               onClick={cycleDockPosition}>
@@ -1053,8 +1332,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 }) : undefined} />
             </div>
             <div hidden={annotationTab !== 'note'}>
+              <DeskExcerptIndex excerpts={excerpts} paper={paper} onOpen={openSavedExcerpt} onPin={pinExcerpt} onEdit={editExcerpt} onRemove={item => void removeExcerpt(item)} />
               <PaperNote paperId={paper.id} annotations={annotations} />
             </div>
+
           </div>
           <div hidden={deckTab !== 'quiz'}>
             <DeskQuiz paperId={paper.id} onGo={go} />
@@ -1062,5 +1343,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         </div>
       </section>
     </div>
+    <DeskExcerptCard draft={excerptDraft} busy={excerptBusy} error={excerptError}
+      onChange={patch => setExcerptDraft(prev => prev ? { ...prev, ...patch } : prev)}
+      onTranslate={() => void translateExcerpt()}
+      onPin={() => pinExcerpt()}
+      onSave={() => void saveExcerpt()}
+      onClose={() => setExcerptDraft(null)} />
   </article>;
 }

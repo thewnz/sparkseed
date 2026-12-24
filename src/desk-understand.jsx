@@ -24,7 +24,6 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   const paperIdRef = useRef(paper.id);
   paperIdRef.current = paper.id;
   const [confirmTermId, setConfirmTermId] = useState('');
-  const confirmTermTimer = useRef(null);
   const savedNoteTimer = useRef(null);
   const plainSeqRef = useRef(0);
   const [error, setError] = useState('');
@@ -33,9 +32,17 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   const pageTranslation = saved?.page === page ? saved.text : '';
 
   useEffect(() => () => {
-    clearTimeout(confirmTermTimer.current);
     clearTimeout(savedNoteTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (!confirmTermId) return undefined;
+    function cancel(event) {
+      if (event.key === 'Escape') setConfirmTermId('');
+    }
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [confirmTermId]);
 
   function flushCritical() {
     clearTimeout(criticalSaver.current);
@@ -113,8 +120,6 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
     if (busy) return;
     if (confirmTermId !== id) {
       setConfirmTermId(id);
-      clearTimeout(confirmTermTimer.current);
-      confirmTermTimer.current = setTimeout(() => setConfirmTermId(curr => curr === id ? '' : curr), 3200);
       return;
     }
     const reqPaperId = paper.id;
@@ -138,10 +143,10 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
     try {
       const existing = await api.getPaperNote(targetPaperId);
       const rawText = (existing?.text || '').trim();
-      const block = `### 第 ${targetPage} 页白话导读\n${snippet}`;
+      const block = `### 第 ${targetPage} 页导读\n${snippet}`;
       const nextText = rawText ? `${rawText}\n\n${block}` : block;
       const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const htmlBlock = `<p><strong>第 ${targetPage} 页白话导读</strong></p><p>${esc(snippet).replace(/\n/g, '<br/>')}</p>`;
+      const htmlBlock = `<p><strong>第 ${targetPage} 页导读</strong></p><p>${esc(snippet).replace(/\n/g, '<br/>')}</p>`;
       await api.savePaperNote(targetPaperId, { text: nextText, html: (existing?.html || '') + htmlBlock });
       if (paperIdRef.current === targetPaperId) {
         setSavedNote(true);
@@ -162,10 +167,10 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
   return <section className="desk-understand" aria-label="理解">
     <div className="desk-subtabs segmented-pills" role="group" aria-label="理解方式">
       {[
-        ['plain', '本页白话'],
-        ['translation', '译文摘引'],
-        ['glossary', `术语库${glossary.length ? ` (${glossary.length})` : ''}`],
-        ['critical', '批判九问'],
+        ['plain', '本页导读'],
+        ['translation', '译文'],
+        ['glossary', `术语${glossary.length ? ` (${glossary.length})` : ''}`],
+        ['critical', '批判审阅'],
       ].map(([id, label]) =>
         <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </div>
@@ -173,19 +178,18 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
     {tab === 'plain' && <div className="desk-plain">
       <div className="desk-section-head">
         <div>
-          <h3>第 {page} 页白话导读</h3>
-          <p>严格基于本页可提取文字生成，逐句核验原文出处</p>
+          <h3>第 {page} 页导读</h3>
         </div>
         <button type="button" className={plain ? 'quiet icon-label' : 'primary icon-label'}
           disabled={plainBusy} onClick={() => void generatePlain(Boolean(plain))}>
-          <Icon name="refresh" />{plainBusy ? '生成核验中…' : plain ? '重新生成' : '生成白话导读'}
+          <Icon name="refresh" />{plainBusy ? '正在生成…' : plain ? '重新生成' : '生成导读'}
         </button>
       </div>
       {plain ? <>
         <div className="desk-plain-meta">
           <span className="desk-trust" data-supported={Boolean(plain.supported)}>
             <Icon name="shield" />
-            {plain.supported ? `已逐字核对 ${plain.citations.length} 处原文依据` : '证据不足 · 原文未明确提及'}
+            {plain.supported ? `已核对 ${plain.citations.length} 处原文` : '证据不足'}
           </span>
           <button type="button" className="quiet icon-label" onClick={() => void savePlainToNote()}>
             <Icon name={savedNote ? 'check' : 'document'} />{savedNote ? '已存入笔记' : '存入笔记'}
@@ -199,12 +203,12 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
             </button>
           </li>)}
         </ul>}
-      </> : <p className="muted">{plainBusy ? '正在阅读本页并逐句核对原文引文…' : '点击右上角按钮生成通俗解释；若找不到原文依据会如实提示。'}</p>}
+      </> : <p className="muted">{plainBusy ? '正在生成…' : '暂无导读'}</p>}
     </div>}
 
     {tab === 'translation' && <div className="desk-translation">
       <div className="desk-section-head">
-        <h3>{picked ? '划选片段译文' : `第 ${page} 页译文摘引`}</h3>
+        <h3>{picked ? '选区译文' : `第 ${page} 页译文`}</h3>
         {picked && <button type="button" className="quiet" onClick={onClear}>清除选区</button>}
       </div>
       {!picked && <div className="desk-translate-actions">
@@ -221,23 +225,22 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
         ? <>
             <p className="desk-translation-text">{picked ? picked.text : pageTranslation}</p>
             <button type="button" className="quiet icon-label" onClick={() => onAttach(picked?.source || currentText, picked?.text || pageTranslation)}>
-              <Icon name="excerpt" />将原文与译文一并带入讨论
+              <Icon name="excerpt" />带入讨论
             </button>
           </>
-        : !progress && <p className="muted">{picked ? '可重新选择原文后重试。' : paper.status !== 'ready' ? '等待本地提取文字…'
-          : currentText ? '可点击「翻译本页」，或在左侧 PDF 中划选任意句子点「翻译」。' : '本页没有可提取的文字。'}</p>}
+        : !progress && <p className="muted">{picked ? '暂无译文' : paper.status !== 'ready' ? '正在提取文字…'
+          : currentText ? '暂无译文' : '本页无可提取文字'}</p>}
     </div>}
 
     {tab === 'glossary' && <div className="desk-glossary">
       <div className="desk-section-head">
         <div>
-          <h3>专业术语词典</h3>
-          <p>在原文中划选术语，点弹出栏「术语」即可释义并定位原句</p>
+          <h3>术语</h3>
         </div>
       </div>
       {glossary.length > 2 && <label className="search-input-box">
         <Icon name="search" />
-        <input type="search" value={termQuery} onChange={e => setTermQuery(e.target.value)} placeholder="筛选已收录术语…" />
+        <input type="search" value={termQuery} onChange={e => setTermQuery(e.target.value)} placeholder="筛选术语" />
         {termQuery && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
           onClick={() => setTermQuery('')}><Icon name="close" /></button>}
       </label>}
@@ -246,8 +249,9 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
           <header>
             <strong>{item.term}</strong>
             <button type="button" className={confirmTermId === item.id ? 'quiet error' : 'quiet icon-only-btn'} disabled={busy === item.id}
-              onClick={() => void removeTerm(item.id)} title={confirmTermId === item.id ? '再次点击确认删除术语' : '删除术语'}>
-              {confirmTermId === item.id ? '删?' : <Icon name="trash" />}
+              onClick={() => void removeTerm(item.id)} title={confirmTermId === item.id ? '再次点击确认删除术语，Esc 取消' : '删除术语'}
+              aria-label={confirmTermId === item.id ? '确认删除术语' : '删除术语'}>
+              {confirmTermId === item.id ? '确认删除' : <Icon name="trash" />}
             </button>
           </header>
           <p>{item.definition}</p>
@@ -255,14 +259,13 @@ export function DeskUnderstand({ paper, page, translation, onGo, glossaryVersion
             第 {item.page} 页 · “{item.quote}”
           </button>}
         </article>)}
-      </div> : <p className="muted">{glossary.length ? '没有匹配的术语。' : '还没有收录术语。在 PDF 原文中划选专有名词并点击「术语」，Agent 会结合上下文释义。'}</p>}
+      </div> : <p className="muted">{glossary.length ? '没有匹配的术语' : '暂无术语'}</p>}
     </div>}
 
     {tab === 'critical' && <div className="desk-critical">
       <div className="desk-section-head">
         <div>
-          <h3>批判与综合审视</h3>
-          <p>独立写下你自己的学术审稿判断，自动持久保存</p>
+          <h3>批判审阅</h3>
         </div>
       </div>
       {criticalGroups.map(([label, items]) => <section key={label}>

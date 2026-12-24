@@ -47,10 +47,14 @@
 
   .library-grid > .bento-idea-card,
   .paper-rows > .paper-row,
+  .search-results > .search-result,
+  .linked-paper-facts > div,
   .studio-bento-grid > .studio-start-option,
   .work-list > .work-job,
   .connection-grid > .connection-card,
   .notes-list > .note-list-item,
+  .library-compact-table > .compact-idea-row,
+  .studio-stage-empty,
   .awb-mcp-card {
     animation: atelier-card-in 200ms var(--motion-orbit) backwards;
     &:nth-child(2) { animation-delay: 20ms; }
@@ -60,8 +64,22 @@
     &:nth-child(n+6) { animation-delay: 100ms; }
   }
 
-  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector {
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .vault-inspector {
     animation: atelier-drawer-in 260ms var(--motion-orbit) both;
+  }
+
+  .linked-paper-page .dossier-card,
+  .figure-editor,
+  .paper-detail-hero-bar {
+    animation: atelier-view-in 200ms var(--motion-orbit) both;
+  }
+
+  .linked-paper-delete-confirm,
+  .paper-detail-delete-confirm,
+  .category-delete-confirm,
+  .figure-grid-confirm,
+  .vault-delete-confirm {
+    animation: atelier-confirm-in 180ms var(--motion-orbit) both;
   }
 
   @keyframes atelier-drawer-in {
@@ -78,9 +96,62 @@
     animation: atelier-view-in 200ms var(--motion-orbit) both;
   }
 
-  .desk-more-popover, .neo-trans-popover, .notes-template-popover {
+  .desk-more-popover, .reader-trans-popover, .notes-template-popover, .vault-delete-confirm {
     transform-origin: top right;
     animation: atelier-popover-in 180ms var(--motion-swift) both;
+  }
+
+  .category-actions,
+  .category-actions button[data-confirm],
+  .awb-session-del.is-confirm,
+  .evidence-delete-confirm,
+  .evidence-unlink-confirm,
+  button[aria-pressed="true"].quiet.error {
+    animation: atelier-confirm-in 180ms var(--motion-orbit) both;
+  }
+
+  .desk-deck-body, .bilingual-reader, .reader-translated-page {
+    animation: atelier-view-in 180ms var(--motion-orbit) both;
+  }
+
+  .score-pips i[data-lit] {
+    animation: atelier-pip-in 220ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-pip-in {
+    from { transform: scaleX(0.55); opacity: 0.45; }
+    to { transform: none; opacity: 1; }
+  }
+
+  @keyframes atelier-confirm-in {
+    from { opacity: 0.4; transform: translateY(2px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .filter-pill, .theme-choice, .accent-choice, .dock-item {
+    transition: background-color 160ms var(--motion-swift), border-color 160ms var(--motion-swift), color 160ms var(--motion-swift), transform 160ms var(--motion-orbit);
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .map-label {
+    animation: atelier-label-in 180ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-label-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .dock-item[aria-current="page"] .dock-icon-frame {
+    animation: atelier-dock-settle 220ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-dock-settle {
+    from { transform: translateY(2px); opacity: 0.72; }
+    to { transform: none; opacity: 1; }
   }
 
   @keyframes atelier-popover-in {
@@ -200,7 +271,7 @@
   }
 }
 
-:is(.ob-tab-close, .domain-term-chip button, .grid-del-col, .grid-action-col button,
+:is(.vault-tab-close, .domain-term-chip button, .grid-del-col, .grid-action-col button,
   .studio-toast-close, .dashboard-search button, .desk-read-status,
   .flow-assembly-steps button, .browser-nav-form button, .superagent-chevron) svg[data-icon] {
   width: 13px;
@@ -213,23 +284,36 @@
   .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
   .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
   .agent-wb, .guide-page, .awb-msg, .awb-mcp-card,
-  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .ob-inspector,
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .vault-inspector,
   :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
   .quick-capture-sheet, .studio-toast, .domain-insight-body, .studio-intake-drawer,
-  .desk-more-popover, .neo-trans-popover, .notes-template-popover,
+  .desk-more-popover, .reader-trans-popover, .notes-template-popover, .vault-delete-confirm, .map-label,
+  .category-actions, .category-actions button[data-confirm], .awb-session-del.is-confirm,
+  .evidence-delete-confirm, .evidence-unlink-confirm, .desk-deck-body, .bilingual-reader, .reader-translated-page, .score-pips i[data-lit],
+  .linked-paper-page .dossier-card, .figure-editor, .paper-detail-hero-bar,
+  .linked-paper-delete-confirm, .paper-detail-delete-confirm, .category-delete-confirm, .figure-grid-confirm,
+  .dock-item[aria-current="page"] .dock-icon-frame,
   .launchpad-hero, .launchpad-pulse-strip, .launchpad-stage .capture,
   .launchpad-starters-grid > .starter-bento-card, .launchpad-recent-strip,
   .library-grid > .bento-idea-card,
   .paper-rows > .paper-row,
+  .search-results > .search-result,
+  .linked-paper-facts > div,
   .studio-bento-grid > .studio-start-option,
   .work-list > .work-job,
   .connection-grid > .connection-card,
-  .notes-list > .note-list-item {
+  .notes-list > .note-list-item,
+  .library-compact-table > .compact-idea-row,
+  .studio-stage-empty {
     animation: atelier-fade 140ms ease-out backwards;
   }
 
   @keyframes atelier-fade {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
   }
 }
