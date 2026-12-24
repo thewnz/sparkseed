@@ -1,0 +1,81 @@
+name: Build & Publish macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Target GitHub Release tag to attach macOS installers to (e.g. v0.7.2)'
+        required: true
+        default: 'v0.7.2'
+      upload_to_release:
+        description: 'Upload generated .dmg/.zip installers to the GitHub Release'
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS (arm64 + x64)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Build macOS arm64 & x64 installers (.dmg + .zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:mac
+
+      - name: Collect release artifacts & SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          OUT_DIR="安装包/Sparkseed-${VERSION}"
+          mkdir -p mac-release
+          cp "${OUT_DIR}"/*.dmg mac-release/
+          cp "${OUT_DIR}"/*.zip mac-release/
+          (cd mac-release && shasum -a 256 *.dmg *.zip > SHA256SUMS-mac.txt)
+          ls -lh mac-release
+          cat mac-release/SHA256SUMS-mac.txt
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparkseed-macos-installers
+          path: mac-release/*
+
+      - name: Upload installers to GitHub Release
+        if: ${{ github.event_name == 'push' || inputs.upload_to_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ inputs.release_tag }}"
+          fi
+          echo "Target Release Tag: ${TAG}"
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --title "Sparkseed ${TAG}" --notes "Sparkseed ${TAG} macOS installers (Apple Silicon arm64 & Intel x64)."
+          fi
+          gh release upload "${TAG}" mac-release/*.dmg mac-release/*.zip mac-release/SHA256SUMS-mac.txt --clobber
