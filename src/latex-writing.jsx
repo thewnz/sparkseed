@@ -62,6 +62,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const [pdfState, setPdfState] = useState('idle');
   const [pdfNote, setPdfNote] = useState('');
   const [pane, setPane] = useState('split');
+  const [railOpen, setRailOpen] = useState(() => safeGet('sparkseed.latex.rail') !== 'false');
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [writingMode, setWritingMode] = useState(() => safeGet('sparkseed.latex.mode', 'simple') === 'pro' ? 'pro' : 'simple');
   const [simpleDoc, setSimpleDoc] = useState(null);
@@ -480,7 +481,15 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
   const sheets = useMemo(() => paginatePreview(preview), [preview]);
 
-  return <div className="latex-writing" data-pane={pane} aria-label="LaTeX 写作"
+  function toggleRail(next) {
+    setRailOpen(prev => {
+      const value = typeof next === 'boolean' ? next : !prev;
+      safeSet('sparkseed.latex.rail', String(value));
+      return value;
+    });
+  }
+
+  return <div className="latex-writing" data-pane={pane} data-rail={railOpen ? 'open' : 'collapsed'} aria-label="LaTeX 写作"
     onDragOver={event => { if (event.dataTransfer?.types?.includes('Files')) event.preventDefault(); }}
     onDrop={event => {
       const files = [...(event.dataTransfer?.files || [])];
@@ -489,64 +498,76 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       event.stopPropagation();
       void importDropped(files);
     }}>
-    <aside className="latex-rail">
-      <div className="latex-rail-head">
-        <strong>文稿</strong>
-        <button type="button" className="quiet icon-label" onClick={() => void create()}><Icon name="plus" />新建</button>
-      </div>
-      <div className="latex-template-row">
-        {latexTemplates().map(template => <button key={template.id} type="button" className="quiet" onClick={() => void create(template)}>{template.label}</button>)}
-      </div>
-      <div className="latex-note-list">
-        {notes.map(note => <button key={note.id} type="button" aria-current={note.id === activeId || undefined}
-          onClick={() => {
-            if (saveTimer.current) clearTimeout(saveTimer.current);
-            if (activeId) void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' });
-            setActiveId(note.id); setTitle(note.title || ''); setSource(note.text || ''); showSimple(note.text || ''); setConfirmDelete(false); setGuide(null);
-          }}>
-          <strong>{note.title || '未命名文稿'}</strong>
-          <span>{(note.text || '').replace(/\s+/g, '').length} 字</span>
-        </button>)}
-        {!notes.length && <p>暂无文稿</p>}
-      </div>
-      <section className="latex-rail-outline">
-        <h2>大纲</h2>
-        {outline.length ? <ol className="latex-outline">{outline.map(item => <li key={item.index} data-level={item.level}>
-          <button type="button" className="quiet" onClick={() => jumpTo(item.index)}>{item.title}</button>
-        </li>)}</ol> : <p>暂无章节</p>}
-      </section>
+    <aside className="latex-rail" aria-label="文稿栏">
+      {railOpen ? <>
+        <div className="latex-rail-head">
+          <strong>文稿</strong>
+          <div className="inline-actions">
+            <button type="button" className="quiet icon-label" onClick={() => void create()}><Icon name="plus" />新建</button>
+            <button type="button" className="quiet icon-only-btn" title="收起文稿栏" aria-label="收起文稿栏" onClick={() => toggleRail(false)}>
+              <Icon name="sidebar" />
+            </button>
+          </div>
+        </div>
+        <div className="latex-rail-body">
+          <div className="latex-template-row">
+            {latexTemplates().map(template => <button key={template.id} type="button" className="quiet" onClick={() => void create(template)}>{template.label}</button>)}
+          </div>
+          <div className="latex-note-list">
+            {notes.map(note => <button key={note.id} type="button" aria-current={note.id === activeId || undefined}
+              onClick={() => {
+                if (saveTimer.current) clearTimeout(saveTimer.current);
+                if (activeId) void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' });
+                setActiveId(note.id); setTitle(note.title || ''); setSource(note.text || ''); showSimple(note.text || ''); setConfirmDelete(false); setGuide(null);
+              }}>
+              <strong>{note.title || '未命名文稿'}</strong>
+              <span>{(note.text || '').replace(/\s+/g, '').length} 字</span>
+            </button>)}
+            {!notes.length && <p>暂无文稿</p>}
+          </div>
+          <section className="latex-rail-outline">
+            <h2>大纲</h2>
+            {outline.length ? <ol className="latex-outline">{outline.map(item => <li key={item.index} data-level={item.level}>
+              <button type="button" className="quiet" onClick={() => jumpTo(item.index)}>{item.title}</button>
+            </li>)}</ol> : <p>暂无章节</p>}
+          </section>
+        </div>
+      </> : <div className="latex-rail-collapsed-head">
+        <button type="button" className="quiet icon-only-btn" title="展开文稿栏" aria-label="展开文稿栏" onClick={() => toggleRail(true)}>
+          <Icon name="sidebar" />
+        </button>
+      </div>}
     </aside>
-
-    <div className="latex-pane-switch segmented-pills" role="group" aria-label="写作视图">
-      <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
-      <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
-      <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
-    </div>
 
     <section className="latex-editor-pane">
       <header className="latex-toolbar">
         <div className="latex-toolbar-main">
           <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
             onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
-          <span>{activeId ? (status || '尚未保存') : '暂无文稿'}</span>
+          <span className="latex-save-status">{activeId ? (status || '尚未保存') : '暂无文稿'}</span>
           <div className="segmented-pills latex-mode-switch" role="group" aria-label="写作模式">
-            <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单模式</button>
-            <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业模式</button>
+            <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单</button>
+            <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业</button>
+          </div>
+          <div className="latex-pane-switch segmented-pills" role="group" aria-label="写作视图">
+            <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
+            <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
+            <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
           </div>
         </div>
         {activeId && <div className="latex-toolbar-actions">
-          <button type="button" className="quiet" aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用文献</button>
+          <button type="button" className="quiet" aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用</button>
           <button type="button" className="quiet" aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>AI 指导</button>
-          <button type="button" className="quiet" disabled={!source} onClick={() => { void exportPdf(); }}>导出 PDF</button>
+          <button type="button" className="quiet" disabled={!source} onClick={() => { void exportPdf(); }}>PDF</button>
           <button type="button" className="quiet" disabled={!source} onClick={() => {
             download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8');
             setStatus('已导出 .tex');
-          }}>导出 .tex</button>
-          {!confirmDelete ? <button type="button" className="quiet latex-toolbar-delete" onClick={() => setConfirmDelete(true)}>删除</button>
+          }}>.tex</button>
+          {!confirmDelete ? <button type="button" className="quiet icon-only-btn latex-toolbar-delete" title="删除文稿" aria-label="删除" onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>
             : <>
-              <button type="button" className="quiet" onClick={() => {
+              <button type="button" className="quiet latex-toolbar-danger" onClick={() => {
                 void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); });
-              }}>确认删除「{title || '未命名文稿'}」</button>
+              }}>确认删除</button>
               <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
             </>}
         </div>}
@@ -674,8 +695,15 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
     <aside className="latex-pdf-pane" aria-label="PDF 对照">
       <header>
-        <strong>PDF 对照</strong>
-        <span>{pdfState === 'updating' ? '正在更新' : pdfNote || '待生成'}</span>
+        <div className="latex-pdf-head-left">
+          <strong>PDF 对照</strong>
+          <span>{pdfState === 'updating' ? '正在更新' : pdfNote || '待生成'}</span>
+        </div>
+        <div className="latex-pane-switch latex-pdf-pane-switch segmented-pills" role="group" aria-label="写作视图">
+          <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
+          <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
+          <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
+        </div>
       </header>
       <div className="latex-pdf-scroll">
         {!source.trim() ? <div className="latex-pdf-empty-card">

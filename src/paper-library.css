@@ -50,10 +50,10 @@
   flex: 0 0 auto;
   height: 54px;
   min-height: 54px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 10px;
   padding: 0 clamp(14px, 2cqw, 22px);
   border-bottom: 1px solid var(--line);
   background: var(--glass-chrome);
@@ -67,7 +67,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 1 1 0;
+  flex: 0 1 auto;
 }
 
 .paper-command-leading h1 {
@@ -119,12 +119,11 @@
 }
 
 .paper-command-actions {
-  justify-self: end;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   min-width: 0;
   flex-wrap: nowrap;
 }
@@ -723,8 +722,9 @@
 .paper-shelf-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 304px), 1fr));
-  grid-auto-rows: 1fr;
+  grid-auto-rows: auto;
   align-content: start;
+  align-items: stretch;
   gap: 12px;
 }
 
@@ -1721,18 +1721,27 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px clamp(16px, 2.5vw, 28px) 32px;
+  padding: 0 0 32px;
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--canvas);
 }
 
+.compare-stage > :not(.compare-stage-head) {
+  margin-inline: clamp(16px, 2.5vw, 28px);
+}
+
 .compare-stage-head {
+  flex: none;
+  min-height: 54px;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 8px clamp(16px, 2.5vw, 28px);
+  border-bottom: 1px solid var(--line);
+  background: var(--glass-chrome);
 }
 
 .compare-stage-head h2 {
@@ -1940,7 +1949,7 @@
   }
 }
 
-@container workspace (max-width: 1080px) {
+@container workspace (max-width: 840px) {
   .paper-command-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

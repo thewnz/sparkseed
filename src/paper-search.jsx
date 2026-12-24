@@ -847,6 +847,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <Icon name="web" />
             <span>学术浏览器{browserState.open ? ' · 已开' : ''}</span>
           </button>
+          <span className="source-toggles-divider" aria-hidden="true" />
           {sources.map(([id, label, hint]) => {
             const st = statusMap.get(id);
             return <button className="source-toggle" type="button" key={id}

@@ -317,13 +317,13 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
   if (!isAgent) {
     return <div className="message user-message" role="group" aria-label="用户消息">
       <div className="message-user-stack">
-        {roleLabel && <div className="message-user-meta">
-          <span className="message-role-badge">{roleLabel}</span>
+        {(roleLabel || tools) && <div className="message-user-meta">
+          {tools}
+          {roleLabel && <span className="message-role-badge">{roleLabel}</span>}
         </div>}
         <div className="message-card">
           <div className="message-body">{children}</div>
         </div>
-        {tools && <div className="message-user-actions">{tools}</div>}
       </div>
     </div>;
   }

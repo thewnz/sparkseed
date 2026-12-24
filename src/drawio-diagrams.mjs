@@ -2,7 +2,7 @@ const storeKey = 'sparkseed.drawio.diagrams';
 
 export const drawioEmbedOrigin = 'https://embed.diagrams.net';
 
-export function drawioEditorUrl() {
+export function drawioEditorUrl({ dark = false } = {}) {
   const params = new URLSearchParams({
     embed: '1',
     proto: 'json',
@@ -12,6 +12,7 @@ export function drawioEditorUrl() {
     noSaveBtn: '0',
     noExitBtn: '1',
     lang: 'zh',
+    ...(dark ? { dark: '1' } : {}),
   });
   return `${drawioEmbedOrigin}/?${params}`;
 }

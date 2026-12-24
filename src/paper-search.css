@@ -69,7 +69,16 @@
 .source-toggles {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.source-toggles-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--edge);
+  flex: none;
 }
 
 .source-toggle {

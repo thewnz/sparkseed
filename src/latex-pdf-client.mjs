@@ -92,7 +92,7 @@ function inlineTree(source, target) {
   if (source.nodeType !== 1 || target.nodeType !== 1) return;
   const computed = getComputedStyle(source);
   let css = '';
-  for (const name of ['display', 'margin', 'padding', 'font', 'font-size', 'font-weight', 'font-style', 'font-family', 'line-height', 'text-align', 'color', 'white-space', 'vertical-align', 'position', 'top', 'left', 'width', 'height', 'border', 'background']) {
+  for (const name of ['box-sizing', 'display', 'margin', 'padding', 'font', 'font-size', 'font-weight', 'font-style', 'font-family', 'line-height', 'text-align', 'color', 'white-space', 'overflow-wrap', 'word-break', 'vertical-align', 'position', 'top', 'left', 'width', 'height', 'border', 'background']) {
     css += `${name}:${computed.getPropertyValue(name)};`;
   }
   target.setAttribute('style', css);

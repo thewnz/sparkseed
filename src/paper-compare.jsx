@@ -194,7 +194,8 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
       {selected.length < 2
         ? <div className="compare-empty page-empty-state">
             <Icon name="split" />
-            <h3>{papers.length < 2 ? '文献不足' : '跨篇对比'}</h3>
+            <h3>{papers.length < 2 ? '文献不足，至少需要 2 篇' : '选择 2–4 篇文献开始对比'}</h3>
+            <p className="muted">{papers.length < 2 ? '先在线检索或导入 PDF 文献，再生成多维对比矩阵。' : '在左侧勾选需要比较的文献，即可对照元数据并生成深度方法维度对比。'}</p>
             {papers.length < 2 && (onSearch || onImport) && <div className="inline-actions">
               {onSearch && <button type="button" className="primary icon-label" onClick={onSearch}><Icon name="search" />在线检索</button>}
               {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入 PDF</button>}

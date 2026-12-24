@@ -68,12 +68,12 @@
   flex: none;
   height: 54px;
   min-height: 54px;
-  padding: 0 16px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: nowrap;
-  gap: 10px;
+  gap: 8px;
   border-bottom: 1px solid var(--line);
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur);
@@ -155,8 +155,8 @@
   padding: 3px 2px;
   font-size: max(12px, 0.82rem);
   font-weight: 560;
-  width: clamp(168px, 18cqw, 248px);
-  min-width: 88px;
+  width: clamp(112px, 12cqw, 188px);
+  min-width: 76px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -308,9 +308,9 @@
 
 :is(.studio-mode-tabs, .studio-canvas-tabs).segmented-pills > button {
   flex: none;
-  padding: 3px 8px;
+  padding: 3px 7px;
   gap: 4px;
-  font-size: max(12px, 0.82rem);
+  font-size: max(12px, 0.8rem);
   border-radius: var(--radius-sm);
 }
 
@@ -1812,7 +1812,16 @@ dialog.studio-dialog {
   }
 }
 
-@container workspace (max-width: 1080px) {
+@container workspace (max-width: 1120px) {
+  .studio-work[data-layout="editor"]:has(> .studio-editor-column:not([hidden])) {
+    grid-template-columns: minmax(310px, 370px) minmax(0, 1fr);
+  }
+  .studio-work[data-flow="true"][data-layout="editor"]:has(> .studio-editor-column:not([hidden])) {
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+  }
+}
+
+@container workspace (max-width: 880px) {
   .studio-command-bar {
     height: auto;
     padding-block: 8px;
@@ -1822,39 +1831,39 @@ dialog.studio-dialog {
 
 .studio-jump-results { display: none; }
 
-@container workspace (max-width: 960px) {
-  .studio-jump-results {
+@container workspace (max-width: 800px) {
+  .studio-page:not([data-surface="drawio"]) .studio-jump-results {
     display: inline-flex;
     align-self: flex-start;
     margin: 4px 16px 14px;
     min-height: 32px;
   }
-  .studio-page {
+  .studio-page:not([data-surface="drawio"]) {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .studio-layout {
+  .studio-page:not([data-surface="drawio"]) .studio-layout {
     flex: 0 0 auto;
     overflow: visible;
   }
-  .studio-work {
+  .studio-page:not([data-surface="drawio"]) .studio-work {
     display: flex;
     flex-direction: column;
     height: auto;
   }
-  .studio-editor-column:not([hidden]) {
+  .studio-page:not([data-surface="drawio"]) .studio-editor-column:not([hidden]) {
     display: block;
     height: auto;
     overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .studio-editor-column > :is(.figure-workflow, .studio-composer) {
+  .studio-page:not([data-surface="drawio"]) .studio-editor-column > :is(.figure-workflow, .studio-composer) {
     flex: none;
     height: auto;
     overflow: visible;
   }
-  .studio-results {
+  .studio-page:not([data-surface="drawio"]) .studio-results {
     height: max(620px, 78vh);
   }
   .studio-stage {

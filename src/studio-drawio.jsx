@@ -105,6 +105,13 @@ export function StudioDrawio() {
   const [editingId, setEditingId] = useState('');
   const [editingText, setEditingText] = useState('');
   const [editorEpoch, setEditorEpoch] = useState(0);
+  const [isDarkTheme, setIsDarkTheme] = useState(() => ['graphite', 'black'].includes(document.documentElement.dataset.palette));
+  useEffect(() => {
+    const syncTheme = () => setIsDarkTheme(['graphite', 'black'].includes(document.documentElement.dataset.palette));
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] });
+    return () => observer.disconnect();
+  }, []);
   const active = diagrams.find(item => item.id === activeId) || null;
   const shapes = useMemo(() => diagramShapes(active?.xml || ''), [active?.xml]);
   const edges = useMemo(() => diagramEdges(active?.xml || ''), [active?.xml]);
@@ -289,28 +296,32 @@ export function StudioDrawio() {
             </button>
           </div>
         </div>
-        <button type="button" className="quiet studio-drawio-template" onClick={() => create('flow')}>研究流程模板</button>
-        <div className="studio-drawio-list">
-          {diagrams.map(item => <div key={item.id} className="studio-drawio-item" data-current={item.id === activeId || undefined}>
-            <button type="button" className="studio-drawio-open" aria-current={item.id === activeId || undefined}
-              onClick={() => { setActiveId(item.id); setConfirmDelete(false); setPendingDelete(''); setEditingId(''); }}>
-              <strong>{item.title}</strong>
-              <span>{item.updated ? new Date(item.updated).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未保存'}</span>
-            </button>
-            {pendingDelete === item.id ? <div className="studio-drawio-item-confirm">
-              <button type="button" className="quiet studio-drawio-danger" onClick={() => deleteDiagram(item.id)}>删除</button>
-              <button type="button" className="quiet" onClick={() => setPendingDelete('')}>取消</button>
-            </div> : <button type="button" className="quiet icon-only-btn studio-drawio-item-delete"
-              title={`删除「${item.title}」`} aria-label={`删除「${item.title}」`}
-              onClick={() => { setPendingDelete(item.id); setConfirmDelete(false); }}>
-              <Icon name="trash" />
-            </button>}
-          </div>)}
-          {!diagrams.length && <p className="studio-drawio-empty">暂无图稿</p>}
+        <div className="studio-drawio-rail-body">
+          <button type="button" className="quiet studio-drawio-template" onClick={() => create('flow')}>研究流程模板</button>
+          <div className="studio-drawio-list">
+            {diagrams.map(item => <div key={item.id} className="studio-drawio-item" data-current={item.id === activeId || undefined}>
+              <button type="button" className="studio-drawio-open" aria-current={item.id === activeId || undefined}
+                onClick={() => { setActiveId(item.id); setConfirmDelete(false); setPendingDelete(''); setEditingId(''); }}>
+                <strong>{item.title}</strong>
+                <span>{item.updated ? new Date(item.updated).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未保存'}</span>
+              </button>
+              {pendingDelete === item.id ? <div className="studio-drawio-item-confirm">
+                <button type="button" className="quiet studio-drawio-danger" onClick={() => deleteDiagram(item.id)}>删除</button>
+                <button type="button" className="quiet" onClick={() => setPendingDelete('')}>取消</button>
+              </div> : <button type="button" className="quiet icon-only-btn studio-drawio-item-delete"
+                title={`删除「${item.title}」`} aria-label={`删除「${item.title}」`}
+                onClick={() => { setPendingDelete(item.id); setConfirmDelete(false); }}>
+                <Icon name="trash" />
+              </button>}
+            </div>)}
+            {!diagrams.length && <p className="studio-drawio-empty">暂无图稿</p>}
+          </div>
         </div>
-      </> : <button type="button" className="quiet icon-only-btn" title="展开图稿栏" aria-label="展开图稿栏" onClick={() => setRail(true)}>
-        <Icon name="sidebar" />
-      </button>}
+      </> : <div className="studio-drawio-rail-collapsed-head">
+        <button type="button" className="quiet icon-only-btn" title="展开图稿栏" aria-label="展开图稿栏" onClick={() => setRail(true)}>
+          <Icon name="sidebar" />
+        </button>
+      </div>}
     </aside>
 
     <section className="studio-drawio-stage">
@@ -343,8 +354,8 @@ export function StudioDrawio() {
         </div>
       </div> : <>
         <div className="studio-drawio-canvas-host">
-          <iframe key={editorEpoch} ref={frame} className="studio-drawio-frame" title="draw.io 编辑器" data-ready={diagramReady ? 'true' : undefined}
-            src={drawioEditorUrl()} onLoad={watchEditorLoad} onError={() => setOnline(false)} />
+          <iframe key={`${editorEpoch}-${isDarkTheme ? 'dark' : 'light'}`} ref={frame} className="studio-drawio-frame" title="draw.io 编辑器" data-ready={diagramReady ? 'true' : undefined}
+            src={drawioEditorUrl({ dark: isDarkTheme })} onLoad={watchEditorLoad} onError={() => setOnline(false)} />
           {!diagramReady && <div className="studio-drawio-offline">
             <p>{online ? '正在连接 draw.io' : '本机画板'}</p>
             <LocalBoard shapes={shapes} edges={edges} shapeById={shapeById} editingId={editingId} editingText={editingText}

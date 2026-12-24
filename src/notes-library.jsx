@@ -270,7 +270,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const pending = usePendingSave(260, selectedId);
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 1080));
+    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 820));
     observer.observe(shellRef.current);
     return () => observer.disconnect();
   }, []);
