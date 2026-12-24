@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildHarnessPrompt, compactHistory, parseHarnessResponse, runAgentTurn, stripThinkingBlocks } from '../desktop/agent-harness.mjs';
@@ -310,7 +310,7 @@ test('security hardening: IPv4-mapped IPv6 SSRF, CGNAT, HTTP MCP secret wipe, an
   await mkdir(outside, { recursive: true });
   await writeFile(join(outside, 'secret.txt'), 'nope', 'utf8');
   const resolvedNew = await resolveRealSafePath(inside, 'nested/new-file.txt');
-  assert.equal(resolvedNew, resolve(inside, 'nested/new-file.txt'));
+  assert.equal(resolvedNew, resolve(await realpath(inside), 'nested/new-file.txt'));
   try {
     await symlink(outside, join(inside, 'escape'), 'dir');
     await assert.rejects(() => resolveRealSafePath(inside, 'escape/secret.txt'), /符号链接越界/);
