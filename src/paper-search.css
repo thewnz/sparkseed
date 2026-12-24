@@ -69,7 +69,16 @@
 .source-toggles {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.source-toggles-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--edge);
+  flex: none;
 }
 
 .source-toggle {
@@ -981,6 +990,17 @@
   overflow-wrap: anywhere;
 }
 
+.search-idle-state {
+  min-height: 168px;
+  padding-block: 28px 8px;
+}
+
+.paper-search:has(.search-idle-state) .search-external {
+  justify-content: center;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .search-external {
   display: flex;
   align-items: center;
@@ -990,6 +1010,11 @@
   border-top: 1px solid var(--line);
   font-size: max(12px, 0.8rem);
   color: var(--muted);
+}
+
+.search-external button:disabled {
+  opacity: 0.72;
+  color: var(--ink-secondary);
 }
 
 .search-advanced {

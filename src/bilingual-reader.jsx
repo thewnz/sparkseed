@@ -356,7 +356,7 @@ export function BilingualReader({
         <div className="reader-trans-search-bar">
           <Icon name="search" />
           <input autoFocus value={transQuery} maxLength={80}
-            placeholder="在已译中文段落中检索关键词…"
+            placeholder="检索词"
             onChange={e => setTransQuery(e.target.value)} />
           {transQuery && <button type="button" className="quiet" onClick={() => setTransQuery('')}>清空</button>}
         </div>
@@ -518,7 +518,7 @@ export function BilingualReader({
                   </div>
                 ) : (
                   <div className="reader-untranslated-strip">
-                    <span className="muted">第 {pNum} 页 · 滚动到本页或点击右侧立即翻译</span>
+                    <span className="muted">第 {pNum} 页</span>
                     <button type="button" className="quiet" disabled={Boolean(progress) || !canTranslate}
                       onClick={() => onTranslatePageBlocks(pNum)}>
                       翻译第 {pNum} 页
@@ -628,7 +628,7 @@ export function BilingualReader({
           <textarea
             rows={3}
             value={inlinePopover.note}
-            placeholder="写下你的批注、质疑或灵感（Ctrl+Enter 保存）…"
+            placeholder="批注"
             onChange={e => setInlinePopover(prev => prev && { ...prev, note: e.target.value })}
             onKeyDown={e => {
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {

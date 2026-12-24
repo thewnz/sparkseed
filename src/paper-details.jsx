@@ -97,20 +97,20 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
         <p className="paper-linked-note">
           <Icon name="notice" />
           {isTrustedOa
-            ? '这篇开放获取文献目前只收录了题录。可以在下方尝试下载开放 PDF，收入本地馆藏。'
-            : '这篇文献不是开放获取，可能受版权保护。本地只保存名称和官方访问地址，请通过校园网或图书馆的正版渠道获取全文。'}
+            ? '开放获取 · 仅题录'
+            : '版权受限'}
         </p>
         <dl className="linked-paper-facts">
           <div><dt>作者</dt><dd>{paper.author || '未填写'}</dd></div>
           <div><dt>年份</dt><dd>{paper.year || '未填写'}</dd></div>
           <div><dt>出处</dt><dd>{paper.venue || '未填写'}</dd></div>
-          <div><dt>馆藏</dt><dd>{isTrustedOa ? '可尝试下载开放 PDF' : '需自行获取全文'}</dd></div>
+          <div><dt>馆藏</dt><dd>{isTrustedOa ? '开放获取' : '仅题录'}</dd></div>
           {paper.doi && <div><dt>DOI</dt><dd>{paper.doi}</dd></div>}
           {paper.arxiv_id && <div><dt>arXiv</dt><dd>{paper.arxiv_id}</dd></div>}
         </dl>
         <div className="linked-paper-actions">
           {paper.source_url && <button className="primary icon-label" onClick={() => open(paper.source_url)}>
-            <Icon name="external" />{isTrustedOa ? '浏览器打开原文' : '去官网/校园网查看'}
+            <Icon name="external" />{isTrustedOa ? '打开原文' : '打开官方地址'}
           </button>}
           {paper.source_url && <button className="quiet icon-label" onClick={() => void copyUrl(paper.source_url)}>
             <Icon name="copy" />复制官方地址
@@ -119,7 +119,7 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
             <Icon name="document" />查看开放 PDF
           </button>}
           {isTrustedOa && paper.pdf_url && <button className="quiet icon-label" disabled={busy || removing} onClick={() => void retry()}>
-            <Icon name="refresh" />{busy ? '正在下载…' : '下载开放 PDF 至馆藏'}
+            <Icon name="refresh" />{busy ? '正在下载…' : '下载开放 PDF'}
           </button>}
           {onRemove && <button type="button" className={confirmRemove ? 'quiet error icon-label' : 'quiet icon-label'}
             disabled={busy || removing}
@@ -149,14 +149,6 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
           <h2>论文摘要</h2>
           <p className="linked-paper-abstract">{paper.abstract}</p>
         </section>}
-        <section className="linked-paper-section linked-paper-next">
-          <h2>接下来可以做</h2>
-          <ol>
-            <li>{paper.source_url ? '打开官方页面，核对题名、作者和访问权限。' : '回到文献库，补上官方访问地址后再核对题录。'}</li>
-            <li>{isTrustedOa ? '若开放 PDF 可以下载，收入馆藏后即可进入研读台。' : '取得正版 PDF 后，用「导入 PDF」替换这篇题录。'}</li>
-            <li>若要移出这篇题录，点「删除题录」并再次确认。批注会一起移除，已经绑定的证据快照会保留。</li>
-          </ol>
-        </section>
       </div>
     </div>
   </article>;
@@ -201,7 +193,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const [deckWidth, setDeckWidth] = useState(() => {
     const val = Number(safeGet('sparkseed:desk-deck-width'));
-    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 376;
+    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 440;
   });
   const deckDrag = useRef(null);
   const readerRef = useRef(null);
@@ -1108,7 +1100,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               try { setMatches(query.trim() ? await api.searchPaper(paper.id, query) : null); }
               catch (err) { setError(errorText(err)); }
             }}>
-              <input value={query} aria-label="搜索正文" maxLength={160} placeholder="输入关键词搜索全篇…"
+              <input value={query} aria-label="搜索正文" maxLength={160} placeholder="检索词"
                 onChange={event => { setQuery(event.target.value); if (!event.target.value.trim()) setMatches(null); }} />
               {query && <button type="button" className="quiet" aria-label="清空搜索"
                 onClick={() => { setQuery(''); setMatches(null); }}><Icon name="close" /></button>}
@@ -1116,11 +1108,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             </form>
             {matches && <div className="desk-matches" aria-live="polite">
               {matches.length ? <>
-                <p className="muted desk-matches-count">共在 {matches.length} 页找到匹配</p>
+                <p className="muted desk-matches-count">{matches.length} 页</p>
                 {matches.map(match => <button key={match.page} type="button" onClick={() => go(match.page)}>
                   <strong>第 {match.page} 页</strong><span>{match.preview}</span>
                 </button>)}
-              </> : <p className="muted">没有找到匹配的文字。</p>}
+              </> : <p className="muted">无匹配</p>}
             </div>}
           </> : outlineTab === 'marks' ? (
             sortedMarks.length ? <div className="desk-marks-list">
@@ -1135,9 +1127,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 </span>
                 {(mark.quote || mark.note) && <span className="mark-jump-text">{mark.note || mark.quote}</span>}
               </button>)}
-            </div> : <p className="muted">还没有书签或划线标注。在 PDF 中划选文字或点击底部「加书签」即可记录。</p>
+            </div> : <p className="muted">暂无标注</p>
           ) : (outline.length ? <PdfOutline pdf={pdf} items={outline} onPage={p => go(p, '', true)} />
-            : <p className="muted">{pdf ? '原 PDF 未内嵌章节目录。' : '正在加载目录…'}</p>)}
+            : <p className="muted">{pdf ? '暂无目录' : '正在加载目录…'}</p>)}
         </aside>}
 
         <div ref={panesRef} className="desk-reading-panes" data-view={readingView} data-layout={translationLayout} data-translation-first={translationFirst}>
@@ -1159,7 +1151,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onExcerpt={anchor => openExcerpt({ page: anchor.page, quote: anchor.quote })}
               onAttach={use ? (text, targetPage) => attach(text, '', targetPage) : undefined}
               onBindEvidence={evidenceClaim ? setEvidenceSelection : undefined} />
-            {evidenceClaim && !evidenceSelection && <p className="evidence-reader-hint">划选原文文字，在弹出工具条点击「绑定证据」</p>}
+            {evidenceClaim && !evidenceSelection && <p className="evidence-reader-hint">绑定证据</p>}
             {evidenceClaim && evidenceSelection && <EvidenceConfirmation claim={evidenceClaim} paper={paper}
               selection={evidenceSelection} cancel={() => setEvidenceSelection(null)} save={saveEvidence} />}
             <div className="desk-bottom-pill" role="toolbar" aria-label="快捷翻页与书签">
@@ -1288,13 +1280,15 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         onLostPointerCapture={e => { if (deckDrag.current?.id === e.pointerId) deckDrag.current = null; }} />}
 
       <section className="desk-deck" data-open={deckOpen}>
-        <div className="desk-deck-tabs" role="tablist" aria-label="研读台">
+        <div className="desk-deck-tabs">
+          <div className="desk-deck-tablist" role="tablist" aria-label="研读台">
           {deckTabs.map(([id, label, icon]) => <button key={id} type="button" role="tab"
             aria-selected={deckTab === id} onClick={() => { setDeckTab(id); setDeckOpenPersisted(true); }}>
             <Icon name={icon} />
             <span>{label}</span>
             {id === 'annotations' && annotations.length > 0 && <small>{annotations.length}</small>}
           </button>)}
+          </div>
           <div className="desk-deck-controls">
             {deckOpen && <button type="button" className="quiet desk-layout-btn" title="切换右侧分栏 / 底部分栏"
               onClick={cycleDockPosition}>

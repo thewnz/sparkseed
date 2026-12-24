@@ -221,10 +221,10 @@ export async function searchOpenAlexFlagship(query, { request = fetch, signal, o
   const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
   if (!response.ok) {
     await cancelBody(response);
-    throw new Error('OpenAlex 权威通道返回 HTTP ' + response.status);
+    throw new Error('OpenAlex 返回 HTTP ' + response.status);
   }
   const data = await response.json();
-  return mapOpenAlexWorks(data.results, 'OpenAlex 权威');
+  return mapOpenAlexWorks(data.results, 'OpenAlex');
 }
 
 function mapOpenAlexWorks(results, sourceLabel) {

@@ -12,11 +12,11 @@ test('单行灵感没有摘要时，卡片改用当前追问', () => {
   assert.equal(ideaLeadNote(idea), '');
 });
 
-test('只有一句判断且尚未对话时给出下一步提示', () => {
+test('只有一句判断且尚未对话时给出暂无对话', () => {
   const idea = { body: '分层抽样和简单随机抽样在类别不平衡时的方差差异', discussion: [] };
   assert.equal(ideaTitle(idea), idea.body);
   assert.equal(ideaLead(idea), '');
-  assert.match(ideaLeadNote(idea), /还没有开始对话/);
+  assert.equal(ideaLeadNote(idea), '暂无对话');
 });
 
 test('已有回答摘要时继续使用原有预览', () => {

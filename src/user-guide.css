@@ -49,6 +49,7 @@
 .guide-brand-icon svg { width: 18px; height: 18px; }
 .guide-brand h1 { margin: 0; font-size: 1.05rem; letter-spacing: -0.02em; }
 .guide-command-bar .guide-sections { flex: none; }
+.guide-command-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .guide-subtitle-pill {
   overflow: hidden;

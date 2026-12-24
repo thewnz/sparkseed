@@ -120,7 +120,7 @@ export function PaperNote({ paperId, annotations }) {
     const rows = [...annotations]
       .filter(annotation => annotation.kind !== 'bookmark' && annotation.quote)
       .sort((a, b) => (a.page || 0) - (b.page || 0));
-    if (!rows.length) { setNotice('还没有可摘录的划线或批注。'); setError(''); return; }
+    if (!rows.length) { setNotice('暂无划线或批注'); setError(''); return; }
     const existing = editor.current.innerText || '';
     const lines = rows
       .filter(annotation => !existing.includes('「' + annotation.quote + '」'))
@@ -199,7 +199,7 @@ export function PaperNote({ paperId, annotations }) {
           <option key={id} value={id}>{size}</option>)}
       </select>
       <input type="color" aria-label="字体颜色" defaultValue="#4a558c" onInput={event => format('foreColor', event.target.value)} />
-      <button type="button" className="quiet icon-label" disabled={!loaded} onClick={excerpt} title="一键将全篇划线批注按页码汇总到笔记">
+      <button type="button" className="quiet icon-label" disabled={!loaded} onClick={excerpt} title="汇总批注">
         <Icon name="excerpt" />汇总批注
       </button>
       <button type="button" className="quiet" disabled={!loaded} title="复制纯文本" aria-label="复制纯文本" onClick={() => void copyText()}>
@@ -207,8 +207,8 @@ export function PaperNote({ paperId, annotations }) {
       </button>
     </div>
 
-    <div className="paper-note-templates" role="group" aria-label="快捷记录结构">
-      <span className="muted">插入：</span>
+    <div className="paper-note-templates" role="group" aria-label="笔记结构">
+      <span className="muted">结构</span>
       {['核心问题', '方法亮点', '实验结论', '局限与启发'].map(label => (
         <button key={label} type="button" className="filter-pill" disabled={!loaded}
           onMouseDown={e => e.preventDefault()} onClick={() => insertTemplate(label)}>
@@ -219,7 +219,7 @@ export function PaperNote({ paperId, annotations }) {
 
     <div ref={editor} className="paper-note-editor" contentEditable={loaded} suppressContentEditableWarning
       role="textbox" aria-label="论文笔记正文" aria-multiline="true"
-      data-placeholder="记录这篇论文的核心假设、方法优劣与可借鉴之处（Ctrl+S 立即保存）…"
+      data-placeholder="笔记"
       onInput={queueSave} onBlur={() => { void pending.flush(); }}
       onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {

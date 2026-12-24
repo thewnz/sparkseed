@@ -26,8 +26,8 @@ export function ideaLead(idea) {
 
 export function ideaLeadNote(idea) {
   if (ideaPreview(idea) || ideaLead(idea)) return '';
-  if (!(idea?.discussion || []).length) return '还没有开始对话。继续追问后，这里会留下判断。';
-  return '这条灵感还没有整理出摘要。';
+  if (!(idea?.discussion || []).length) return '暂无对话';
+  return '暂无摘要';
 }
 
 // Accurate semantic state that distinguishes unanswered questions from answered turns.

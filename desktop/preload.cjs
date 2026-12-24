@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('recorder', {
   getIdeaNote: ideaId => ipcRenderer.invoke('notes:for-idea', ideaId),
   saveIdeaNote: (ideaId, value) => ipcRenderer.invoke('notes:save-idea', ideaId, value),
   onNotesChanged: callback => listen('notes:changed', callback),
+  renderLatexPdf: input => ipcRenderer.invoke('latex:pdf', input),
+  assistLatex: input => ipcRenderer.invoke('latex:assist', input),
   getStudioArtifact: id => ipcRenderer.invoke('studio:get', id),
   listStudioProjects: () => ipcRenderer.invoke('studio:projects'),
   getStudioProject: id => ipcRenderer.invoke('studio:project', id),

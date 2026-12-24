@@ -4,11 +4,11 @@ import { Icon } from './icons.jsx';
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const fields = [
-  ['type', 'C1 · 论文体裁', '实证、综述、方法还是系统论文？'],
-  ['context', 'C2 · 理论脉络', '建立在哪些关键前人工作之上？'],
-  ['correctness', 'C3 · 论证严密性', '核心假设与实验设计是否站得住？'],
-  ['contributions', 'C4 · 核心增量', '它真正新增了什么贡献？'],
-  ['clarity', 'C5 · 表述质量', '图表结构与公式推导是否清晰？'],
+  ['type', 'C1 · 论文体裁', '论文体裁'],
+  ['context', 'C2 · 理论脉络', '理论脉络'],
+  ['correctness', 'C3 · 论证严密性', '论证严密性'],
+  ['contributions', 'C4 · 核心增量', '核心增量'],
+  ['clarity', 'C5 · 表述质量', '表述质量'],
 ];
 
 export function DeskTriage({ paperId, onDecision }) {
@@ -101,12 +101,12 @@ export function DeskTriage({ paperId, onDecision }) {
       const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const lines = fields.filter(([k]) => (value[k] || '').trim())
         .map(([k, label]) => `${label}：${value[k].trim()}`);
-      const blockHtml = '<p><strong>5C 速读筛查记录</strong></p><ul>'
+      const blockHtml = '<p><strong>速读记录</strong></p><ul>'
         + fields.filter(([k]) => (value[k] || '').trim())
           .map(([k, label]) => `<li><strong>${esc(label)}</strong>：${esc(value[k].trim())}</li>`).join('')
         + '</ul>';
       const nextHtml = (existing?.html || '') + blockHtml;
-      const nextText = [existing?.text, '5C 速读筛查记录\n' + lines.join('\n')].filter(Boolean).join('\n\n');
+      const nextText = [existing?.text, '速读记录\n' + lines.join('\n')].filter(Boolean).join('\n\n');
       await api.savePaperNote(reqPaperId, { html: nextHtml, text: nextText });
       if (paperIdRef.current !== reqPaperId) return;
       setSyncedNote(true);
@@ -116,14 +116,13 @@ export function DeskTriage({ paperId, onDecision }) {
     finally { if (paperIdRef.current === reqPaperId) setSyncingNote(false); }
   }
 
-  return <section className="desk-triage" aria-label="五分钟速读">
+  return <section className="desk-triage" aria-label="速读">
     <div className="desk-triage-head">
       <div>
         <div className="triage-title-line">
-          <h3>五分钟 5C 速读筛查</h3>
-          <span className="mini-tag tabular-val">{filledCount} / 5 已填</span>
+          <h3>速读</h3>
+          <span className="mini-tag tabular-val">{filledCount} / 5</span>
         </div>
-        <p>判断是否值得精读。内容自动保存。</p>
       </div>
       <div className="desk-timer">
         <strong>{seconds >= 300 ? '00:00' : clock}</strong>
@@ -164,8 +163,8 @@ export function DeskTriage({ paperId, onDecision }) {
     </div>
 
     <div className="desk-decision" role="group" aria-label="阅读决定">
-      <span>筛查结论：</span>
-      {[['continue', '进入深度精读 →'], ['pause', '暂存待读'], ['skip', '略过不读']].map(([id, label]) =>
+      <span>结论</span>
+      {[['continue', '进入研读'], ['pause', '待读'], ['skip', '跳过']].map(([id, label]) =>
         <button key={id} type="button" aria-pressed={value.decision === id}
           onClick={() => {
             const reqPaperId = paperId;
@@ -178,8 +177,8 @@ export function DeskTriage({ paperId, onDecision }) {
             onDecision?.(next);
           }}>{label}</button>)}
       <button type="button" className="quiet icon-label" disabled={!filledCount || syncingNote}
-        title="将已填写的 5C 速读要点追加到这篇论文的读书笔记" onClick={() => void syncToPaperNote()}>
-        <Icon name={syncedNote ? 'check' : 'document'} />{syncedNote ? '已写入笔记' : '同步至论文笔记'}
+        title="写入读书笔记" onClick={() => void syncToPaperNote()}>
+        <Icon name={syncedNote ? 'check' : 'document'} />{syncedNote ? '已写入笔记' : '写入笔记'}
       </button>
     </div>
 

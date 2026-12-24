@@ -1,0 +1,310 @@
+.studio-drawio {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.studio-drawio[data-rail="collapsed"] {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.studio-drawio-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.studio-drawio-rail-head,
+.studio-drawio-rail-collapsed-head,
+.studio-drawio-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--line);
+  background: var(--glass-chrome);
+}
+
+.studio-drawio-rail-head {
+  flex: none;
+  height: 54px;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+}
+
+.studio-drawio-rail-collapsed-head {
+  flex: none;
+  height: 54px;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.studio-drawio-rail-head .inline-actions,
+.studio-drawio-toolbar .inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.studio-drawio-rail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.studio-drawio-rail-head strong,
+.studio-drawio-item strong,
+.studio-drawio-placeholder h2 { font-size: max(13px, 0.92rem); }
+.studio-drawio-template,
+.studio-drawio-item,
+.studio-drawio-empty,
+.studio-drawio-status,
+.studio-drawio-notice,
+.studio-drawio-placeholder p,
+.studio-drawio-offline p { font-size: max(12px, 0.8rem); }
+
+.studio-drawio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.studio-drawio-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px;
+  width: 100%;
+  padding: 4px 4px 4px 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--ink);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.studio-drawio-item[data-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--wash);
+}
+
+.studio-drawio-open {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 6px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.studio-drawio-open strong,
+.studio-drawio-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-drawio-item-delete { margin-top: 2px; }
+
+.studio-drawio-item-confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 4px 4px;
+}
+
+.studio-drawio-item span,
+.studio-drawio-empty,
+.studio-drawio-status { color: var(--muted); }
+
+.studio-drawio-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-drawio-canvas-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-drawio-toolbar {
+  flex: none;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+}
+
+.studio-drawio-toolbar button,
+.studio-drawio-status { white-space: nowrap; }
+
+.studio-drawio-toolbar label { flex: 1 1 160px; min-width: 0; }
+.studio-drawio-toolbar input {
+  width: min(280px, 100%);
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.studio-drawio-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--paper);
+}
+
+.studio-drawio-frame:not([data-ready="true"]) {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.studio-drawio-template {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.studio-drawio-placeholder {
+  display: grid;
+  gap: 10px;
+  align-content: center;
+  justify-items: center;
+  min-height: 100%;
+  padding: 36px 40px;
+  text-align: center;
+}
+
+.studio-drawio-placeholder .inline-actions { justify-content: center; }
+
+.studio-drawio-offline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 18px 18px;
+}
+
+.studio-drawio-offline > p { margin: 0; color: var(--muted); }
+
+.studio-drawio-edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.studio-drawio-edges line {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+.studio-drawio-board {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 240px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--paper);
+}
+
+.studio-drawio-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+.studio-drawio-shape {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--edge));
+  border-radius: var(--radius-md);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(12px, 0.82rem);
+  white-space: normal;
+}
+
+.studio-drawio-notice {
+  margin: 0;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--ink-secondary);
+  font-size: max(12px, 0.82rem);
+}
+
+.studio-drawio-danger {
+  color: var(--error);
+  background: var(--error-bg);
+  border-color: var(--error-edge);
+}
+
+@media (max-width: 780px) {
+  .studio-drawio,
+  .studio-drawio[data-rail="collapsed"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .studio-drawio-rail {
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .studio-drawio-rail-body {
+    flex-flow: row wrap;
+    align-items: center;
+    padding: 8px 12px;
+  }
+  .studio-drawio-template { width: auto; }
+  .studio-drawio-list {
+    flex-direction: row;
+    flex: 1 1 auto;
+    overflow-x: auto;
+  }
+  .studio-drawio-item { width: auto; min-width: 188px; }
+  .studio-drawio-placeholder { padding: 24px 20px; align-content: start; }
+}

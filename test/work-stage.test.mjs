@@ -17,13 +17,13 @@ test('研究工作项按事实推导阶段，不跟随状态字符串', () => {
   assert.equal(workStageGroup(researchWorkStage({ status: 'waiting' })), 'attention');
   assert.equal(workStageGroup(researchWorkStage({ status: 'ready' })), 'ready');
   assert.equal(workStageGroup(researchWorkStage({ status: 'queued' })), 'active');
-  assert.equal(workStageLabel(researchWorkStage({ status: 'waiting' })), '待你回答');
+  assert.equal(workStageLabel(researchWorkStage({ status: 'waiting' })), '待回答');
   assert.equal(workStageLabel(researchWorkStage({ status: 'ready' })), '待查看');
 });
 
 test('自动化票据复用同一套阶段，但等待的是确认而不是回答', () => {
   assert.deepEqual(automationWorkStage({ status: 'waiting' }), { stage: 'person', action: 'answer' });
-  assert.equal(workStageLabel(automationWorkStage({ status: 'waiting' }), 'automation'), '待你确认');
+  assert.equal(workStageLabel(automationWorkStage({ status: 'waiting' }), 'automation'), '待确认');
   assert.equal(workStageLabel(automationWorkStage({ status: 'ended' }), 'automation'), '已结束');
   assert.deepEqual(automationWorkStage({ status: 'running' }), { stage: 'working' });
   assert.equal(workStageGroup(automationWorkStage({ status: 'failed' })), 'attention');

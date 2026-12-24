@@ -642,8 +642,9 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .session-filter-row .chip-filter-bar {
@@ -651,6 +652,7 @@ kbd {
   align-items: center;
   flex-wrap: nowrap;
   gap: 2px;
+  flex: 1 1 0;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -661,18 +663,20 @@ kbd {
 }
 
 .session-filter-row .filter-pill {
-  padding: 2px 7px;
+  padding: 2px 5px;
   font-size: 12px;
   min-height: 24px;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .session-sort-select {
   width: auto;
-  min-width: 58px;
-  padding: 2px 6px;
+  min-width: 52px;
+  max-width: 72px;
+  padding: 2px 4px;
   min-height: 24px;
-  font-size: max(12px, 0.74rem);
+  font-size: 12px;
   border-radius: var(--radius-xs);
   border-color: var(--line);
   background: var(--paper);

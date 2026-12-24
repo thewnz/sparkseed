@@ -296,7 +296,7 @@ export function PaperDetailPanel({
       {(paper.source_url || (isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked')) && <div className="paper-detail-links">
         {paper.source_url && <button className="quiet icon-label" type="button"
           onClick={() => void api.openSourceLink(paper.source_url).catch(err => setError(errorText(err)))}>
-          <Icon name="external" />{isTrustedOaPdf(paper.pdf_url) ? '原文' : '去官网/校园网'}
+          <Icon name="external" />{isTrustedOaPdf(paper.pdf_url) ? '原文' : '官方地址'}
         </button>}
         {isTrustedOaPdf(paper.pdf_url) && paper.status === 'linked' && <button className="quiet icon-label" type="button"
           disabled={Boolean(busy)} onClick={() => void retryDownload()}>
@@ -344,7 +344,7 @@ export function PaperDetailPanel({
               onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开全文'}</button>}
           </div>
           <p className={expanded ? 'paper-abstract expanded' : 'paper-abstract'}>
-            {paper.abstract || '这篇论文还没有收录摘要。'}
+            {paper.abstract || '暂无摘要'}
           </p>
         </section>
 
@@ -383,8 +383,7 @@ export function PaperDetailPanel({
             {journal.entries.slice(0, 6).map((entry, index) => <span className="rank-chip" key={index}>
               <strong>{entry.key}</strong>{entry.value}
             </span>)}
-          </div> : <p className="muted">{!paper.venue ? '这篇论文未记录期刊或会议名称。'
-            : hasEasyScholar ? '点击右上角「查询」获取分区与影响因子。' : '可在左侧分类栏底部配置 easyScholar 密钥后查询分区。'}</p>}
+          </div> : <p className="muted">{!paper.venue ? '未记录期刊' : hasEasyScholar ? '未查询' : '未配置密钥'}</p>}
         </section>
       </>}
 
@@ -393,7 +392,7 @@ export function PaperDetailPanel({
           <div className="paper-detail-section-title">
             <h3>归属分类</h3>
             <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void classify()}>
-              <Icon name="stars" />{busy === 'classify' ? '正在分析…' : 'Agent 智能归类'}
+              <Icon name="stars" />{busy === 'classify' ? '正在分析…' : 'Agent 归类'}
             </button>
           </div>
           {rows.length ? <div className="category-checks">
@@ -403,14 +402,14 @@ export function PaperDetailPanel({
               <span className="color-dot" style={{ background: category.color || 'var(--edge)' }} />
               {category.name}
             </label>)}
-          </div> : <p className="muted">还没有分类目录。可在左侧分类栏新建，或点击「Agent 智能归类」自动生成。</p>}
+          </div> : <p className="muted">暂无分类</p>}
 
           {suggestions.length > 0 && <div className="classify-suggestions" role="status">
             <p>Agent 推荐归入：</p>
             <div className="rank-chips">{suggestions.map(name => <span className="rank-chip" key={name}>{name}</span>)}</div>
             <div className="inline-actions">
               <button className="primary" type="button" disabled={Boolean(busy)} onClick={() => void applySuggestions()}>
-                {busy === 'apply' ? '正在应用…' : '一键采纳分类'}
+                {busy === 'apply' ? '正在应用…' : '采纳分类'}
               </button>
               <button className="quiet" type="button" onClick={() => setSuggestions([])}>忽略</button>
             </div>
@@ -452,11 +451,11 @@ export function PaperDetailPanel({
               {!row.inLibraryId && <button type="button" className="quiet" disabled={Boolean(networkBusy)}
                 onClick={() => void importCandidate(row)}>{networkBusy === row.key ? '收录中…' : '收录'}</button>}
             </article>)}
-          </div> : <p className="muted">{networkBusy === 'load' ? '正在连接学术引文网络…'
-            : network ? '这篇论文暂时没有查询到引文记录。' : '点击右上角刷新获取引文关系。'}</p>}
+          </div> : <p className="muted">{networkBusy === 'load' ? '正在查询…'
+            : network ? '暂无引文' : '未查询'}</p>}
           {networkRows.length > 14 && <button type="button" className="quiet"
             onClick={() => setNetworkExpanded(v => !v)}>
-            {networkExpanded ? '收起多余文献' : `展开全部 ${networkRows.length} 条关联文献`}
+            {networkExpanded ? '收起' : `全部 ${networkRows.length} 条`}
           </button>}
           {networkNotice && <p className="success" role="status">{networkNotice}</p>}
           {(networkError || (!networkRows.length && networkMessage)) &&

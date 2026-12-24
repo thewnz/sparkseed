@@ -853,7 +853,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 8px;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto 8px;
 }
 
 .awb-followups button {

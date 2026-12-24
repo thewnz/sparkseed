@@ -1,5 +1,17 @@
 # Third-party notices
 
+## KaTeX 0.19.1
+
+Repository: https://github.com/KaTeX/KaTeX  
+License: MIT  
+Use: live preview of formulas in the literature LaTeX writing page.
+
+## draw.io
+
+The Draw.io studio page embeds the draw.io editor from https://embed.diagrams.net.  
+draw.io is licensed under Apache License 2.0.  
+Repository: https://github.com/jgraph/drawio
+
 ## @dagrejs/dagre 3.1.3
 
 Repository: https://github.com/dagrejs/dagre  

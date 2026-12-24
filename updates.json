@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.6.0",
-  "notes": "Sparkseed 0.6.0：本地科研工作台，覆盖灵感记录、文献研读、原文核验与科研制图。"
+  "version": "0.7.2",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.2",
+  "notes": "Sparkseed 0.7.2：思辨对话改用对齐的记录卡片，科研制图的 Draw 图稿栏可以收起，也可以删除过往图稿。"
 }

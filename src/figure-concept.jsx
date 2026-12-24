@@ -22,7 +22,6 @@ const conceptTemplates = [
 
 export function FigureConcept({ draft, change, generate, openSettings, enabled, active, locked, cancel, useSteps,
   engine, providerLabel, layout, setLayout }) {
-  const overview = layout === overviewDetailLayout;
   const [confirmTpl, setConfirmTpl] = useState('');
   useEffect(() => { setConfirmTpl(''); }, [draft]);
   useEffect(() => {
@@ -39,7 +38,7 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
   }}>
     <div className="concept-header-row">
       <label><span>版式</span><select value={layout || ''} onChange={event => setLayout(event.target.value)} disabled={locked}>
-        <option value="">由模型安排</option>
+        <option value="">自动</option>
         <option value={overviewDetailLayout}>总览＋分阶段详图</option>
       </select></label>
       <div className="concept-scaffolds" role="group" aria-label="构图模板">
@@ -57,17 +56,14 @@ export function FigureConcept({ draft, change, generate, openSettings, enabled, 
         </button>)}
       </div>
     </div>
-    <p className="muted">生成时，描述和绘图需求会发送给 {providerLabel || '所选绘图模型'}，可能产生 API 费用。</p>
-    <label><span>画面内容与关系</span><textarea value={draft} onChange={event => change(event.target.value)} disabled={locked}
-      rows={5} maxLength={3000} placeholder={overview ? '先写横向总流程，再说明各阶段要展开的分支、模块和数据形状。' :
-        '写明要出现的元素、确切术语、连接方向和你最想突出的关系。不要粘贴实验数据。'} /></label>
-    {overview && <p className="muted">上方展示总流程，下方将关键阶段展开，并用对应的颜色和连线标明归属。</p>}
+    <label><span>画面内容</span><textarea value={draft} onChange={event => change(event.target.value)} disabled={locked}
+      rows={5} maxLength={3000} placeholder="画面内容" /></label>
     <div className="inline-actions studio-composer-footer">
       {enabled ? <button className="primary icon-label" disabled={locked || !draft.trim()}><Icon name="layers" />
         {active ? '正在生成…' : '生成示意图'}</button> :
-        <button className="quiet" type="button" onClick={openSettings}>{engine === 'gpt' ? '配置图片或绘图服务' : '选择绘图 Agent'}</button>}
+        <button className="quiet" type="button" onClick={openSettings}>{engine === 'gpt' ? '图片服务' : 'Agent 绘图'}</button>}
       {active && <button type="button" className="quiet" onClick={cancel}>停止</button>}
-      {useSteps && !draft.trim() && <button type="button" className="quiet" disabled={locked} onClick={useSteps}>用已有流程步骤起草</button>}
+      {useSteps && !draft.trim() && <button type="button" className="quiet" disabled={locked} onClick={useSteps}>流程步骤</button>}
     </div>
   </form>;
 }

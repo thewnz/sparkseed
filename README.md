@@ -1,161 +1,101 @@
 <div align="center">
 
 <p>
-  <b>🇨🇳 简体中文</b> &nbsp;｜&nbsp; <a href="README.en.md">🇺🇸 English</a>
+  <b>🇨🇳 简体中文</b> &nbsp;｜&nbsp; <a href="README.en.md">🇺🇸 English</a> &nbsp;｜&nbsp; <a href="使用说明.md">📘 使用说明</a>
 </p>
 
-<img src="docs/media/v040/hero_banner_zh.png" alt="Sparkseed 火种 · 开源本地科研多智能体工作台" width="100%" />
+<img src="docs/media/v040/hero_banner_zh.png" alt="Sparkseed 火种 · 本地多智能体科研桌面工作台" width="100%" />
 
 <p>
-  <img src="https://img.shields.io/badge/Design-Luminous%20Atelier-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="Luminous Atelier" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20Desktop-3B49DF?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
-  <img src="https://img.shields.io/badge/Built--in%20Skills-7%20High--Star%20Academic-176B52?style=for-the-badge&logo=sparkles&logoColor=white" alt="7 Skills" />
-  <img src="https://img.shields.io/badge/CLI%20Agents-4%20Local%20CLIs%20%2B%20Custom-7C3AED?style=for-the-badge&logo=gnubash&logoColor=white" alt="4 CLIs" />
-  <img src="https://img.shields.io/badge/Tests-284%20Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white" alt="284 Tests" />
-  <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-F59E0B?style=for-the-badge&logo=sqlite&logoColor=white" alt="100% Local" />
+  <img src="https://img.shields.io/badge/Release-v0.7.2-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.2" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D2645?style=for-the-badge&logo=windows&logoColor=white" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
+  <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
+  <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
+  <img src="https://img.shields.io/badge/Tests-301%20Passing-10B981?style=for-the-badge" alt="301 Tests Passing" />
+  <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-F59E0B?style=for-the-badge" alt="100% Local SQLite" />
 </p>
 
-[**📦 下载最新 Windows 版**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部历史版本**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
+<h3>面向科研人员、高校课题组与企业研发团队的本地多智能体科研桌面工作台</h3>
+
+[**📦 下载最新 v0.7.2 Windows 版**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部发布版本**](https://github.com/thewnz/sparkseed/releases)　·　[**📘 完整使用说明**](使用说明.md)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
 
 </div>
 
 ---
 
 > [!TIP]
-> ### ✨ 核心亮点与全新体验
-> - 🎨 **Luminous Atelier 光感锻造界面**：全站八大工作舱统一 `54px` 磨砂指令顶栏与细圆角滚动条，内置 **清透浅色 / 温润纸张 / 深空石墨 / 极夜纯黑** 四套护眼主题与四组宝石感双色强调体系，搭配克制弹簧微动效与 1 帧无闪烁主题切换。
-> - 📖 **四视图双语精排 PDF 研读引擎**：版面感知分块（自动识别单栏/双栏、图表原位裁剪嵌回、自动过滤竖排水印与页眉页脚）、**原文 / 双语对照 / 逐段重排 / 纯译文** 四视图秒切、36 页长文连续平滑滚动、悬停译文**双向框选原文对应段**、原文与译文**双端共享多色标注 & 内联批注卡**、文内引文预览与返回跳转。
-> - 🗂️ **三栏可折叠 Markdown 双链知识库**：支持多标签页并行、**编辑 / 分屏 / 阅读**（`Ctrl+E`）即时切换、`[[双向链接]]` 自动联想与点击跳转/新建、右侧实时大纲与反向链接（Backlinks）、`/` 斜杠命令、Callout 提示块、可勾选待办清单与 `#标签` 索引。
-> - 🤖 **4 大本机 CLI + 主流/无限自定义模型 + 7 项高星科研技能托底**：内置 **Antigravity CLI（`agy`）** 免填密钥自动检测；精简保留 6 家主流模型 + 校园算力预留位 + 无限自定义 OpenAI/Anthropic 兼容接口；内置 **7 项 GitHub 高星开源科研技能** 默认启用，稳稳抬高轻量模型的能力下限。
-> - 🛡️ **全面稳定性与安全加固**：全局模态弹窗独立挂载彻底根治删除会话卡死；33 类本地结构化 SQLite 知识表 + 个人密钥系统级加密 + 零云端上传，前后端 158 项 IPC 严格对齐，**284 项自动化测试全部通过**。
+> ### ✨ v0.7.2 核心能力一览
+> - ✍️ **v0.7 新增 · LaTeX 学术写作台**：深度集成于本地文献库，支持 **简单填表 / 专业源码** 双模式无缝切换、本地文献与 `.bib` 一键 `\cite{}` 联动、优先调用本机 XeLaTeX / Tectonic 实时编译 PDF（无 TeX 环境亦支持实时分页预览）、可选 AI 写作指导与 **源码级越界读取安全编译防护**。
+> - 🎨 **v0.7 升级 · 双引擎科研矢量制图**：**Studio 四角色 AI 制图**（规划验收 / 依据核验 / 矢量绘制 / 视觉精修，改表或 CSV 实时刷新可编辑 SVG，流程图三步逐块审核，光谱压线实测 `17 → 0`）+ **Draw.io 独立矢量画板**（内置研究模板、深浅主题同步、断网回落本机画板，原生导出 `.drawio` / SVG / PNG / PDF / PPTX）。
+> - 🤖 **v0.7 升级 · 自主 Agent 工作台与四通道守护**：前台 Agent 支持工作区读写、网页查证与 MCP 外部工具，高风险写操作强制人工审批，底层由 `realpath` 边界校验与 SSRF（回环 / CGNAT / IPv4 映射 IPv6）拦截守卫保护；后台规划 / 初查 / 深查 / 跨轮整理四通道断点续跑与指纹去重。
+> - 📖 **六源并发检索 × 四视图双语 PDF 研读**：免配置聚合 Crossref / arXiv / OpenAlex / Semantic Scholar / Europe PMC / 公开学术网页；版面感知分块与图表原位保留，支持 **原文 / 双语对照 / 逐段重排 / 纯译文** 秒切、悬停双向框选原文、双端多色批注、5C 速读与 **2–4 篇跨篇方法对比矩阵**。
+> - ⚡ **离线快记 × 三轮思辨 × 32 页原文核验 × 双链笔记**：`Ctrl+Shift+Space` 断网快记，`1–4` 键三轮收敛假设，直读开放 PDF 前 32 页逐字锁证防幻觉，三维关联星图 + 12 版本可回滚双层记忆（Soul & Memory），三栏可折叠双链 Markdown 笔记库自动归档沉淀。
+> - 🔐 **全本地加密基座 × 开放算力生态**：Electron 45 + React 19 + 本地 33 类 SQLite 数据表 + 158+ 隔离 IPC 通道，系统级密钥加密、零云端上传；自动检测 **Antigravity CLI（`agy`）/ Codex / Claude Code / Kimi Code** 四大本机 CLI，兼容主流 API 与 Ollama / vLLM 内网私有模型，内置 **7 项高星开源科研技能**，**301 项自动化测试全部通过**。
 
 ---
 
 ## 🎯 为什么选择 Sparkseed？
 
-把原本分散在**对话 AI、文献软件、翻译插件、双链笔记、科研绘图工具**里的五个割裂步骤，收进同一个温润克制的本地桌面工作台：
+将原本分散在**便签快记、文献管理、双语翻译、LaTeX 编辑器、双链笔记、科研绘图与通用对话**里的割裂环节，收束进同一个 100% 本地优先的开源桌面工作台：
 
-| 核心科研环节 | 🔥 Sparkseed 原生闭环 | 通用对话 AI | 传统文献软件 | 通用双链笔记 |
+| 核心科研维度 | 🔥 Sparkseed v0.7.2（本机原生） | 通用对话工具 | 传统文献软件 | 传统双链笔记 |
 | :--- | :--- | :---: | :---: | :---: |
-| ⚡ **全局离线快记** | `Ctrl+Shift+Space` 文字/语音瞬存本机 | ▲ 需切网页且联网 | × 无快记入口 | ▲ 缺科研引导 |
-| 🧠 **苏格拉底追问** | 数字键 `1–4` 速选 + 4 套科研思辨框架 | ▲ 长篇泛谈缺追问 | × 不支持 | × 静态文本 |
-| 🔎 **防幻觉原文核验** | 两轮原文直读前 32 页 + 逐字引文校验 | × 易编造虚假引文 | ▲ 需人工核对 | × 无自动核验 |
-| 📖 **六源检索 + 四视图研读** | 免登聚合六库 + 四视图双语联动 + 双端标注 | ▲ 难沉淀馆藏 | ▲ 依赖插件 | × 无原生 PDF 台 |
-| 🌌 **关联星图 × 研究记忆** | 自动评分星图 + 12 版本可回滚研究画像 | ▲ 黑盒难溯源 | × 仅静态标签 | ▲ 需手工建链 |
-| 🎨 **四角色顶刊矢量制图** | 规划/核验/绘制/精修 + 实时 SVG 压线归零 | × 乱码难二次修改 | × 无制图能力 | × 无学术规范 |
-| 🔐 **本地隐私 × 开放算力** | 100% 本地加密 + 4 CLI / 自定义 + 7 项技能 | × 云端绑定 | ▲ 缺 AI 生态 | ▲ 配置割裂 |
+| ⚡ **全局离线快记** | `Ctrl+Shift+Space` 文字/语音断网即时落盘 | ▲ 需联网切窗 | × 无快记入口 | ▲ 缺科研引导 |
+| 🧠 **苏格拉底思辨** | 数字键 `1–4` 三轮收敛 + 4 套思辨框架 | ▲ 长篇泛谈缺追问 | × 不支持 | × 静态文本 |
+| 🔎 **原文防幻觉核验** | 两轮直读开放 PDF 前 32 页，无命中拦截 | × 高频编造出处 | ▲ 人工逐篇复核 | × 无自动核验 |
+| 📖 **六源 + 双语精读** | 六源免登 + 四视图双向框选 + 跨篇对比矩阵 | ▲ 难沉淀馆藏 | ▲ 依赖翻译插件 | × 无原生 PDF 台 |
+| ✍️ **LaTeX 学术写作** | 简单/专业双模式 + 本地库 `\cite{}` + 实时 PDF | × 纯文本复制 | × 无写作环境 | × 无实时编译 |
+| 🗂️ **双链知识沉淀** | 三栏 `[[双链]]` / 反链 / 大纲 + 4 套学术模板 | × 对话易沉底 | ▲ 批注孤立 | ▲ 与检索脱节 |
+| 🎨 **双引擎科研制图** | 四角色 AI 矢量（`17 → 0`）+ Draw.io 独立画板 | × 位图不可二改 | × 无制图引擎 | × 无科研规范 |
+| 🔐 **本地隐私与算力** | 100% 本地 SQLite + 4 CLI / 私有算力 + MCP | × 云端托管锁定 | ▲ 缺 Agent 生态 | ▲ 配置割裂 |
 
 ---
 
-## 📖 四视图双语精排 PDF 研读台
+## ✍️ v0.7 新增：LaTeX 学术写作台
 
 <table>
   <tr>
-    <td width="56%" valign="top">
-      <h3>🌟 像读中文母语文章一样精读外文顶刊 PDF</h3>
+    <td width="44%" valign="top">
+      <h3>📄 所写即所刊：文献库内原生撰写与实时编译</h3>
       <ul>
-        <li>🔍 <b>免配置六源并发检索</b>：聚合 Crossref / arXiv / OpenAlex / Semantic Scholar / Europe PMC / 公开网页，自动去重并一键下载开放 PDF。</li>
-        <li>📑 <b>四视图无缝切换</b>：支持 <code>原文</code> · <code>双语对照</code> · <code>逐段重排</code> · <code>纯译文</code>，左右分栏自由拖拽，辅助侧栏一键折叠。</li>
-        <li>🎯 <b>段落级双向坐标联动</b>：悬停译文段落即可在左侧 PDF 原文上精准框选对应位置；支持「稳态对齐 / 自由滚动」切换与单段悬停重译。</li>
-        <li>🖍️ <b>双端直接多色标注</b>：原文与译文共享高亮与内联批注卡，图表原位裁剪嵌回且支持放大查看，配合 <b>5 分钟 5C 速读</b> 一键沉淀进笔记。</li>
+        <li>🔀 <b>简单 / 专业双模式无缝切换</b>：简单模式结构化填写题目、摘要、章节与数学公式，零语法门槛起稿；专业模式提供完整 LaTeX 源码编辑、命令自动补全与常用片段快插。</li>
+        <li>📚 <b>本地文献库与 <code>.bib</code> 原生联动</b>：直接勾选本地馆藏论文一键插入 <code>\cite{}</code> 并自动维护参考文献表，支持拖拽导入与导出 <code>.bib</code> / <code>.tex</code>。</li>
+        <li>📑 <b>双引擎实时 PDF 对照</b>：本机安装 <b>XeLaTeX / Tectonic</b> 时优先原生编译；无 TeX 环境亦通过系统渲染自动生成分页 PDF 实时对照与导出。</li>
+        <li>🛡️ <b>源码级编译安全守卫</b>：严格隔离当前文稿目录，阻断 <code>\input</code> / <code>\include</code> 越界读取文稿外本机文件；可选 AI 写作指导仅在用户确认后采纳。</li>
       </ul>
     </td>
-    <td width="44%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_reading_lantern.png" alt="六源研读意象插画" width="100%" />
+    <td width="56%" align="center" valign="middle">
+      <img src="docs/media/v072/ss_v072_latex.png" alt="Sparkseed v0.7.2 LaTeX 学术写作台实机截图" width="100%" />
+      <br />
+      <sub><em>v0.7.2 实机截图：可收起文稿栏 + LaTeX 编辑区 + 右侧实时 PDF 分页对照</em></sub>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <img src="docs/media/v040/ss_pdf_desk.png" alt="Sparkseed 四视图双语 PDF 研读台实机截图" width="96%" />
-  <br />
-  <sub><em>实机截图：36 页 Mamba 论文双语对照模式 — 左侧连续平滑滚动与原文蓝色双向同步框选，右侧版面重排译文与悬停操作栏</em></sub>
-</p>
-
 ---
 
-## 🗂️ 三栏可折叠 Markdown 双链知识库
-
-<table>
-  <tr>
-    <td width="44%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_writing_journal.png" alt="学术写作笔记本插画" width="100%" />
-    </td>
-    <td width="56%" valign="top">
-      <h3>✍️ 讨论共识自动归档，沉浸式双链学术写作</h3>
-      <ul>
-        <li>🧩 <b>三栏可折叠布局</b>：多标签页并行，支持 <code>编辑 / 分屏 / 阅读</code>（<code>Ctrl+E</code>）实时切换，一键收起双侧栏进入专注写作模式。</li>
-        <li>🔗 <b>真·双向链接网络</b>：输入 <code>[[</code> 自动联想全库笔记，点击即跳转或一键新建；右侧实时呈现 <b>文档大纲（Outline）</b>、<b>反向链接（Backlinks）</b> 与 <code>#标签</code> 聚合。</li>
-        <li>⚡ <b>高效写作语法</b>：内置 <code>/</code> 斜杠命令菜单、Callout 提示块、可交互勾选待办清单与表格实时渲染。</li>
-        <li>📄 <b>4 套学术模板 + 自动沉淀</b>：内置文献精读、实验记录、组会汇报、审稿回复模板；对话结论与 5C 速读自动入库，支持一键导出 <code>.md</code>。</li>
-      </ul>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/media/v040/ss_notes_library.png" alt="Sparkseed 三栏 Markdown 双链知识库实机截图" width="96%" />
-  <br />
-  <sub><em>实机截图：三栏可折叠 Markdown 知识库 — 多标签页、实时分屏渲染（提示块/双链/表格/待办）与右侧大纲</em></sub>
-</p>
-
----
-
-## 🤖 多模型自由接入 × 7 项高星科研技能
+## ⚡ 离线快记 · 苏格拉底思辨 · 32 页原文核验 · 三维星图
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🔌 4 大本机 CLI + 主流 / 无限自定义模型</h3>
+      <h3>🧠 瞬时捕捉，三轮收敛</h3>
       <ul>
-        <li><b>4 大本机 CLI 免填密钥复用</b>：自动检测并直连 <b>Codex CLI</b>、<b>Claude Code</b>、<b>Kimi Code CLI</b> 与全新接入的 <b>Antigravity CLI（<code>agy</code>）</b>。</li>
-        <li><b>精简清晰不臃肿</b>：保留 OpenAI / Claude / Gemini / DeepSeek / 通义千问 / 智谱 GLM 六大主流入口 + 校园算力预留位 + <b>无限自定义 OpenAI/Anthropic 兼容服务</b>（轻松接入 Ollama / vLLM / SiliconFlow / OpenRouter）。</li>
+        <li><b>全局离线快记</b>：<code>Ctrl+Shift+Space</code> 随时唤起，支持文字、语音转写与剪贴板引文，断网即时落盘。</li>
+        <li><b>1–4 键三轮收敛</b>：内置假设界定、方法迁移、对照设计、反例排查 4 套框架，每轮聚焦 1 个核心分歧。</li>
+        <li><b>v0.7.2 对齐记录卡片</b>：划词一键送入原文证据台、绑定本地 PDF 页码或转交 Agent 工作台继续执行。</li>
       </ul>
-      <img src="docs/media/v040/ss_agent_providers.png" alt="多模型与 CLI 接入中心" width="100%" />
+      <img src="docs/media/v072/ss_v072_dialogue.png" alt="Sparkseed v0.7.2 思辨对话工作舱" width="100%" />
     </td>
     <td width="50%" valign="top">
-      <h3>🧩 7 项内置高星科研技能，稳托能力下限</h3>
+      <h3>🌌 原文逐字核验与三维关联星图</h3>
       <ul>
-        <li><b>全链路方法论护航</b>：精选 GitHub 高星开源科研 Skill 内置默认启用，覆盖 <b>苏格拉底追问 · PRISMA 文献查证 · 5C 翻译研读 · 实验统计 · IMRaD 论文写作 · 审稿回复 · FigGenie 科研制图</b>。</li>
-        <li><b>轻量模型也能稳出专业水准</b>：按当前任务自动精准注入对应技能规范；同时支持一键导入 <code>SKILL.md</code> 与 <b>MCP 外部工具</b> 扩展。</li>
+        <li><b>两轮 32 页原文核验</b>：后台自动拉取开放 PDF 直读前 32 页正文，无真实页码命中即拦截，杜绝编造出处。</li>
+        <li><b>三维关联星图</b>：画廊、清单、完整档案与星图四视图，自动发现不同时间与课题间的互补研究脉络。</li>
+        <li><b>Soul &amp; Memory 双层记忆</b>：分离方法偏好与长期事实记忆，人工确认方才生效，保留 12 版快照随时回滚。</li>
       </ul>
-      <img src="docs/media/v040/ss_skills_panel.png" alt="内置 7 项高星开源科研技能" width="100%" />
-    </td>
-  </tr>
-</table>
-
----
-
-## 🔎 灵感追问 · 防幻觉核验 · 关联星图 · 四角色科研制图
-
-<table>
-  <tr>
-    <td width="56%" valign="top">
-      <h3>🔥 从半句问题到有据可查的证据与顶刊矢量图</h3>
-      <ul>
-        <li>⚡ <b>全局快记 + 苏格拉底三轮追问</b>：随时按 <code>Ctrl+Shift+Space</code> 离线记下想法，用数字键 <code>1–4</code> 在三轮内把模糊念头收敛成可验证假设。</li>
-        <li>🛡️ <b>两轮原文逐字核验</b>：后台自动拉取开放 arXiv 论文直读前 32 页，引文必须真实出现在原文页码中才放行，拒绝 AI 编造出处。</li>
-        <li>🌌 <b>灵感关联星图 & 双层研究记忆</b>：自动发现跨课题互补想法，记录 12 版本可回滚的研究画像。</li>
-        <li>🎨 <b>四角色 Studio v4 科研制图</b>：规划、核验、绘制、视觉精修分工协作，实时预览可编辑 SVG 矢量图并自动完成防压线自检。</li>
-      </ul>
-    </td>
-    <td width="44%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_evidence_lens.png" alt="两轮原文逐字核验插画" width="100%" />
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/media/v040/ss_idea_starmap.png" alt="灵感关联星图" width="100%" />
-      <br />
-      <sub><em>灵感关联星图：自动聚合跨课题互补想法与演化脉络</em></sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/media/v040/ss_studio_v4.png" alt="Studio v4 四角色矢量制图" width="100%" />
-      <br />
-      <sub><em>Studio v4：四角色协同生成学术矢量图，支持实时精修与导出</em></sub>
+      <img src="docs/media/v040/ss_idea_starmap.png" alt="三维灵感关联星图" width="100%" />
     </td>
   </tr>
 </table>
@@ -171,20 +111,127 @@
 
 ---
 
-## 🏛️ 四层本地隐私架构
+## 📖 六源并发检索 × 四视图双语精排 PDF 研读台
+
+<table>
+  <tr>
+    <td width="56%" valign="top">
+      <h3>🌟 像读母语文章一样精读外文顶刊 PDF</h3>
+      <ul>
+        <li>🔍 <b>免配置六源并发检索</b>：聚合 Crossref / arXiv / OpenAlex / Semantic Scholar / Europe PMC / 公开网页，自动去重、期刊权威分层、AI 领域解析与内置学术浏览器抓取。</li>
+        <li>📑 <b>四视图瞬切与版面感知精排</b>：<code>原文</code> · <code>双语对照</code> · <code>逐段重排</code> · <code>纯译文</code> 秒切；自动识别单双栏、原位裁剪图表并过滤竖排水印与页眉页脚。</li>
+        <li>🎯 <b>双向坐标框选与双端批注</b>：悬停译文段落即可双向框选左侧原文对应位置；原文与译文共享多色高亮与内联批注卡。</li>
+        <li>📊 <b>5C 速读与跨篇对比矩阵</b>：内置 5 分钟 5C 速读、对照摘录、术语表、自测题与 <b>2–4 篇本地文献多维对比矩阵</b>，差异项自动高亮并一键存入笔记。</li>
+      </ul>
+    </td>
+    <td width="44%" align="center" valign="middle">
+      <img src="docs/media/v040/illus_reading_lantern.png" alt="六源研读意象插画" width="100%" />
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/media/v040/ss_pdf_desk.png" alt="Sparkseed 四视图双语 PDF 研读台实机截图" width="96%" />
+  <br />
+  <sub><em>实机截图：36 页顶刊论文双语对照模式 — 左侧连续平滑滚动与原文蓝色双向同步框选，右侧版面重排译文</em></sub>
+</p>
+
+---
+
+## 🗂️ 三栏可折叠双向链接 Markdown 笔记库
+
+<table>
+  <tr>
+    <td width="44%" align="center" valign="middle">
+      <img src="docs/media/v040/illus_writing_journal.png" alt="学术写作笔记本插画" width="100%" />
+    </td>
+    <td width="56%" valign="top">
+      <h3>🧩 讨论共识自动归档，专注双链沉淀</h3>
+      <ul>
+        <li>📐 <b>三栏可折叠专注工作区</b>：多标签页并行，<code>Ctrl+E</code> 即时切换 <code>编辑 / 分屏 / 阅读</code>，一键收起双侧栏进入纯净写作。</li>
+        <li>🔗 <b>双向链接与结构索引</b>：输入 <code>[[</code> 自动联想全库笔记并支持点击新建；右侧实时呈现 <b>文档大纲</b>、<b>反向链接（Backlinks）</b> 与 <code>#标签</code> 聚合。</li>
+        <li>⚡ <b>结构化写作组件</b>：内置 <code>/</code> 斜杠命令菜单、Callout 学术提示块、交互式实验待办清单与实时表格渲染。</li>
+        <li>📄 <b>4 套学术模板 + 自动归档</b>：内置文献精读、实验记录、组会提纲、审稿回复模板；思辨共识、5C 速读与跨篇对比一键入库并支持导出标准 <code>.md</code>。</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/media/v040/ss_notes_library.png" alt="Sparkseed 三栏双链 Markdown 笔记库实机截图" width="96%" />
+</p>
+
+---
+
+## 🎨 v0.7 双引擎科研制图：Studio AI 矢量 × Draw.io 画板
+
+<table>
+  <tr>
+    <td width="46%" valign="top">
+      <h3>🔬 AI 自动成图与精准手绘双轨并进</h3>
+      <ul>
+        <li><b>Studio 四角色协同制图</b>：规划验收、依据核验、矢量绘制、视觉精修清晰分工；改表或导入 CSV 实时刷新可编辑 SVG，内置 <b>20 套顶刊视觉预设</b>，自动执行字号/线宽/重叠质检（真实光谱压线实测 <code>17 → 0</code>）。</li>
+        <li><b>流程图三步逐块审核</b>：先定整体框架，再逐块审核与局部重做，最后执行防交叉正交矢量排版。</li>
+        <li><b>v0.7 新增 · Draw.io 独立矢量画板</b>：与 AI 制图解耦的精准手绘画板，内置研究流程模板、自适应深浅主题、可收起图稿栏与断网本机离线兜底，原生导出 <code>.drawio</code> / SVG / PNG / PDF / PPTX。</li>
+      </ul>
+    </td>
+    <td width="54%" align="center" valign="middle">
+      <img src="docs/media/v040/ss_studio_v4.png" alt="Studio 四角色矢量科研制图" width="100%" />
+      <br />
+      <sub><em>Studio 实机截图：数据表/CSV 驱动可编辑 SVG 折线图与顶刊规范预设</em></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🤖 自主 Agent 工作台 × 开放算力与技能生态
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🛡️ 自主 Agent 工作台与四通道守护</h3>
+      <ul>
+        <li><b>边界可控的自主执行</b>：支持工作区文件读写、网页查证与 MCP 外部工具调用；凡涉及文件改写一律经人工审批，底层由 <code>realpath</code> 校验与 SSRF 防护严守边界。</li>
+        <li><b>四通道后台静默续跑</b>：规划调度、文献初查、深度查证、跨轮整理异步并行；支持三档自主策略、断网重启断点续跑与内容指纹去重。</li>
+      </ul>
+      <img src="docs/media/v072/ss_v072_agent.png" alt="Sparkseed v0.7.2 自主 Agent 工作台" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔌 算力中立 × 7 项内置科研技能</h3>
+      <ul>
+        <li><b>4 大本机 CLI 免密直连</b>：自动检测 <b>Antigravity CLI（<code>agy</code>）</b>、<b>Codex CLI</b>、<b>Claude Code</b> 与 <b>Kimi Code CLI</b>，直接复用本机既有配额。</li>
+        <li><b>主流 + 私有算力 + MCP</b>：内置 6 大主流模型与校园/企业内网槽位，无限兼容 Ollama / vLLM 等接口；默认启用 <b>7 项高星科研技能</b>，支持导入 <code>SKILL.md</code> 与 stdio/HTTP MCP。</li>
+      </ul>
+      <img src="docs/media/v040/ss_agent_providers.png" alt="4 大本机 CLI 与开放算力中心" width="100%" />
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>🧩 查看内置 7 项高星开源科研技能面板实机截图</summary>
+<br />
+<p align="center">
+  <img src="docs/media/v040/ss_skills_panel.png" alt="内置 7 项高星开源科研技能" width="90%" />
+</p>
+</details>
+
+---
+
+## 🏛️ 四层本地架构与源码级安全防线
 
 <table>
   <tr>
     <td width="38%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_four_layer_pavilion.png" alt="四层科研玻璃工坊架构" width="100%" />
+      <img src="docs/media/v040/illus_four_layer_pavilion.png" alt="四层本地科研工坊架构" width="100%" />
     </td>
     <td width="62%" valign="top">
-      <h3>✨ 如同一座四层通透的本地科研工坊</h3>
+      <h3>🔐 面向高校涉密课题组与企业研发内网的本地底座</h3>
       <ol>
-        <li><b>🎨 顶层 · 纸面科研书房</b><br />八大桌面工作区 · 四视图双语 PDF 研读 · 三栏双链 Markdown 笔记 · <code>Ctrl+K</code> 全局指令中心 · 76 枚专属手绘图标与 4 套低疲劳护眼主题。</li>
-        <li><b>🧠 三层 · 多智能体调度中枢</b><br />三轮苏格拉底追问 · 两轮原文逐字核验 · 四通道后台静默续跑 · 四角色分工矢量制图。</li>
-        <li><b>🌉 二层 · 开放生态廊桥</b><br />4 大本机 CLI + 主流/自定义模型 + 7 项内置高星科研技能 + MCP 外部工具 + 六源学术文献库。</li>
-        <li><b>🔐 基座 · 100% 本地加密知识库</b><br />33 类结构化 SQLite 知识表 · 断网断点续存 · 未发表科研构思零云端上传 · 个人密钥系统级加密保护 · <b>284 项自动化验证全通过</b>。</li>
+        <li><b>L4 · Luminous Atelier 桌面交互层</b><br />九大工作舱统一 <code>54px</code> 指令顶栏 · 4 套低疲劳护眼主题 · 76 枚专属线性图标 · <code>Ctrl+K</code> 全局指令中心 · 26 步互动指南。</li>
+        <li><b>L3 · 多智能体调度层</b><br />三轮思辨追问 · 32 页原文核验 · 四角色矢量制图 · 人工审批 Agent 工作台 · 四通道断点续跑守护。</li>
+        <li><b>L2 · 开放算力与协议廊桥</b><br />4 大本机 CLI 免密直连 · 6 大主流与内网私有模型（Ollama / vLLM）· 7 项内置技能 · stdio / HTTP MCP 协议。</li>
+        <li><b>L1 · 本地加密持久化底座与四重安全防线</b><br />33 类结构化 SQLite 数据表 · 158+ IPC 隔离通道 · <b>系统级密钥加密</b> · <b>SSRF（回环 / CGNAT / IPv4 映射 IPv6）穿透拦截</b> · <b>LaTeX 编译越界读取防护</b> · <b>零云端上传</b> · <b>301 项自动化测试全部通过</b>。</li>
       </ol>
     </td>
   </tr>
@@ -194,9 +241,9 @@
 
 ## 🚀 安装与从源码运行
 
-### 方式一：直接安装 Windows 客户端
-1. 前往 [**Releases 页面**](https://github.com/thewnz/sparkseed/releases) 下载最新 Windows x64 安装包运行即可。
-2. 本地记录、PDF 阅读、双链笔记均可**完全离线使用**；如需启用 AI 追问、原文查证或双语翻译，在「偏好设置 → Agent 接入」中启用本机 CLI 或配置任意主流/自定义 API。
+### 方式一：直接安装 Windows 独立客户端
+1. 前往 [**Releases 页面**](https://github.com/thewnz/sparkseed/releases/latest) 下载最新 `Sparkseed-0.7.2.exe`（Windows 10/11 x64），并可按发布页 SHA-256 核对安装包完整性。
+2. 快记、PDF 阅读、双链笔记与离线画板均可**完全离线使用**；如需启用 AI 追问、原文核验、双语精排或智能制图，在「偏好设置 → Agent 接入」中启用本机 CLI 或配置任意主流 / 私有模型接口。
 
 ### 方式二：从源码运行（推荐开发者）
 在 Windows 上安装 **Node.js 22+**（推荐 Node.js 24），在仓库根目录打开 PowerShell：
@@ -210,16 +257,16 @@ npm.cmd start
 <summary>🛠️ 常用开发、测试与打包命令</summary>
 
 ```powershell
-# 运行全部 284 项自动化测试
+# 运行全部 301 项自动化测试
 npm.cmd test
 
 # 构建前端产物
 npm.cmd run build
 
-# 打包 Windows NSIS 安装包
+# 打包 Windows NSIS 独立安装包
 npm.cmd run dist:win
 ```
 
-应用基于 Electron、React 19、Vite 8、PDF.js 与本地 SQLite 构建。完整开源许可与第三方致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+应用基于 Electron 45、React 19、Vite 8、PDF.js 与本地 SQLite 构建。完整开源许可与第三方致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，详细操作指引见 [使用说明.md](使用说明.md)。
 
 </details>

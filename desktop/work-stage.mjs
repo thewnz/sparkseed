@@ -79,7 +79,7 @@ export function attentionOf(job, source = 'research') {
 
 const LABELS = {
   'person/delivery': '输入未送达',
-  'person/answer': '待你回答',
+  'person/answer': '待回答',
   'person/review': '待查看',
   'person/blocked': '已暂停',
   'person/failed': '失败，待重试',
@@ -91,7 +91,7 @@ const LABELS = {
 
 export function workStageLabel(stage, source = 'research') {
   if (!stage) return '';
-  if (stage.stage === 'person' && stage.action === 'answer') return source === 'automation' ? '待你确认' : '待你回答';
+  if (stage.stage === 'person' && stage.action === 'answer') return source === 'automation' ? '待确认' : '待回答';
   if (stage.stage === 'ended') return source === 'automation' ? '已结束' : '已完成';
   return LABELS[stage.stage + (stage.action ? '/' + stage.action : '')] || '进行中';
 }

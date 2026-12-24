@@ -4,7 +4,7 @@ import { ResearchProfileSettings } from './research-profile.jsx';
 import { ResearchTools } from './research-tools.jsx';
 import { SkillSettings } from './skill-settings.jsx';
 import { AutomationSettings } from './automation-settings.jsx';
-import { defaultOpenings, defaultTypeface, fontSizes, typefaces } from '../desktop/appearance.mjs';
+import { defaultTypeface, fontSizes, typefaces } from '../desktop/appearance.mjs';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -45,7 +45,7 @@ const navGroups = [
   {
     label: '记忆与扩展',
     items: [
-      ['research', '研究记忆库', 'memory'],
+      ['research', '研究记忆', 'memory'],
       ['tools', '外部检索源', 'search'],
       ['skills', '科研技能', 'skill'],
       ['studio-skills', '制图技能', 'layers'],
@@ -54,7 +54,6 @@ const navGroups = [
 ];
 
 function AppearanceSettings({ appearance }) {
-  const [openingDraft, setOpeningDraft] = useState(() => (appearance?.openings || defaultOpenings).join('\n'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -71,7 +70,6 @@ function AppearanceSettings({ appearance }) {
   return <>
     <div className="preference-section-intro">
       <h2>外观与排版</h2>
-      <p className="muted">定制全局色彩质感、强调色与阅读字号，实时同步至所有研究工作舱。</p>
     </div>
 
     <fieldset disabled={busy} className="preference-group">
@@ -118,8 +116,7 @@ function AppearanceSettings({ appearance }) {
       <legend>界面材质</legend>
       <label className="weight-control glass-material-toggle">
         <div>
-          <strong>通透纸面玻璃材质</strong>
-          <p className="muted">为顶栏、侧栏、悬浮窗、PDF 跳页胶囊与星图 HUD 启用克制磨砂玻璃与镜面微边；正文与画布始终保持绝对锐利。</p>
+          <strong>玻璃材质</strong>
         </div>
         <input type="checkbox" role="switch" checked={appearance.glass !== false}
           onChange={event => void change({ glass: event.target.checked })} />
@@ -145,8 +142,8 @@ function AppearanceSettings({ appearance }) {
         </label>
       </div>
       <div className="typography-preview" aria-label="字体预览">
-        <strong>从半句话的怀疑开始，直到每一条结论都能锚定原文证据。</strong>
-        <span>Sparkseed · 火种科研工作站 · ABC abc 0123456789</span>
+        <strong>Sparkseed 火种</strong>
+        <span>ABC abc 0123456789</span>
       </div>
       {(appearance.typeface !== defaultTypeface || appearance.fontSize !== 14 || appearance.bold) &&
         <button type="button" className="quiet" onClick={() => void change({ typeface: defaultTypeface, fontSize: 14, bold: false })}>
@@ -154,23 +151,6 @@ function AppearanceSettings({ appearance }) {
         </button>}
     </fieldset>
 
-    <form className="preference-group opening-preferences" onSubmit={event => {
-      event.preventDefault();
-      void change({ openings: openingDraft.split(/\r?\n/) });
-    }}>
-      <h3>新对话开场提示</h3>
-      <label>每行一句，新建对话时随机展示
-        <textarea rows={5} maxLength={2000} value={openingDraft}
-          onChange={event => setOpeningDraft(event.target.value)} />
-      </label>
-      <div className="inline-actions">
-        <button className="primary" disabled={busy}>{busy ? '正在保存…' : '保存开场语'}</button>
-        <button type="button" className="quiet" disabled={busy} onClick={() => {
-          setOpeningDraft(defaultOpenings.join('\n'));
-          void change({ openings: defaultOpenings });
-        }}>恢复默认</button>
-      </div>
-    </form>
     {error && <p className="error" role="alert">{error}</p>}
   </>;
 }
@@ -206,14 +186,14 @@ function NewCustomApiForm({ save, close }) {
     finally { setBusy(false); }
   }}>
     <h3>添加自定义模型服务</h3>
-    <p className="muted">可自由添加任意 OpenAI 或 Anthropic 兼容服务（支持 SiliconFlow、OpenRouter、Kimi、Ollama、vLLM、OneAPI 或校内自建服务）。</p>
+    <p className="muted">兼容服务</p>
     <div className="api-chips" aria-label="快捷服务模板">
       {customTemplates.custom.map(item => <button key={item.label} type="button" className="api-chip"
         onClick={() => setForm(prev => ({ ...prev, label: prev.label || item.label, base: item.base, model: item.model, protocol: item.protocol }))}>
         {item.label}
       </button>)}
     </div>
-    <label>服务名称<input required maxLength={60} autoFocus placeholder="例如：硅基流动 / 本地 Ollama / 课题组中转" {...field('label')} /></label>
+    <label>服务名称<input required maxLength={60} autoFocus placeholder="服务名称" {...field('label')} /></label>
     <label>接口协议
       <select {...field('protocol')}>
         <option value="openai">OpenAI 兼容（/chat/completions）</option>
@@ -221,8 +201,8 @@ function NewCustomApiForm({ save, close }) {
       </select>
     </label>
     <label>API Base URL<input type="url" required placeholder="https://api.example.com/v1" {...field('base')} /></label>
-    <label>默认模型 ID<input required placeholder="例如 deepseek-chat / qwen2.5:14b" {...field('model')} /></label>
-    <label>API Key<input type="password" autoComplete="off" placeholder="输入 API Key（本机免密服务可留空）" {...field('key')} /></label>
+    <label>默认模型 ID<input required placeholder="模型 ID" {...field('model')} /></label>
+    <label>API Key<input type="password" autoComplete="off" placeholder="API Key" {...field('key')} /></label>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions">
       <button type="button" className="quiet" disabled={busy} onClick={close}>取消</button>
@@ -267,11 +247,11 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
     {entry.campus
       ? <div className="campus-network-hint" role="note">
           <Icon name="shield" />
-          <p>{entry.hint || '需连接校园网或校园 VPN 后使用。地址、模型与密钥均已预留，软件不会在未配置前自动探测。'}</p>
+          <p>{entry.hint || '需连接校园网或校园 VPN。'}</p>
         </div>
       : entry.preset
-        ? <p className="muted">已预填官方接口地址与推荐模型，填入 API Key 即可使用；地址与模型支持自定义修改。</p>
-        : <p className="muted">可填写任意 {(entry.protocol === 'anthropic' || entry.id === 'custom-anthropic') ? 'Anthropic' : 'OpenAI'} 兼容网关或本机服务地址（本机与校园内网支持 HTTP，免密钥服务可留空 API Key）。</p>}
+        ? <p className="muted">预置接口</p>
+        : <p className="muted">{(entry.protocol === 'anthropic' || entry.id === 'custom-anthropic') ? 'Anthropic' : 'OpenAI'} 兼容地址</p>}
     {entry.custom && <>
       <label>服务名称<input required maxLength={60} {...field('label')} /></label>
       <label>接口协议
@@ -290,9 +270,9 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
     <label>API Base URL<input type="url" autoFocus={!entry.base} required
       placeholder={entry.placeholderBase || 'https://api.example.com/v1'} {...field('base')} /></label>
     <label>默认模型 ID<input required
-      placeholder={entry.placeholderModel || '例如 gpt-4.1'} {...field('model')} /></label>
+      placeholder={entry.placeholderModel || '模型 ID'} {...field('model')} /></label>
     <label>API Key<input type="password" autoComplete="off" disabled={form.clearKey} autoFocus={Boolean(entry.base) && !entry.hasKey}
-      placeholder={entry.hasKey ? '密钥已加密存储，留空则继续沿用' : entry.campus ? '接入校园网后填入 Token鲨 分配的 API Key' : (entry.preset ? '输入服务商提供的 API Key' : '输入 API Key（本机 Ollama/vLLM 可留空）')} {...field('key')} /></label>
+      placeholder={entry.hasKey ? '已保存' : 'API Key'} {...field('key')} /></label>
     {entry.hasKey && <label className="choice"><input type="checkbox" checked={form.clearKey}
       onChange={event => setForm({ ...form, clearKey: event.target.checked, key: '' })} />移除已保存的 API Key</label>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -377,7 +357,7 @@ function ApiModelForm({ entry, save, close }) {
     </label>
     <label>模型 ID
       <input autoFocus maxLength={240} value={model} onChange={event => setModel(event.target.value)}
-        placeholder="可直接手动填写模型 ID" />
+        placeholder="模型 ID" />
     </label>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions">
@@ -416,7 +396,7 @@ function CliModelForm({ entry, save, close }) {
     </label>}
     <label>模型名或别名
       <input autoFocus maxLength={200} value={model} onChange={event => setModel(event.target.value)}
-        placeholder="留空则跟随 CLI 默认配置" />
+        placeholder="默认模型" />
     </label>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions">
@@ -429,7 +409,7 @@ function CliModelForm({ entry, save, close }) {
 function ConnectionCard({ entry, primary, local, pending, onTest, onStop, onDefault, onEdit, onModel }) {
   const available = local ? entry.installed : Boolean(entry.ready);
   const testing = pending || entry.test?.status === 'running';
-  const status = testing ? '连接诊断中…' : !available ? local ? '未检测到本机 CLI' : '尚未配置' :
+  const status = testing ? '连接诊断中…' : !available ? local ? '未安装' : '未配置' :
     entry.test?.status === 'ready' ? '连接就绪' : entry.test?.status === 'failed' ? '部分检测未通过' :
       entry.test?.status === 'cancelled' ? '诊断已中止' : local ? '已安装 · 待诊断' : '已配置 · 待诊断';
 
@@ -455,7 +435,7 @@ function ConnectionCard({ entry, primary, local, pending, onTest, onStop, onDefa
     </dl>}
     {entry.test?.message && !testing && <p role="status" className="connection-message">{entry.test.message}</p>}
     <footer>
-      {local && !entry.installed && <span className="connection-message">未检测到可执行文件 · 安装后点击扫描</span>}
+      {local && !entry.installed && <span className="connection-message">未安装</span>}
       {!local && <button className="quiet" disabled={testing} onClick={onEdit}>{available ? '编辑' : '配置'}</button>}
       {!local && available && <button className="quiet" disabled={testing} onClick={onModel}>模型</button>}
       {local && available && <button className="quiet" disabled={testing} onClick={onEdit}>模型</button>}
@@ -523,8 +503,7 @@ function AgentSettings({ data, reload }) {
   return <>
     <div className="preference-title">
       <div>
-        <h2>Agent 与大模型接入</h2>
-        <p className="muted">支持复用本机 CLI 登录态或接入 OpenAI / Anthropic 兼容 API，API 密钥使用系统级加密存储。</p>
+        <h2>Agent 接入</h2>
       </div>
       <button className="quiet icon-label" disabled={refreshing} onClick={async () => {
         setRefreshing(true);
@@ -536,15 +515,14 @@ function AgentSettings({ data, reload }) {
 
     <div className="default-row">
       <div>
-        <span>当前默认思辨与研究引擎</span>
-        <strong>{data.entries.find(item => item.id === data.provider)?.label || '纯本地记录模式（不调用模型）'}</strong>
+        <span>默认引擎</span>
+        <strong>{data.entries.find(item => item.id === data.provider)?.label || '本地记录'}</strong>
       </div>
-      {data.provider && <button className="quiet" disabled={switching} onClick={() => void choose('')}>切回纯本地模式</button>}
+      {data.provider && <button className="quiet" disabled={switching} onClick={() => void choose('')}>本地记录</button>}
     </div>
 
     <section className="preference-group connection-group">
-      <h3>本机命令行 Agent (CLI)</h3>
-      <p className="muted">直接调用本机已安装并登录的 CLI 工具，无需重复填写密钥。</p>
+      <h3>本机 CLI</h3>
       <div className="connection-grid">
         {data.entries.filter(isLocal).map(item => <ConnectionCard key={item.id} entry={item}
           primary={data.provider === item.id} local pending={pending[item.id]}
@@ -557,8 +535,7 @@ function AgentSettings({ data, reload }) {
     </section>
 
     <section className="preference-group connection-group">
-      <h3>云端与兼容 API 预设</h3>
-      <p className="muted">点击服务商徽章即可填写 API Key；也可选「自定义」接入本地 Ollama / vLLM 或企业网关。</p>
+      <h3>API 预设</h3>
       <div className="api-picker">
         {apiGroups.map(group => (
           <div className="api-picker-group" key={group.label}>
@@ -570,13 +547,13 @@ function AgentSettings({ data, reload }) {
                   data-configured={Boolean(item.ready) || undefined}
                   title={item.hint || undefined}
                   onClick={() => { setAddingCustom(false); setModelEditing(''); setConfirmRemoveId(''); setEditing(editing === item.id ? '' : item.id); }}>
-                  {item.label}{item.campus && !item.ready && <em className="campus-slot-badge">预留位</em>}{Boolean(item.ready) && <i aria-hidden="true" />}
+                  {item.label}{item.campus && !item.ready && <em className="campus-slot-badge">未配置</em>}{Boolean(item.ready) && <i aria-hidden="true" />}
                 </button>
               ))}
               {group.label === '自定义与本地服务' && (
                 <button type="button" className="api-chip" data-active={addingCustom || undefined}
                   onClick={() => { setEditing(''); setAddingCustom(v => !v); }}>
-                  + 添加自定义服务
+                  添加服务
                 </button>
               )}
             </div>
@@ -657,7 +634,7 @@ function ReleaseSettings({ data }) {
     finally { setChecking(false); }
   }}>
     <h3>版本检查与更新源</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.6.0'}</p>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.2'}</p>
     <label>更新清单地址 (updates.json)
       <input type="url" maxLength={2048} required disabled={checking} value={source}
         placeholder="https://…/updates.json" onChange={event => { setSource(event.target.value); setResult(null); setError(''); }} />
@@ -687,13 +664,12 @@ function GeneralSettings({ data, reload }) {
 
   return <>
     <div className="preference-section-intro">
-      <h2>全局快捷键与数据存储</h2>
-      <p className="muted">配置系统级全局唤醒热键、后台文献初查开关及本地数据库目录。</p>
+      <h2>全局与存储</h2>
     </div>
 
     <section className="preference-group">
       <h3>系统全局热键</h3>
-      <label className="general-row">快速捕捉灵感热键
+      <label className="general-row">快速记录热键
         <select value={data.shortcutChoice} disabled={busy} onChange={async event => {
           setBusy(true);
           setError('');
@@ -705,13 +681,12 @@ function GeneralSettings({ data, reload }) {
         </select>
       </label>
       {!data.shortcut && <p className="error" role="alert">当前快捷键被其他软件占用，请切换另一组组合键。</p>}
-      <p className="muted">{data.voiceShortcut ? `全局语音快记热键：${data.voiceShortcut}（说完自动落库保存）。` : '也可从系统托盘菜单随时唤起语音快记。'}</p>
-      <p className="muted">应用内快捷键：<kbd>Ctrl+K</kbd> 全域指令面板 · <kbd>Ctrl+N</kbd> 新建思辨 · <kbd>Ctrl+/</kbd> 折叠会话栏 · <kbd>Ctrl+B</kbd> 折叠导航。</p>
+      <p className="muted">{data.voiceShortcut ? `语音记录：${data.voiceShortcut}` : '语音记录'}</p>
     </section>
 
     <section className="preference-group">
       <h3>后台自动初查</h3>
-      <label className="general-row">新想法保存后自动启动文献初查与关联分析
+      <label className="general-row">新记录后自动初查
         <input type="checkbox" checked={data.automaticResearch} disabled={busy} onChange={async event => {
           setBusy(true);
           setError('');
@@ -720,12 +695,11 @@ function GeneralSettings({ data, reload }) {
           finally { setBusy(false); }
         }} />
       </label>
-      <p className="muted">开启并配置默认 Agent 后，新记录的想法会在后台静默检索相近文献并生成深查建议。</p>
     </section>
 
     <section className="preference-group">
       <h3>系统桌面通知</h3>
-      <label className="general-row">后台查证发现关键证据或需确认时推送通知
+      <label className="general-row">研究通知
         <input type="checkbox" checked={data.researchNotifications !== false} disabled={busy} onChange={async event => {
           setBusy(true);
           setError('');
@@ -750,15 +724,14 @@ function GeneralSettings({ data, reload }) {
     </section>
 
     <section className="preference-group">
-      <h3>窗口驻留机制</h3>
-      <p className="muted">点击窗口右上角关闭按钮时，Sparkseed 会退驻至 Windows 系统托盘继续守护热键与后台研究；彻底退出请右键托盘图标。</p>
+      <h3>关闭窗口</h3>
+      <p className="muted">系统托盘</p>
     </section>
 
     <ReleaseSettings data={data} />
 
     {data.dataFolder && <section className="preference-group">
-      <h3>本地研究资料库</h3>
-      <p className="muted">所有 SQLite 数据库、PDF 原文、批注与制图版本均离线存储在此目录：</p>
+      <h3>数据目录</h3>
       <p className="settings-data-path">{data.dataFolder}</p>
       <button type="button" className="quiet icon-label" onClick={() => void api.openDataFolder().catch(err => setError(errorText(err)))}>
         <Icon name="external" />在资源管理器中打开
@@ -789,13 +762,25 @@ export function Preferences({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [section]);
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.target?.closest?.('dialog[open], .api-form, [role="dialog"]')) return;
+      if (document.querySelector('.preferences button.error')) return;
+      const tag = event.target?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || event.target?.isContentEditable) return;
+      close();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [close]);
 
   return <div className="preferences control-center-shell">
     <header className="preferences-command-bar">
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="appearance" /></span>
         <h1>偏好设置</h1>
-        <span className="preferences-engine-pill">v{data.appVersion || '0.6.0'} · {activeAgentLabel}</span>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.7.2'} · {activeAgentLabel}</span>
       </div>
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>
@@ -806,7 +791,7 @@ export function Preferences({
           <label className="preferences-nav-search">
             <span className="visually-hidden">筛选设置分类</span>
             <Icon name="search" />
-            <input type="search" value={navQuery} maxLength={40} placeholder="筛选设置…"
+            <input type="search" value={navQuery} maxLength={40} placeholder="筛选设置"
               onChange={event => setNavQuery(event.target.value)} />
           </label>
           {navGroups.map(group => {
@@ -822,7 +807,7 @@ export function Preferences({
             </div>;
           })}
           {navTerm && !navGroups.some(group => group.items.some(([, label]) => label.toLowerCase().includes(navTerm))) &&
-            <p className="muted preferences-nav-empty">没有匹配的设置分类。</p>}
+            <p className="muted preferences-nav-empty">无匹配</p>}
         </nav>
 
         <div className="preferences-content" key={section}>

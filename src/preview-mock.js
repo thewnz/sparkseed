@@ -94,7 +94,7 @@ let memorySuggestions = [
     idea_id: 'idea-1', confidence: 0.75, status: 'accepted', created: '', updated: '' },
 ];
 let automationJobs = [
-  { id: 'j-1', kind: 'paper-plain', subject_type: 'paper', subject_id: 'p-ready', title: '生成《Koopman Operator Theory for Control》的白话摘要', status: 'waiting', stage: '等待你确认', mode: 'record', attempts: 1, requires_attention: 1, result: {}, error: null, created: new Date().toISOString() },
+  { id: 'j-1', kind: 'paper-plain', subject_type: 'paper', subject_id: 'p-ready', title: '生成《Koopman Operator Theory for Control》的摘要', status: 'waiting', stage: '待确认', mode: 'record', attempts: 1, requires_attention: 1, result: {}, error: null, created: new Date().toISOString() },
   { id: 'j-2', kind: 'paper-quiz', subject_type: 'paper', subject_id: 'p-linked', title: '为《Deep Learning for Time Series Forecasting》生成自测题', status: 'ended', stage: '已完成', mode: 'act', attempts: 1, requires_attention: 0, result: { ok: true }, error: null, created: new Date().toISOString() },
 ];
 let memoryEntries = [
@@ -127,8 +127,8 @@ const searchResults = [
     year: 2022, venue: 'SIAM Review', venueTier: 'top-journal', venueTierLabel: '顶刊',
     doi: '10.1000/deep-koopman-survey', arxiv: '2102.12086',
     abstract: 'A landmark survey covering Koopman operator theory, dynamic mode decomposition, neural embeddings, and control applications across science and engineering.',
-    url: 'https://doi.org/10.1000/deep-koopman-survey', pdfUrl: 'https://arxiv.org/pdf/2102.12086', source: 'OpenAlex 权威',
-    sources: ['OpenAlex 权威', 'Semantic Scholar', 'Crossref', 'DBLP'], citationCount: 1420, openAccess: true,
+    url: 'https://doi.org/10.1000/deep-koopman-survey', pdfUrl: 'https://arxiv.org/pdf/2102.12086', source: 'OpenAlex',
+    sources: ['OpenAlex', 'Semantic Scholar', 'Crossref', 'DBLP'], citationCount: 1420, openAccess: true,
     relevanceScore: 96, authorityScore: 94, matchedTerms: ['Koopman', 'survey', 'control', 'neural'], citationRate: 284.0,
     impactFactor: 10.6, rankLabel: 'SCI Q1' },
   { id: 'doi:10.1000/edmd-nature', title: 'Data-Driven Discovery of Nonlinear Dynamical Systems via Extended DMD', authors: ['Steven L. Brunton', 'J. Nathan Kutz'],
@@ -160,7 +160,7 @@ const searchResults = [
     doi: '10.1000/neurips-2024', arxiv: '2406.09912',
     abstract: 'Introduces an equivariant operator architecture that achieves state-of-the-art accuracy on PDE forecasting benchmarks.',
     url: 'https://doi.org/10.1000/neurips-2024', pdfUrl: 'https://arxiv.org/pdf/2406.09912', source: 'DBLP',
-    sources: ['DBLP', 'arXiv', 'OpenAlex 权威'], citationCount: 64, openAccess: true,
+    sources: ['DBLP', 'arXiv', 'OpenAlex'], citationCount: 64, openAccess: true,
     relevanceScore: 86, authorityScore: 74, matchedTerms: ['operator', 'Koopman'], citationRate: 21.33,
     impactFactor: null, rankLabel: 'CCF A' },
   { id: 'doi:10.1000/timeseries', title: 'Deep Learning for Time Series Forecasting: A Survey', authors: ['Bryan Lim', 'Stefan Zohren'],
@@ -500,7 +500,7 @@ window.recorder = {
       papers: selected.map(paper => ({ id: paper.id, title: paper.title, year: paper.year })) };
     if (options.generate !== true) {
       return { ...base, rows: [], generated: false, model: '', updated: null,
-        notice: '先看元数据对比；接入 Agent 后可补全问题、方法、结论与局限。' };
+        notice: '元数据对比' };
     }
     return { ...base, generated: true, model: 'preview', updated: new Date().toISOString(), notice: '',
       rows: [
@@ -537,6 +537,36 @@ window.recorder = {
     return row;
   },
   removeNote: async id => { notes = notes.filter(note => note.id !== id); notifyNotes(); return true; },
+  renderLatexPdf: async () => null,
+  assistLatex: async input => {
+    await new Promise(resolve => setTimeout(resolve, 280));
+    const source = String(input?.source || '');
+    const selection = String(input?.selection || '').trim();
+    if (input?.task === 'rewrite' && selection) {
+      return {
+        model: '预览指导',
+        summary: '已把选中文字收成更适合放进论文的句子。采用前请再核对原意。',
+        suggestions: [{ title: '改写选区', detail: '保留原意，收成一句更完整的表述。', replacement: selection.trim() }],
+      };
+    }
+    if (input?.task === 'formula') {
+      return {
+        model: '预览指导',
+        summary: '可以把口头描述收成独立公式，并补上编号环境。',
+        suggestions: [{ title: '插入公式环境', detail: '在光标处放入 equation。', insert: '\\begin{equation}\n  y = f(x)\n\\end{equation}' }],
+      };
+    }
+    const missingCite = /\\section\{引言\}/.test(source) && !/\\cite\{/.test(source);
+    return {
+      model: '预览指导',
+      summary: missingCite
+        ? '引言还没有引用。先从文献库插入一篇，再把摘要收成问题、方法和结论。'
+        : '结构已经能往下写。停顿后我会继续看括号、引用和章节是否接得上。',
+      suggestions: missingCite
+        ? [{ title: '先引用一篇本地文献', detail: '打开引用文献，选中论文后插入到引言。' }]
+        : [{ title: '保持章节短标题', detail: '每个 \\section 只承担一个问题，预览和 PDF 会更好读。' }],
+    };
+  },
   pinNote: async (id, pinned) => {
     notes = notes.map(note => note.id === id ? { ...note, pinned: pinned ? 1 : 0 } : note);
     notifyNotes();
@@ -764,7 +794,6 @@ const previewIdeas = [
     excerpt: '', paper: '', page: '',
     created: '2026-11-11T09:00:00.000Z', updated: '2026-11-12T10:00:00.000Z', status: 'ready', provider: 'codex',
     discussion: [
-      { message: 'Koopman 算子的谱收敛性质在时间序列预测里是否可验证？' },
       { question: '你希望把验证重点放在哪一项？',
         options: ['谱收敛速度', '有限维近似的误差界', '与实际预测精度的对应'],
         answer: { options: ['有限维近似的误差界'], note: '先看有限维近似的误差界，再讨论收敛速度。', skipped: false },
@@ -780,10 +809,10 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.6.0', latest: '0.6.0', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: '0.7.2', latest: '0.7.2', available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.6.0',
+    appVersion: '0.7.2',
     provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },

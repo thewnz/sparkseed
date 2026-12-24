@@ -131,7 +131,7 @@ export function PaperAnnotations({
       <div className="annotation-subbar">
         <label className="search-input-box annotation-search">
           <Icon name="search" />
-          <input value={query} maxLength={80} onChange={event => setQuery(event.target.value)} placeholder="搜索原文摘录或批注…" />
+          <input value={query} maxLength={80} onChange={event => setQuery(event.target.value)} placeholder="批注" />
           {query && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
             onClick={() => setQuery('')}><Icon name="close" /></button>}
         </label>
@@ -156,7 +156,7 @@ export function PaperAnnotations({
             <span className="tabular-val">第 {annotation.page} 页</span>
           </button>
           <span className="annotation-actions">
-            {onAttach && (annotation.quote || annotation.note) && <button type="button" title="带入思辨讨论"
+            {onAttach && (annotation.quote || annotation.note) && <button type="button" title="带入思辨"
               onClick={() => onAttach(annotation)}>
               <Icon name="excerpt" />
             </button>}
@@ -180,7 +180,7 @@ export function PaperAnnotations({
 
         {editing?.id === annotation.id
           ? <form className="annotation-edit" onSubmit={event => { event.preventDefault(); void save(annotation); }}>
-              <textarea autoFocus rows={3} maxLength={6000} value={draft} placeholder="记录你的批注、质疑或推导（Ctrl+Enter 保存，Esc 取消）…"
+              <textarea autoFocus rows={3} maxLength={6000} value={draft} placeholder="批注"
                 onChange={event => setDraft(event.target.value)}
                 onKeyDown={event => {
                   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -200,13 +200,12 @@ export function PaperAnnotations({
           : annotation.note
             ? <p className="annotation-note" onClick={() => onGo(annotation.page, annotation.id)}>{annotation.note}</p>
             : <button type="button" className="annotation-add-note" onClick={() => { setConfirmRemoveId(''); setEditingId(annotation.id); }}>
-                + {annotation.kind === 'question' ? '补充具体疑问' : '添加阅读批注'}
+                + {annotation.kind === 'question' ? '添加问题' : '添加批注'}
               </button>}
       </article>)}
     </div> : <div className="workbench-empty-card annotation-empty">
       <Icon name="excerpt" />
-      <strong>{annotations.length ? '没有匹配的批注' : '暂无划线与批注'}</strong>
-      <p>{annotations.length ? '试试切换筛选类型或清空关键词。' : '在左侧 PDF 原文中划选句子，即可一键高亮、提问或写批注。'}</p>
+      <strong>{annotations.length ? '没有匹配的批注' : '暂无批注'}</strong>
     </div>}
 
     {error && <p className="error" role="alert">{error}</p>}
