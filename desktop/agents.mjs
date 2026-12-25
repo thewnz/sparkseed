@@ -154,7 +154,7 @@ export async function listCliModels(name) {
 export const cliPathCache = new Map();
 const CLI_CACHE_TTL_MS = 15_000;
 
-function findCli(name) {
+export function findCli(name) {
   const cached = cliPathCache.get(name);
   if (cached && Date.now() - cached.at < CLI_CACHE_TTL_MS && existsSync(cached.path)) {
     return cached.path;
