@@ -1,4 +1,4 @@
-/* 6-Source Academic Search & Linked Paper Fallback */
+/* 18-Source Academic Search & Linked Paper Fallback */
 
 .paper-search-page .paper-search {
   max-width: 1120px;
@@ -12,12 +12,10 @@
 }
 
 .search-hero-box {
-  padding: 18px 20px;
+  padding: 20px 24px;
   border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
-  background:
-    radial-gradient(ellipse 68% 90% at 14% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 65%),
-    var(--paper);
+  border: 1px solid var(--line);
+  background: var(--paper);
   box-shadow: var(--card-rim), var(--shadow-sm);
   display: flex;
   flex-direction: column;
@@ -45,10 +43,60 @@
 
 .source-toggles-row {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.scope-presets-bar {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.scope-presets-label {
+  font-size: max(12px, 0.76rem);
+  margin-right: 2px;
+}
+
+.scope-presets-count {
+  margin-left: auto;
+  font-size: max(12px, 0.74rem);
+}
+
+.search-external-grouped {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.search-external-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.search-external-group-label {
+  flex: 0 0 112px;
+  font-size: max(12px, 0.75rem);
+  font-weight: 500;
+}
+
+.search-external-group-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  flex: 1;
+  min-width: 0;
 }
 
 .search-history-chips {
@@ -229,16 +277,14 @@
 }
 
 .synthesis-card {
-  padding: 14px 16px;
+  padding: 16px;
   border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--info) 24%, var(--line));
-  background:
-    radial-gradient(ellipse 68% 100% at 92% 0%, color-mix(in srgb, var(--info) 6%, transparent), transparent 65%),
-    var(--paper);
-  box-shadow: var(--card-rim);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--card-rim), var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .synthesis-head {
@@ -425,16 +471,14 @@
 }
 
 .domain-insight-card {
-  padding: 13px 16px;
+  padding: 16px;
   border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
-  background:
-    radial-gradient(ellipse 62% 100% at 8% 0%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 65%),
-    var(--paper);
-  box-shadow: var(--card-rim);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--card-rim), var(--shadow-xs);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .domain-insight-head {

@@ -2,6 +2,24 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FIGURE_EXAMPLES, FIGURE_MAX_DATA, FIGURE_TEXT_LIMITS, FIGURE_THEMES, FIGURE_TYPES, FIGURE_WIDTHS,
   normalizeFigureDraft, inspectFigureInput, planFigure } from '../desktop/scientific-figure.mjs';
 import { Icon } from './icons.jsx';
+import { safeGet, safeSet } from './safe-storage.mjs';
+import { SparkDropzone, useSparkDropzone } from './ui/dropzone.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { Tooltip } from './ui/floating.jsx';
+import { notify } from './ui/toast.jsx';
+
+const GRID_DENSITY_KEY = 'sparkseed:figure-grid-density';
+const GRID_DENSITIES = [
+  ['compact', '紧凑'],
+  ['short', '标准'],
+  ['medium', '舒展'],
+];
+const DATA_DROP_ACCEPT = {
+  'text/csv': ['.csv'],
+  'text/tab-separated-values': ['.tsv'],
+  'text/plain': ['.txt', '.csv', '.tsv'],
+  'application/json': ['.json'],
+};
 
 const JOURNAL_PRESETS = [
   { id: 'nature', label: 'Nature 单栏', theme: 'color', width: 720 },
@@ -90,6 +108,10 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
   const draft = useMemo(() => normalizeFigureDraft(figure), [figure]);
   const deferred = useDeferredValue(draft);
   const [dataView, setDataView] = useState('table'); // 'table' | 'csv'
+  const [gridDensity, setGridDensity] = useState(() => {
+    const saved = safeGet(GRID_DENSITY_KEY, 'short');
+    return GRID_DENSITIES.some(([id]) => id === saved) ? saved : 'short';
+  });
   const [fileError, setFileError] = useState('');
   const importGeneration = useRef(0);
   useEffect(() => () => { importGeneration.current++; }, []);
@@ -99,6 +121,11 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
   const [reviewing, setReviewing] = useState(false);
   const [confirmSample, setConfirmSample] = useState(false);
   const [pendingGridDelete, setPendingGridDelete] = useState(null);
+
+  function changeGridDensity(next) {
+    setGridDensity(next);
+    safeSet(GRID_DENSITY_KEY, next);
+  }
   useEffect(() => {
     if (!confirmSample && !pendingGridDelete) return undefined;
     function cancel(event) {
@@ -206,9 +233,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
   function field(key, maxLength) {
     return { value: draft[key], maxLength, onChange: event => update({ [key]: event.target.value }) };
   }
-  async function importFile(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  async function importFileObject(file) {
     if (!file) return;
     const generation = ++importGeneration.current;
     setImporting(true);
@@ -234,162 +259,257 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
         if (data.includes('\uFFFD') || data.includes('\0')) throw new Error('请将表格另存为 UTF-8 CSV 或 TSV 后再导入。');
         next = { ...draft, data, ...(draft.title === exampleTitle ? { title: '' } : {}) };
       }
-      if (generation === importGeneration.current) change(next);
+      if (generation === importGeneration.current) {
+        change(next);
+        notify.success(isJSON ? '已导入科研图稿' : '已导入数据表');
+      }
     } catch (error) {
-      if (generation === importGeneration.current) setFileError(error?.message || '导入失败。');
+      if (generation === importGeneration.current) {
+        const msg = error?.message || '导入失败。';
+        setFileError(msg);
+        notify.error(msg);
+      }
     } finally {
       if (generation === importGeneration.current) setImporting(false);
     }
   }
+
+  function handleRejectDataFile() {
+    const msg = '请选择 CSV、TSV、TXT 或 Sparkseed 图稿。';
+    setFileError(msg);
+    notify.error(msg);
+  }
+
+  const { getRootProps, getInputProps, isDragActive, open: openDataFilePicker } = useSparkDropzone({
+    accept: DATA_DROP_ACCEPT,
+    noClick: true,
+    disabled: disabled || importing,
+    onFiles(files) {
+      if (files?.[0]) void importFileObject(files[0]);
+    },
+    onReject: handleRejectDataFile,
+  });
+
+  const dataRowCount = Math.max(0, grid.rows.length - 1);
+  const dataColCount = grid.rows[0]?.length || 0;
+
   return <form className="figure-editor" onSubmit={event => {
     event.preventDefault();
     if (disabled || importing || !ready) return;
     const offline = event.nativeEvent.submitter?.value === 'local';
     if (offline || model) generate(offline ? 'local' : undefined);
   }}>
-    <div className="figure-editor-grid">
-      <fieldset disabled={disabled || importing}>
-        <div className="figure-kind-pills" role="group" aria-label="选择图表类型">
-          {Object.entries(FIGURE_TYPES).filter(([key]) => key !== 'diagram').map(([key, label]) =>
-            <button key={key} type="button" className="filter-pill" aria-pressed={draft.kind === key}
-              onClick={() => {
-                if (!draft.data.trim() || draft.data === FIGURE_EXAMPLES[draft.kind]) {
-                  const sample = figureExample(key);
-                  change({ ...draft, kind: key, data: sample.data, title: (!draft.title || draft.title === exampleTitle) ? sample.title : draft.title });
-                } else update({ kind: key });
-              }}>{label}</button>)}
-        </div>
-        <div className="figure-data-heading">
-          <div className="inline-actions">
-            <label htmlFor="figure-data">数据源</label>
-            <div className="figure-data-mode-switch" role="group" aria-label="数据编辑视图">
-              <button type="button" className="filter-pill" aria-pressed={dataView === 'table'} onClick={() => setDataView('table')}>表格</button>
-              <button type="button" className="filter-pill" aria-pressed={dataView === 'csv'} onClick={() => setDataView('csv')}>CSV</button>
+    <div className="figure-editor-grid ds-stack">
+      <fieldset className="ds-stack" disabled={disabled || importing}>
+        <section className="studio-section-card ds-stack" aria-label="图表类型">
+          <div className="studio-section-head">
+            <span className="studio-section-label"><Icon name="chart" />图表类型</span>
+          </div>
+          <div className="figure-kind-pills" role="group" aria-label="选择图表类型">
+            {Object.entries(FIGURE_TYPES).filter(([key]) => key !== 'diagram').map(([key, label]) =>
+              <button key={key} type="button" className="filter-pill" aria-pressed={draft.kind === key}
+                onClick={() => {
+                  if (!draft.data.trim() || draft.data === FIGURE_EXAMPLES[draft.kind]) {
+                    const sample = figureExample(key);
+                    change({ ...draft, kind: key, data: sample.data, title: (!draft.title || draft.title === exampleTitle) ? sample.title : draft.title });
+                  } else update({ kind: key });
+                }}>{label}</button>)}
+          </div>
+        </section>
+
+        <section {...getRootProps({ className: 'studio-section-card ds-stack figure-data-section' })}
+          data-drag-active={isDragActive || undefined}>
+          <input {...getInputProps()} aria-label="导入 CSV、TSV 或科研图稿" />
+          {isDragActive && <div className="ss-dropzone-overlay" aria-live="polite">
+            <div className="ss-dropzone-inner">
+              <Icon name="import" />
+              <strong>松开以导入数据表</strong>
+              <span className="muted">支持 CSV / TSV / TXT / Sparkseed JSON</span>
+            </div>
+          </div>}
+          <div className="figure-data-heading">
+            <div className="inline-actions">
+              <label className="studio-section-label" htmlFor="figure-data"><Icon name="table" />数据源</label>
+              <div className="figure-data-mode-switch" role="group" aria-label="数据编辑视图">
+                <button type="button" className="filter-pill" aria-pressed={dataView === 'table'} onClick={() => setDataView('table')}>表格</button>
+                <button type="button" className="filter-pill" aria-pressed={dataView === 'csv'} onClick={() => setDataView('csv')}>CSV</button>
+              </div>
+            </div>
+            <div className="inline-actions">
+              {draft.data.trim() && <Tooltip content="行列转置，互换横纵轴维度" placement="top">
+                <button type="button" className="quiet"
+                  onClick={() => update({ data: transposeDelimited(draft.data) })}>转置</button>
+              </Tooltip>}
+              <Tooltip content={confirmSample ? '再次点击确认覆盖当前数据，Esc 取消' : '载入当前图表类型的示例数据'} placement="top">
+                <button type="button" className="quiet" onClick={() => {
+                  const needsConfirm = draft.data.trim() && !Object.values(FIGURE_EXAMPLES).includes(draft.data);
+                  if (needsConfirm && !confirmSample) {
+                    setConfirmSample(true);
+                    return;
+                  }
+                  setConfirmSample(false);
+                  setFileError('');
+                  change(figureExample(draft.kind));
+                }}>{confirmSample ? '确认替换' : '示例'}</button>
+              </Tooltip>
+              <Tooltip content="导入 CSV、TSV、TXT 或科研图稿" placement="top">
+                <button type="button" className="quiet icon-label figure-file"
+                  disabled={disabled || importing} onClick={openDataFilePicker}>
+                  <Icon name="import" />导入
+                </button>
+              </Tooltip>
             </div>
           </div>
-          <div className="inline-actions">
-            {draft.data.trim() && <button type="button" className="quiet" title="行列转置（互换横纵轴维度）"
-              onClick={() => update({ data: transposeDelimited(draft.data) })}>转置</button>}
-            <button type="button" className="quiet" onClick={() => {
-              const needsConfirm = draft.data.trim() && !Object.values(FIGURE_EXAMPLES).includes(draft.data);
-              if (needsConfirm && !confirmSample) {
-                setConfirmSample(true);
-                return;
-              }
-              setConfirmSample(false);
-              setFileError('');
-              change(figureExample(draft.kind));
-            }}>{confirmSample ? '确认替换' : '示例'}</button>
-            <label className="figure-file"><Icon name="import" />导入
-              <input type="file" accept=".csv,.tsv,.txt,.json" onChange={importFile} aria-label="导入 CSV、TSV 或科研图稿" />
-            </label>
+          {dataView === 'table' ? (grid.empty ? <div className="figure-grid-empty ds-stack">
+            <div onDrop={event => event.stopPropagation()}>
+              <SparkDropzone
+                accept={DATA_DROP_ACCEPT}
+                onFiles={files => { if (files?.[0]) void importFileObject(files[0]); }}
+                onReject={handleRejectDataFile}
+                label="拖入 CSV / TSV / TXT 或科研图稿，或点击选择"
+                hint="也支持直接从表格软件复制后粘贴到单元格"
+              />
+            </div>
+            <div className="inline-actions">
+              <button type="button" className="primary" onClick={() => change(figureExample(draft.kind))}>载入{FIGURE_TYPES[draft.kind]}示例</button>
+              <button type="button" className="quiet" onClick={addRow}>新建空白表</button>
+            </div>
+          </div> : <div className="figure-grid-editor" data-density={gridDensity}>
+            <div className="figure-grid-toolbar">
+              <span className="figure-grid-metrics tabular-val">
+                <MetricNumber value={dataRowCount} /> 行 × <MetricNumber value={dataColCount} /> 列
+              </span>
+              <div className="ss-density-switch" role="group" aria-label="数据表密度">
+                {GRID_DENSITIES.map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={gridDensity === id}
+                    onClick={() => changeGridDensity(id)}>{label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="figure-grid-scroll">
+              <table onPaste={handleTablePaste}>
+                <thead>
+                  <tr>
+                    {grid.rows[0]?.map((cell, cIdx) => <th key={cIdx} scope="col">
+                      <div className="grid-col-head">
+                        <input value={cell} title={cell} aria-label={`第 ${cIdx + 1} 列标题`}
+                          onChange={e => updateCell(0, cIdx, e.target.value)} />
+                        {grid.rows[0].length > 2 && <Tooltip
+                          content={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? '再次点击确认删除此列，Esc 取消' : '删除此列'}
+                          placement="top">
+                          <button type="button"
+                            className={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? 'quiet grid-del-col is-confirm' : 'quiet grid-del-col'}
+                            aria-label={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? `确认删除第 ${cIdx + 1} 列` : `删除第 ${cIdx + 1} 列`}
+                            aria-pressed={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx}
+                            onClick={() => removeCol(cIdx)}>
+                            <Icon name="trash" />
+                          </button>
+                        </Tooltip>}
+                      </div>
+                    </th>)}
+                    <th className="grid-action-col" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {grid.rows.slice(1).map((row, idx) => {
+                    const rIdx = idx + 1;
+                    return <tr key={rIdx}>
+                      {row.map((cell, cIdx) => <td key={cIdx}>
+                        <input value={cell} aria-label={`第 ${rIdx} 行第 ${cIdx + 1} 列`}
+                          onChange={e => updateCell(rIdx, cIdx, e.target.value)} />
+                      </td>)}
+                      <td className="grid-action-col">
+                        <Tooltip
+                          content={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? '再次点击确认删除此行，Esc 取消' : '删除此行'}
+                          placement="left">
+                          <button type="button"
+                            className={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? 'quiet is-confirm' : 'quiet'}
+                            aria-label={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? `确认删除第 ${rIdx} 行` : `删除第 ${rIdx} 行`}
+                            aria-pressed={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx}
+                            disabled={grid.rows.length <= 2} onClick={() => removeRow(rIdx)}>
+                            <Icon name="trash" />
+                          </button>
+                        </Tooltip>
+                      </td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {pendingGridDelete && <p className="figure-grid-confirm" role="status">
+              {pendingGridDelete.kind === 'row'
+                ? `删除第 ${pendingGridDelete.index} 行？再次点击该行删除按钮，Esc 取消。`
+                : `删除第 ${pendingGridDelete.index + 1} 列？再次点击该列删除按钮，Esc 取消。`}
+            </p>}
+            <div className="figure-grid-actions">
+              <button type="button" className="quiet icon-label" onClick={() => { setPendingGridDelete(null); addRow(); }}><Icon name="plus" />添加行</button>
+              <button type="button" className="quiet icon-label" onClick={() => { setPendingGridDelete(null); addCol(); }}><Icon name="plus" />添加列</button>
+              {plan && !plan.error && plan.summary && <span className="muted">{plan.summary}</span>}
+            </div>
+          </div>) : <>
+            <textarea id="figure-data" {...field('data', FIGURE_MAX_DATA)} rows={7} spellCheck={false}
+              placeholder={FIGURE_EXAMPLES[draft.kind]} aria-describedby="figure-data-hint" />
+            <div className="figure-grid-toolbar">
+              <span className="muted" id="figure-data-hint">CSV / TSV · 支持拖拽文件到此区域导入</span>
+              {!grid.empty && <span className="figure-grid-metrics tabular-val">
+                <MetricNumber value={dataRowCount} /> 行 × <MetricNumber value={dataColCount} /> 列
+              </span>}
+            </div>
+            {plan && !plan.error && plan.summary && <p className="figure-data-summary">
+              <Icon name="check" />{plan.summary}
+            </p>}
+          </>}
+          {fileError && <p className="error" role="alert">{fileError}</p>}
+        </section>
+
+        <section className="studio-section-card ds-stack" aria-label="期刊与版面规格">
+          <div className="studio-section-head">
+            <span className="studio-section-label"><Icon name="sliders" />期刊与版面规格</span>
           </div>
-        </div>
-        {dataView === 'table' ? (grid.empty ? <div className="figure-grid-empty">
-          <p className="muted">暂无数据</p>
-          <div className="inline-actions">
-            <button type="button" className="primary" onClick={() => change(figureExample(draft.kind))}>载入{FIGURE_TYPES[draft.kind]}示例</button>
-            <button type="button" className="quiet" onClick={addRow}>新建空白表</button>
+          <div className="figure-quick-style-bar">
+            <div className="figure-style-group" role="group" aria-label="期刊预设">
+              <span className="muted">期刊</span>
+              {JOURNAL_PRESETS.map(preset => <button key={preset.id} type="button" className="filter-pill"
+                aria-pressed={draft.theme === preset.theme && Number(draft.width) === preset.width}
+                onClick={() => update({ theme: preset.theme, width: preset.width })}>{preset.label}</button>)}
+            </div>
+            <div className="figure-style-group" role="group" aria-label="图面配色">
+              <span className="muted">配色</span>
+              {Object.entries(FIGURE_THEMES).map(([id, label]) => <button key={id} type="button" className="filter-pill"
+                aria-pressed={draft.theme === id} onClick={() => update({ theme: id })}>{label}</button>)}
+            </div>
+            <div className="figure-style-group" role="group" aria-label="图面幅宽">
+              <span className="muted">幅宽</span>
+              {Object.entries(FIGURE_WIDTHS).map(([width, label]) => <button key={width} type="button" className="filter-pill"
+                aria-pressed={Number(draft.width) === Number(width)} onClick={() => update({ width: Number(width) })}>{label}</button>)}
+            </div>
+            {draft.kind !== 'heatmap' && <div className="figure-style-group" role="group" aria-label="图面细节">
+              <span className="muted">图面</span>
+              <Tooltip content="显示或隐藏背景参考网格线" placement="top">
+                <button type="button" className="filter-pill" aria-pressed={draft.showGrid !== false}
+                  onClick={() => update({ showGrid: draft.showGrid === false })}>网格线</button>
+              </Tooltip>
+              <Tooltip content="在数据点或柱顶显示具体数值" placement="top">
+                <button type="button" className="filter-pill" aria-pressed={draft.showValues === true}
+                  onClick={() => update({ showValues: !draft.showValues })}>数值标注</button>
+              </Tooltip>
+            </div>}
           </div>
-        </div> : <div className="figure-grid-editor">
-          <div className="figure-grid-scroll">
-            <table onPaste={handleTablePaste}>
-              <thead>
-                <tr>
-                  {grid.rows[0]?.map((cell, cIdx) => <th key={cIdx} scope="col">
-                    <div className="grid-col-head">
-                      <input value={cell} title={cell} aria-label={`第 ${cIdx + 1} 列标题`}
-                        onChange={e => updateCell(0, cIdx, e.target.value)} />
-                      {grid.rows[0].length > 2 && <button type="button"
-                        className={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? 'quiet grid-del-col is-confirm' : 'quiet grid-del-col'}
-                        title={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? '再次点击确认删除此列，Esc 取消' : '删除此列'}
-                        aria-label={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx ? `确认删除第 ${cIdx + 1} 列` : `删除第 ${cIdx + 1} 列`}
-                        aria-pressed={pendingGridDelete?.kind === 'col' && pendingGridDelete.index === cIdx}
-                        onClick={() => removeCol(cIdx)}>
-                        <Icon name="trash" />
-                      </button>}
-                    </div>
-                  </th>)}
-                  <th className="grid-action-col" />
-                </tr>
-              </thead>
-              <tbody>
-                {grid.rows.slice(1).map((row, idx) => {
-                  const rIdx = idx + 1;
-                  return <tr key={rIdx}>
-                    {row.map((cell, cIdx) => <td key={cIdx}>
-                      <input value={cell} aria-label={`第 ${rIdx} 行第 ${cIdx + 1} 列`}
-                        onChange={e => updateCell(rIdx, cIdx, e.target.value)} />
-                    </td>)}
-                    <td className="grid-action-col">
-                      <button type="button"
-                        className={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? 'quiet is-confirm' : 'quiet'}
-                        title={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? '再次点击确认删除此行，Esc 取消' : '删除此行'}
-                        aria-label={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx ? `确认删除第 ${rIdx} 行` : `删除第 ${rIdx} 行`}
-                        aria-pressed={pendingGridDelete?.kind === 'row' && pendingGridDelete.index === rIdx}
-                        disabled={grid.rows.length <= 2} onClick={() => removeRow(rIdx)}>
-                        <Icon name="trash" />
-                      </button>
-                    </td>
-                  </tr>;
-                })}
-              </tbody>
-            </table>
-          </div>
-          {pendingGridDelete && <p className="figure-grid-confirm" role="status">
-            {pendingGridDelete.kind === 'row'
-              ? `删除第 ${pendingGridDelete.index} 行？再次点击该行删除按钮，Esc 取消。`
-              : `删除第 ${pendingGridDelete.index + 1} 列？再次点击该列删除按钮，Esc 取消。`}
-          </p>}
-          <div className="figure-grid-actions">
-            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addRow(); }}>添加行</button>
-            <button type="button" className="quiet" onClick={() => { setPendingGridDelete(null); addCol(); }}>添加列</button>
-            {plan && !plan.error && plan.summary && <span className="muted">{plan.summary}</span>}
-          </div>
-        </div>) : <>
-          <textarea id="figure-data" {...field('data', FIGURE_MAX_DATA)} rows={7} spellCheck={false}
-            placeholder={FIGURE_EXAMPLES[draft.kind]} aria-describedby="figure-data-hint" />
-          <p className="muted" id="figure-data-hint">CSV / TSV</p>
-          {plan && !plan.error && plan.summary && <p className="figure-data-summary">
-            <Icon name="check" />{plan.summary}
-          </p>}
-        </>}
-        {fileError && <p className="error" role="alert">{fileError}</p>}
-        <div className="figure-quick-style-bar">
-          <div className="figure-style-group" role="group" aria-label="期刊预设">
-            <span className="muted">期刊</span>
-            {JOURNAL_PRESETS.map(preset => <button key={preset.id} type="button" className="filter-pill"
-              aria-pressed={draft.theme === preset.theme && Number(draft.width) === preset.width}
-              onClick={() => update({ theme: preset.theme, width: preset.width })}>{preset.label}</button>)}
-          </div>
-          <div className="figure-style-group" role="group" aria-label="图面配色">
-            <span className="muted">配色</span>
-            {Object.entries(FIGURE_THEMES).map(([id, label]) => <button key={id} type="button" className="filter-pill"
-              aria-pressed={draft.theme === id} onClick={() => update({ theme: id })}>{label}</button>)}
-          </div>
-          <div className="figure-style-group" role="group" aria-label="图面幅宽">
-            <span className="muted">幅宽</span>
-            {Object.entries(FIGURE_WIDTHS).map(([width, label]) => <button key={width} type="button" className="filter-pill"
-              aria-pressed={Number(draft.width) === Number(width)} onClick={() => update({ width: Number(width) })}>{label}</button>)}
-          </div>
-          {draft.kind !== 'heatmap' && <div className="figure-style-group" role="group" aria-label="图面细节">
-            <span className="muted">图面</span>
-            <button type="button" className="filter-pill" aria-pressed={draft.showGrid !== false}
-              onClick={() => update({ showGrid: draft.showGrid === false })}>网格线</button>
-            <button type="button" className="filter-pill" aria-pressed={draft.showValues === true}
-              onClick={() => update({ showValues: !draft.showValues })}>数值标注</button>
-          </div>}
-        </div>
-        <details className="figure-options"><summary>坐标轴标签与图注</summary>
-          <div className="figure-option-grid">
-            <label><span>横轴名称与单位</span><input {...field('xLabel', FIGURE_TEXT_LIMITS.xLabel)} /></label>
-            <label><span>纵轴名称与单位</span><input {...field('yLabel', FIGURE_TEXT_LIMITS.yLabel)} /></label>
-            <label className="figure-caption"><span>图注</span><textarea {...field('caption', FIGURE_TEXT_LIMITS.caption)} rows={2}
-              placeholder="图注" /></label>
-          </div>
-        </details>
+        </section>
+
+        <section className="studio-section-card ds-stack" aria-label="坐标轴与图注">
+          <details className="figure-options"><summary>坐标轴标签与图注</summary>
+            <div className="figure-option-grid">
+              <label><span>横轴名称与单位</span><input {...field('xLabel', FIGURE_TEXT_LIMITS.xLabel)} /></label>
+              <label><span>纵轴名称与单位</span><input {...field('yLabel', FIGURE_TEXT_LIMITS.yLabel)} /></label>
+              <label className="figure-caption"><span>图注</span><textarea {...field('caption', FIGURE_TEXT_LIMITS.caption)} rows={2}
+                placeholder="图注" /></label>
+            </div>
+          </details>
+        </section>
       </fieldset>
-      <div className="figure-proof">
+
+      <section className="studio-section-card ds-stack figure-proof" aria-label="保存与生成">
         {plan?.error ? <p className="error" role="alert">{plan.error}</p> : plan && <FigureReview result={plan} hideSummary={Boolean(plan.summary)} />}
         <p className="muted">{workflow === 'agent' ? 'Agent 绘图' : '本机渲染'}</p>
         <div className="inline-actions">
@@ -417,7 +537,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
               })}>采用标题和图注建议</button>}
           </div>}
         </details>}
-      </div>
+      </section>
     </div>
   </form>;
 }

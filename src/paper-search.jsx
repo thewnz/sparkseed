@@ -6,18 +6,34 @@ import './paper-search.css';
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = [
-  ['openalex', 'OpenAlex', 'OpenAlex'],
-  ['crossref', 'Crossref', 'Crossref'],
-  ['semantic', 'Semantic Scholar', 'Semantic Scholar'],
-  ['pubmed', 'PubMed', 'PubMed'],
-  ['europepmc', 'Europe PMC', 'Europe PMC'],
-  ['dblp', 'DBLP', 'DBLP'],
-  ['doaj', 'DOAJ', 'DOAJ'],
-  ['openaire', 'OpenAIRE', 'OpenAIRE'],
-  ['arxiv', 'arXiv', 'arXiv'],
-  ['web', '网页检索', '网页检索'],
+  ['openalex', 'OpenAlex', '全球综合学术图谱（2.5亿+文献）'],
+  ['crossref', 'Crossref', '国际期刊与出版商 DOI 索引'],
+  ['semantic', 'Semantic Scholar', 'AI 语义学术图谱'],
+  ['pubmed', 'PubMed', '生物医学与临床核心索引'],
+  ['europepmc', 'Europe PMC', '欧洲生命科学开放全文库'],
+  ['dblp', 'DBLP', '计算机科学顶会与期刊索引'],
+  ['doaj', 'DOAJ', '全球同行评议开放获取期刊'],
+  ['openaire', 'OpenAIRE', '欧洲开放科学科研成果库'],
+  ['arxiv', 'arXiv', '物理/数学/计算机预印本'],
+  ['openreview', 'OpenReview', 'ICLR/NeurIPS/ICML 顶会评审与论文'],
+  ['biorxiv', 'bioRxiv/medRxiv', '生命科学与医学预印本'],
+  ['hal', 'HAL', '欧洲多学科开放学术档案'],
+  ['datacite', 'DataCite', '全球论文、数据集与预印本 DOI'],
+  ['zenodo', 'Zenodo', 'CERN 开放论文、会议与数据集'],
+  ['eric', 'ERIC', '教育科学、心理与社科文献库'],
+  ['plos', 'PLOS', 'PLOS 全系列开放获取期刊'],
+  ['core', 'CORE', '全球高校与机构开放仓储（3亿+）'],
+  ['web', '网页检索', '全网学术页面补充检索'],
 ];
 const defaults = sources.filter(([id]) => id !== 'web').map(([id]) => id);
+const SCOPE_PRESETS = [
+  ['all', '全部 18 源', sources.map(([id]) => id)],
+  ['academic', '学术全库 (17)', defaults],
+  ['cs', 'AI / 计算机', ['openalex', 'semantic', 'dblp', 'arxiv', 'openreview', 'hal', 'zenodo']],
+  ['bio', '生医 / 生命', ['pubmed', 'europepmc', 'biorxiv', 'plos', 'openalex', 'crossref', 'doaj']],
+  ['social', '人文 / 社科 / 教育', ['openalex', 'crossref', 'eric', 'doaj', 'hal', 'openaire', 'core']],
+  ['preprint', '预印本与开放库', ['arxiv', 'openreview', 'biorxiv', 'hal', 'zenodo', 'datacite', 'core']],
+];
 const statusText = row => row.status === 'ok' ? row.count + ' 条' : row.status === 'empty' ? '0 条'
   : row.status === 'error' ? '限流/异常' : '检索中';
 
@@ -38,15 +54,47 @@ const AI_SORT_PRESETS = [
   '入门综述',
 ];
 
-const ENGINE_LINKS = [
-  ['Google Scholar', q => 'https://scholar.google.com/scholar?q=' + encodeURIComponent(q)],
-  ['PubMed', q => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(q)],
-  ['Semantic Scholar', q => 'https://www.semanticscholar.org/search?q=' + encodeURIComponent(q)],
-  ['DBLP', q => 'https://dblp.org/search?q=' + encodeURIComponent(q)],
-  ['知网 CNKI', q => 'https://kns.cnki.net/kns8s/defaultresult/index?kw=' + encodeURIComponent(q)],
-  ['万方数据', q => 'https://s.wanfangdata.com.cn/paper?q=' + encodeURIComponent(q)],
-  ['百度学术', q => 'https://xueshu.baidu.com/s?wd=' + encodeURIComponent(q)],
+const ENGINE_GROUPS = [
+  {
+    group: '国际索引与出版商',
+    items: [
+      ['Google Scholar', q => 'https://scholar.google.com/scholar?q=' + encodeURIComponent(q)],
+      ['IEEE Xplore', q => 'https://ieeexplore.ieee.org/search/searchresult.jsp?newsearch=true&queryText=' + encodeURIComponent(q)],
+      ['ACM DL', q => 'https://dl.acm.org/action/doSearch?AllField=' + encodeURIComponent(q)],
+      ['ScienceDirect', q => 'https://www.sciencedirect.com/search?qs=' + encodeURIComponent(q)],
+      ['SpringerLink', q => 'https://link.springer.com/search?query=' + encodeURIComponent(q)],
+      ['Nature', q => 'https://www.nature.com/search?q=' + encodeURIComponent(q)],
+      ['Wiley', q => 'https://onlinelibrary.wiley.com/action/doSearch?AllField=' + encodeURIComponent(q)],
+      ['PubMed', q => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(q)],
+      ['Semantic Scholar', q => 'https://www.semanticscholar.org/search?q=' + encodeURIComponent(q)],
+      ['DBLP', q => 'https://dblp.org/search?q=' + encodeURIComponent(q)],
+      ['CORE', q => 'https://core.ac.uk/search?q=' + encodeURIComponent(q)],
+    ],
+  },
+  {
+    group: '预印本与开放库',
+    items: [
+      ['arXiv', q => 'https://arxiv.org/search/?query=' + encodeURIComponent(q) + '&searchtype=all'],
+      ['OpenReview', q => 'https://openreview.net/search?term=' + encodeURIComponent(q)],
+      ['bioRxiv', q => 'https://www.biorxiv.org/search/' + encodeURIComponent(q)],
+      ['medRxiv', q => 'https://www.medrxiv.org/search/' + encodeURIComponent(q)],
+      ['SSRN', q => 'https://papers.ssrn.com/sol3/results.cfm?txtKey_Words=' + encodeURIComponent(q)],
+      ['HAL', q => 'https://hal.science/search/index?q=' + encodeURIComponent(q)],
+    ],
+  },
+  {
+    group: '中文文献库',
+    items: [
+      ['知网 CNKI', q => 'https://kns.cnki.net/kns8s/defaultresult/index?kw=' + encodeURIComponent(q)],
+      ['万方数据', q => 'https://s.wanfangdata.com.cn/paper?q=' + encodeURIComponent(q)],
+      ['维普 VIP', q => 'https://qikan.cqvip.com/Qikan/Search/Index?key=' + encodeURIComponent(q)],
+      ['百度学术', q => 'https://xueshu.baidu.com/s?wd=' + encodeURIComponent(q)],
+      ['ChinaXiv', q => 'https://chinaxiv.org/search.htm?q=' + encodeURIComponent(q)],
+      ['国家哲社', q => 'https://www.ncpssd.org/Literature/articlelist.aspx?sType=0&sKey=' + encodeURIComponent(q)],
+    ],
+  },
 ];
+const ENGINE_LINKS = ENGINE_GROUPS.flatMap(g => g.items);
 
 const HISTORY_KEY = 'sparkseed:paper-search-history';
 
@@ -250,6 +298,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [metricsLoaded, setMetricsLoaded] = useState(false);
   const [onlyOa, setOnlyOa] = useState(false);
   const [yearMin, setYearMin] = useState(0);
+  const [sourceFilter, setSourceFilter] = useState('');
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'matrix'
   const [resultSort, setResultSort] = useState('relevance');
   const [showAiSortBar, setShowAiSortBar] = useState(false);
@@ -279,8 +328,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [expanded, setExpanded] = useState('');
   const [importing, setImporting] = useState('');
   const [collectedIds, setCollectedIds] = useState(() => new Map());
-  const [keys, setKeys] = useState({ semantic: '', openalex: '', pubmed: '', tavily: '', brave: '' });
-  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false, tavily: false, brave: false });
+  const [keys, setKeys] = useState({ semantic: '', openalex: '', pubmed: '', core: '', tavily: '', brave: '' });
+  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false, core: false, tavily: false, brave: false });
   const [keyNotice, setKeyNotice] = useState('');
   const request = useRef('');
   const searchEpoch = useRef(0);
@@ -297,6 +346,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         semantic: Boolean(value?.hasSemanticKey),
         openalex: Boolean(value?.hasOpenAlexKey),
         pubmed: Boolean(value?.hasPubMedKey),
+        core: Boolean(value?.hasCoreKey),
         tavily: Boolean(value?.hasTavilyKey),
         brave: Boolean(value?.hasBraveKey),
       });
@@ -327,6 +377,12 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     void api.savePaperSearchConfig?.({ sources: next }).catch(() => {});
   }
 
+  function applyScopePreset(ids) {
+    if (!ids?.length) return;
+    setSelected(ids);
+    void api.savePaperSearchConfig?.({ sources: ids }).catch(() => {});
+  }
+
   async function saveKeys(event) {
     event.preventDefault();
     setKeyNotice('');
@@ -336,6 +392,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         ...(keys.semantic ? { semanticKey: keys.semantic } : {}),
         ...(keys.openalex ? { openalexKey: keys.openalex } : {}),
         ...(keys.pubmed ? { pubmedKey: keys.pubmed } : {}),
+        ...(keys.core ? { coreKey: keys.core } : {}),
         ...(keys.tavily ? { tavilyKey: keys.tavily } : {}),
         ...(keys.brave ? { braveKey: keys.brave } : {}),
       });
@@ -343,10 +400,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
         semantic: previous.semantic || Boolean(keys.semantic),
         openalex: previous.openalex || Boolean(keys.openalex),
         pubmed: previous.pubmed || Boolean(keys.pubmed),
+        core: previous.core || Boolean(keys.core),
         tavily: previous.tavily || Boolean(keys.tavily),
         brave: previous.brave || Boolean(keys.brave),
       }));
-      setKeys({ semantic: '', openalex: '', pubmed: '', tavily: '', brave: '' });
+      setKeys({ semantic: '', openalex: '', pubmed: '', core: '', tavily: '', brave: '' });
       setKeyNotice('Key 已加密保存，下次检索生效。');
     } catch (err) { setKeyNotice(errorText(err)); }
   }
@@ -527,6 +585,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     setNotice('');
     setResults([]);
     setStatuses([]);
+    setSourceFilter('');
     setExpanded('');
     setAiRankState(null);
     setSynthesis(null);
@@ -632,7 +691,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       }
       setRawHitCount(prev => prev + (Number(value?.rawCount) || incoming.length));
       setCurrentPage(nextPage);
-      setHasMore(fresh.length > 0 && nextPage < 5);
+      setHasMore(fresh.length > 0 && nextPage < 10);
       if (fresh.length > 0) void enrichVenueMetrics(fresh, epoch);
       else setNotice('已拉取到底部，没有更多不重复的新文献。');
     } catch (err) {
@@ -761,11 +820,22 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     void api.openSourceLink?.(url).catch(err => setError(errorText(err)));
   }
 
+  const availableResultSources = useMemo(() => {
+    const counts = new Map();
+    for (const item of results) {
+      for (const s of (item.sources || [item.source]).filter(Boolean)) {
+        counts.set(s, (counts.get(s) || 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [results]);
+
   const displayedResults = useMemo(() => {
     let list = results;
     if (onlyOa) list = list.filter(item => item.openAccess === true);
     if (onlyTopVenue) list = list.filter(item => item.venueTier === 'top-journal' || item.venueTier === 'top-conf');
     if (yearMin > 0) list = list.filter(item => (Number(item.year) || 0) >= yearMin);
+    if (sourceFilter) list = list.filter(item => (item.sources || [item.source]).includes(sourceFilter));
     const byBlended = (a, b) => compareNullableDesc(
       blendedScore(a),
       blendedScore(b),
@@ -785,7 +855,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       if (resultSort === 'year') return compareNullableDesc(a.year, b.year, () => byBlended(a, b));
       return byBlended(a, b);
     });
-  }, [results, onlyOa, onlyTopVenue, yearMin, resultSort, aiRankState]);
+  }, [results, onlyOa, onlyTopVenue, yearMin, sourceFilter, resultSort, aiRankState]);
 
   const currentSnapshotKey = `${(displayedResults.length || results.length)}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}`;
   const synthesisStale = Boolean(synthesis?.snapshotKey && synthesis.snapshotKey !== currentSnapshotKey);
@@ -825,6 +895,20 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       </div>}
 
       <div className="source-toggles-row">
+        <div className="scope-presets-bar" role="group" aria-label="检索范围预设">
+          <span className="scope-presets-label muted">检索范围</span>
+          {SCOPE_PRESETS.map(([presetId, label, ids]) => {
+            const active = ids.length === selected.length && ids.every(id => selected.includes(id));
+            return (
+              <button key={presetId} type="button" className="filter-pill" aria-pressed={active}
+                onClick={() => applyScopePreset(ids)}>
+                {label}
+              </button>
+            );
+          })}
+          <span className="scope-presets-count muted tabular-val">已选 {selected.length}/{sources.length} 源</span>
+        </div>
+
         <div className="source-toggles" role="group" aria-label="检索来源与解析">
           <button className="source-toggle ai-domain-toggle" type="button"
             aria-pressed={useAiDomain}
@@ -835,7 +919,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           </button>
           <button className="source-toggle depth-toggle" type="button"
             aria-pressed={searchDepth === 'deep'}
-            title="深度扩搜"
+            title="深度扩搜（每源最多召回 50 条并扩展多组英文检索式）"
             onClick={() => setSearchDepth(d => d === 'deep' ? 'standard' : 'deep')}>
             <Icon name="layers" />
             <span>{searchDepth === 'deep' ? '深度扩搜' : '标准扩搜'}</span>
@@ -880,6 +964,11 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 placeholder={hasKeys.pubmed ? '已保存' : 'NCBI PubMed Key'}
                 onChange={event => setKeys({ ...keys, pubmed: event.target.value })} />
             </label>
+            <label>CORE API Key
+              <input type="password" autoComplete="off" value={keys.core} maxLength={200}
+                placeholder={hasKeys.core ? '已保存' : 'CORE API Key'}
+                onChange={event => setKeys({ ...keys, core: event.target.value })} />
+            </label>
             <label>Tavily API Key
               <input type="password" autoComplete="off" value={keys.tavily} maxLength={200}
                 placeholder={hasKeys.tavily ? '已保存' : 'Tavily API Key'}
@@ -891,7 +980,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
                 onChange={event => setKeys({ ...keys, brave: event.target.value })} />
             </label>
             <button className="primary" type="submit"
-              disabled={!keys.semantic && !keys.openalex && !keys.pubmed && !keys.tavily && !keys.brave}>
+              disabled={!keys.semantic && !keys.openalex && !keys.pubmed && !keys.core && !keys.tavily && !keys.brave}>
               保存 Key
             </button>
           </form>
@@ -1119,11 +1208,19 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <button type="button" className="filter-pill" aria-pressed={onlyOa} onClick={() => setOnlyOa(v => !v)}>
               仅看开放 PDF
             </button>
+            <select aria-label="来源筛选" value={sourceFilter} onChange={event => setSourceFilter(event.target.value)}>
+              <option value="">全部来源</option>
+              {availableResultSources.map(([src, cnt]) => (
+                <option key={src} value={src}>{src} ({cnt})</option>
+              ))}
+            </select>
             <select aria-label="发表年份筛选" value={yearMin} onChange={event => setYearMin(Number(event.target.value))}>
               <option value={0}>不限年份</option>
+              <option value={2025}>2025 年以来</option>
               <option value={2024}>2024 年以来</option>
               <option value={2021}>2021 年以来</option>
               <option value={2018}>2018 年以来</option>
+              <option value={2015}>2015 年以来</option>
             </select>
             <div className="view-mode-switch" role="group" aria-label="视图切换">
               <button type="button" aria-pressed={viewMode === 'cards'} title="卡片视图" onClick={() => setViewMode('cards')}>
@@ -1297,7 +1394,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       <div className="page-empty-state" role="status">
         <Icon name="filter" />
         <h2>没有匹配的文献</h2>
-        <button type="button" className="quiet" onClick={() => { setOnlyTopVenue(false); setOnlyOa(false); setYearMin(0); }}>重置筛选</button>
+        <button type="button" className="quiet" onClick={() => { setOnlyTopVenue(false); setOnlyOa(false); setYearMin(0); setSourceFilter(''); }}>重置筛选</button>
       </div>
     )}
 
@@ -1315,13 +1412,19 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       <h2>在线检索</h2>
     </div>}
 
-    <footer className="search-external">
-      <span className="muted">学术浏览器</span>
-      {ENGINE_LINKS.map(([label, makeUrl]) => (
-        <button key={label} className="quiet icon-label" type="button" disabled={!query.trim()}
-          onClick={() => void openInAcademicBrowser(makeUrl(query.trim()))}>
-          <Icon name="web" />{label}
-        </button>
+    <footer className="search-external search-external-grouped">
+      {ENGINE_GROUPS.map(group => (
+        <div className="search-external-group" key={group.group}>
+          <span className="search-external-group-label muted">{group.group}</span>
+          <div className="search-external-group-links">
+            {group.items.map(([label, makeUrl]) => (
+              <button key={label} className="quiet icon-label" type="button" disabled={!query.trim()}
+                onClick={() => void openInAcademicBrowser(makeUrl(query.trim()))}>
+                <Icon name="web" />{label}
+              </button>
+            ))}
+          </div>
+        </div>
       ))}
     </footer>
   </section>;

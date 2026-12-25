@@ -8,7 +8,7 @@ import { PaperNote } from './paper-note.jsx';
 import { DeskTriage } from './desk-triage.jsx';
 import { DeskUnderstand } from './desk-understand.jsx';
 import { DeskQuiz } from './desk-quiz.jsx';
-import { DeskExcerptCard, DeskExcerptIndex, DeskPinBar, DeskSegmentBar } from './desk-excerpt.jsx';
+import { DeskExcerptCard, DeskExcerptIndex, DeskPinBar } from './desk-excerpt.jsx';
 import { excerptIdentity, findMatchingExcerpt, insertExcerptIntoNote, normalizeExcerpt, pairReadingExcerpt, readExcerptIndex, removeExcerptFromNote, replaceExcerptInNote } from './desk-excerpt.mjs';
 import { EvidenceConfirmation } from './evidence.jsx';
 import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
@@ -936,11 +936,6 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     .split(/\n{2,}/)
     .map(p => p.trim())
     .filter(Boolean);
-  const pageTextBlocks = (blocksByPage[page] || []).filter(block => block.kind !== 'figure' && block.text?.trim());
-  const segmentBlock = activeBlock?.text ? activeBlock : (pageTextBlocks[0] || null);
-  const segmentPage = segmentBlock?.page || page;
-  const segmentTranslation = segmentBlock ? (translationsForPage(segmentPage)[segmentBlock.id]?.text || '') : '';
-  const segmentRecorded = Boolean(segmentBlock && findMatchingExcerpt(excerpts, { page: segmentPage, source: segmentBlock.text }));
 
   return <article className="paper-reader reader-workspace desk-reader" ref={readerRef}
     data-dock={deckOpen ? dockMode : 'closed'}
@@ -1029,19 +1024,6 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     </div>
 
     <DeskPinBar pin={pin} onJump={() => go(pin.page)} onClear={clearPin} />
-    <DeskSegmentBar block={segmentBlock} page={segmentPage} current={Boolean(activeBlock?.text)}
-      translation={segmentTranslation} recorded={segmentRecorded}
-      onRecord={() => openExcerpt({ page: segmentPage, quote: segmentBlock.text, block: segmentBlock })}
-      onPin={() => {
-        const paired = pairReadingExcerpt({
-          quote: segmentBlock.text,
-          page: segmentPage,
-          blocks: blocksByPage[segmentPage] || [],
-          translations: translationsForPage(segmentPage),
-          activeBlock: segmentBlock,
-        });
-        pinExcerpt(findMatchingExcerpt(excerpts, paired) || paired);
-      }} />
 
     {(loadError || error || paper.status === 'failed') && <div className="desk-error">
       <p role="alert">{loadError || error || paper.error}</p>

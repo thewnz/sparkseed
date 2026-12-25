@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
+import { ReviewCalendar } from './ui/date-filter.jsx';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -17,6 +18,8 @@ export function DeskQuiz({ paperId, onGo }) {
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState('');
   const [confirmRemoveId, setConfirmRemoveId] = useState('');
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(undefined);
   const paperIdRef = useRef(paperId);
   paperIdRef.current = paperId;
   const [error, setError] = useState('');
@@ -39,6 +42,7 @@ export function DeskQuiz({ paperId, onGo }) {
     setIndex(0);
     setRevealed(false);
     setConfirmRemoveId('');
+    setSelectedDate(undefined);
     setError('');
     void api.listQuiz(paperId).then(rows => {
       if (!live) return;
@@ -113,6 +117,10 @@ export function DeskQuiz({ paperId, onGo }) {
 
   const dueCount = cards.filter(item => Date.parse(item.due) <= Date.now()).length;
   const pct = queue.length ? Math.round((Math.min(index, queue.length) / queue.length) * 100) : 0;
+  const dueDates = useMemo(
+    () => cards.map(c => new Date(c.due)).filter(d => !Number.isNaN(d.getTime())),
+    [cards]
+  );
 
   return <section className="desk-quiz" aria-label="自测复习" onKeyDown={event => {
     if (!card || busy) return;
@@ -129,10 +137,20 @@ export function DeskQuiz({ paperId, onGo }) {
         <h3>自测</h3>
         <p className="muted tabular-val">待复习 {dueCount} · 共 {cards.length}</p>
       </div>
-      <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void generate()}>
-        <Icon name="refresh" />{busy === 'generate' ? '正在生成…' : cards.length ? '添加自测' : '生成自测'}
-      </button>
+      <div className="inline-actions">
+        <button type="button" className="quiet icon-label" aria-expanded={showCalendar}
+          onClick={() => setShowCalendar(value => !value)}>
+          <Icon name="calendar" />复习日程
+        </button>
+        <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => void generate()}>
+          <Icon name="refresh" />{busy === 'generate' ? '正在生成…' : cards.length ? '添加自测' : '生成自测'}
+        </button>
+      </div>
     </div>
+
+    {showCalendar && <div className="desk-quiz-calendar">
+      <ReviewCalendar dueDates={dueDates} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
+    </div>}
 
     {!cards.length && <div className="desk-quiz-empty workbench-empty-card">
       <Icon name="check" />

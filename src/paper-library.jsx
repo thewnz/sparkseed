@@ -1,15 +1,22 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { PaperSearch } from './paper-search.jsx';
 import { PaperSidebar } from './paper-sidebar.jsx';
 import { PaperDetailPanel } from './paper-detail-panel.jsx';
 import { PaperRating } from './paper-rating.jsx';
-import { PaperCompare } from './paper-compare.jsx';
-import { LatexWriting } from './latex-writing.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import { notify } from './ui/toast.jsx';
+import { Tooltip } from './ui/floating.jsx';
+import { SparkDropzone, useSparkDropzone } from './ui/dropzone.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { DateRangeFilter } from './ui/date-filter.jsx';
+import { PaperDataTable } from './ui/paper-data-table.jsx';
+import { PaperDndContext, DraggablePaperItem } from './ui/sortable-dnd.jsx';
 import './paper-library.css';
 
 const PaperDetails = lazy(() => import('./paper-details.jsx'));
+const PaperSearch = lazy(() => import('./paper-search.jsx').then(m => ({ default: m.PaperSearch })));
+const PaperCompare = lazy(() => import('./paper-compare.jsx').then(m => ({ default: m.PaperCompare })));
+const LatexWriting = lazy(() => import('./latex-writing.jsx').then(m => ({ default: m.LatexWriting })));
 const api = window.recorder;
 const labels = { queued: '待解析', running: '提取中', ready: '已解析', empty: '无文字层', failed: '解析失败', linked: '仅题录' };
 const readLabels = { unread: '未读', reading: '在读', done: '已读' };
@@ -29,6 +36,33 @@ function matches(paper, query) {
   const text = query.trim().toLowerCase();
   return !text || [paper.title, paper.author, paper.venue, paper.filename, paper.doi, paper.abstract]
     .some(value => String(value || '').toLowerCase().includes(text));
+}
+
+function inDateRange(paper, range) {
+  if (!range?.from && !range?.to) return true;
+  const raw = paper.imported ?? paper.created;
+  if (!raw) return false;
+  const ms = typeof raw === 'number' ? raw : Date.parse(raw);
+  if (!Number.isFinite(ms)) return false;
+  if (range.from) {
+    const start = new Date(range.from);
+    start.setHours(0, 0, 0, 0);
+    if (ms < start.getTime()) return false;
+  }
+  const endBound = range.to || range.from;
+  if (endBound) {
+    const end = new Date(endBound);
+    end.setHours(23, 59, 59, 999);
+    if (ms > end.getTime()) return false;
+  }
+  return true;
+}
+
+function TabLoadingFallback({ label }) {
+  return <div className="desk-loading-state" role="status">
+    <span className="desk-loading-spinner" aria-hidden="true" />
+    <p>{label}</p>
+  </div>;
 }
 
 function sorted(rows, sort) {
@@ -88,14 +122,16 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     });
   }
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const [dateRange, setDateRange] = useState(undefined);
   const [sort, setSort] = useState({ key: 'imported', dir: 'desc' });
   const [selectedId, setSelectedId] = useState(target?.id || initialPaperId || '');
   const [reading, setReading] = useState(target ? { id: target.id, page: target.page || 1 } : null);
   const [compareIds, setCompareIds] = useState([]);
   const [importing, setImporting] = useState(false);
-  const [draggingPdf, setDraggingPdf] = useState(false);
   const [writingDrop, setWritingDrop] = useState(null);
-  const dragDepth = useRef(0);
+  const compareIdsRef = useRef(compareIds);
+  compareIdsRef.current = compareIds;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -116,17 +152,23 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     }
   }, [target?.id, target?.page, target?.link?.id]);
 
-  function toggleCompare(id) {
-    setCompareIds(prev => {
-      if (prev.includes(id)) return prev.filter(item => item !== id);
-      if (prev.length >= 4) {
-        setNotice('跨篇对比最多 4 篇。');
-        return prev;
-      }
-      setNotice(`已加入跨篇对比（${prev.length + 1}/4）。`);
-      return [...prev, id];
-    });
-  }
+  const toggleCompare = useCallback(id => {
+    const prev = compareIdsRef.current;
+    if (prev.includes(id)) {
+      setCompareIds(current => current.filter(item => item !== id));
+      notify.info('已移出跨篇对比');
+      return;
+    }
+    if (prev.length >= 4) {
+      setNotice('跨篇对比最多 4 篇。');
+      notify.info('跨篇对比最多 4 篇');
+      return;
+    }
+    const nextCount = prev.length + 1;
+    setCompareIds(current => (current.includes(id) || current.length >= 4 ? current : [...current, id]));
+    setNotice(`已加入跨篇对比（${nextCount}/4）。`);
+    notify.info(`已加入跨篇对比（${nextCount}/4）`);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -183,7 +225,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }), [papers]);
 
   const visible = useMemo(() => {
-    let rows = papers.filter(row => matches(row, query));
+    let rows = papers.filter(row => matches(row, deferredQuery) && inDateRange(row, dateRange));
     if (filter === 'unread') rows = rows.filter(row => row.read_status === 'unread' || !row.read_status);
     else if (filter === 'reading') rows = rows.filter(row => row.read_status === 'reading');
     else if (filter === 'done') rows = rows.filter(row => row.read_status === 'done');
@@ -197,7 +239,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     else if (quickKind === 'linked') rows = rows.filter(row => row.status === 'linked');
     else if (quickKind === 'high') rows = rows.filter(row => (row.rating || 0) >= 4);
     return sorted(rows, sort);
-  }, [papers, categories, filter, quickKind, query, sort]);
+  }, [papers, categories, filter, quickKind, deferredQuery, dateRange, sort]);
 
   function changeSort(key) {
     setSort(previous => previous.key === key
@@ -211,36 +253,52 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     setFiltersOpen(false);
   }
 
-  function openReading(id) {
-    setReading({ id, page: 1 });
-  }
+  const selectPaper = useCallback(id => {
+    setSelectedId(current => (current === id ? '' : id));
+  }, []);
 
-  function rate(id, value) {
-    const prev = papers.find(row => row.id === id)?.rating ?? null;
-    setPapers(previous => previous.map(row => row.id === id ? { ...row, rating: value } : row));
+  const openReading = useCallback(id => {
+    setReading({ id, page: 1 });
+  }, []);
+
+  const rate = useCallback((id, value) => {
+    let prev = null;
+    setPapers(previous => previous.map(row => {
+      if (row.id !== id) return row;
+      prev = row.rating ?? null;
+      return { ...row, rating: value };
+    }));
     void api.setPaperRating(id, value).catch(err => {
       setPapers(previous => previous.map(row => row.id === id ? { ...row, rating: prev } : row));
       setError(errorText(err));
     });
-  }
+  }, []);
 
-  function favorite(id, value) {
-    const prev = papers.find(row => row.id === id)?.favorite ?? 0;
-    setPapers(previous => previous.map(row => row.id === id ? { ...row, favorite: value ? 1 : 0 } : row));
+  const favorite = useCallback((id, value) => {
+    let prev = 0;
+    setPapers(previous => previous.map(row => {
+      if (row.id !== id) return row;
+      prev = row.favorite ?? 0;
+      return { ...row, favorite: value ? 1 : 0 };
+    }));
     void api.setPaperFavorite(id, value).catch(err => {
       setPapers(previous => previous.map(row => row.id === id ? { ...row, favorite: prev } : row));
       setError(errorText(err));
     });
-  }
+  }, []);
 
-  function readStatus(id, value) {
-    const prev = papers.find(row => row.id === id)?.read_status || 'unread';
-    setPapers(previous => previous.map(row => row.id === id ? { ...row, read_status: value } : row));
+  const readStatus = useCallback((id, value) => {
+    let prev = 'unread';
+    setPapers(previous => previous.map(row => {
+      if (row.id !== id) return row;
+      prev = row.read_status || 'unread';
+      return { ...row, read_status: value };
+    }));
     void api.setPaperReadStatus(id, value).catch(err => {
       setPapers(previous => previous.map(row => row.id === id ? { ...row, read_status: prev } : row));
       setError(errorText(err));
     });
-  }
+  }, []);
 
   async function removePaper(id) {
     setError('');
@@ -251,8 +309,11 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       setSelectedId(previous => previous === id ? '' : previous);
       setReading(previous => previous?.id === id ? null : previous);
       setNotice('已移除文献。');
+      notify.success('已移除文献');
     } catch (err) {
-      setError(errorText(err));
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg || '移除文献失败');
       throw err;
     }
   }
@@ -266,7 +327,17 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         if (value) ids.add(categoryId); else ids.delete(categoryId);
         return { ...row, categoryIds: [...ids] };
       }));
-    } catch (err) { setError(errorText(err)); }
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg || '分类归属更新失败');
+    }
+  }
+
+  async function handleDropPaperToCategory(paperId, categoryId) {
+    const category = categories.find(item => item.id === categoryId);
+    await assign(paperId, categoryId, true);
+    if (category) notify.success(`已归入「${category.name}」`);
   }
 
   async function saveCategory(input) {
@@ -332,60 +403,73 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     try {
       const report = await api.importPapers(paths);
       if (report.added || report.duplicates) {
-        setNotice([
+        const msg = [
           report.added > 0 && '已导入 ' + report.added + ' 份 PDF',
           report.duplicates > 0 && '跳过 ' + report.duplicates + ' 份重复文件',
-        ].filter(Boolean).join('，'));
+        ].filter(Boolean).join('，');
+        setNotice(msg);
+        if (report.added > 0) notify.success(msg);
+        else notify.info(msg);
       }
-      if (report.errors.length) setError(report.errors.join('\n'));
-    } catch (err) { setError(errorText(err)); }
+      if (report.errors.length) {
+        setError(report.errors.join('\n'));
+        notify.error(report.errors[0]);
+      }
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg || '导入 PDF 失败');
+    }
     finally { setImporting(false); }
   }
 
-  function handleDragEnter(event) {
-    if (!event.dataTransfer?.types?.includes('Files')) return;
-    event.preventDefault();
-    dragDepth.current += 1;
-    setDraggingPdf(true);
-  }
+  const dropAccept = useMemo(() => (
+    tab === 'write'
+      ? { 'application/pdf': ['.pdf'], 'text/plain': ['.bib', '.tex'] }
+      : { 'application/pdf': ['.pdf'] }
+  ), [tab]);
 
-  function handleDragOver(event) {
-    if (!event.dataTransfer?.types?.includes('Files')) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  }
-
-  function handleDragLeave(event) {
-    if (!event.dataTransfer?.types?.includes('Files')) return;
-    dragDepth.current = Math.max(0, dragDepth.current - 1);
-    if (dragDepth.current === 0) setDraggingPdf(false);
-  }
-
-  function handleDrop(event) {
-    if (!event.dataTransfer?.files?.length) return;
-    event.preventDefault();
-    dragDepth.current = 0;
-    setDraggingPdf(false);
-    const files = Array.from(event.dataTransfer.files);
+  function handleDropFiles(files, paths) {
+    if (!files?.length) return;
     if (tab === 'write' && files.some(file => /\.(bib|tex)$/i.test(file.name))) {
-      setWritingDrop(files);
+      const writingFiles = files.filter(file => /\.(bib|tex)$/i.test(file.name));
+      setWritingDrop(writingFiles);
+      notify.info(`已载入 ${writingFiles.length} 个写作文件`);
       return;
     }
-    const paths = files
-      .filter(f => /\.pdf$/i.test(f.name))
-      .map(f => api.getFilePath?.(f) || f.path || '')
+    const pdfFiles = files.filter(file => /\.pdf$/i.test(file.name));
+    const extracted = pdfFiles
+      .map(file => api.getFilePath?.(file) || file.path || '')
       .filter(Boolean);
-    if (!paths.length) {
-      setError(tab === 'write' ? '请拖入 .bib 或 .tex。' : '请拖入 PDF。');
+    const pdfPaths = extracted.length
+      ? extracted
+      : (paths || []).filter(p => /\.pdf$/i.test(p));
+    if (!pdfPaths.length) {
+      const msg = tab === 'write' ? '请拖入 .bib、.tex 或 PDF 文件。' : '请拖入 PDF 文件。';
+      setError(msg);
+      notify.error(msg);
       return;
     }
     setTab('mine');
-    void importFiles(paths);
+    void importFiles(pdfPaths);
   }
 
-  function exportVisibleBibtex() {
-    if (!visible.length) return;
-    const entries = visible.map((row, idx) => {
+  function handleDropReject() {
+    const msg = tab === 'write' ? '仅支持拖入 .bib、.tex 或 PDF 文件。' : '请拖入 PDF 文件。';
+    setError(msg);
+    notify.error(msg);
+  }
+
+  const { getRootProps, getInputProps, isDragActive } = useSparkDropzone({
+    accept: dropAccept,
+    noClick: true,
+    onFiles: handleDropFiles,
+    onReject: handleDropReject,
+  });
+
+  function exportBibtexRows(targetRows) {
+    if (!targetRows?.length) return;
+    const entries = targetRows.map((row, idx) => {
       const firstAuthor = (row.author || 'ref').split(/[,，、;；]/)[0].trim().replace(/\s+/g, '') || 'ref';
       const key = `${firstAuthor}${row.year || ''}_${idx + 1}`.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_]/g, '');
       const fields = [
@@ -405,12 +489,58 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `sparkseed-papers-${visible.length}.bib`;
+      a.download = `sparkseed-papers-${targetRows.length}.bib`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNotice(`已导出 ${visible.length} 篇文献的 BibTeX 引文文件。`);
+      setNotice(`已导出 ${targetRows.length} 篇文献的 BibTeX 引文文件。`);
+      notify.success(`已导出 ${targetRows.length} 篇 BibTeX`);
     } catch {
-      void navigator.clipboard?.writeText(content).then(() => setNotice(`已复制 ${visible.length} 篇 BibTeX 到剪贴板。`), () => {});
+      void navigator.clipboard?.writeText(content).then(() => {
+        setNotice(`已复制 ${targetRows.length} 篇 BibTeX 到剪贴板。`);
+        notify.copied(`已复制 ${targetRows.length} 篇 BibTeX`);
+      }, () => {
+        notify.error('导出 BibTeX 失败');
+      });
+    }
+  }
+
+  function exportVisibleBibtex() {
+    exportBibtexRows(visible);
+  }
+
+  function bulkExportBibtex(ids) {
+    const idSet = new Set(ids || []);
+    const targetRows = visible.filter(row => idSet.has(row.id));
+    exportBibtexRows(targetRows.length ? targetRows : papers.filter(row => idSet.has(row.id)));
+  }
+
+  async function bulkMarkRead(ids, status = 'done') {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return;
+    const idSet = new Set(list);
+    setPapers(previous => previous.map(row => (idSet.has(row.id) ? { ...row, read_status: status } : row)));
+    const results = await Promise.allSettled(list.map(id => api.setPaperReadStatus(id, status)));
+    const failed = results.filter(item => item.status === 'rejected').length;
+    if (failed > 0) {
+      try { setPapers(await api.listPapers()); } catch {}
+      notify.error(`${failed} 篇文献状态更新失败`);
+    } else {
+      notify.success(`已将 ${list.length} 篇文献标记为「${readLabels[status] || status}」`);
+    }
+  }
+
+  function bulkCompare(ids) {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return;
+    const picked = list.slice(0, 4);
+    setCompareIds(picked);
+    setTab('compare');
+    if (list.length > 4) {
+      notify.info('跨篇对比最多 4 篇，已选取前 4 篇进入对比');
+    } else if (picked.length < 2) {
+      notify.info('已加入跨篇对比，请再选择至少 1 篇开始对比');
+    } else {
+      notify.info(`已载入 ${picked.length} 篇文献进入跨篇对比`);
     }
   }
 
@@ -438,12 +568,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     </section>;
   }
 
-  return <section className="paper-library-shell"
-    onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
-    {draggingPdf && <div className="paper-drop-overlay" aria-live="polite">
+  return <section {...getRootProps({ className: 'paper-library-shell' })}>
+    <input {...getInputProps()} />
+    {isDragActive && <div className="paper-drop-overlay ss-dropzone-overlay" aria-live="polite">
       <div className="paper-drop-card">
         <span className="workbench-pane-icon"><Icon name="import" /></span>
-        <strong>导入 PDF</strong>
+        <strong>{tab === 'write' ? '拖入 .bib / .tex 或 PDF' : '导入 PDF'}</strong>
       </div>
     </div>}
     <header className="paper-command-bar">
@@ -468,9 +598,9 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
           </button>
         </>}
         <h1>文献库</h1>
-        <span className="paper-count-pill">{papers.length} 篇</span>
+        <span className="paper-count-pill"><MetricNumber value={papers.length} suffix=" 篇" /></span>
         {papers.length > 0 && <span className="paper-progress-meta">
-          已读 {progressStats.done} · 在读 {progressStats.reading} · PDF {progressStats.pdf}
+          已读 <MetricNumber value={progressStats.done} /> · 在读 <MetricNumber value={progressStats.reading} /> · PDF <MetricNumber value={progressStats.pdf} />
         </span>}
       </div>
 
@@ -492,12 +622,18 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       <div className="inline-actions paper-command-actions">
         {tab === 'mine' && <>
           <div className="view-switch" role="group" aria-label="论文视图">
-            <button type="button" className="quiet" aria-pressed={view === 'list'} aria-label="列表视图" title="列表视图"
-              onClick={() => setView('list')}><Icon name="list" /></button>
-            <button type="button" className="quiet" aria-pressed={view === 'shelf'} aria-label="书架视图" title="书架视图"
-              onClick={() => setView('shelf')}><Icon name="grid" /></button>
-            <button type="button" className="quiet" aria-pressed={view === 'table'} aria-label="表格视图" title="表格视图"
-              onClick={() => setView('table')}><Icon name="library" /></button>
+            <Tooltip content="列表视图" placement="bottom">
+              <button type="button" className="quiet" aria-pressed={view === 'list'} aria-label="列表视图"
+                onClick={() => setView('list')}><Icon name="list" /></button>
+            </Tooltip>
+            <Tooltip content="书架视图" placement="bottom">
+              <button type="button" className="quiet" aria-pressed={view === 'shelf'} aria-label="书架视图"
+                onClick={() => setView('shelf')}><Icon name="grid" /></button>
+            </Tooltip>
+            <Tooltip content="表格视图" placement="bottom">
+              <button type="button" className="quiet" aria-pressed={view === 'table'} aria-label="表格视图"
+                onClick={() => setView('table')}><Icon name="table" /></button>
+            </Tooltip>
           </div>
           {visible.length > 0 && <button type="button" className="quiet icon-label paper-bibtex-btn" title="导出当前列表为 BibTeX (.bib)"
             onClick={exportVisibleBibtex}>
@@ -517,17 +653,24 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       <span className="paper-evidence-hint">绑定证据</span>
     </div>}
 
-    <div className="paper-search-page" hidden={tab !== 'search'}>
-      <PaperSearch openPaper={openFromSearch} existingPapers={papers} />
-    </div>
-    <div className="paper-search-page" hidden={tab !== 'compare'}>
-      <PaperCompare papers={papers} onOpen={openReading} selectedIds={compareIds} onSelectedChange={setCompareIds}
-        onSearch={() => setTab('search')} onImport={() => void importFiles()} />
-    </div>
-    {tab === 'write' && <div className="paper-write-page">
-      <LatexWriting papers={papers} droppedFiles={writingDrop} onDropConsumed={() => setWritingDrop(null)} />
+    {tab === 'search' && <div className="paper-search-page">
+      <Suspense fallback={<TabLoadingFallback label="正在加载在线检索…" />}>
+        <PaperSearch openPaper={openFromSearch} existingPapers={papers} />
+      </Suspense>
     </div>}
-    {tab === 'mine' && <div className="paper-library-body" data-detail={showDetail} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
+    {tab === 'compare' && <div className="paper-search-page">
+      <Suspense fallback={<TabLoadingFallback label="正在加载跨篇对比…" />}>
+        <PaperCompare papers={papers} onOpen={openReading} selectedIds={compareIds} onSelectedChange={setCompareIds}
+          onSearch={() => setTab('search')} onImport={() => void importFiles()} />
+      </Suspense>
+    </div>}
+    {tab === 'write' && <div className="paper-write-page">
+      <Suspense fallback={<TabLoadingFallback label="正在加载 LaTeX 写作…" />}>
+        <LatexWriting papers={papers} droppedFiles={writingDrop} onDropConsumed={() => setWritingDrop(null)} />
+      </Suspense>
+    </div>}
+    {tab === 'mine' && <PaperDndContext papers={papers} onDropPaperToCategory={(paperId, categoryId) => void handleDropPaperToCategory(paperId, categoryId)}>
+      <div className="paper-library-body" data-detail={showDetail} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
           {!sidebarCollapsed && <PaperSidebar papers={papers} categories={categories} filter={filter} setFilter={chooseFilter}
             onSaveCategory={saveCategory} onRemoveCategory={removeCategory} onAssign={assign}
             ratingConfig={ratingConfig} onRatingConfig={saveRatingConfig} />}
@@ -551,6 +694,8 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                 ].map(([id, label]) => <button key={id} type="button" className="filter-pill"
                   aria-pressed={quickKind === id} onClick={() => setQuickKind(id)}>{label}</button>)}
               </div>
+
+              <DateRangeFilter range={dateRange} onChange={setDateRange} label="导入日期" />
 
               <div className="paper-sort-group">
                 <label className="paper-sort-select">
@@ -581,31 +726,52 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
 
             {visible.length ? <>
               {view === 'table'
-                ? <PaperTable rows={visible} categories={categories} sort={sort} changeSort={changeSort}
-                    active={selectedId} onSelect={setSelectedId} onOpen={openReading}
-                    onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />
+                ? <PaperDataTable rows={visible} categories={categories} active={selectedId} compareIds={compareIds}
+                    onSelect={setSelectedId} onOpen={openReading}
+                    onRate={rate} onFavorite={favorite} onReadStatus={readStatus}
+                    onToggleCompare={toggleCompare}
+                    onBulkExportBibtex={bulkExportBibtex}
+                    onBulkMarkRead={(ids, status = 'done') => void bulkMarkRead(ids, status)}
+                    onBulkCompare={bulkCompare} />
                 : <div className={view === 'shelf' ? 'paper-rows paper-shelf-grid' : 'paper-rows'}>
                     {visible.map(item => <PaperRow key={item.id} paper={item} categories={categories} shelf={view === 'shelf'}
                       active={item.id === selectedId} inCompare={compareIds.includes(item.id)}
-                      onSelect={() => setSelectedId(current => current === item.id ? '' : item.id)}
-                      onOpen={() => openReading(item.id)} onToggleCompare={() => toggleCompare(item.id)}
+                      onSelect={selectPaper} onOpen={openReading} onToggleCompare={toggleCompare}
                       onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />)}
                   </div>}
-              {visible.length <= 4 && !query.trim() && <div className="paper-drop-hint-strip">
-                <Icon name="import" />
-                <span>导入 PDF</span>
-                <button type="button" className="quiet" onClick={() => setTab('search')}>在线检索</button>
+              {visible.length <= 4 && !query.trim() && !dateRange?.from && <div onDrop={event => event.stopPropagation()}>
+                <SparkDropzone
+                  accept={{ 'application/pdf': ['.pdf'] }}
+                  onFiles={handleDropFiles}
+                  onReject={handleDropReject}
+                  className="paper-drop-hint-strip"
+                >
+                  <Icon name="import" />
+                  <span>拖入 PDF 到此处，或点击选择导入</span>
+                  <button type="button" className="quiet" onClick={event => { event.stopPropagation(); setTab('search'); }}>在线检索</button>
+                </SparkDropzone>
               </div>}
             </>
               : <div className="page-empty-state" role="status">
                   <Icon name="book" />
                   <h2>{loading ? '正在读取文献…' : papers.length ? '没有匹配的文献' : '文献库'}</h2>
                   {!loading && (!papers.length
-                    ? <div className="inline-actions">
-                        <button type="button" className="primary icon-label" onClick={() => void importFiles()}><Icon name="import" />导入 PDF</button>
-                        <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />在线检索</button>
-                      </div>
-                    : <button type="button" className="quiet" onClick={() => { setQuery(''); setFilter('all'); setQuickKind('all'); }}>清除筛选</button>)}
+                    ? <>
+                        <div onDrop={event => event.stopPropagation()} style={{ width: 'min(420px, 100%)' }}>
+                          <SparkDropzone
+                            accept={{ 'application/pdf': ['.pdf'] }}
+                            onFiles={handleDropFiles}
+                            onReject={handleDropReject}
+                            label="拖入 PDF 文献或点击选择"
+                            hint="支持批量导入与自动题录解析"
+                          />
+                        </div>
+                        <div className="inline-actions">
+                          <button type="button" className="primary icon-label" onClick={() => void importFiles()}><Icon name="import" />导入 PDF</button>
+                          <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />在线检索</button>
+                        </div>
+                      </>
+                    : <button type="button" className="quiet" onClick={() => { setQuery(''); setFilter('all'); setQuickKind('all'); setDateRange(undefined); }}>清除筛选</button>)}
                 </div>}
           </section>
 
@@ -616,7 +782,8 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
             onAssign={assign} onApplySuggestions={applySuggestions} onJournal={journal}
             onRemove={removePaper}
             onReload={async () => setPapers(await api.listPapers())} />}
-        </div>}
+      </div>
+    </PaperDndContext>}
 
     {(notice || error) && <div className="paper-library-notices">
       <div className="paper-notice-copy">
@@ -639,7 +806,7 @@ function CategoryChips({ paper, categories }) {
   </span>)}</span>;
 }
 
-function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus }) {
+const PaperRow = memo(function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus }) {
   const readKey = paper.read_status || 'unread';
   const hasPdf = paper.status !== 'linked' && Boolean(paper.pdfPath || (paper.hasPdf ?? paper.status));
   const favoriteBtn = <button type="button" className="row-favorite" aria-pressed={Boolean(paper.favorite)}
@@ -659,103 +826,74 @@ function PaperRow({ paper, categories, shelf = false, active, inCompare = false,
     <PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} />
     <button type="button" className="quiet row-compare-cta" aria-pressed={inCompare}
       title={inCompare ? '移出跨篇对比' : '加入跨篇对比'}
-      onClick={event => { event.stopPropagation(); onToggleCompare?.(); }}>
+      onClick={event => { event.stopPropagation(); onToggleCompare?.(paper.id); }}>
       {inCompare ? '已入对比' : '对比'}
     </button>
     <button type="button" className="quiet row-read-cta icon-label" title={hasPdf ? '研读' : '详情'}
-      onClick={event => { event.stopPropagation(); onOpen(); }}>
+      onClick={event => { event.stopPropagation(); onOpen(paper.id); }}>
       <Icon name="book" />{hasPdf ? '研读' : '详情'}
     </button>
   </div>;
 
-  if (shelf) {
-    return <article className="paper-row paper-folio-card" data-active={active || undefined} draggable
-      onDragStart={event => event.dataTransfer.setData('text/paper-id', paper.id)}
-      onClick={onSelect} onDoubleClick={onOpen}>
-      <div className="paper-folio-top">
-        {favoriteBtn}
-        {statusCluster}
-      </div>
-      <div className="row-main">
-        <div className="row-title-line">
-          <button type="button" className="row-title" onClick={event => { event.stopPropagation(); onSelect(); }}>
-            {paper.title}
-          </button>
-        </div>
-        <p className="row-byline">{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || paper.filename || '未填写作者与出处'}</p>
-        {paper.abstract && <p className="row-abstract-snippet">{paper.abstract}</p>}
-        <div className="row-badges-line">
-          <CategoryChips paper={paper} categories={categories} />
-          {paper.page_count > 0 && <span className="mini-tag">{paper.page_count} 页</span>}
-          {paper.arxiv_id && <span className="mini-tag">arXiv</span>}
-        </div>
-      </div>
-      <div className="row-right">{actionsCluster}</div>
-    </article>;
-  }
+  return <DraggablePaperItem paperId={paper.id} paperTitle={paper.title}>
+    {({ setNodeRef, attributes, listeners, isDragging }) => {
+      const dragStyle = isDragging ? { opacity: 0.45 } : undefined;
+      if (shelf) {
+        return <article ref={setNodeRef} {...attributes} {...listeners}
+          className="paper-row paper-folio-card"
+          data-active={active || undefined}
+          data-dragging={isDragging || undefined}
+          style={dragStyle}
+          onClick={() => onSelect(paper.id)} onDoubleClick={() => onOpen(paper.id)}>
+          <div className="paper-folio-top">
+            {favoriteBtn}
+            {statusCluster}
+          </div>
+          <div className="row-main">
+            <div className="row-title-line">
+              <button type="button" className="row-title" onClick={event => { event.stopPropagation(); onSelect(paper.id); }}>
+                {paper.title}
+              </button>
+            </div>
+            <p className="row-byline">{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || paper.filename || '未填写作者与出处'}</p>
+            {paper.abstract && <p className="row-abstract-snippet">{paper.abstract}</p>}
+            <div className="row-badges-line">
+              <CategoryChips paper={paper} categories={categories} />
+              {paper.page_count > 0 && <span className="mini-tag">{paper.page_count} 页</span>}
+              {paper.arxiv_id && <span className="mini-tag">arXiv</span>}
+            </div>
+          </div>
+          <div className="row-right">{actionsCluster}</div>
+        </article>;
+      }
 
-  return <div className="paper-row" data-active={active || undefined} draggable
-    onDragStart={event => event.dataTransfer.setData('text/paper-id', paper.id)}
-    onClick={onSelect} onDoubleClick={onOpen}>
-    {favoriteBtn}
-
-    <div className="row-main">
-      <div className="row-title-line">
-        <button type="button" className="row-title" onClick={event => { event.stopPropagation(); onSelect(); }}>
-          {paper.title}
-        </button>
-      </div>
-      <p className="row-byline">{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || paper.filename || '未填写作者与出处'}</p>
-      <div className="row-badges-line">
-        <CategoryChips paper={paper} categories={categories} />
-        {paper.page_count > 0 && <span className="mini-tag">{paper.page_count} 页</span>}
-        {paper.arxiv_id && <span className="mini-tag">arXiv</span>}
-      </div>
-    </div>
-
-    <div className="row-right">
-      {statusCluster}
-      {actionsCluster}
-    </div>
-  </div>;
-}
-
-function PaperTable({ rows, categories, sort, changeSort, active, onSelect, onOpen, onRate, onFavorite, onReadStatus }) {
-  const header = (key, text) => <button type="button" className="quiet" onClick={() => changeSort(key)}>
-    {text}{sort.key === key && (sort.dir === 'asc' ? ' ↑' : ' ↓')}
-  </button>;
-  return <div className="paper-table-wrap"><table className="paper-table">
-    <thead><tr>
-      <th className="table-favorite"><span className="visually-hidden">收藏</span></th>
-      <th>{header('title', '论文题名')}</th>
-      <th className="table-year">{header('year', '年份')}</th>
-      <th className="table-venue">{header('venue', '期刊 / 会议')}</th>
-      <th>进度</th>
-      <th>{header('rating', '评分')}</th>
-      <th>状态</th>
-      <th className="table-action">操作</th>
-    </tr></thead>
-    <tbody>{rows.map(paper => {
-      const readKey = paper.read_status || 'unread';
-      return <tr key={paper.id} data-active={paper.id === active || undefined}
+      return <div ref={setNodeRef} {...attributes} {...listeners}
+        className="paper-row"
+        data-active={active || undefined}
+        data-dragging={isDragging || undefined}
+        style={dragStyle}
         onClick={() => onSelect(paper.id)} onDoubleClick={() => onOpen(paper.id)}>
-        <td><button type="button" className="row-favorite" aria-label={paper.favorite ? '取消星标' : '加星标'}
-          aria-pressed={Boolean(paper.favorite)} onClick={event => { event.stopPropagation(); onFavorite(paper.id, !paper.favorite); }}>
-          <Icon name="star" /></button></td>
-        <td><span className="table-title">{paper.title}</span><CategoryChips paper={paper} categories={categories} /></td>
-        <td className="table-year">{paper.year || '—'}</td>
-        <td className="table-venue">{paper.venue || '—'}</td>
-        <td>
-          <button type="button" className="read-cycle-pill" data-read={readKey}
-            onClick={event => { event.stopPropagation(); onReadStatus(paper.id, nextReadState[readKey] || 'reading'); }}>
-            {readLabels[readKey]}
-          </button>
-        </td>
-        <td><PaperRating compact value={paper.rating || 0} onChange={value => onRate(paper.id, value)} /></td>
-        <td><span className="row-status" data-status={paper.status}>{labels[paper.status] || '已收录'}</span></td>
-        <td><button type="button" className="row-open" title="打开研读" onClick={event => { event.stopPropagation(); onOpen(paper.id); }}>
-          <Icon name="book" /></button></td>
-      </tr>;
-    })}</tbody>
-  </table></div>;
-}
+        {favoriteBtn}
+
+        <div className="row-main">
+          <div className="row-title-line">
+            <button type="button" className="row-title" onClick={event => { event.stopPropagation(); onSelect(paper.id); }}>
+              {paper.title}
+            </button>
+          </div>
+          <p className="row-byline">{[paper.author, paper.year, paper.venue].filter(Boolean).join(' · ') || paper.filename || '未填写作者与出处'}</p>
+          <div className="row-badges-line">
+            <CategoryChips paper={paper} categories={categories} />
+            {paper.page_count > 0 && <span className="mini-tag">{paper.page_count} 页</span>}
+            {paper.arxiv_id && <span className="mini-tag">arXiv</span>}
+          </div>
+        </div>
+
+        <div className="row-right">
+          {statusCluster}
+          {actionsCluster}
+        </div>
+      </div>;
+    }}
+  </DraggablePaperItem>;
+});

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { alignLegacyTranslationToBlocks, extractReferenceMap } from './pdf-layout.mjs';
 import { safeSet } from './safe-storage.mjs';
+import { SelectionFloatingBar } from './ui/floating.jsx';
 
 const swatches = [
   { color: '#e6b93d', label: '明黄高亮' },
@@ -191,17 +192,23 @@ export function BilingualReader({
     const blockId = blockEl?.dataset.blockId || '';
     const matchedBlock = (blocksByPage?.[targetPage] || []).find(b => b.id === blockId);
     const range = sel.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-    const paneRect = pane.getBoundingClientRect();
+    const domRect = range.getBoundingClientRect();
+    const rect = {
+      top: domRect.top,
+      left: domRect.left,
+      right: domRect.right,
+      bottom: domRect.bottom,
+      width: domRect.width,
+      height: domRect.height,
+      x: domRect.x,
+      y: domRect.y,
+    };
     const before = document.createRange();
     before.selectNodeContents(paraEl);
     before.setEnd(range.startContainer, range.startOffset);
     const after = document.createRange();
     after.selectNodeContents(paraEl);
     after.setStart(range.endContainer, range.endOffset);
-    const rawTop = rect.top - paneRect.top + pane.scrollTop - 48;
-    const top = rawTop < pane.scrollTop + 8 ? rect.bottom - paneRect.top + pane.scrollTop + 8 : rawTop;
-    const left = Math.max(12, Math.min(rect.left - paneRect.left, Math.max(12, paneRect.width - 396)));
     setInlinePopover(null);
     setCitePopover(null);
     setSelectionBubble({
@@ -211,7 +218,7 @@ export function BilingualReader({
       rects: matchedBlock?.bbox ? [matchedBlock.bbox] : [],
       prefix: before.toString().slice(-40).trim(),
       suffix: after.toString().slice(0, 40).trim(),
-      left, top,
+      rect,
     });
   }
 
@@ -531,64 +538,70 @@ export function BilingualReader({
         </div>
       )}
 
-      {/* Floating Selection Annotation Bubble */}
-      {selectionBubble && (
-        <div className="pdf-selection-tools translation-selection-tools reader-float-bubble"
-          style={{ left: selectionBubble.left, top: selectionBubble.top }}>
-          <span className="pdf-color-swatches" role="group" aria-label="译文高亮颜色">
-            {swatches.map(swatch => (
-              <button key={swatch.color} type="button" className="pdf-swatch-btn" title={swatch.label} aria-label={swatch.label}
-                style={{ background: swatch.color }}
-                onPointerDown={e => e.preventDefault()}
-                onClick={() => {
-                  const payload = { ...selectionBubble, color: swatch.color };
-                  setSelectionBubble(null);
-                  window.getSelection()?.removeAllRanges();
-                  void onCreateAnnotation('highlight', payload);
-                }} />
-            ))}
-          </span>
-          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const payload = selectionBubble;
-            setSelectionBubble(null);
-            window.getSelection()?.removeAllRanges();
-            void onCreateAnnotation('underline', payload);
-          }}>下划线</button>
-          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const payload = selectionBubble;
-            setSelectionBubble(null);
-            window.getSelection()?.removeAllRanges();
-            void onCreateAnnotation('note', payload);
-          }}>批注</button>
-          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const payload = selectionBubble;
-            setSelectionBubble(null);
-            window.getSelection()?.removeAllRanges();
-            void onCreateAnnotation('question', payload);
-          }}>问题</button>
-          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const { quote: text, page: p } = selectionBubble;
-            setSelectionBubble(null);
-            window.getSelection()?.removeAllRanges();
-            void onDefineTerm(text, p);
-          }}>术语</button>
-          <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
-            const { quote, page: p } = selectionBubble;
-            setSelectionBubble(null);
-            window.getSelection()?.removeAllRanges();
-            if (onExcerpt) onExcerpt({ page: p, quote, fromTranslation: true });
-            else void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
-          }}>记入对照</button>
-          {onAttach && (
+      {/* Floating Selection Annotation Bubble (Floating UI portal with flip + shift) */}
+      <SelectionFloatingBar
+        rect={selectionBubble?.rect}
+        open={Boolean(selectionBubble)}
+        onClose={() => setSelectionBubble(null)}
+        className="pdf-selection-tools translation-selection-tools reader-float-bubble"
+      >
+        {selectionBubble && (
+          <>
+            <span className="pdf-color-swatches" role="group" aria-label="译文高亮颜色">
+              {swatches.map(swatch => (
+                <button key={swatch.color} type="button" className="pdf-swatch-btn" title={swatch.label} aria-label={swatch.label}
+                  style={{ background: swatch.color }}
+                  onPointerDown={e => e.preventDefault()}
+                  onClick={() => {
+                    const payload = { ...selectionBubble, color: swatch.color };
+                    setSelectionBubble(null);
+                    window.getSelection()?.removeAllRanges();
+                    void onCreateAnnotation('highlight', payload);
+                  }} />
+              ))}
+            </span>
+            <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+              const payload = selectionBubble;
+              setSelectionBubble(null);
+              window.getSelection()?.removeAllRanges();
+              void onCreateAnnotation('underline', payload);
+            }}>下划线</button>
+            <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+              const payload = selectionBubble;
+              setSelectionBubble(null);
+              window.getSelection()?.removeAllRanges();
+              void onCreateAnnotation('note', payload);
+            }}>批注</button>
+            <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+              const payload = selectionBubble;
+              setSelectionBubble(null);
+              window.getSelection()?.removeAllRanges();
+              void onCreateAnnotation('question', payload);
+            }}>问题</button>
+            <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+              const { quote: text, page: p } = selectionBubble;
+              setSelectionBubble(null);
+              window.getSelection()?.removeAllRanges();
+              void onDefineTerm(text, p);
+            }}>术语</button>
             <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
               const { quote, page: p } = selectionBubble;
               setSelectionBubble(null);
               window.getSelection()?.removeAllRanges();
-              onAttach(quote, p);
-            }}>引用</button>
-          )}
-        </div>
-      )}
+              if (onExcerpt) onExcerpt({ page: p, quote, fromTranslation: true });
+              else void onAppendToNote(quote, 'trans-sel-' + Date.now(), p);
+            }}>记入对照</button>
+            {onAttach && (
+              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+                const { quote, page: p } = selectionBubble;
+                setSelectionBubble(null);
+                window.getSelection()?.removeAllRanges();
+                onAttach(quote, p);
+              }}>引用</button>
+            )}
+          </>
+        )}
+      </SelectionFloatingBar>
 
       {/* Inline Click-to-Edit Highlight Popover */}
       {inlinePopover && (

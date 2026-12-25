@@ -1,17 +1,26 @@
+/* ============================================================================
+   STUDIO DRAW.IO — M3 List-Detail + Fluent 2 4px + Apple HIG Quiet Instrument
+   Opaque hairline surfaces · Strict 4px spacing · Atlassian z-index ladder
+   ============================================================================ */
+
 .studio-drawio {
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   min-height: 0;
   height: 100%;
   overflow: hidden;
   background: var(--canvas);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 .studio-drawio[data-rail="collapsed"] {
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: var(--space-1200) minmax(0, 1fr);
 }
 
 .studio-drawio-rail {
+  position: relative;
+  z-index: var(--z-base);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -25,33 +34,49 @@
 .studio-drawio-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 54px;
+  gap: var(--space-200);
+  min-height: var(--space-1200);
   box-sizing: border-box;
   border-bottom: 1px solid var(--line);
-  background: var(--glass-chrome);
+  background: var(--paper);
 }
 
 .studio-drawio-rail-head {
   flex: none;
-  height: 54px;
+  height: var(--space-1200);
   justify-content: space-between;
-  padding: 0 10px 0 14px;
+  padding: 0 var(--space-300) 0 var(--space-400);
 }
 
 .studio-drawio-rail-collapsed-head {
   flex: none;
-  height: 54px;
+  height: var(--space-1200);
   justify-content: center;
-  padding: 0 6px;
+  padding: 0 var(--space-100);
 }
 
 .studio-drawio-rail-head .inline-actions,
 .studio-drawio-toolbar .inline-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-200);
   flex: none;
+}
+
+.studio-drawio-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-500);
+  height: var(--space-500);
+  padding: 0 var(--space-200);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
 }
 
 .studio-drawio-rail-body {
@@ -59,27 +84,35 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--component-gap);
+  padding: var(--space-300);
   overflow: hidden;
 }
 
 .studio-drawio-rail-head strong,
 .studio-drawio-item strong,
-.studio-drawio-placeholder h2 { font-size: max(13px, 0.92rem); }
+.studio-drawio-placeholder h2 {
+  font-size: max(13px, 0.9rem);
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .studio-drawio-template,
 .studio-drawio-item,
 .studio-drawio-empty,
 .studio-drawio-status,
 .studio-drawio-notice,
 .studio-drawio-placeholder p,
-.studio-drawio-offline p { font-size: max(12px, 0.8rem); }
+.studio-drawio-offline p {
+  font-size: max(12px, 0.8rem);
+}
 
 .studio-drawio-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-200);
   min-height: 0;
+  flex: 1 1 auto;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -88,26 +121,34 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 2px;
+  gap: var(--space-100);
   width: 100%;
-  padding: 4px 4px 4px 2px;
+  padding: var(--space-100);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--paper);
   color: var(--ink);
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+@media (hover: hover) {
+  .studio-drawio-item:hover {
+    border-color: var(--edge);
+    background: var(--surface-elevated);
+  }
 }
 
 .studio-drawio-item[data-current="true"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
   background: var(--wash);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .studio-drawio-open {
   display: grid;
-  gap: 2px;
+  gap: var(--space-050);
   min-width: 0;
-  padding: 4px 6px;
+  padding: var(--space-100) var(--space-200);
   text-align: left;
   border: 0;
   background: transparent;
@@ -121,19 +162,50 @@
   white-space: nowrap;
 }
 
-.studio-drawio-item-delete { margin-top: 2px; }
+.studio-drawio-item-delete {
+  margin-top: var(--space-050);
+}
 
 .studio-drawio-item-confirm {
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
-  gap: 4px;
-  padding: 0 4px 4px;
+  gap: var(--space-100);
+  padding: 0 var(--space-100) var(--space-100);
 }
 
 .studio-drawio-item span,
 .studio-drawio-empty,
-.studio-drawio-status { color: var(--muted); }
+.studio-drawio-status {
+  color: var(--muted);
+}
+
+.studio-drawio-dropzone {
+  padding: var(--space-300);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--edge);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  gap: var(--space-100);
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+@media (hover: hover) {
+  .studio-drawio-dropzone:hover {
+    border-color: var(--accent);
+    background: var(--wash);
+    color: var(--ink);
+  }
+}
+
+.studio-drawio-dropzone.is-active,
+.studio-drawio-dropzone[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--wash);
+  color: var(--ink);
+}
 
 .studio-drawio-stage {
   display: flex;
@@ -154,23 +226,53 @@
 }
 
 .studio-drawio-toolbar {
+  position: relative;
+  z-index: var(--z-sticky);
   flex: none;
   flex-wrap: wrap;
-  padding: 8px 14px;
+  padding: var(--space-200) var(--space-400);
 }
 
 .studio-drawio-toolbar button,
-.studio-drawio-status { white-space: nowrap; }
+.studio-drawio-status {
+  white-space: nowrap;
+}
 
-.studio-drawio-toolbar label { flex: 1 1 160px; min-width: 0; }
+.studio-drawio-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-100);
+  padding: var(--space-100) var(--space-200);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+
+.studio-drawio-status[data-online="true"] {
+  border-color: var(--ok-edge);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.studio-drawio-toolbar label {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
 .studio-drawio-toolbar input {
   width: min(280px, 100%);
-  min-height: 32px;
-  padding: 4px 9px;
+  min-height: var(--space-800);
+  padding: var(--space-100) var(--space-300);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--paper);
   color: var(--ink);
+}
+
+.studio-drawio-toolbar input:focus {
+  border-color: var(--accent);
+  background: var(--surface-elevated);
 }
 
 .studio-drawio-frame {
@@ -192,34 +294,55 @@
   width: 100%;
   justify-content: center;
   white-space: nowrap;
-  min-height: 32px;
+  min-height: var(--space-800);
+  padding: var(--space-100) var(--space-300);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--paper);
+  color: var(--ink-secondary);
+}
+
+@media (hover: hover) {
+  .studio-drawio-template:hover:not(:disabled) {
+    border-color: var(--edge);
+    background: var(--surface-elevated);
+    color: var(--ink);
+  }
 }
 
 .studio-drawio-placeholder {
   display: grid;
-  gap: 10px;
+  gap: var(--component-gap);
   align-content: center;
   justify-items: center;
   min-height: 100%;
-  padding: 36px 40px;
+  padding: var(--space-800) var(--space-1000);
   text-align: center;
 }
 
-.studio-drawio-placeholder .inline-actions { justify-content: center; }
+.studio-drawio-placeholder .inline-actions {
+  justify-content: center;
+  gap: var(--space-200);
+}
+
+.studio-drawio-placeholder .studio-drawio-dropzone {
+  width: min(420px, 100%);
+  padding: var(--space-500) var(--space-600);
+}
 
 .studio-drawio-offline {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--component-gap);
   flex: 1 1 auto;
   min-height: 0;
-  padding: 16px 18px 18px;
+  padding: var(--space-400) var(--space-500);
 }
 
-.studio-drawio-offline > p { margin: 0; color: var(--muted); }
+.studio-drawio-offline > p {
+  margin: 0;
+  color: var(--muted);
+}
 
 .studio-drawio-edges {
   position: absolute;
@@ -259,8 +382,8 @@
   position: absolute;
   display: grid;
   place-items: center;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--edge));
+  padding: var(--space-200);
+  border: 1px solid color-mix(in srgb, var(--accent) 44%, var(--edge));
   border-radius: var(--radius-md);
   background: var(--wash);
   color: var(--ink);
@@ -270,11 +393,11 @@
 
 .studio-drawio-notice {
   margin: 0;
-  padding: 8px 14px 10px;
+  padding: var(--space-200) var(--space-400);
   border-top: 1px solid var(--line);
   background: var(--canvas);
   color: var(--ink-secondary);
-  font-size: max(12px, 0.82rem);
+  font-size: max(12px, 0.8rem);
 }
 
 .studio-drawio-danger {
@@ -283,7 +406,8 @@
   border-color: var(--error-edge);
 }
 
-@media (max-width: 780px) {
+/* M3 Compact (<720px) & Narrow Workspace Collapse */
+@media (max-width: 719px) {
   .studio-drawio,
   .studio-drawio[data-rail="collapsed"] {
     grid-template-columns: minmax(0, 1fr);
@@ -297,7 +421,8 @@
   .studio-drawio-rail-body {
     flex-flow: row wrap;
     align-items: center;
-    padding: 8px 12px;
+    padding: var(--space-200) var(--space-300);
+    gap: var(--space-200);
   }
   .studio-drawio-template { width: auto; }
   .studio-drawio-list {
@@ -305,6 +430,41 @@
     flex: 1 1 auto;
     overflow-x: auto;
   }
-  .studio-drawio-item { width: auto; min-width: 188px; }
-  .studio-drawio-placeholder { padding: 24px 20px; align-content: start; }
+  .studio-drawio-item { width: auto; min-width: 192px; }
+  .studio-drawio-placeholder {
+    padding: var(--space-600) var(--space-500);
+    align-content: start;
+  }
+}
+
+@container workspace (max-width: 719px) {
+  .studio-drawio,
+  .studio-drawio[data-rail="collapsed"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .studio-drawio-rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .studio-drawio-rail-body {
+    flex-flow: row wrap;
+    align-items: center;
+    padding: var(--space-200) var(--space-300);
+    gap: var(--space-200);
+  }
+  .studio-drawio-template { width: auto; }
+  .studio-drawio-list {
+    flex-direction: row;
+    flex: 1 1 auto;
+    overflow-x: auto;
+  }
+  .studio-drawio-item { width: auto; min-width: 192px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-drawio-item,
+  .studio-drawio-dropzone {
+    transition: none;
+  }
 }

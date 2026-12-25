@@ -1936,13 +1936,19 @@ function installHandlers() {
   handle('papers:list', workspace, () => store.papers.list());
   handle('papers:search-config', workspace, () => {
     const saved = store.setting('paperSearchSources');
-    const upgraded = Boolean(store.setting('paperSearchSourcesV2'));
+    const upgradedV2 = Boolean(store.setting('paperSearchSourcesV2'));
+    const upgradedV3 = Boolean(store.setting('paperSearchSourcesV3'));
     let sources = Array.isArray(saved) ? saved.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
-    if (!upgraded && Array.isArray(saved)) {
-      const added = ['pubmed', 'dblp', 'doaj', 'openaire'];
-      sources = [...new Set([...sources, ...added])].filter(id => SOURCE_IDS.includes(id));
-      store.set('paperSearchSources', sources);
+    if (!upgradedV2 && Array.isArray(saved)) {
+      const addedV2 = ['pubmed', 'dblp', 'doaj', 'openaire'];
+      sources = [...new Set([...sources, ...addedV2])].filter(id => SOURCE_IDS.includes(id));
       store.set('paperSearchSourcesV2', true);
+    }
+    if (!upgradedV3 && Array.isArray(saved)) {
+      const addedV3 = ['openreview', 'biorxiv', 'hal', 'datacite', 'zenodo', 'eric', 'plos', 'core'];
+      sources = [...new Set([...sources, ...addedV3])].filter(id => SOURCE_IDS.includes(id));
+      store.set('paperSearchSources', sources);
+      store.set('paperSearchSourcesV3', true);
     }
     if (!sources.length) sources = SOURCE_IDS;
     return {
@@ -1950,6 +1956,7 @@ function installHandlers() {
       hasSemanticKey: Boolean(store.setting('semanticScholarKey')),
       hasOpenAlexKey: Boolean(store.setting('openalexKey')),
       hasPubMedKey: Boolean(store.setting('pubmedKey')),
+      hasCoreKey: Boolean(store.setting('coreApiKey')),
       hasTavilyKey: Boolean(store.setting('tavilyApiKey')),
       hasBraveKey: Boolean(store.setting('braveApiKey')),
     };
@@ -1959,12 +1966,15 @@ function installHandlers() {
     if (!sources.length) throw new Error('请至少保留一个检索来源。');
     store.set('paperSearchSources', sources);
     store.set('paperSearchSourcesV2', true);
+    store.set('paperSearchSourcesV3', true);
     if (input?.clearSemanticKey) store.set('semanticScholarKey', '');
     else if (clean(input?.semanticKey, 200)) store.set('semanticScholarKey', seal(clean(input.semanticKey, 200)));
     if (input?.clearOpenAlexKey) store.set('openalexKey', '');
     else if (clean(input?.openalexKey, 200)) store.set('openalexKey', seal(clean(input.openalexKey, 200)));
     if (input?.clearPubMedKey) store.set('pubmedKey', '');
     else if (clean(input?.pubmedKey, 200)) store.set('pubmedKey', seal(clean(input.pubmedKey, 200)));
+    if (input?.clearCoreKey) store.set('coreApiKey', '');
+    else if (clean(input?.coreKey, 200)) store.set('coreApiKey', seal(clean(input.coreKey, 200)));
     if (input?.clearTavilyKey) store.set('tavilyApiKey', '');
     else if (clean(input?.tavilyKey, 200)) store.set('tavilyApiKey', seal(clean(input.tavilyKey, 200)));
     if (input?.clearBraveKey) store.set('braveApiKey', '');
@@ -1996,7 +2006,7 @@ function installHandlers() {
     const requested = Array.isArray(input?.sources) ? input.sources.filter(id => SOURCE_IDS.includes(id)) : SOURCE_IDS;
     const domainPlan = input?.domainPlan && typeof input.domainPlan === 'object' ? input.domainPlan : null;
     const depth = input?.depth === 'deep' ? 'deep' : 'standard';
-    const pageNum = Math.max(1, Math.min(10, Math.floor(Number(input?.page) || 1)));
+    const pageNum = Math.max(1, Math.min(20, Math.floor(Number(input?.page) || 1)));
     searchControllers.get(requestId)?.abort();
     const controller = new AbortController();
     searchControllers.set(requestId, controller);
@@ -2004,6 +2014,7 @@ function installHandlers() {
       const semanticKey = unseal(store.setting('semanticScholarKey'));
       const openalexKey = unseal(store.setting('openalexKey'));
       const pubmedKey = unseal(store.setting('pubmedKey'));
+      const coreKey = unseal(store.setting('coreApiKey'));
       const tavilyKey = unseal(store.setting('tavilyApiKey'));
       const braveKey = unseal(store.setting('braveApiKey'));
       const combinedSignal = appSignal(0, controller.signal);
@@ -2015,7 +2026,10 @@ function installHandlers() {
       const englishQuery = hasCjk && expandedAll.find(q => !isCjkQuery(q))
         ? expandedAll.find(q => !isCjkQuery(q))
         : queryText;
-      const EN_ONLY_SOURCES = new Set(['arxiv', 'pubmed', 'dblp', 'europepmc', 'doaj', 'openaire']);
+      const EN_ONLY_SOURCES = new Set([
+        'arxiv', 'pubmed', 'dblp', 'europepmc', 'doaj', 'openaire',
+        'openreview', 'biorxiv', 'datacite', 'zenodo', 'eric', 'plos', 'core',
+      ]);
       const primaryMultiSources = requested.filter(id => !hasCjk || !EN_ONLY_SOURCES.has(id));
       const primaryEnSources = hasCjk ? requested.filter(id => EN_ONLY_SOURCES.has(id)) : [];
 
@@ -2031,14 +2045,14 @@ function installHandlers() {
         primaryMultiSources.length
           ? searchAll(queryText, {
             sources: primaryMultiSources, signal: combinedSignal,
-            semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
+            semanticKey, openalexKey, pubmedKey, coreKey, tavilyKey, braveKey,
             depth, page: pageNum,
           })
           : Promise.resolve({ results: [], sources: [], rawCount: 0 }),
         primaryEnSources.length
           ? searchAll(englishQuery, {
             sources: primaryEnSources, signal: combinedSignal,
-            semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
+            semanticKey, openalexKey, pubmedKey, coreKey, tavilyKey, braveKey,
             depth, page: pageNum,
           })
           : Promise.resolve({ results: [], sources: [], rawCount: 0 }),
@@ -2056,14 +2070,16 @@ function installHandlers() {
           .filter(q => q.toLowerCase() !== queryText.toLowerCase() && q.toLowerCase() !== englishQuery.toLowerCase())
           .slice(0, maxExpanded)
         : [];
-      const expandSources = requested.filter(id =>
-        ['openalex', 'crossref', 'semantic', 'pubmed', 'europepmc', 'openaire'].includes(id));
+      const expandSources = requested.filter(id => [
+        'openalex', 'crossref', 'semantic', 'pubmed', 'europepmc', 'openaire',
+        'openreview', 'biorxiv', 'hal', 'datacite', 'zenodo', 'core',
+      ].includes(id));
 
       if (expanded.length && expandSources.length && !combinedSignal.aborted) {
         const extraRuns = await Promise.all(expanded.map(eq =>
           searchAll(eq, {
             sources: expandSources, signal: combinedSignal,
-            semanticKey, openalexKey, pubmedKey, tavilyKey, braveKey,
+            semanticKey, openalexKey, pubmedKey, coreKey, tavilyKey, braveKey,
             depth, page: 1, limit: depth === 'deep' ? 40 : 25,
           }).catch(() => ({ results: [], sources: [], rawCount: 0 })),
         ));

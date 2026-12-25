@@ -4,7 +4,9 @@ import { ResearchProfileSettings } from './research-profile.jsx';
 import { ResearchTools } from './research-tools.jsx';
 import { SkillSettings } from './skill-settings.jsx';
 import { AutomationSettings } from './automation-settings.jsx';
-import { defaultTypeface, fontSizes, typefaces } from '../desktop/appearance.mjs';
+import { defaultOpenings, defaultTypeface, fontSizes, typefaces } from '../desktop/appearance.mjs';
+import { PrivacyLockSettings } from './ui/privacy-lock.jsx';
+import { notify } from './ui/toast.jsx';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -56,16 +58,38 @@ const navGroups = [
 function AppearanceSettings({ appearance }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [newOpening, setNewOpening] = useState('');
 
-  async function change(patch) {
+  async function change(patch, successMessage = '') {
     setError('');
     setBusy(true);
-    try { await api.saveAppearance({ ...appearance, ...patch }); }
-    catch (err) { setError(errorText(err)); }
-    finally { setBusy(false); }
+    try {
+      await api.saveAppearance({ ...appearance, ...patch });
+      if (successMessage) notify.success(successMessage);
+      return true;
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg);
+      return false;
+    } finally { setBusy(false); }
   }
 
   if (!appearance) return <p role="status">正在读取外观设置…</p>;
+
+  const openings = Array.isArray(appearance.openings) ? appearance.openings : defaultOpenings;
+  const isDefaultOpenings = openings.length === defaultOpenings.length && openings.every((item, idx) => item === defaultOpenings[idx]);
+
+  async function addOpening() {
+    const text = newOpening.trim().slice(0, 90);
+    if (!text) return;
+    if (openings.length >= 20 && !openings.includes(text)) {
+      notify.error('最多可保存 20 条开场语录');
+      return;
+    }
+    const next = [text, ...openings.filter(item => item !== text)].slice(0, 20);
+    if (await change({ openings: next }, '已添加开场语录')) setNewOpening('');
+  }
 
   return <>
     <div className="preference-section-intro">
@@ -149,6 +173,58 @@ function AppearanceSettings({ appearance }) {
         <button type="button" className="quiet" onClick={() => void change({ typeface: defaultTypeface, fontSize: 14, bold: false })}>
           恢复默认字体与字号
         </button>}
+    </fieldset>
+
+    <fieldset disabled={busy} className="preference-group openings-settings">
+      <legend>开场语录</legend>
+      <p className="muted">新建思辨页顶部显示的自定义语录（最多 20 条，每条不超过 90 字；全部清空后显示“新建思辨”）。</p>
+      <div className="openings-add-row">
+        <input
+          type="text"
+          maxLength={90}
+          value={newOpening}
+          disabled={busy || openings.length >= 20}
+          placeholder="输入新的开场语录…"
+          aria-label="新增开场语录"
+          onChange={event => setNewOpening(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing && event.keyCode !== 229) {
+              event.preventDefault();
+              void addOpening();
+            }
+          }}
+        />
+        <button type="button" className="primary" disabled={busy || !newOpening.trim() || openings.length >= 20}
+          onClick={() => void addOpening()}>
+          添加语录
+        </button>
+      </div>
+      {openings.length > 0 ? <ul className="openings-list">
+        {openings.map((quote, idx) => (
+          <li key={quote} className="openings-row">
+            <span>{quote}</span>
+            <button
+              type="button"
+              className="quiet icon-only-btn"
+              aria-label={`删除语录：${quote}`}
+              onClick={() => void change({ openings: openings.filter((_, i) => i !== idx) }, '已删除开场语录')}
+            >
+              <Icon name="trash" />
+            </button>
+          </li>
+        ))}
+      </ul> : <p className="muted">当前未配置开场语录，新建思辨页将显示“新建思辨”。</p>}
+      <div className="inline-actions">
+        <span className="muted">{openings.length} / 20 条</span>
+        <button type="button" className="quiet" disabled={busy || isDefaultOpenings}
+          onClick={() => void change({ openings: defaultOpenings }, '已恢复默认语录')}>
+          恢复默认语录
+        </button>
+        {openings.length > 0 && <button type="button" className="quiet" disabled={busy}
+          onClick={() => void change({ openings: [] }, '已清空开场语录')}>
+          清空全部
+        </button>}
+      </div>
     </fieldset>
 
     {error && <p className="error" role="alert">{error}</p>}
@@ -368,16 +444,31 @@ function ApiModelForm({ entry, save, close }) {
 }
 
 function CliModelForm({ entry, save, close }) {
-  const [model, setModel] = useState(entry.model);
+  const [model, setModel] = useState(entry.model || '');
   const [models, setModels] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [hint, setHint] = useState('');
 
   useEffect(() => {
     let active = true;
-    void api.listCliModels(entry.id).then(result => { if (active) setModels([...new Set(result)]); }, () => {});
+    setLoading(true);
+    setError('');
+    setHint('');
+    void api.listCliModels(entry.id).then(result => {
+      if (!active) return;
+      const list = [...new Set(Array.isArray(result) ? result : [])];
+      setModels(list);
+      setHint(list.length ? `已读取 ${list.length} 个可用模型` : '未检测到模型列表，可手动输入模型名');
+    }, err => {
+      if (active) setError(errorText(err) || '无法读取 CLI 模型列表，可手动输入模型名。');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
     return () => { active = false; };
-  }, [entry.id]);
+  }, [entry.id, reloadKey]);
 
   return <form className="api-form cli-model-form" onSubmit={async event => {
     event.preventDefault();
@@ -387,16 +478,33 @@ function CliModelForm({ entry, save, close }) {
     catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   }}>
-    <h3>{entry.label} 模型配置</h3>
-    {models.length > 0 && <label>检测到的可用模型
-      <select value={models.includes(model) ? model : ''} onChange={event => setModel(event.target.value)}>
-        <option value="">使用 CLI 默认模型</option>
-        {models.map(id => <option key={id} value={id}>{id}</option>)}
-      </select>
-    </label>}
+    <div className="cli-model-form-head">
+      <h3>{entry.label} 模型配置</h3>
+      <button type="button" className="quiet icon-label" disabled={loading || busy}
+        onClick={() => setReloadKey(k => k + 1)}>
+        <Icon name="refresh" />{loading ? '正在读取模型…' : '读取模型'}
+      </button>
+    </div>
+    {hint && <p className="muted" role="status">{hint}</p>}
+    {models.length > 0 && <>
+      <label>已读取的可用模型
+        <select value={models.includes(model) ? model : ''} onChange={event => setModel(event.target.value)}>
+          <option value="">使用 CLI 默认模型</option>
+          {models.map(id => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </label>
+      <div className="chip-filter-bar" role="group" aria-label="快速选择模型">
+        {models.slice(0, 10).map(id => (
+          <button key={id} type="button" className="filter-pill" aria-pressed={model === id}
+            onClick={() => setModel(id)}>
+            {id}
+          </button>
+        ))}
+      </div>
+    </>}
     <label>模型名或别名
       <input autoFocus maxLength={200} value={model} onChange={event => setModel(event.target.value)}
-        placeholder="默认模型" />
+        placeholder="留空则使用 CLI 默认模型，或从上方选择" />
     </label>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions">
@@ -495,9 +603,16 @@ function AgentSettings({ data, reload }) {
     if (switching) return;
     setSwitching(true);
     setError('');
-    try { await api.setDefaultAgent(id); await reload(); }
-    catch (err) { setError(errorText(err)); }
-    finally { setSwitching(false); }
+    try {
+      await api.setDefaultAgent(id);
+      await reload();
+      const targetLabel = data.entries.find(item => item.id === id)?.label || '本地记录';
+      notify.success(`默认引擎已切换为 ${targetLabel}`);
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg);
+    } finally { setSwitching(false); }
   }
 
   return <>
@@ -634,7 +749,7 @@ function ReleaseSettings({ data }) {
     finally { setChecking(false); }
   }}>
     <h3>版本检查与更新源</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.2'}</p>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.3'}</p>
     <label>更新清单地址 (updates.json)
       <input type="url" maxLength={2048} required disabled={checking} value={source}
         placeholder="https://…/updates.json" onChange={event => { setSource(event.target.value); setResult(null); setError(''); }} />
@@ -657,7 +772,7 @@ function ReleaseSettings({ data }) {
   </form>;
 }
 
-function GeneralSettings({ data, reload }) {
+function GeneralSettings({ data, reload, onLockWorkspace }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -673,9 +788,15 @@ function GeneralSettings({ data, reload }) {
         <select value={data.shortcutChoice} disabled={busy} onChange={async event => {
           setBusy(true);
           setError('');
-          try { await api.setShortcut(event.target.value); await reload(); }
-          catch (err) { setError(errorText(err)); }
-          finally { setBusy(false); }
+          try {
+            await api.setShortcut(event.target.value);
+            await reload();
+            notify.success('快速记录热键已更新');
+          } catch (err) {
+            const msg = errorText(err);
+            setError(msg);
+            notify.error(msg);
+          } finally { setBusy(false); }
         }}>
           {Object.entries(data.shortcuts).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
         </select>
@@ -688,11 +809,18 @@ function GeneralSettings({ data, reload }) {
       <h3>后台自动初查</h3>
       <label className="general-row">新记录后自动初查
         <input type="checkbox" checked={data.automaticResearch} disabled={busy} onChange={async event => {
+          const checked = event.target.checked;
           setBusy(true);
           setError('');
-          try { await api.setAutomaticResearch(event.target.checked); await reload(); }
-          catch (err) { setError(errorText(err)); }
-          finally { setBusy(false); }
+          try {
+            await api.setAutomaticResearch(checked);
+            await reload();
+            notify.success(checked ? '已开启新记录后自动初查' : '已关闭新记录后自动初查');
+          } catch (err) {
+            const msg = errorText(err);
+            setError(msg);
+            notify.error(msg);
+          } finally { setBusy(false); }
         }} />
       </label>
     </section>
@@ -701,11 +829,18 @@ function GeneralSettings({ data, reload }) {
       <h3>系统桌面通知</h3>
       <label className="general-row">研究通知
         <input type="checkbox" checked={data.researchNotifications !== false} disabled={busy} onChange={async event => {
+          const checked = event.target.checked;
           setBusy(true);
           setError('');
-          try { await api.setResearchNotifications(event.target.checked); await reload(); }
-          catch (err) { setError(errorText(err)); }
-          finally { setBusy(false); }
+          try {
+            await api.setResearchNotifications(checked);
+            await reload();
+            notify.success(checked ? '已开启研究桌面通知' : '已关闭研究桌面通知');
+          } catch (err) {
+            const msg = errorText(err);
+            setError(msg);
+            notify.error(msg);
+          } finally { setBusy(false); }
         }} />
       </label>
       <div className="inline-actions notification-actions">
@@ -716,11 +851,20 @@ function GeneralSettings({ data, reload }) {
           try {
             await api.testNotification();
             setNotice('测试通知已发出。若未弹出，请检查 Windows 专注助手设置。');
-          } catch (err) { setError(errorText(err)); }
-          finally { setBusy(false); }
+            notify.success('测试通知已发出');
+          } catch (err) {
+            const msg = errorText(err);
+            setError(msg);
+            notify.error(msg);
+          } finally { setBusy(false); }
         }}>{busy ? '正在发送…' : '发送测试通知'}</button>
       </div>
       {notice && <p className="success" role="status">{notice}</p>}
+    </section>
+
+    <section className="preference-group">
+      <h3>隐私锁屏</h3>
+      <PrivacyLockSettings onLockNow={onLockWorkspace} />
     </section>
 
     <section className="preference-group">
@@ -733,7 +877,11 @@ function GeneralSettings({ data, reload }) {
     {data.dataFolder && <section className="preference-group">
       <h3>数据目录</h3>
       <p className="settings-data-path">{data.dataFolder}</p>
-      <button type="button" className="quiet icon-label" onClick={() => void api.openDataFolder().catch(err => setError(errorText(err)))}>
+      <button type="button" className="quiet icon-label" onClick={() => void api.openDataFolder().catch(err => {
+        const msg = errorText(err);
+        setError(msg);
+        notify.error(msg);
+      })}>
         <Icon name="external" />在资源管理器中打开
       </button>
     </section>}
@@ -754,6 +902,7 @@ export function Preferences({
   openIdea,
   skillDraft,
   setSkillDraft,
+  onLockWorkspace,
 }) {
   const activeAgentLabel = data.entries.find(e => e.id === data.provider)?.label || '纯本地模式';
   const scrollRef = useRef(null);
@@ -780,7 +929,7 @@ export function Preferences({
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="appearance" /></span>
         <h1>偏好设置</h1>
-        <span className="preferences-engine-pill">v{data.appVersion || '0.7.2'} · {activeAgentLabel}</span>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.7.3'} · {activeAgentLabel}</span>
       </div>
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>
@@ -812,7 +961,7 @@ export function Preferences({
 
         <div className="preferences-content" key={section}>
           {section === 'appearance' ? <AppearanceSettings appearance={appearance} />
-            : section === 'general' ? <GeneralSettings data={data} reload={reload} />
+            : section === 'general' ? <GeneralSettings data={data} reload={reload} onLockWorkspace={onLockWorkspace} />
             : section === 'research' ? <ResearchProfileSettings drafts={researchDrafts} setDrafts={setResearchDrafts} openIdea={openIdea} />
             : section === 'tools' ? <ResearchTools onUse={onUseSource} />
             : section === 'skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft} provider={data.provider}

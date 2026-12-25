@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
 import { usePendingSave } from './use-pending-save.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import { notify } from './ui/toast.jsx';
+import { Tooltip } from './ui/floating.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
 import {
   computeBacklinks,
   extractHeadings,
@@ -15,6 +18,21 @@ import {
   tokenizeInline,
 } from './note-markdown.mjs';
 import './notes-library.css';
+
+const NOTE_FORMATS = [
+  ['txt', 'TXT', '纯文本 (.txt)'],
+  ['markdown', 'Markdown', 'Markdown (.md)'],
+  ['latex', 'LaTeX', 'LaTeX (.tex)'],
+];
+
+function detectNoteFormat(tagList, text = '') {
+  const list = Array.isArray(tagList) ? tagList : [];
+  if (list.some(t => /^txt$/i.test(t))) return 'txt';
+  if (list.some(t => /^markdown$/i.test(t))) return 'markdown';
+  if (list.some(t => /^latex$/i.test(t))) return 'latex';
+  if (/^\s*\\documentclass\b/.test(text || '')) return 'latex';
+  return 'markdown';
+}
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -108,6 +126,40 @@ const noteTemplates = [
 
 - [ ] 完成补充实验并回填数据 #审稿回复`,
   },
+  {
+    id: 'plain-txt',
+    label: '纯文本 (TXT)',
+    title: '纯文本记录',
+    tags: ['TXT'],
+    markdown: `日期：
+主题：
+
+记录正文：
+`,
+  },
+  {
+    id: 'latex-note',
+    label: 'LaTeX 笔记',
+    title: 'LaTeX 公式与推导笔记',
+    tags: ['LaTeX'],
+    markdown: `\\documentclass[UTF8]{ctexart}
+\\title{推导笔记}
+\\author{作者}
+\\begin{document}
+\\maketitle
+
+\\section{问题定义}
+给定观测序列 $x_1, \\dots, x_T$，目标函数定义为：
+
+\\begin{equation}
+  \\mathcal{L}(\\theta) = \\frac{1}{N} \\sum_{i=1}^{N} \\| y_i - f_\\theta(x_i) \\|_2^2
+\\end{equation}
+
+\\section{结论}
+在此记录推导要点。
+\\end{document}
+`,
+  },
 ];
 
 const slashCommands = [
@@ -125,7 +177,7 @@ const slashCommands = [
   { id: 'hr', label: '分割线', hint: '---', insert: '---\n' },
 ];
 
-function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onToggleTask, emptyHint }) {
+const MarkdownPreview = memo(function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onToggleTask, emptyHint }) {
   const blocks = useMemo(() => parseBlocks(markdown), [markdown]);
 
   function renderInline(text, keyPrefix) {
@@ -226,7 +278,7 @@ function MarkdownPreview({ markdown, notesByTitle, onWikiLink, onTagClick, onTog
       </p>;
     })}
   </div>;
-}
+});
 
 export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const shellRef = useRef(null);
@@ -239,6 +291,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [source, setSource] = useState('all');
   const [tag, setTag] = useState('');
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [sortBy, setSortBy] = useState('updated');
   const [viewMode, setViewMode] = useState(() => safeGet('sparkseed:notes-view-mode') || 'split');
   const templateMenuRef = useRef(null);
@@ -249,6 +302,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   const [title, setTitle] = useState('');
   const [tags, setTags] = useState('');
+  const [tagDraft, setTagDraft] = useState('');
   const [markdown, setMarkdown] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -416,7 +470,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }, [notes]);
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const list = notes.filter(note => {
       if (source !== 'all' && note.sourceType !== source) return false;
       if (tag) {
@@ -434,7 +488,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.text?.length || 0) - (a.text?.length || 0));
     }
     return list.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || new Date(b.updated) - new Date(a.updated));
-  }, [notes, source, tag, query, sortBy]);
+  }, [notes, source, tag, deferredQuery, sortBy]);
 
   const selected = notes.find(note => note.id === selectedId) || null;
 
@@ -539,7 +593,14 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       openNote(created.id);
       if (viewMode === 'preview') setViewModePersisted('edit');
       focusNoteTitle();
-    } catch (err) { setError(errorText(err)); }
+      if (template) notify.success(`已从「${template.label}」模板创建笔记`);
+      else if (customTitle) notify.success(`已新建笔记「${customTitle}」`);
+      else notify.success('已新建笔记');
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      if (msg) notify.error(msg);
+    }
     finally { setCreating(false); }
   }
 
@@ -565,7 +626,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       loadedId.current = '';
       setOpenTabs(prev => prev.filter(id => id !== removedId));
       await reload(nextTab);
-    } catch (err) { setError(errorText(err)); }
+      notify.success('笔记已删除');
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      if (msg) notify.error(msg);
+    }
     finally { setDeleting(false); }
   }
 
@@ -696,24 +762,36 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   async function copyMarkdown() {
     if (!selected) return;
+    const payload = noteFormat === 'markdown' ? `# ${title}\n\n${markdown}` : markdown;
+    const label = noteFormat === 'latex' ? 'LaTeX' : noteFormat === 'txt' ? '纯文本' : 'Markdown';
     try {
-      await navigator.clipboard.writeText(`# ${title}\n\n${markdown}`);
+      await navigator.clipboard.writeText(payload);
       setCopied(true);
+      notify.copied(`已复制笔记 ${label}`);
       setTimeout(() => setCopied(false), 1500);
-    } catch { setError('复制失败，请检查剪贴板权限。'); }
+    } catch {
+      setError('复制失败，请检查剪贴板权限。');
+      notify.error('复制失败，请检查剪贴板权限');
+    }
   }
 
-  function exportMarkdown() {
+  function exportNoteFile() {
     if (!selected) return;
-    const md = `# ${title}\n\n${tags ? `> 标签：${tags}\n\n` : ''}${markdown}`;
     const safeName = (title || 'sparkseed-note').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const ext = noteFormat === 'latex' ? 'tex' : noteFormat === 'txt' ? 'txt' : 'md';
+    const mime = noteFormat === 'latex' ? 'application/x-tex;charset=utf-8'
+      : noteFormat === 'txt' ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8';
+    const body = noteFormat === 'markdown'
+      ? `# ${title}\n\n${tags ? `> 标签：${tags}\n\n` : ''}${markdown}`
+      : markdown;
+    const blob = new Blob([body], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${safeName}.md`;
+    a.download = `${safeName}.${ext}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify.success(`已导出 ${safeName}.${ext}`);
   }
 
   const wikiCandidates = useMemo(() => {
@@ -729,8 +807,82 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }, [slashMenu]);
 
   const linkedIdea = selected?.sourceType === 'idea' ? ideaMap.get(selected.sourceId) : null;
-  const manualCount = notes.filter(note => note.sourceType === 'manual').length;
-  const ideaCount = notes.filter(note => note.sourceType === 'idea').length;
+  const notesById = useMemo(() => new Map(notes.map(n => [n.id, n])), [notes]);
+  const { manualCount, ideaCount } = useMemo(() => {
+    let manual = 0;
+    let idea = 0;
+    for (const note of notes) {
+      if (note.sourceType === 'idea') idea++;
+      else manual++;
+    }
+    return { manualCount: manual, ideaCount: idea };
+  }, [notes]);
+  const noteMetaMap = useMemo(() => {
+    const map = new Map();
+    for (const note of notes) {
+      const text = note.text || '';
+      const fmt = detectNoteFormat(note.tags || [], text);
+      map.set(note.id, {
+        fmt,
+        fmtBadge: fmt === 'latex' ? 'LaTeX' : fmt === 'txt' ? 'TXT' : 'MD',
+        excerpt: noteExcerpt(text) || '空白笔记',
+        wordCount: text.replace(/\s+/g, '').length,
+        linkCount: extractWikiLinks(text).length,
+        dateText: note.updated && !Number.isNaN(Date.parse(note.updated)) ? dateFormat.format(new Date(note.updated)) : '—',
+      });
+    }
+    return map;
+  }, [notes]);
+  const parsedTagList = useMemo(() => parseTags(tags), [tags]);
+  const noteFormat = useMemo(() => detectNoteFormat(parsedTagList, markdown), [parsedTagList, markdown]);
+  const isLatexDraft = noteFormat === 'latex';
+  const [latexRenderer, setLatexRenderer] = useState(null);
+
+  useEffect(() => {
+    if (!isLatexDraft || latexRenderer) return;
+    let live = true;
+    void import('./latex-preview.mjs').then(mod => {
+      if (live && typeof mod.renderLatexPreview === 'function') {
+        setLatexRenderer(() => mod.renderLatexPreview);
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [isLatexDraft, latexRenderer]);
+
+  const latexPreviewHtml = useMemo(
+    () => (isLatexDraft && latexRenderer ? latexRenderer(markdown) : ''),
+    [isLatexDraft, latexRenderer, markdown],
+  );
+
+  function switchNoteFormat(nextFormat) {
+    if (!selected || nextFormat === noteFormat) return;
+    const stripped = parsedTagList.filter(t => !/^(txt|latex|markdown)$/i.test(t));
+    const hasDocClass = /^\s*\\documentclass\b/.test(markdown || '');
+    const nextList = nextFormat === 'latex' ? [...stripped, 'LaTeX']
+      : nextFormat === 'txt' ? [...stripped, 'TXT']
+        : hasDocClass ? [...stripped, 'Markdown'] : stripped;
+    const nextStr = nextList.join(', ');
+    setTags(nextStr);
+    queueSave(title, nextStr, markdown);
+    const label = NOTE_FORMATS.find(([id]) => id === nextFormat)?.[1] || nextFormat;
+    notify.info(`已切换笔记格式为 ${label}`);
+  }
+
+  function addNoteTag(raw) {
+    const clean = String(raw || '').replace(/^#/, '').trim();
+    if (!clean) return;
+    const nextList = [...new Set([...parsedTagList, clean])].slice(0, 20);
+    const nextStr = nextList.join(', ');
+    setTags(nextStr);
+    setTagDraft('');
+    queueSave(title, nextStr, markdown);
+  }
+
+  function removeNoteTag(targetTag) {
+    const nextStr = parsedTagList.filter(t => t !== targetTag).join(', ');
+    setTags(nextStr);
+    queueSave(title, nextStr, markdown);
+  }
 
   return <section ref={shellRef} className="notes-library-shell vault-shell" data-compact={compact || undefined} aria-label="笔记库"
     data-focus={focusMode || undefined}
@@ -738,10 +890,10 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
     {showList && <aside className="notes-rail" aria-label="笔记索引">
       <header className="notes-rail-head">
-        <div className="notes-rail-title"><h2>笔记库</h2><span className="pill-counter">{notes.length}</span></div>
+        <div className="notes-rail-title"><h2>笔记库</h2><span className="pill-counter"><MetricNumber value={notes.length} /></span></div>
         <div className="inline-actions">
           <details ref={templateMenuRef} className="notes-template-menu">
-            <summary className="notes-template-trigger" title="模板">模板</summary>
+            <summary className="notes-template-trigger" title="从学术模板新建笔记">模板</summary>
             <div className="notes-template-popover">
               {noteTemplates.map(tpl => <button key={tpl.id} type="button" onClick={() => {
                 templateMenuRef.current.open = false;
@@ -787,19 +939,19 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       {visible.length
         ? <div className="notes-list">
             {visible.map(note => {
-              const linkCount = extractWikiLinks(note.text || '').length;
+              const meta = noteMetaMap.get(note.id);
               return <button key={note.id} type="button" className="note-list-item"
                 aria-current={note.id === selected?.id || undefined}
                 data-selected={note.id === selected?.id || undefined}
                 onClick={() => openNote(note.id)}>
                 <div className="note-list-item-head">
                   <strong>{Boolean(note.pinned) && <Icon name="pin" />}{note.title}</strong>
-                  <span className="note-source-badge" data-source={note.sourceType}>{sourceLabels[note.sourceType] || '笔记'}</span>
+                  <span className="note-format-pill" data-format={meta?.fmt || 'markdown'}>{meta?.fmtBadge || 'MD'}</span>
                 </div>
-                <p>{noteExcerpt(note.text) || '空白笔记'}</p>
+                <p>{meta?.excerpt || '空白笔记'}</p>
                 <span className="note-list-meta">
-                  <span>{note.updated && !Number.isNaN(Date.parse(note.updated)) ? dateFormat.format(new Date(note.updated)) : '—'}</span>
-                  <span>{(note.text || '').replace(/\s+/g, '').length} 字{linkCount > 0 ? ` · ${linkCount} 链` : ''}</span>
+                  <span>{meta?.dateText || '—'}</span>
+                  <span>{meta?.wordCount || 0} 字{meta?.linkCount > 0 ? ` · ${meta.linkCount} 链` : ''}</span>
                 </span>
               </button>;
             })}
@@ -824,7 +976,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
         <div className="vault-tabs" role="group" aria-label="已打开的笔记">
           {openTabs.map(tabId => {
-            const tabNote = notes.find(n => n.id === tabId);
+            const tabNote = notesById.get(tabId);
             if (!tabNote) return null;
             return <div key={tabId}
               className="vault-tab" data-active={selected?.id === tabId || undefined}>
@@ -872,12 +1024,20 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 queueSave(event.target.value, tags, markdown);
               }} />
             <div className="inline-actions">
-              <button type="button" className="quiet icon-only-btn" title={copied ? '已复制' : '复制 Markdown'}
-                aria-label={copied ? '已复制' : '复制 Markdown'} onClick={() => void copyMarkdown()}>
+              <div className="segmented-pills vault-format-switch" role="group" aria-label="笔记格式">
+                {NOTE_FORMATS.map(([id, label, hint]) => (
+                  <button key={id} type="button" className="quiet" aria-pressed={noteFormat === id} title={hint}
+                    onClick={() => switchNoteFormat(id)}>{label}</button>
+                ))}
+              </div>
+              <button type="button" className="quiet icon-only-btn" title={copied ? '已复制' : `复制 ${noteFormat.toUpperCase()}`}
+                aria-label={copied ? '已复制' : '复制笔记内容'} onClick={() => void copyMarkdown()}>
                 <Icon name={copied ? 'check' : 'copy'} />
               </button>
-              <button type="button" className="quiet icon-only-btn" title="导出 .md" aria-label="导出 .md"
-                onClick={exportMarkdown}><Icon name="export" /></button>
+              <button type="button" className="quiet icon-only-btn"
+                title={noteFormat === 'latex' ? '导出 .tex' : noteFormat === 'txt' ? '导出 .txt' : '导出 .md'}
+                aria-label="导出笔记文件"
+                onClick={exportNoteFile}><Icon name="export" /></button>
               <button type="button" className="quiet icon-only-btn" disabled={pinning} aria-pressed={Boolean(selected.pinned)}
                 title={selected.pinned ? '取消置顶' : '置顶'} aria-label={selected.pinned ? '取消置顶' : '置顶'}
                 onClick={() => void togglePin()}><Icon name="pin" /></button>
@@ -890,16 +1050,40 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             {linkedIdea && <button type="button" className="quiet icon-label vault-idea-chip" title={ideaTitle(linkedIdea)} onClick={() => openIdea(linkedIdea.id)}>
               <Icon name="discussion" /><span>关联对话：{ideaTitle(linkedIdea)}</span>
             </button>}
-            <label className="vault-tags-inline">
+            <div className="vault-tags-editor" aria-label="笔记标签">
               <Icon name="tag" />
-              <input value={tags} maxLength={200} placeholder="标签"
-                aria-label="笔记标签"
-                onChange={event => {
-                  setTags(event.target.value);
-                  queueSave(title, event.target.value, markdown);
-                }} />
-            </label>
+              {parsedTagList.map(item => (
+                <span key={item} className="vault-tag-chip">
+                  <span>#{item}</span>
+                  <button type="button" aria-label={`移除标签 ${item}`} onClick={() => removeNoteTag(item)}>
+                    <Icon name="close" />
+                  </button>
+                </span>
+              ))}
+              <input
+                className="vault-tag-draft-input"
+                value={tagDraft}
+                maxLength={32}
+                placeholder={parsedTagList.length ? '+ 添加标签' : '输入标签后回车…'}
+                aria-label="添加笔记标签"
+                onChange={event => setTagDraft(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+                    event.preventDefault();
+                    addNoteTag(tagDraft);
+                  } else if (event.key === 'Backspace' && !tagDraft && parsedTagList.length) {
+                    removeNoteTag(parsedTagList.at(-1));
+                  }
+                }}
+                onBlur={() => { if (tagDraft.trim()) addNoteTag(tagDraft); }}
+              />
+            </div>
           </div>
+
+          {isLatexDraft && <div className="vault-latex-notice" role="status">
+            <Icon name="bibtex" />
+            <span>这是一篇 <strong>LaTeX 论文文稿</strong>，建议在「文献库 → LaTeX 写作」中进行可视化排版、公式编辑与 XeLaTeX PDF 编译。</span>
+          </div>}
 
           {confirmDelete && <div className="vault-delete-confirm" role="alertdialog" aria-label="确认删除笔记">
             <p>确认删除笔记「{selected.title}」？关联的讨论记录会保留，此操作不可撤销。</p>
@@ -909,31 +1093,70 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
             </div>
           </div>}
 
-          {viewMode !== 'preview' && <div className="vault-format-bar" role="group" aria-label="Markdown 格式工具栏">
-            <button type="button" className="quiet" title="二级标题" onClick={() => insertLinePrefix('## ')}>H2</button>
-            <button type="button" className="quiet" title="三级标题" onClick={() => insertLinePrefix('### ')}>H3</button>
-            <button type="button" className="quiet" title="加粗" onClick={() => wrapSelection('**', '**', '加粗文本')}><strong>B</strong></button>
-            <button type="button" className="quiet" title="斜体" onClick={() => wrapSelection('*', '*', '斜体文本')}><em>I</em></button>
-            <button type="button" className="quiet" title="行内代码" onClick={() => wrapSelection('`', '`', 'code')}>{'</>'}</button>
-            <button type="button" className="quiet" title="待办清单" onClick={() => insertLinePrefix('- [ ] ')}>☑ 待办</button>
-            <button type="button" className="quiet" title="引用" onClick={() => insertLinePrefix('> ')}>❝ 引用</button>
-            <button type="button" className="quiet" title="Callout 提示块" onClick={() => insertLinePrefix('> [!note] 要点\n> ')}>提示块</button>
-            <button type="button" className="quiet" title="插入双向链接" onClick={() => wrapSelection('[[', ']]', '目标笔记')}>[[双链]]</button>
-            <span className="vault-format-hint muted">Markdown</span>
+          {viewMode !== 'preview' && noteFormat === 'markdown' && <div className="vault-format-bar" role="toolbar" aria-label="Markdown 格式工具栏">
+            <div className="vault-format-group">
+              <Tooltip content="一级标题"><button type="button" className="quiet" onClick={() => insertLinePrefix('# ')}>H1</button></Tooltip>
+              <Tooltip content="二级标题"><button type="button" className="quiet" onClick={() => insertLinePrefix('## ')}>H2</button></Tooltip>
+              <Tooltip content="三级标题"><button type="button" className="quiet" onClick={() => insertLinePrefix('### ')}>H3</button></Tooltip>
+            </div>
+            <span className="vault-format-sep" aria-hidden="true" />
+            <div className="vault-format-group">
+              <Tooltip content="加粗"><button type="button" className="quiet" onClick={() => wrapSelection('**', '**', '加粗文本')}><strong>B</strong></button></Tooltip>
+              <Tooltip content="斜体"><button type="button" className="quiet" onClick={() => wrapSelection('*', '*', '斜体文本')}><em>I</em></button></Tooltip>
+              <Tooltip content="删除线"><button type="button" className="quiet" onClick={() => wrapSelection('~~', '~~', '删除文本')}><del>S</del></button></Tooltip>
+              <Tooltip content="行内代码"><button type="button" className="quiet" onClick={() => wrapSelection('`', '`', 'code')}>{'</>'}</button></Tooltip>
+            </div>
+            <span className="vault-format-sep" aria-hidden="true" />
+            <div className="vault-format-group">
+              <Tooltip content="待办清单"><button type="button" className="quiet icon-label" onClick={() => insertLinePrefix('- [ ] ')}><Icon name="check" />待办</button></Tooltip>
+              <Tooltip content="引用块"><button type="button" className="quiet" onClick={() => insertLinePrefix('> ')}>引用</button></Tooltip>
+              <Tooltip content="Callout 提示块"><button type="button" className="quiet" onClick={() => insertLinePrefix('> [!note] 要点\n> ')}>提示块</button></Tooltip>
+              <Tooltip content="插入对比表格"><button type="button" className="quiet icon-label" onClick={() => insertLinePrefix('| 维度 | 方法 A | 方法 B |\n| --- | --- | --- |\n| 指标 | | |\n')}><Icon name="table" />表格</button></Tooltip>
+              <Tooltip content="插入代码块"><button type="button" className="quiet" onClick={() => wrapSelection('```python\n', '\n```', '# code')}>代码块</button></Tooltip>
+              <Tooltip content="插入双向链接"><button type="button" className="quiet" onClick={() => wrapSelection('[[', ']]', '目标笔记')}>[[双链]]</button></Tooltip>
+            </div>
+            <span className="vault-format-hint muted">输入 <code>/</code> 呼出块命令 · <code>[[</code> 关联笔记</span>
+          </div>}
+
+          {viewMode !== 'preview' && noteFormat === 'latex' && <div className="vault-format-bar" role="toolbar" aria-label="LaTeX 快捷片段工具栏">
+            <div className="vault-format-group">
+              <Tooltip content="插入一级章节"><button type="button" className="quiet" onClick={() => wrapSelection('\\section{', '}', '章节标题')}>章节</button></Tooltip>
+              <Tooltip content="插入二级小节"><button type="button" className="quiet" onClick={() => wrapSelection('\\subsection{', '}', '小节标题')}>小节</button></Tooltip>
+            </div>
+            <span className="vault-format-sep" aria-hidden="true" />
+            <div className="vault-format-group">
+              <Tooltip content="加粗"><button type="button" className="quiet" onClick={() => wrapSelection('\\textbf{', '}', '加粗内容')}><strong>B</strong></button></Tooltip>
+              <Tooltip content="斜体强调"><button type="button" className="quiet" onClick={() => wrapSelection('\\emph{', '}', '强调内容')}><em>I</em></button></Tooltip>
+            </div>
+            <span className="vault-format-sep" aria-hidden="true" />
+            <div className="vault-format-group">
+              <Tooltip content="行内公式"><button type="button" className="quiet" onClick={() => wrapSelection('$', '$', 'E = mc^2')}>$ 公式 $</button></Tooltip>
+              <Tooltip content="独立公式环境"><button type="button" className="quiet" onClick={() => wrapSelection('\\begin{equation}\n  ', '\n\\end{equation}\n', '\\hat{y} = f(x;\\theta)')}>独立公式</button></Tooltip>
+              <Tooltip content="无序列表"><button type="button" className="quiet" onClick={() => wrapSelection('\\begin{itemize}\n  \\item ', '\n\\end{itemize}\n', '要点')}>列表</button></Tooltip>
+              <Tooltip content="文献引用"><button type="button" className="quiet" onClick={() => wrapSelection('\\cite{', '}', 'key')}>引用</button></Tooltip>
+            </div>
+            <span className="vault-format-hint muted">LaTeX · 右侧实时渲染公式与章节</span>
           </div>}
         </header>
-
-
 
         {/* Main Writing / Preview Workspace */}
         <div className="vault-workspace-body" data-mode={viewMode}>
           {viewMode !== 'preview' && <div className="vault-source-pane">
+            {viewMode === 'split' && <div className="vault-pane-kicker">
+              <span>{noteFormat === 'latex' ? 'LaTeX 源码' : noteFormat === 'txt' ? '纯文本 (TXT)' : 'Markdown 源码'}</span>
+              <span className="muted">{lineCount} 行</span>
+            </div>}
             <textarea
               ref={editorRef}
               className="vault-markdown-input"
+              data-mono={isLatexDraft || undefined}
               value={markdown}
-              placeholder="笔记正文"
-              aria-label="Markdown 笔记正文"
+              placeholder={noteFormat === 'latex'
+                ? '在此编写 LaTeX 源码（支持 \\section、$E=mc^2$、\\begin{equation} 等）…'
+                : noteFormat === 'txt'
+                  ? '在此输入纯文本内容（原样保留换行与缩进，不解析 Markdown 语法）…'
+                  : '在此开始写作… 输入 / 插入标题、表格、提示块或代码块，输入 [[ 建立双向链接'}
+              aria-label="笔记正文"
               onChange={handleEditorInput}
               onKeyDown={handleEditorKeyDown}
               onBlur={() => { setWikiSuggest(null); setSlashMenu(null); void pending.flush(); }}
@@ -976,24 +1199,40 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           </div>}
 
           {viewMode !== 'edit' && <div className="vault-preview-pane" ref={previewRef}>
-            <MarkdownPreview
-              markdown={markdown}
-              notesByTitle={notesByTitle}
-              onWikiLink={target => void handleWikiLinkClick(target)}
-              onTagClick={t => { setSource('all'); setQuery(''); setTag(t); revealList(); }}
-              onToggleTask={lineIdx => applyMarkdownChange(toggleCheckboxAtLine(markdown, lineIdx))}
-              emptyHint={viewMode === 'split' ? '预览' : ''}
-            />
+            {viewMode === 'split' && <div className="vault-pane-kicker">
+              <span>{noteFormat === 'latex' ? 'LaTeX 排版与公式预览' : noteFormat === 'txt' ? '纯文本阅读视图' : 'Markdown 阅读预览'}</span>
+              <span className="muted">{charCount} 字</span>
+            </div>}
+            <div className="vault-preview-scroll">
+              <div className="vault-preview-sheet">
+                {noteFormat === 'latex' ? (
+                  <div className="vault-latex-rendered" dangerouslySetInnerHTML={{ __html: latexPreviewHtml }} />
+                ) : noteFormat === 'txt' ? (
+                  markdown.trim()
+                    ? <pre className="vault-txt-preview">{markdown}</pre>
+                    : <div className="vault-preview-empty muted">暂无纯文本内容</div>
+                ) : (
+                  <MarkdownPreview
+                    markdown={markdown}
+                    notesByTitle={notesByTitle}
+                    onWikiLink={target => void handleWikiLinkClick(target)}
+                    onTagClick={t => { setSource('all'); setQuery(''); setTag(t); revealList(); }}
+                    onToggleTask={lineIdx => applyMarkdownChange(toggleCheckboxAtLine(markdown, lineIdx))}
+                    emptyHint={viewMode === 'split' ? '左侧开始输入 Markdown，此处实时渲染阅读视图' : '暂无正文内容'}
+                  />
+                )}
+              </div>
+            </div>
           </div>}
         </div>
 
         {/* Status Bar */}
         <footer className="vault-statusbar">
           <div className="vault-status-left">
-            <span>{charCount} 字</span>
-            <span>{lineCount} 行</span>
-            <span>阅读 {readMinutes} 分钟</span>
-            <span>{outlinks.length} 出链 · {backlinks.length} 反链</span>
+            <span><MetricNumber value={charCount} suffix=" 字" /></span>
+            <span><MetricNumber value={lineCount} suffix=" 行" /></span>
+            <span>阅读 <MetricNumber value={readMinutes} suffix=" 分钟" /></span>
+            <span><MetricNumber value={outlinks.length} suffix=" 出链" /> · <MetricNumber value={backlinks.length} suffix=" 反链" /></span>
           </div>
           <div className="vault-status-right">
             {inlineTags.length > 0 && <span>{inlineTags.length} 个正文标签</span>}

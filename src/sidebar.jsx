@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
 import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { ideaUsability } from './idea-map.mjs';
 import { normalizeSidebarWidth, sidebarSize } from '../desktop/window-layout.mjs';
+import { prefetchRoute } from './route-loaders.mjs';
+import { Tooltip } from './ui/floating.jsx';
 
 const narrowDrawerMedia = '(max-width: 960px)';
 
@@ -70,7 +72,7 @@ export function SidebarResizer({ saved, onSave }) {
     }} />;
 }
 
-export function SessionRail({
+export const SessionRail = memo(function SessionRail({
   ideas = [],
   active,
   mode,
@@ -82,6 +84,7 @@ export function SessionRail({
   onSaveWidth,
 }) {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [filter, setFilter] = useState('all');
   const [sortBy, setSortBy] = useState('recent');
   const [narrow, setNarrow] = useState(() => matchMedia(narrowDrawerMedia).matches);
@@ -103,7 +106,7 @@ export function SessionRail({
   }, [narrow, open, onToggle]);
 
   const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const term = deferredQuery.trim().toLowerCase();
     const list = ideas.filter(item => {
       const state = ideaDisplayStatus(item);
       if (filter === 'pinned' && !item.pinned_at) return false;
@@ -120,7 +123,7 @@ export function SessionRail({
       return [...list].sort((a, b) => rank(a) - rank(b));
     }
     return list;
-  }, [ideas, query, filter, sortBy]);
+  }, [ideas, deferredQuery, filter, sortBy]);
 
   const pinned = filtered.filter(item => item.pinned_at);
   const regular = filtered.filter(item => !item.pinned_at);
@@ -168,16 +171,20 @@ export function SessionRail({
           <span className="pill-counter">{ideas.length}</span>
         </div>
         <div className="inline-actions">
-          <button type="button" className="quiet session-new-btn icon-label" title="新建思辨 (Ctrl+N)" onClick={() => {
-            openNew();
-            if (narrow) onToggle(false);
-          }}>
-            <Icon name="plus" />新建
-          </button>
-          <button type="button" className="quiet icon-only-btn" title="收起侧栏 (Ctrl+/)" aria-label="收起侧栏"
-            onClick={() => onToggle(false)}>
-            <Icon name="sidebar" />
-          </button>
+          <Tooltip content="新建思辨" shortcut="Ctrl+N" placement="bottom">
+            <button type="button" className="quiet session-new-btn icon-label" onClick={() => {
+              openNew();
+              if (narrow) onToggle(false);
+            }}>
+              <Icon name="plus" />新建
+            </button>
+          </Tooltip>
+          <Tooltip content="收起侧栏" shortcut="Ctrl+/" placement="bottom">
+            <button type="button" className="quiet icon-only-btn" aria-label="收起侧栏"
+              onClick={() => onToggle(false)}>
+              <Icon name="sidebar" />
+            </button>
+          </Tooltip>
         </div>
       </header>
 
@@ -224,9 +231,9 @@ export function SessionRail({
       {!narrow && <SidebarResizer saved={savedWidth} onSave={onSaveWidth} />}
     </aside>
   </>;
-}
+});
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   ideas = [],
   active = '',
   mode,
@@ -243,14 +250,15 @@ export function Sidebar({
   openNotes,
   openGuide,
 }) {
-  const waitingCount = ideas.filter(row => {
+  const waitingCount = useMemo(() => ideas.filter(row => {
     const last = row.discussion?.at(-1);
     return ['queued', 'running'].includes(row.status) || Boolean(last?.question && !last.answer);
-  }).length;
+  }).length, [ideas]);
 
   const primaryItems = [
     {
       id: 'dialogue',
+      prefetch: 'evidence',
       active: mode === 'inbox' || mode === 'new',
       icon: 'socratic',
       label: '思辨',
@@ -264,6 +272,7 @@ export function Sidebar({
     },
     {
       id: 'agent',
+      prefetch: 'agent',
       active: mode === 'agent',
       icon: 'agent',
       label: 'Agent',
@@ -272,6 +281,7 @@ export function Sidebar({
     },
     {
       id: 'library',
+      prefetch: 'library',
       active: mode === 'library',
       icon: 'constellation',
       label: '灵感库',
@@ -280,6 +290,7 @@ export function Sidebar({
     },
     {
       id: 'papers',
+      prefetch: 'papers',
       active: mode === 'papers',
       icon: 'book',
       label: '文献',
@@ -288,6 +299,7 @@ export function Sidebar({
     },
     {
       id: 'notes',
+      prefetch: 'notes',
       active: mode === 'notes',
       icon: 'document',
       label: '笔记',
@@ -296,6 +308,7 @@ export function Sidebar({
     },
     {
       id: 'tasks',
+      prefetch: 'tasks',
       active: mode === 'tasks',
       icon: 'queue',
       label: '任务',
@@ -305,6 +318,7 @@ export function Sidebar({
     },
     {
       id: 'studio',
+      prefetch: 'studio',
       active: mode === 'studio',
       icon: 'layers',
       label: '制图',
@@ -314,43 +328,66 @@ export function Sidebar({
   ];
 
   return <aside className="app-dock sidebar" aria-label="主导航">
-    <button type="button" className="dock-compose-cta new" aria-label="新建思辨" title="新建思辨 (Ctrl+N)"
-      aria-current={mode === 'new' ? 'page' : undefined} onClick={openNew}>
-      <Icon name="compose" />
-      <span>新建</span>
-    </button>
+    <Tooltip content="新建思辨" shortcut="Ctrl+N" placement="right">
+      <button type="button" className="dock-compose-cta new" aria-label="新建思辨"
+        aria-current={mode === 'new' ? 'page' : undefined}
+        onPointerEnter={() => prefetchRoute('command')}
+        onFocus={() => prefetchRoute('command')}
+        onClick={openNew}>
+        <Icon name="compose" />
+        <span>新建</span>
+      </button>
+    </Tooltip>
 
     <nav className="dock-primary-nav sidebar-nav" aria-label="工作区模块">
-      {primaryItems.map(item => <button key={item.id} type="button"
-        className={`dock-item nav-entry ${item.id}-link`}
-        aria-label={item.title} title={item.title}
-        aria-current={item.active ? 'page' : undefined}
-        onClick={item.onClick}>
-        <span className="dock-icon-frame">
-          <Icon name={item.icon} />
-          {item.dot && <em className="dock-status-dot" aria-hidden="true" />}
-        </span>
-        <span className="dock-label sidebar-label">{item.label}</span>
-      </button>)}
+      {primaryItems.map(item => <Tooltip key={item.id} content={item.title} shortcut={item.shortcut} placement="right">
+        <button type="button"
+          className={`dock-item nav-entry ${item.id}-link`}
+          aria-label={item.title}
+          aria-current={item.active ? 'page' : undefined}
+          onPointerEnter={() => { if (item.prefetch) prefetchRoute(item.prefetch); }}
+          onFocus={() => { if (item.prefetch) prefetchRoute(item.prefetch); }}
+          onClick={item.onClick}>
+          <span className="dock-icon-frame">
+            <Icon name={item.icon} />
+            {item.dot && <em className="dock-status-dot" aria-hidden="true" />}
+          </span>
+          <span className="dock-label sidebar-label">{item.label}</span>
+        </button>
+      </Tooltip>)}
     </nav>
 
     <footer className="dock-utility-nav sidebar-footer" aria-label="工具与设置">
-      <button type="button" className="dock-item nav-entry capture-link" aria-label="快速记录"
-        title="快速记录 (Ctrl+Shift+Space)" aria-current={mode === 'capture' ? 'page' : undefined}
-        onClick={() => quickCapture(false)}>
-        <span className="dock-icon-frame"><Icon name="bolt" /></span>
-        <span className="dock-label sidebar-label">快速记录</span>
-      </button>
-      <button type="button" className="dock-item nav-entry" aria-label="使用指南" title="使用指南"
-        aria-current={mode === 'guide' ? 'page' : undefined} onClick={openGuide}>
-        <span className="dock-icon-frame"><Icon name="guide" /></span>
-        <span className="dock-label sidebar-label">指南</span>
-      </button>
-      <button type="button" className="dock-item nav-entry" aria-label="偏好设置" title="偏好设置"
-        aria-current={mode === 'settings' ? 'page' : undefined} onClick={openSettings}>
-        <span className="dock-icon-frame"><Icon name="preferences" /></span>
-        <span className="dock-label sidebar-label">设置</span>
-      </button>
+      <Tooltip content="快速记录" shortcut="Ctrl+Shift+Space" placement="right">
+        <button type="button" className="dock-item nav-entry capture-link" aria-label="快速记录"
+          aria-current={mode === 'capture' ? 'page' : undefined}
+          onPointerEnter={() => prefetchRoute('command')}
+          onFocus={() => prefetchRoute('command')}
+          onClick={() => quickCapture(false)}>
+          <span className="dock-icon-frame"><Icon name="bolt" /></span>
+          <span className="dock-label sidebar-label">快速记录</span>
+        </button>
+      </Tooltip>
+      <Tooltip content="使用指南" placement="right">
+        <button type="button" className="dock-item nav-entry" aria-label="使用指南"
+          aria-current={mode === 'guide' ? 'page' : undefined}
+          onPointerEnter={() => prefetchRoute('guide')}
+          onFocus={() => prefetchRoute('guide')}
+          onClick={openGuide}>
+          <span className="dock-icon-frame"><Icon name="guide" /></span>
+          <span className="dock-label sidebar-label">指南</span>
+        </button>
+      </Tooltip>
+      <Tooltip content="偏好设置" placement="right">
+        <button type="button" className="dock-item nav-entry" aria-label="偏好设置"
+          aria-current={mode === 'settings' ? 'page' : undefined}
+          onPointerEnter={() => prefetchRoute('settings')}
+          onFocus={() => prefetchRoute('settings')}
+          onClick={openSettings}>
+          <span className="dock-icon-frame"><Icon name="preferences" /></span>
+          <span className="dock-label sidebar-label">设置</span>
+        </button>
+      </Tooltip>
     </footer>
   </aside>;
-}
+});

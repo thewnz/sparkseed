@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
+import { SortableChipList } from './ui/sortable-dnd.jsx';
+import { notify } from './ui/toast.jsx';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -58,6 +60,11 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     return () => { window.clearTimeout(timer); };
   }, [selectionKey, retry]);
 
+  const selectedPapers = useMemo(
+    () => selected.map(id => papers.find(paper => paper.id === id)).filter(Boolean),
+    [selected, papers]
+  );
+
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();
     return papers.filter(paper => !text || [paper.title, paper.author, paper.venue, paper.year]
@@ -107,9 +114,12 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopied(true);
+      notify.copied('已复制对比表格 Markdown');
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), 1600);
-    } catch { /* ignore */ }
+    } catch {
+      notify.error('复制失败，请重试');
+    }
   }
 
   async function saveToNotes() {
@@ -127,9 +137,14 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     try {
       await api.saveNote({ title, html, text, tags: ['文献对比'] });
       setSavedNote(true);
+      notify.success('已存入笔记库');
       clearTimeout(savedTimer.current);
       savedTimer.current = setTimeout(() => setSavedNote(false), 2000);
-    } catch (reason) { setError(errorText(reason)); }
+    } catch (reason) {
+      const msg = errorText(reason);
+      setError(msg);
+      notify.error(msg || '存入笔记库失败');
+    }
     finally { setSavingNote(false); }
   }
 
@@ -190,6 +205,27 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
 
       {error && <p className="error" role="alert">{error} <button type="button" className="quiet" onClick={() => setRetry(value => value + 1)}>重新读取</button></p>}
       {busy === 'generate' && <p className="muted" role="status">正在生成对比…</p>}
+
+      {selectedPapers.length >= 2 && (
+        <div className="compare-order-bar" aria-label="拖拽调整对比列顺序">
+          <SortableChipList
+            items={selectedPapers}
+            getId={item => item.id}
+            onReorder={nextIds => setSelected(nextIds)}
+            className="compare-sortable-chips"
+            renderItem={item => {
+              const order = selected.indexOf(item.id) + 1;
+              return (
+                <span className="compare-order-chip" title={item.title}>
+                  <Icon name="grip" className="compare-order-grip" />
+                  <span className="compare-order-index tabular-val">{order}.</span>{' '}
+                  <span>{item.title.length > 26 ? item.title.slice(0, 26) + '…' : item.title}</span>
+                </span>
+              );
+            }}
+          />
+        </div>
+      )}
 
       {selected.length < 2
         ? <div className="compare-empty page-empty-state">

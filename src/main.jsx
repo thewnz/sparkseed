@@ -1,31 +1,21 @@
 import { Question } from './question.jsx';
-import { Component, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { Component, Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDictation } from './use-dictation.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons.jsx';
 import '@fontsource-variable/geist';
-import '@fontsource-variable/noto-sans-sc';
-import '@fontsource-variable/noto-serif-sc';
 import './styles.css';
 import './workspace-material.css';
-import { Preferences } from './preferences.jsx';
-import { IdeaLibrary } from './idea-library.jsx';
-import { initialStarView } from './idea-star-map.jsx';
-import { loadStarPreferences, saveStarPreferences } from './star-preferences.jsx';
-import { PaperLibrary } from './paper-library.jsx';
-import { EvidencePanel } from './evidence.jsx';
 import { SessionRail, Sidebar, WorkspaceBrand } from './sidebar.jsx';
 import { ResearchActivity, ResearchPanel, RetryAgent, useResearchJobs } from './research-work.jsx';
-import { ResearchDashboard } from './research-dashboard.jsx';
-import { Notebook } from './notebook.jsx';
-import { NotesLibrary } from './notes-library.jsx';
-import { UserGuide } from './user-guide.jsx';
 import { StartupSplash } from './startup-splash.jsx';
-import { SpaceBackground } from './space-background.jsx';
-import { Studio, StudioAttachment } from './studio.jsx';
-import { AgentWorkbench } from './agent-workbench.jsx';
-import { CommandPalette } from './command-palette.jsx';
+import {
+  ContextTokenMeter,
+  ModelPickerPill,
+  contextLimitFor,
+  estimateTokens,
+} from './ui/composer-controls.jsx';
 import {
   draftDiscussionSkill,
   formatIdeaMarkdown,
@@ -35,10 +25,175 @@ import {
   ideaTitle as title,
 } from './idea-text.mjs';
 import { workStageGroup } from '../desktop/work-stage.mjs';
-import { resolveAppearance } from '../desktop/appearance.mjs';
+import { defaultOpenings, resolveAppearance } from '../desktop/appearance.mjs';
 import './visual-refinement.css';
 import { useWorkspaceMotion } from './workspace-motion.jsx';
 import './workspace-motion.css';
+import './design-system.css';
+import {
+  prefetchRoute,
+  ensureTypefaceLoaded,
+  LazyPreferences,
+  LazyIdeaLibrary,
+  LazyPaperLibrary,
+  LazyNotesLibrary,
+  LazyResearchDashboard,
+  LazyStudio,
+  LazyAgentWorkbench,
+  LazyUserGuide,
+  LazyCommandPalette,
+  LazySpaceBackground,
+  LazyEvidencePanel,
+  LazyNotebook,
+} from './route-loaders.mjs';
+import { SparkToaster, notify } from './ui/toast.jsx';
+import { FloatingPopover, SelectionFloatingBar, Tooltip } from './ui/floating.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { hasPrivacyPin, PrivacyLockGate } from './ui/privacy-lock.jsx';
+
+const LazyStudioAttachment = lazy(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
+
+const initialStarView = { camera: { x: 0, y: 0, scale: 1 }, selectedId: '' };
+const starPrefKey = 'sparkseed.star.preferences';
+const starPrefQualities = { performance: true, balanced: true, cinematic: true };
+const starPrefDefaults = { quality: 'cinematic', brightness: 1, motion: true, links: true };
+
+function loadStarPreferences() {
+  try {
+    const saved = JSON.parse(safeGet(starPrefKey) || 'null');
+    return {
+      quality: Object.hasOwn(starPrefQualities, saved?.quality) ? saved.quality : starPrefDefaults.quality,
+      brightness: Number.isFinite(saved?.brightness) ? Math.max(.3, Math.min(1.5, saved.brightness)) : 1,
+      motion: saved?.motion !== false,
+      links: saved?.links !== false,
+    };
+  } catch { return { ...starPrefDefaults }; }
+}
+
+function saveStarPreferences(value) {
+  safeSet(starPrefKey, JSON.stringify(value));
+}
+
+const themeLabels = {
+  system: '跟随系统',
+  light: '清透浅色',
+  paper: '温润纸张',
+  graphite: '深空石墨',
+  black: '极夜纯黑',
+};
+
+function RouteFallback() {
+  return <div className="idea workspace-route-loading" role="status">正在加载…</div>;
+}
+
+function OpeningQuotesPopover({ openings, activeIndex, onPick, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const isDefault = openings.length === defaultOpenings.length && openings.every((item, idx) => item === defaultOpenings[idx]);
+
+  async function addQuote(event) {
+    event.preventDefault();
+    const text = draft.trim().slice(0, 90);
+    if (!text || saving) return;
+    if (openings.length >= 20 && !openings.includes(text)) {
+      notify.error('最多可保存 20 条开场语录');
+      return;
+    }
+    setSaving(true);
+    try {
+      const next = [text, ...openings.filter(item => item !== text)].slice(0, 20);
+      if (await onSave(next, 0)) setDraft('');
+    } finally { setSaving(false); }
+  }
+
+  async function removeQuote(index) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const next = openings.filter((_, i) => i !== index);
+      await onSave(next);
+    } finally { setSaving(false); }
+  }
+
+  async function resetQuotes() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(defaultOpenings, 0);
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <FloatingPopover
+      open={open}
+      onOpenChange={setOpen}
+      placement="bottom-end"
+      className="opening-popover"
+      trigger={({ ref, getReferenceProps, open: isOpen }) => (
+        <Tooltip content="编辑自定义语录" placement="bottom">
+          <button
+            ref={ref}
+            type="button"
+            className="quiet icon-only-btn launchpad-quote-btn"
+            aria-label="编辑自定义语录"
+            aria-expanded={isOpen}
+            {...getReferenceProps()}
+          >
+            <Icon name="compose" />
+          </button>
+        </Tooltip>
+      )}
+    >
+      <div className="opening-popover-head">
+        <strong>自定义开场语录</strong>
+        <span className="muted">{openings.length} / 20</span>
+      </div>
+      <form className="opening-popover-form" onSubmit={event => void addQuote(event)}>
+        <input
+          type="text"
+          maxLength={90}
+          value={draft}
+          disabled={saving || openings.length >= 20}
+          placeholder="输入新语录，回车添加…"
+          aria-label="新增开场语录"
+          onChange={event => setDraft(event.target.value)}
+        />
+        <button type="submit" className="primary" disabled={saving || !draft.trim() || openings.length >= 20}>
+          添加
+        </button>
+      </form>
+      <div className="opening-popover-list" role="list" aria-label="语录列表">
+        {openings.length > 0 ? openings.map((quote, idx) => (
+          <div key={quote} className="opening-popover-item" role="listitem" data-active={idx === activeIndex || undefined}>
+            <button
+              type="button"
+              className="opening-popover-pick"
+              onClick={() => { onPick(idx); setOpen(false); }}
+            >
+              {idx === activeIndex && <Icon name="check" />}
+              <span>{quote}</span>
+            </button>
+            <button
+              type="button"
+              className="quiet icon-only-btn"
+              aria-label={`删除语录：${quote}`}
+              disabled={saving}
+              onClick={() => void removeQuote(idx)}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+        )) : <p className="muted">暂无自定义语录，将显示“新建思辨”。</p>}
+      </div>
+      <div className="opening-popover-foot">
+        <button type="button" className="quiet" disabled={saving || isDefault} onClick={() => void resetQuotes()}>
+          恢复默认语录
+        </button>
+      </div>
+    </FloatingPopover>
+  );
+}
 
 const api = window.recorder;
 function recentIdeaSnippet(row) {
@@ -83,16 +238,6 @@ const modeNames = {
   settings: '偏好设置',
 };
 
-function AgentBadge({ provider, entries = [], onSettings }) {
-  const entry = entries.find(item => item.id === provider);
-  const name = entry?.label || agentNames[provider] || (provider ? provider : '本地记录');
-  return <button type="button" className="quiet backend agent-badge" data-connected={Boolean(provider)}
-    aria-label={'Agent 接入 · ' + name} title={'Agent 接入 · ' + name} onClick={onSettings}>
-    <span className={provider ? 'connection-dot connected' : 'connection-dot'} aria-hidden="true" />
-    <span className="agent-code">{name}</span>
-  </button>;
-}
-
 const starters = [
   {
     label: '假设界定',
@@ -127,6 +272,7 @@ function IdeaComposer({
   provider,
   entries = [],
   onSettings,
+  onRefreshSettings,
   draft,
   setDraft,
   onClose,
@@ -234,7 +380,7 @@ function IdeaComposer({
           <span>{draft.excerpt}</span>
           <button type="button" className="quiet" onClick={() => setDraft({ ...draft, excerpt: '' })}>移除</button>
         </div>}
-        {artifact && <StudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} />}
+        {artifact && <Suspense fallback={null}><LazyStudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} /></Suspense>}
       </div>}
 
       {listening && <p className="voice-live-banner" role="status">
@@ -267,8 +413,18 @@ function IdeaComposer({
 
         <footer className="capture-actions">
           {!quick ? <>
-            {draft.body.length > 0 && <span className="composer-char-hint">{draft.body.length} / 8000</span>}
-            <AgentBadge provider={provider} entries={entries} onSettings={onSettings} />
+            <ContextTokenMeter
+              historyTokens={0}
+              draftTokens={estimateTokens(`${draft.body || ''}\n${draft.excerpt || ''}`)}
+              limit={contextLimitFor(provider, entries.find(e => e.id === provider)?.model)}
+            />
+            <ModelPickerPill
+              entries={entries}
+              provider={provider}
+              disabled={busy}
+              onOpenSettings={onSettings}
+              onRefreshSettings={onRefreshSettings}
+            />
             <button type="submit" className="primary send-cta icon-label" disabled={!ready || busy || listening}
               aria-label={provider ? '发送' : '保存消息'} title={provider ? '发送并开始追问 · Ctrl+Enter' : '保存到本机 · Ctrl+Enter'}>
               <span>{provider ? '开始思辨' : '保存记录'}</span>
@@ -295,8 +451,10 @@ function IdeaComposer({
   </section>;
 }
 
-function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
+const Message = memo(function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
   const isAgent = type === 'agent-message';
   const tools = (copyText || onQuoteEvidence) && <span className="message-hover-tools">
     {onQuoteEvidence && copyText && <button type="button" className="quiet" title="将此条内容作为结论带入证据台"
@@ -307,7 +465,9 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
       try {
         await navigator.clipboard.writeText(copyText);
         setCopied(true);
-        setTimeout(() => setCopied(false), 1400);
+        notify.copied();
+        clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 1400);
       } catch { /* ignore */ }
     }}>
       <Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制' : '复制'}
@@ -317,30 +477,21 @@ function Message({ type, roleLabel, copyText, onQuoteEvidence, children }) {
   if (!isAgent) {
     return <div className="message user-message" role="group" aria-label="用户消息">
       <div className="message-user-stack">
-        {(roleLabel || tools) && <div className="message-user-meta">
-          {tools}
-          {roleLabel && <span className="message-role-badge">{roleLabel}</span>}
-        </div>}
         <div className="message-card">
           <div className="message-body">{children}</div>
         </div>
+        {tools && <div className="message-user-meta">{tools}</div>}
       </div>
     </div>;
   }
 
   return <div className="message agent-message" role="group" aria-label="Agent 回复">
     <div className="message-card">
-      <div className="message-meta-row">
-        <span className="message-role-badge" data-agent="true">
-          <span className="agent-crest" aria-hidden="true"><Icon name="stars" /></span>
-          {roleLabel || 'Sparkseed 追问'}
-        </span>
-        {tools}
-      </div>
       <div className="message-body">{children}</div>
+      {tools && <div className="message-meta-row">{tools}</div>}
     </div>
   </div>;
-}
+});
 
 function AgentActivity({ activity }) {
   if (!activity) return null;
@@ -390,7 +541,7 @@ function ReplyInput({ waiting, draft, setDraft, custom = false }) {
   return custom ? <div className="custom-choice-answer">{fields}</div> : fields;
 }
 
-function Reply({ enabled, provider, entries, pending, waiting, selected, choices = [], custom, send, onSettings, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
+function Reply({ enabled, provider, entries, pending, waiting, selected, choices = [], custom, send, onSettings, onRefreshSettings, historyTokens = 0, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
   const [sending, setSending] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const { listen, listening, stop } = useDictation(enabled && !pending);
@@ -444,7 +595,7 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, choices
     </p>}
     {(paper || artifact) && <div className="composer-attachments-tray">
       <PaperReference paper={paper} remove={onRemovePaper} />
-      {artifact && <StudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} />}
+      {artifact && <Suspense fallback={null}><LazyStudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} /></Suspense>}
     </div>}
     {voiceError && <p className="error voice-feedback" role="alert">{voiceError}</p>}
     {listening && <p className="voice-live-banner" role="status">
@@ -453,7 +604,18 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, choices
     </p>}
     <div className="composer-bottom-bar">
       <div className="attachment-actions composer-tools" role="group" aria-label="输入和引用">
-        <AgentBadge provider={provider} entries={entries} onSettings={onSettings} />
+        <ContextTokenMeter
+          historyTokens={historyTokens}
+          draftTokens={estimateTokens(draft)}
+          limit={contextLimitFor(provider, entries.find(e => e.id === provider)?.model)}
+        />
+        <ModelPickerPill
+          entries={entries}
+          provider={provider}
+          disabled={pending || sending}
+          onOpenSettings={onSettings}
+          onRefreshSettings={onRefreshSettings}
+        />
         {provider && <button type="button" className="quiet icon-label" aria-pressed={!autoFollowup}
           title={autoFollowup ? '继续追问' : '仅记录'}
           onClick={() => setAutoFollowup(v => !v)}>
@@ -499,6 +661,7 @@ function IdeaConversation({
   provider,
   entries,
   onSettings,
+  onRefreshSettings,
   paper,
   onPickPaper,
   onRemovePaper,
@@ -555,6 +718,12 @@ function IdeaConversation({
   const [copiedThread, setCopiedThread] = useState(false);
   const [selectionBar, setSelectionBar] = useState(null);
   const { jobs } = useResearchJobs(idea.id);
+  const ideaHistoryTokens = useMemo(() => estimateTokens([
+    idea.body,
+    idea.excerpt,
+    ...(idea.discussion || []).map(item => [item.message, item.question, item.answer?.note, ...(item.answer?.options || [])].filter(Boolean).join('\n')),
+  ].filter(Boolean).join('\n')), [idea.id, idea.body, idea.excerpt, idea.discussion]);
+
   const latest = useRef(null);
   const previousPaper = useRef(paper);
   const pending = ['queued', 'running'].includes(idea.status);
@@ -589,11 +758,18 @@ function IdeaConversation({
     const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
     if (!rect.width && !rect.height) { setSelectionBar(null); return; }
-    const aboveTop = rect.top - 44;
     setSelectionBar({
       text: text.slice(0, 2000),
-      top: aboveTop < 54 ? Math.min(window.innerHeight - 48, rect.bottom + 8) : aboveTop,
-      left: Math.min(window.innerWidth - 216, Math.max(16, rect.left + rect.width / 2 - 96)),
+      rect: {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+        width: rect.width,
+        height: rect.height,
+        x: rect.x,
+        y: rect.y,
+      },
     });
   }
 
@@ -601,7 +777,7 @@ function IdeaConversation({
     if (!selectionBar) return;
     const clear = () => setSelectionBar(null);
     const onPointerDown = event => {
-      if (!event.target.closest?.('.feed-selection-popover')) clear();
+      if (!event.target.closest?.('.ss-selection-bar, .feed-selection-popover')) clear();
     };
     const onKeyDown = event => { if (event.key === 'Escape') clear(); };
     const el = feed.current;
@@ -619,6 +795,7 @@ function IdeaConversation({
     try {
       await navigator.clipboard.writeText(formatIdeaMarkdown(idea));
       setCopiedThread(true);
+      notify.copied('已复制思辨记录 Markdown');
       setTimeout(() => setCopiedThread(false), 1600);
     } catch { /* ignore */ }
   }
@@ -633,6 +810,7 @@ function IdeaConversation({
       a.href = url;
       a.download = `${safeName}.md`;
       a.click();
+      notify.success('已导出 Markdown');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch { /* ignore */ }
   }
@@ -770,24 +948,33 @@ function IdeaConversation({
       </header>
 
       <div className="chat-feed" ref={feed} onMouseUp={handleFeedSelection} onKeyUp={handleFeedSelection}>
-        {selectionBar && <div className="feed-selection-popover" role="toolbar" aria-label="划词操作" style={{ top: selectionBar.top, left: selectionBar.left }}>
+        <SelectionFloatingBar
+          rect={selectionBar?.rect}
+          open={Boolean(selectionBar)}
+          onClose={() => setSelectionBar(null)}
+          className="feed-selection-popover"
+        >
           <button type="button" className="quiet icon-label" onMouseDown={e => e.preventDefault()} onClick={() => {
-            const text = selectionBar.text;
+            const text = selectionBar?.text || '';
             window.getSelection()?.removeAllRanges();
             setSelectionBar(null);
-            sendToEvidence(text);
+            if (text) sendToEvidence(text);
           }}>
             <Icon name="shield" />送入证据台
           </button>
           <span className="popover-divider" aria-hidden="true" />
           <button type="button" className="quiet icon-label" onMouseDown={e => e.preventDefault()} onClick={async () => {
-            try { await navigator.clipboard.writeText(selectionBar.text); } catch { /* ignore */ }
+            const text = selectionBar?.text || '';
+            try {
+              await navigator.clipboard.writeText(text);
+              notify.copied();
+            } catch { /* ignore */ }
             window.getSelection()?.removeAllRanges();
             setSelectionBar(null);
           }}>
             <Icon name="copy" />复制
           </button>
-        </div>}
+        </SelectionFloatingBar>
         <div className="seed-origin-banner">
           <Message type="user-message" roleLabel="原始记录" copyText={idea.body || idea.excerpt} onQuoteEvidence={sendToEvidence}>
             {idea.body && <p className="body-text">{idea.body}</p>}
@@ -803,7 +990,7 @@ function IdeaConversation({
               copyText={item.message} onQuoteEvidence={sendToEvidence}>
               {item.message && <p className="body-text">{item.message}</p>}
               <PaperReference paper={item.paper} />
-              <StudioAttachment attachment={item.artifact} />
+              {item.artifact && <Suspense fallback={null}><LazyStudioAttachment attachment={item.artifact} /></Suspense>}
             </Message>
           : <div key={index} className="exchange">
               <Message type="agent-message" roleLabel={`追问 · 第 ${index + 1} 轮`}
@@ -827,7 +1014,7 @@ function IdeaConversation({
                   {item.answer.skipped ? '这题先跳过' : [...item.answer.options, item.answer.note].filter(Boolean).join('\n')}
                 </p>
                 <PaperReference paper={item.answer.paper} />
-                <StudioAttachment attachment={item.answer.artifact} />
+                {item.answer.artifact && <Suspense fallback={null}><LazyStudioAttachment attachment={item.answer.artifact} /></Suspense>}
               </Message>}
             </div>)}
 
@@ -861,7 +1048,9 @@ function IdeaConversation({
           </div>}
         <Reply enabled={visible && !hideChatThread} provider={provider} entries={entries} pending={pending}
           waiting={waitingForAnswer} selected={selected} choices={round?.options || []} custom={!hideChatThread && Boolean(waitingForAnswer) && custom}
-          send={ask} onSettings={onSettings} paper={paper} onPickPaper={onPickPaper} onRemovePaper={onRemovePaper}
+          send={ask} onSettings={onSettings} onRefreshSettings={onRefreshSettings}
+          historyTokens={ideaHistoryTokens}
+          paper={paper} onPickPaper={onPickPaper} onRemovePaper={onRemovePaper}
           draft={replyDraft} setDraft={setReplyDraft} artifact={artifact} removeArtifact={removeArtifact}
           autoFollowup={autoFollowup} setAutoFollowup={setAutoFollowup} />
         {error && <p className="error" role="alert">{error}</p>}
@@ -903,11 +1092,11 @@ function IdeaConversation({
         </div>
       </div>}
 
-      {inspector === 'evidence' && <EvidencePanel ideaId={idea.id} visible={visible} selectedText={claimSeed}
-        onClose={closeEvidence} onBind={(claim, button) => onBindEvidence(idea.id, claim, button)} onOpen={openPaper} />}
+      {inspector === 'evidence' && <Suspense fallback={<RouteFallback />}><LazyEvidencePanel ideaId={idea.id} visible={visible} selectedText={claimSeed}
+        onClose={closeEvidence} onBind={(claim, button) => onBindEvidence(idea.id, claim, button)} onOpen={openPaper} /></Suspense>}
 
-      {inspector === 'notebook' && <Notebook key={idea.id} mode="split" docked
-        setMode={next => { if (!next) { onCloseNotebook(); setInspector(''); } }} ideaId={idea.id} />}
+      {inspector === 'notebook' && <Suspense fallback={<RouteFallback />}><LazyNotebook key={idea.id} mode="split" docked
+        setMode={next => { if (!next) { onCloseNotebook(); setInspector(''); } }} ideaId={idea.id} /></Suspense>}
     </section>}
   </div>;
 }
@@ -924,9 +1113,49 @@ function ResearchWorkspace({ appearance }) {
   });
   const [notebookMode, setNotebookMode] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
+  const [commandMounted, setCommandMounted] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [voiceRequest, setVoiceRequest] = useState(0);
   const [counts, setCounts] = useState({ papers: 0, notes: 0, tasks: 0, attention: 0 });
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
+  const openings = Array.isArray(appearance?.openings) ? appearance.openings : defaultOpenings;
+  const openingsLenRef = useRef(openings.length);
+  openingsLenRef.current = openings.length;
+  const [openingIndex, setOpeningIndex] = useState(() => (openings.length ? Math.floor(Math.random() * openings.length) : 0));
+  const safeOpeningIndex = openings.length ? ((openingIndex % openings.length) + openings.length) % openings.length : 0;
+  const activeOpening = openings[safeOpeningIndex] || '';
+
+  const nextOpening = useCallback(() => {
+    setOpeningIndex(prev => (openings.length > 1 ? (prev + 1) % openings.length : 0));
+  }, [openings.length]);
+
+  const saveOpenings = useCallback(async (nextOpenings, nextIdx) => {
+    if (!appearance) return false;
+    try {
+      await api.saveAppearance({ ...appearance, openings: nextOpenings });
+      if (typeof nextIdx === 'number') setOpeningIndex(nextIdx);
+      else setOpeningIndex(prev => (nextOpenings.length ? Math.min(prev, nextOpenings.length - 1) : 0));
+      notify.success('开场语录已保存');
+      return true;
+    } catch (err) {
+      notify.error(errorText(err));
+      return false;
+    }
+  }, [appearance]);
+
+  const openCommandPalette = useCallback(() => {
+    setCommandMounted(true);
+    setCommandOpen(true);
+  }, []);
+
+  const toggleCommandPalette = useCallback(() => {
+    setCommandMounted(true);
+    setCommandOpen(current => !current);
+  }, []);
+
+  const lockWorkspace = useCallback(() => {
+    if (hasPrivacyPin()) setLocked(true);
+  }, []);
 
   useEffect(() => {
     if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return;
@@ -1019,15 +1248,20 @@ function ResearchWorkspace({ appearance }) {
     return () => { offPapers?.(); offNotes?.(); offWork?.(); };
   }, [refreshCounts]);
 
-  // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+N (New Spark), Ctrl+/ (Toggle Session Rail)
+  // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+N (New Spark), Ctrl+/ (Toggle Session Rail), Ctrl+Shift+L (Privacy Lock)
   const shortcutState = useRef({ openNew: null, isDialogueMode: true });
   useEffect(() => {
     function onKeyDown(event) {
       if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229) return;
       const mod = event.ctrlKey || event.metaKey;
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'l' && hasPrivacyPin()) {
+        event.preventDefault();
+        setLocked(true);
+        return;
+      }
       if (mod && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setCommandOpen(current => !current);
+        toggleCommandPalette();
         return;
       }
       if (event.target.closest?.('dialog[open]')) return;
@@ -1044,7 +1278,7 @@ function ResearchWorkspace({ appearance }) {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [toggleCommandPalette, toggleNavRail]);
 
   useLayoutEffect(() => {
     const element = content.current;
@@ -1092,29 +1326,39 @@ function ResearchWorkspace({ appearance }) {
     }
   }, []);
 
-  function openSettings(targetSection = 'appearance') {
+  const openSettings = useCallback((targetSection = 'appearance') => {
     if (modeRef.current !== 'settings') beforeSettings.current = modeRef.current;
     void loadSettings().catch(() => {});
     setQuickOpen(false);
     setPaperPicker(null);
     setSection(targetSection);
     setMode('settings');
-  }
+  }, [loadSettings]);
 
-  async function cycleTheme() {
+  const selectTheme = useCallback(async nextMode => {
+    if (!appearance) return;
+    try {
+      await api.saveAppearance({ ...appearance, mode: nextMode });
+      notify.info(`已切换主题：${themeLabels[nextMode] || nextMode}`);
+    } catch { /* ignore */ }
+  }, [appearance]);
+
+  const cycleTheme = useCallback(async () => {
     if (!appearance) return;
     const order = ['light', 'paper', 'graphite', 'black'];
     const currentIdx = order.indexOf(appearance.palette);
     const nextMode = order[(currentIdx + 1) % order.length];
-    try { await api.saveAppearance({ ...appearance, mode: nextMode }); }
-    catch { /* ignore */ }
-  }
+    await selectTheme(nextMode);
+  }, [appearance, selectTheme]);
 
-  async function toggleGlass() {
+  const toggleGlass = useCallback(async () => {
     if (!appearance) return;
-    try { await api.saveAppearance({ ...appearance, glass: appearance.glass === false }); }
-    catch { /* ignore */ }
-  }
+    const nextGlass = appearance.glass === false;
+    try {
+      await api.saveAppearance({ ...appearance, glass: nextGlass });
+      notify.info(nextGlass ? '已开启玻璃材质' : '已关闭玻璃材质');
+    } catch { /* ignore */ }
+  }, [appearance]);
 
   function useSource(result) {
     const excerpt = result.entries.length
@@ -1128,12 +1372,15 @@ function ResearchWorkspace({ appearance }) {
     openNew();
   }
 
-  function openNew() {
+  const openNew = useCallback(() => {
     setQuickOpen(false);
     setPaperPicker(null);
     setNotebookMode('');
+    if (modeRef.current !== 'new' && openingsLenRef.current > 1) {
+      setOpeningIndex(prev => (prev + 1) % openingsLenRef.current);
+    }
     setMode('new');
-  }
+  }, []);
   shortcutState.current = { openNew, isDialogueMode };
 
   useEffect(() => {
@@ -1160,7 +1407,7 @@ function ResearchWorkspace({ appearance }) {
     return () => { mounted = false; unsubscribe(); };
   }, []);
 
-  function openQuickCapture(voice = false) {
+  const openQuickCapture = useCallback((voice = false) => {
     setPaperPicker(null);
     setVoiceRequest(previous => voice === true ? previous + 1 : 0);
     const input = document.getElementById('quick-draft');
@@ -1170,7 +1417,7 @@ function ResearchWorkspace({ appearance }) {
     }
     quickReturnFocus.current = document.activeElement;
     setQuickOpen(true);
-  }
+  }, []);
 
   useEffect(() => { if (!quickOpen) setVoiceRequest(0); }, [quickOpen]);
 
@@ -1197,7 +1444,7 @@ function ResearchWorkspace({ appearance }) {
 
   const idea = ideas.find(row => row.id === active) || ideas[0];
 
-  function openDiscussion(id) {
+  const openDiscussion = useCallback(id => {
     setResearchTarget(null);
     setQuickOpen(false);
     setPaperPicker(null);
@@ -1205,7 +1452,7 @@ function ResearchWorkspace({ appearance }) {
     setActive(id);
     setMode('inbox');
     content.current?.focus({ preventScroll: true });
-  }
+  }, []);
 
   function openResearchJob(target) {
     openDiscussion(target.ideaId);
@@ -1274,7 +1521,7 @@ function ResearchWorkspace({ appearance }) {
     setDraftArtifacts(previous => ({ ...previous, [key]: undefined }));
   }
 
-  function openWorkspacePage(page, targetId = '') {
+  const openWorkspacePage = useCallback((page, targetId = '') => {
     if (page === 'guide' && modeRef.current !== 'guide') beforeGuide.current = modeRef.current;
     setQuickOpen(false);
     setPaperPicker(null);
@@ -1282,7 +1529,33 @@ function ResearchWorkspace({ appearance }) {
     navSeqRef.current += 1;
     setNavTarget({ id: targetId, seq: navSeqRef.current });
     setMode(page);
-  }
+  }, []);
+
+  const openLibrary = useCallback(() => openWorkspacePage('library'), [openWorkspacePage]);
+  const openPapers = useCallback(() => openWorkspacePage('papers'), [openWorkspacePage]);
+  const openPapersTable = useCallback(() => {
+    openWorkspacePage('papers');
+    let tries = 0;
+    const activateTable = () => {
+      const btn = document.querySelector('.view-switch button[aria-label="表格视图"]');
+      if (btn) {
+        if (btn.getAttribute('aria-pressed') !== 'true') btn.click();
+        return;
+      }
+      if (++tries < 30) requestAnimationFrame(activateTable);
+    };
+    requestAnimationFrame(activateTable);
+  }, [openWorkspacePage]);
+  const openNotes = useCallback(() => openWorkspacePage('notes'), [openWorkspacePage]);
+  const openTasks = useCallback(() => openWorkspacePage('tasks'), [openWorkspacePage]);
+  const openStudio = useCallback(() => openWorkspacePage('studio'), [openWorkspacePage]);
+  const openAgent = useCallback(() => openWorkspacePage('agent'), [openWorkspacePage]);
+  const openGuide = useCallback(() => openWorkspacePage('guide'), [openWorkspacePage]);
+  const openSettingsAppearance = useCallback(() => openSettings('appearance'), [openSettings]);
+  const handleSaveSidebarWidth = useCallback(width => {
+    setSettings(previous => previous && { ...previous, sidebarWidth: width });
+    void api.setSidebarWidth(width).catch(() => loadSettings().catch(() => {}));
+  }, [loadSettings]);
 
   function navigateFromGuide(target) {
     if (target === 'capture') return openQuickCapture(false);
@@ -1297,93 +1570,106 @@ function ResearchWorkspace({ appearance }) {
     data-nav-collapsed={navCollapsed ? 'true' : undefined}
     data-star-motion={starSurface && (!starOptions.motion || reducedStarMotion) ? 'paused' : undefined}>
 
-    {starSurface && <div className="workspace-star-background"><SpaceBackground camera={starView.camera}
-      preferences={starOptions} mapActive selectedId={starView.selectedId} ideas={ideas} onRenderInfo={setStarRenderInfo} /></div>}
+    {starSurface && <div className="workspace-star-background"><Suspense fallback={null}><LazySpaceBackground camera={starView.camera}
+      preferences={starOptions} mapActive selectedId={starView.selectedId} ideas={ideas} onRenderInfo={setStarRenderInfo} /></Suspense></div>}
 
     <header className="workspace-topbar">
       <div className="topbar-left">
-        <button type="button" className="quiet icon-only-btn topbar-nav-toggle"
-          aria-pressed={navCollapsed}
-          aria-label={navCollapsed ? '展开主导航栏' : '收起主导航栏'}
-          title={navCollapsed ? '展开主导航 (Ctrl+B)' : '收起主导航 (Ctrl+B)'}
-          onClick={toggleNavRail}>
-          <Icon name="sidebar" />
-        </button>
+        <Tooltip content={navCollapsed ? '展开主导航' : '收起主导航'} shortcut="Ctrl+B" placement="bottom">
+          <button type="button" className="quiet icon-only-btn topbar-nav-toggle"
+            aria-pressed={navCollapsed}
+            aria-label={navCollapsed ? '展开主导航栏' : '收起主导航栏'}
+            onClick={toggleNavRail}>
+            <Icon name="sidebar" />
+          </button>
+        </Tooltip>
         <WorkspaceBrand />
         <span className="topbar-divider" aria-hidden="true" />
         <span className="topbar-context-pill">
           {paperPicker ? '选择引用文献' : quickOpen ? '快速记录' : modeNames[mode] || '工作区'}
         </span>
-        {isDialogueMode && !sessionRailOpen && !paperPicker && <button type="button"
-          className="quiet topbar-rail-trigger icon-label" title="展开对话列表 (Ctrl+/)"
-          onClick={() => setSessionRailOpen(true)}>
-          <Icon name="sidebar" />列表 · {ideas.length}
-        </button>}
+        {isDialogueMode && !sessionRailOpen && !paperPicker && <Tooltip content="展开对话列表" shortcut="Ctrl+/" placement="bottom">
+          <button type="button"
+            className="quiet topbar-rail-trigger icon-label"
+            onClick={() => setSessionRailOpen(true)}>
+            <Icon name="sidebar" />列表 · {ideas.length}
+          </button>
+        </Tooltip>}
       </div>
 
-      <button type="button" className="topbar-omni-search" onClick={() => setCommandOpen(true)}
+      <button type="button" className="topbar-omni-search"
+        onPointerEnter={() => prefetchRoute('command')}
+        onFocus={() => prefetchRoute('command')}
+        onClick={openCommandPalette}
         aria-label="全局检索">
         <Icon name="search" />
         <span>搜索</span>
-        <kbd>Ctrl K</kbd>
+        <kbd>Ctrl+K</kbd>
       </button>
 
       <div className="topbar-right">
-        <button type="button" className="quiet topbar-pill icon-label"
-          title="快速记录 (Ctrl+Shift+Space)"
-          aria-label="快速记录"
-          onClick={() => openQuickCapture(false)}>
-          <Icon name="bolt" />
-          <span>快速记录</span>
-        </button>
-        <button type="button" className="quiet topbar-theme-btn icon-label"
-          title="切换主题"
-          aria-label="切换外观主题"
-          onClick={() => void cycleTheme()}>
-          <Icon name={appearance?.palette === 'graphite' || appearance?.palette === 'black' ? 'moon' : 'sun'} />
-          <span>{{ light: '清透', paper: '纸张', graphite: '石墨', black: '纯黑' }[appearance?.palette] || '主题'}</span>
-        </button>
+        <Tooltip content="快速记录" shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'} placement="bottom">
+          <button type="button" className="quiet topbar-pill icon-label"
+            aria-label="快速记录"
+            onClick={() => openQuickCapture(false)}>
+            <Icon name="bolt" />
+            <span>快速记录</span>
+          </button>
+        </Tooltip>
+        <Tooltip content="切换视觉主题" placement="bottom">
+          <button type="button" className="quiet topbar-theme-btn icon-label"
+            aria-label="切换外观主题"
+            onClick={() => void cycleTheme()}>
+            <Icon name={appearance?.palette === 'graphite' || appearance?.palette === 'black' ? 'moon' : 'sun'} />
+            <span>{{ light: '清透', paper: '纸张', graphite: '石墨', black: '纯黑' }[appearance?.palette] || '主题'}</span>
+          </button>
+        </Tooltip>
+        {hasPrivacyPin() && <Tooltip content="锁定工作区" shortcut="Ctrl+Shift+L" placement="bottom">
+          <button type="button" className="quiet icon-only-btn topbar-lock-btn"
+            aria-label="锁定工作区"
+            onClick={lockWorkspace}>
+            <Icon name="lock" />
+          </button>
+        </Tooltip>}
       </div>
     </header>
 
     <Sidebar ideas={ideas} active={idea?.id} counts={counts}
       mode={paperPicker ? 'papers' : quickOpen ? 'capture' : mode}
       openNew={openNew}
-      openLibrary={() => openWorkspacePage('library')}
-      openPapers={() => openWorkspacePage('papers')}
-      openNotes={() => openWorkspacePage('notes')}
-      openTasks={() => openWorkspacePage('tasks')}
-      openStudio={() => openWorkspacePage('studio')}
-      openAgent={() => openWorkspacePage('agent')}
+      openLibrary={openLibrary}
+      openPapers={openPapers}
+      openNotes={openNotes}
+      openTasks={openTasks}
+      openStudio={openStudio}
+      openAgent={openAgent}
       openDiscussion={openDiscussion}
-      openSettings={() => openSettings('appearance')}
+      openSettings={openSettingsAppearance}
       quickCapture={openQuickCapture}
-      openGuide={() => openWorkspacePage('guide')} />
+      openGuide={openGuide} />
 
     <div className="workspace-stage" inert={Boolean(paperPicker) || (quickOpen && !paperPicker) || undefined}>
       {isDialogueMode && <SessionRail ideas={ideas} active={idea?.id} mode={mode}
         open={sessionRailOpen} onToggle={setSessionRailOpen}
         openNew={openNew} openDiscussion={openDiscussion}
         savedWidth={settings?.sidebarWidth}
-        onSaveWidth={width => {
-          setSettings(previous => previous && { ...previous, sidebarWidth: width });
-          void api.setSidebarWidth(width).catch(() => loadSettings().catch(() => {}));
-        }} />}
+        onSaveWidth={handleSaveSidebarWidth} />}
 
       <main className="workspace-content" ref={content} tabIndex={-1}
         onScroll={event => { if (!restoringScroll.current) scrollPositions.current[mode] = event.currentTarget.scrollTop; }}>
         {ideasError && ['inbox', 'library'].includes(mode) && <p className="workspace-load-error error" role="alert">无法读取讨论记录。{ideasError}</p>}
 
         {mode === 'settings' ? settings
-          ? <Preferences section={section} onSection={setSection} data={settings} appearance={appearance}
+          ? <Suspense fallback={<RouteFallback />}><LazyPreferences section={section} onSection={setSection} data={settings} appearance={appearance}
               reload={loadSettings} close={() => setMode(beforeSettings.current)}
               researchDrafts={researchDrafts} setResearchDrafts={setResearchDrafts}
-              onUseSource={useSource} openIdea={openDiscussion} skillDraft={skillDraft} setSkillDraft={setSkillDraft} />
+              onUseSource={useSource} openIdea={openDiscussion} skillDraft={skillDraft} setSkillDraft={setSkillDraft}
+              onLockWorkspace={lockWorkspace} /></Suspense>
           : settingsError ? <div className="idea workspace-load-error"><p className="error" role="alert">无法读取偏好设置。{settingsError}</p>
               <button type="button" onClick={() => void loadSettings().catch(() => {})}>重试</button>
             </div> : <p className="idea" role="status">正在读取偏好设置…</p>
 
-          : mode === 'library' ? <IdeaLibrary ideas={ideas} selected={libraryId} select={setLibraryId}
+          : mode === 'library' ? <Suspense fallback={<RouteFallback />}><LazyIdeaLibrary ideas={ideas} selected={libraryId} select={setLibraryId}
               starView={starView} setStarView={setStarView}
               starOptions={starOptions} changeStarOptions={change => setStarOptions(previous => ({ ...previous, ...change }))}
               starRenderInfo={starRenderInfo} reducedStarMotion={reducedStarMotion}
@@ -1393,17 +1679,18 @@ function ResearchWorkspace({ appearance }) {
                 await api.setLibraryView(view);
                 await loadSettings();
               }}
-              createSkill={targetIdea => { setSkillDraft(draftDiscussionSkill(targetIdea)); openSettings('skills'); }} />
+              createSkill={targetIdea => { setSkillDraft(draftDiscussionSkill(targetIdea)); openSettings('skills'); }} /></Suspense>
 
-          : mode === 'guide' ? <UserGuide onNavigate={navigateFromGuide} onClose={() => setMode(beforeGuide.current || 'inbox')} />
-          : mode === 'papers' ? <PaperLibrary key={navTarget.id ? 'p-' + navTarget.seq : 'papers'} use={usePaper} initialPaperId={navTarget.id} />
-          : mode === 'notes' ? <NotesLibrary key={navTarget.id ? 'n-' + navTarget.seq : 'notes'} ideas={ideas} openIdea={openDiscussion} initialNoteId={navTarget.id} />
-          : mode === 'tasks' ? <ResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} />
-          : mode === 'studio' ? <Studio ideas={ideas} defaultIdea={idea?.id} entries={settings?.entries || []}
-              insert={attachStudio} openAgents={() => openSettings('agents')} />
-          : mode === 'agent' ? <AgentWorkbench entries={settings?.entries || []} provider={settings?.provider}
+          : mode === 'guide' ? <Suspense fallback={<RouteFallback />}><LazyUserGuide onNavigate={navigateFromGuide} onClose={() => setMode(beforeGuide.current || 'inbox')} /></Suspense>
+          : mode === 'papers' ? <Suspense fallback={<RouteFallback />}><LazyPaperLibrary key={navTarget.id ? 'p-' + navTarget.seq : 'papers'} use={usePaper} initialPaperId={navTarget.id} /></Suspense>
+          : mode === 'notes' ? <Suspense fallback={<RouteFallback />}><LazyNotesLibrary key={navTarget.id ? 'n-' + navTarget.seq : 'notes'} ideas={ideas} openIdea={openDiscussion} initialNoteId={navTarget.id} /></Suspense>
+          : mode === 'tasks' ? <Suspense fallback={<RouteFallback />}><LazyResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} /></Suspense>
+          : mode === 'studio' ? <Suspense fallback={<RouteFallback />}><LazyStudio ideas={ideas} defaultIdea={idea?.id} entries={settings?.entries || []}
+              insert={attachStudio} openAgents={() => openSettings('agents')} /></Suspense>
+          : mode === 'agent' ? <Suspense fallback={<RouteFallback />}><LazyAgentWorkbench entries={settings?.entries || []} provider={settings?.provider}
               handoff={agentHandoff} onConsumeHandoff={() => setAgentHandoff(null)}
-              onOpenSettings={nextSection => openSettings(nextSection || 'agents')} />
+              onRefreshSettings={() => loadSettings().catch(() => {})}
+              onOpenSettings={nextSection => openSettings(nextSection || 'agents')} /></Suspense>
 
           : idea && mode !== 'new' ? <IdeaConversation key={idea.id} visible={!quickOpen && !paperPicker}
               idea={idea} ideas={ideas} openIdea={openDiscussion} openPaper={openEvidencePaper}
@@ -1414,6 +1701,7 @@ function ResearchWorkspace({ appearance }) {
               targetJob={researchTarget?.ideaId === idea.id ? researchTarget.jobId : ''}
               provider={settings?.provider} entries={settings?.entries || []}
               onSettings={() => openSettings('agents')}
+              onRefreshSettings={() => loadSettings().catch(() => {})}
               paper={replyPapers[idea.id]} onPickPaper={() => setPaperPicker({ type: 'reply', id: idea.id })}
               onRemovePaper={() => setReplyPapers(previous => ({ ...previous, [idea.id]: undefined }))} />
 
@@ -1423,37 +1711,53 @@ function ResearchWorkspace({ appearance }) {
                   <div className="launchpad-eyebrow">
                     <span className="launchpad-kicker">思辨</span>
                   </div>
-                  <h1>新建思辨</h1>
+                  <div className="launchpad-hero-quote-row">
+                    <h1>{activeOpening || '新建思辨'}</h1>
+                    <div className="launchpad-quote-actions">
+                      {openings.length > 1 && <Tooltip content="换一条语录" placement="bottom">
+                        <button type="button" className="quiet icon-only-btn launchpad-quote-btn" aria-label="换一条语录"
+                          onClick={nextOpening}>
+                          <Icon name="refresh" />
+                        </button>
+                      </Tooltip>}
+                      <OpeningQuotesPopover
+                        openings={openings}
+                        activeIndex={safeOpeningIndex}
+                        onPick={setOpeningIndex}
+                        onSave={saveOpenings}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="launchpad-pulse-strip">
-                  <button type="button" className="launchpad-pulse-pill" data-tone="iris" onClick={() => openWorkspacePage('library')}>
-                    <Icon name="library" />灵感库<strong>{ideas.length}</strong>
+                  <button type="button" className="launchpad-pulse-pill" onClick={openLibrary}>
+                    <Icon name="library" />灵感库<strong><MetricNumber value={ideas.length} /></strong>
                   </button>
-                  <button type="button" className="launchpad-pulse-pill" data-tone="sky" onClick={() => openWorkspacePage('papers')}>
-                    <Icon name="papers" />文献库<strong>{counts.papers || 0}</strong>
+                  <button type="button" className="launchpad-pulse-pill" onClick={openPapers}>
+                    <Icon name="book" />文献库<strong><MetricNumber value={counts.papers || 0} /></strong>
                   </button>
-                  <button type="button" className="launchpad-pulse-pill" data-tone="jade" onClick={() => openWorkspacePage('notes')}>
-                    <Icon name="notes" />笔记库<strong>{counts.notes || 0}</strong>
+                  <button type="button" className="launchpad-pulse-pill" onClick={openNotes}>
+                    <Icon name="document" />笔记库<strong><MetricNumber value={counts.notes || 0} /></strong>
                   </button>
-                  <button type="button" className="launchpad-pulse-pill" data-tone={counts.attention > 0 ? 'amber' : 'iris'}
-                    onClick={() => openWorkspacePage('tasks')}>
-                    <Icon name="tasks" />{counts.attention > 0 ? '待确认任务' : '后台任务'}
-                    <strong>{counts.attention > 0 ? counts.attention : (counts.tasks || 0)}</strong>
+                  <button type="button" className="launchpad-pulse-pill" data-tone={counts.attention > 0 ? 'amber' : undefined}
+                    onClick={openTasks}>
+                    <Icon name="queue" />{counts.attention > 0 ? '待确认任务' : '后台任务'}
+                    <strong><MetricNumber value={counts.attention > 0 ? counts.attention : (counts.tasks || 0)} /></strong>
                   </button>
                 </div>
 
                 <IdeaComposer enabled={!quickOpen && !paperPicker} provider={settings?.provider}
                   entries={settings?.entries || []} onSettings={() => openSettings('agents')}
+                  onRefreshSettings={() => loadSettings().catch(() => {})}
                   draft={draft} setDraft={setDraft}
                   onNotebook={toggleNotebook} notebookOpen={Boolean(notebookMode)}
                   artifact={draftArtifacts.new} removeArtifact={() => removeStudio('new')}
                   onPickPaper={() => setPaperPicker({ type: 'new' })} />
 
-                <div className="launchpad-starters-grid" aria-label="思辨模板">
-                  {starters.map(({ label, opening: promptSeed, icon }, idx) => <button key={label}
-                    data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}
-                    className="starter-bento-card" type="button" onClick={() => {
+                <div className="launchpad-starters-grid ant-grid-24" aria-label="思辨模板">
+                  {starters.map(({ label, opening: promptSeed, icon }) => <button key={label}
+                    className="starter-bento-card col-span-6" type="button" onClick={() => {
                       setDraft(previous => ({ ...previous, body: previous.body ? previous.body + '\n' + promptSeed : promptSeed }));
                       document.getElementById('draft')?.focus();
                     }}>
@@ -1468,12 +1772,12 @@ function ResearchWorkspace({ appearance }) {
                 {ideas.length > 0 && <div className="launchpad-recent-strip">
                   <div className="launchpad-recent-head">
                     <span>近期思辨</span>
-                    <button type="button" className="quiet" onClick={() => openWorkspacePage('library')}>全部 {ideas.length} 条</button>
+                    <button type="button" className="quiet" onClick={openLibrary}>全部 {ideas.length} 条</button>
                   </div>
-                  <div className="launchpad-recent-grid">
+                  <div className="launchpad-recent-grid ant-grid-24">
                     {ideas.slice(0, 4).map(row => {
                       const status = ideaDisplayStatus(row);
-                      return <button key={row.id} type="button" className="recent-spark-card"
+                      return <button key={row.id} type="button" className="recent-spark-card col-span-6"
                         onClick={() => openDiscussion(row.id)}>
                         <span className="recent-spark-head">
                           <Icon name={row.pinned_at ? 'pin' : 'discussion'} />
@@ -1491,7 +1795,7 @@ function ResearchWorkspace({ appearance }) {
               </div>
 
               {notebookMode && <aside className="dialogue-side-dock">
-                <Notebook key="draft" mode="split" docked setMode={setNotebookMode} ideaId="" />
+                <Suspense fallback={<RouteFallback />}><LazyNotebook key="draft" mode="split" docked setMode={setNotebookMode} ideaId="" /></Suspense>
               </aside>}
             </div>}
       </main>
@@ -1525,29 +1829,39 @@ function ResearchWorkspace({ appearance }) {
     </div>}
 
     {paperPicker && <div className="paper-picker-overlay">
-      <PaperLibrary
-        use={paperPicker.claim ? undefined : usePaper}
-        close={closePaperPicker}
-        target={paperPicker.target}
-        evidenceClaim={paperPicker.claim}
-        saveEvidence={paperPicker.claim ? saveDiscussionEvidence : undefined} />
+      <Suspense fallback={<RouteFallback />}>
+        <LazyPaperLibrary
+          use={paperPicker.claim ? undefined : usePaper}
+          close={closePaperPicker}
+          target={paperPicker.target}
+          evidenceClaim={paperPicker.claim}
+          saveEvidence={paperPicker.claim ? saveDiscussionEvidence : undefined} />
+      </Suspense>
     </div>}
 
-    <CommandPalette
-      open={commandOpen}
-      onClose={() => setCommandOpen(false)}
-      ideas={ideas}
-      shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'}
-      onOpenIdea={openDiscussion}
-      onOpenLibraryIdea={id => { setLibraryId(id); openWorkspacePage('library'); }}
-      onNavigate={openWorkspacePage}
-      onQuickCapture={openQuickCapture}
-      onVoiceCapture={() => openQuickCapture(true)}
-      onCycleTheme={() => void cycleTheme()}
-      onToggleGlass={() => void toggleGlass()}
-      glassEnabled={appearance?.glass !== false}
-      onOpenSettings={openSettings}
-    />
+    {(commandMounted || commandOpen) && <Suspense fallback={null}>
+      <LazyCommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        ideas={ideas}
+        shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'}
+        onOpenIdea={openDiscussion}
+        onOpenLibraryIdea={id => { setLibraryId(id); openWorkspacePage('library'); }}
+        onNavigate={openWorkspacePage}
+        onOpenPapersTable={openPapersTable}
+        onQuickCapture={openQuickCapture}
+        onVoiceCapture={() => openQuickCapture(true)}
+        onCycleTheme={() => void cycleTheme()}
+        onSelectTheme={nextMode => void selectTheme(nextMode)}
+        onToggleGlass={() => void toggleGlass()}
+        glassEnabled={appearance?.glass !== false}
+        currentThemeMode={appearance?.mode || 'system'}
+        onOpenSettings={openSettings}
+        onLockWorkspace={lockWorkspace}
+      />
+    </Suspense>}
+
+    <PrivacyLockGate locked={locked} onUnlock={() => setLocked(false)} />
   </div>;
 }
 
@@ -1600,6 +1914,7 @@ function App() {
       document.documentElement.dataset.palette = next.palette;
       document.documentElement.dataset.accent = next.accent;
       document.documentElement.dataset.typeface = next.typeface;
+      ensureTypefaceLoaded(next.typeface);
       document.documentElement.dataset.fontSize = next.fontSize;
       document.documentElement.dataset.bold = next.bold;
       document.documentElement.dataset.glass = next.glass === false ? 'off' : 'on';
@@ -1616,7 +1931,8 @@ function App() {
   }, []);
   if (!appearance) return null;
   return <>
-    <div inert={startup}><WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary></div>
+    <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>
+    <SparkToaster palette={appearance.palette} />
     {startup && <StartupSplash finish={finishStartup} />}
   </>;
 }

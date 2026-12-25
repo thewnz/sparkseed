@@ -7,7 +7,9 @@ const BROWSER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
 
 export const SOURCE_IDS = [
   'openalex', 'crossref', 'semantic', 'pubmed', 'europepmc',
-  'dblp', 'doaj', 'openaire', 'arxiv', 'web',
+  'dblp', 'doaj', 'openaire', 'arxiv', 'openreview',
+  'biorxiv', 'hal', 'datacite', 'zenodo', 'eric',
+  'plos', 'core', 'web',
 ];
 export const SOURCE_LABELS = {
   openalex: 'OpenAlex',
@@ -19,6 +21,14 @@ export const SOURCE_LABELS = {
   doaj: 'DOAJ',
   openaire: 'OpenAIRE',
   arxiv: 'arXiv',
+  openreview: 'OpenReview',
+  biorxiv: 'bioRxiv / medRxiv',
+  hal: 'HAL',
+  datacite: 'DataCite',
+  zenodo: 'Zenodo',
+  eric: 'ERIC',
+  plos: 'PLOS',
+  core: 'CORE',
   web: '网页',
 };
 let previousArxiv = 0;
@@ -56,7 +66,7 @@ const urlOf = value => {
 };
 
 const BLOCKED_PIRATE_HOST_RE = /(^|\.)(sci-hub|libgen|library\.lol|annas-archive|z-lib|zlibrary|b-ok|pdfdrive|1lib)\./i;
-const TRUSTED_OA_HOST_RE = /(^|\.)(arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|proceedings\.neurips\.cc|openaccess\.thecvf\.com|hal\.science|zenodo\.org|osf\.io|plos\.org|frontiersin\.org|mdpi\.com|biomedcentral\.com|elifesciences\.org)$/i;
+const TRUSTED_OA_HOST_RE = /(^|\.)(arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|proceedings\.neurips\.cc|openaccess\.thecvf\.com|hal\.science|archives-ouvertes\.fr|zenodo\.org|osf\.io|plos\.org|frontiersin\.org|mdpi\.com|biomedcentral\.com|elifesciences\.org|files\.eric\.ed\.gov|core\.ac\.uk)$/i;
 
 export function isBlockedPirateUrl(value) {
   try {
@@ -538,6 +548,371 @@ export async function searchOpenAire(query, { request = fetch, signal, limit = 2
   });
 }
 
+export async function searchOpenReview(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const count = clampInt(limit, 1, 50, 25);
+  const offset = (clampInt(page, 1, 20, 1) - 1) * count;
+  const url = new URL('https://api2.openreview.net/notes/search');
+  url.search = new URLSearchParams({
+    term: query,
+    limit: String(count),
+    offset: String(offset),
+    content: 'all',
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('OpenReview 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  const fieldVal = v => (v && typeof v === 'object' && 'value' in v ? v.value : v);
+  return (Array.isArray(data?.notes) ? data.notes : []).flatMap(note => {
+    const content = note?.content || {};
+    const title = plain(fieldVal(content.title));
+    const noteId = normalizeText(note?.forum || note?.id);
+    if (!title || !noteId) return [];
+    const rawAuthors = fieldVal(content.authors);
+    const authors = (Array.isArray(rawAuthors) ? rawAuthors : [])
+      .map(a => plain(typeof a === 'string' ? a : a?.name))
+      .filter(Boolean)
+      .slice(0, 20);
+    const venueRaw = plain(fieldVal(content.venue) || fieldVal(content.venueid) || 'OpenReview');
+    const cdate = Number(note?.pdate || note?.cdate || note?.tcdate);
+    const year = Number.isFinite(cdate) && cdate > 0 ? yearOf(new Date(cdate).getUTCFullYear()) : null;
+    const abstract = plain(fieldVal(content.abstract) || fieldVal(content.TLDR)).slice(0, 2400);
+    const hasPdf = Boolean(fieldVal(content.pdf));
+    return [{
+      id: 'openreview:' + noteId,
+      title,
+      authors,
+      year,
+      venue: venueRaw || 'OpenReview',
+      abstract,
+      doi: '',
+      arxiv: '',
+      url: 'https://openreview.net/forum?id=' + encodeURIComponent(noteId),
+      pdfUrl: hasPdf ? 'https://openreview.net/pdf?id=' + encodeURIComponent(noteId) : '',
+      source: 'OpenReview',
+      citationCount: null,
+      openAccess: true,
+    }];
+  });
+}
+
+export async function searchBioRxiv(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const cleaned = query.replace(/[^\p{L}\p{N}\s-]/gu, ' ').trim();
+  if (!cleaned) return [];
+  const pageSize = clampInt(limit, 1, 50, 25);
+  const pageNum = clampInt(page, 1, 20, 1);
+  const url = new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
+  url.search = new URLSearchParams({
+    query: `(${cleaned}) AND SRC:PPR AND (PUBLISHER:"bioRxiv" OR PUBLISHER:"medRxiv")`,
+    format: 'json',
+    resultType: 'core',
+    pageSize: String(pageSize),
+    page: String(pageNum),
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('bioRxiv/medRxiv 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (data?.resultList?.result || []).flatMap(row => {
+    const title = plain(row.title).replace(/\.$/, '');
+    if (!title) return [];
+    const doi = doiOf(row.doi);
+    const publisher = plain(row.bookOrReportDetails?.publisher || row.journalTitle || 'bioRxiv');
+    const isMed = /medrxiv/i.test(publisher);
+    const venue = isMed ? 'medRxiv' : 'bioRxiv';
+    const pdfUrl = doi ? `https://www.${isMed ? 'medrxiv' : 'biorxiv'}.org/content/${encodeURI(doi)}.full.pdf` : '';
+    const safePdf = pdfUrl && isTrustedOaPdfUrl(pdfUrl) ? pdfUrl : '';
+    return [{
+      id: doi ? 'doi:' + doi : 'biorxiv:' + (row.id || slug(title)),
+      title,
+      authors: (row.authorList?.author || []).map(a => plain(a.fullName)).filter(Boolean).slice(0, 20),
+      year: yearOf(row.pubYear),
+      venue,
+      abstract: plain(row.abstractText).slice(0, 2400),
+      doi,
+      arxiv: '',
+      url: doi ? 'https://doi.org/' + encodeURI(doi) : (row.id ? 'https://europepmc.org/article/PPR/' + row.id : ''),
+      pdfUrl: safePdf,
+      source: 'bioRxiv / medRxiv',
+      citationCount: Number.isFinite(row.citedByCount) ? row.citedByCount : null,
+      openAccess: true,
+    }];
+  });
+}
+
+export async function searchHal(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const rowsCount = clampInt(limit, 1, 50, 25);
+  const start = (clampInt(page, 1, 20, 1) - 1) * rowsCount;
+  const url = new URL('https://api.archives-ouvertes.fr/search/');
+  url.search = new URLSearchParams({
+    q: query,
+    wt: 'json',
+    rows: String(rowsCount),
+    start: String(start),
+    fl: 'docid,halId_s,title_s,authFullName_s,producedDateY_i,journalTitle_s,conferenceTitle_s,abstract_s,doiId_s,uri_s,fileMain_s',
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('HAL 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (data?.response?.docs || []).flatMap(doc => {
+    const title = plain(asArray(doc.title_s)[0]);
+    if (!title) return [];
+    const doi = doiOf(doc.doiId_s);
+    const rawPdf = urlOf(doc.fileMain_s);
+    const safePdf = rawPdf && !isBlockedPirateUrl(rawPdf) ? rawPdf : '';
+    const isOa = Boolean(safePdf && isTrustedOaPdfUrl(safePdf));
+    return [{
+      id: doi ? 'doi:' + doi : 'hal:' + (doc.halId_s || doc.docid || slug(title)),
+      title,
+      authors: asArray(doc.authFullName_s).map(plain).filter(Boolean).slice(0, 20),
+      year: yearOf(doc.producedDateY_i),
+      venue: plain(doc.journalTitle_s || doc.conferenceTitle_s || 'HAL'),
+      abstract: plain(asArray(doc.abstract_s)[0]).slice(0, 2400),
+      doi,
+      arxiv: '',
+      url: urlOf(doc.uri_s) || (doi ? 'https://doi.org/' + encodeURI(doi) : ''),
+      pdfUrl: isOa ? safePdf : '',
+      source: 'HAL',
+      citationCount: null,
+      openAccess: isOa,
+    }];
+  });
+}
+
+export async function searchDataCite(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const size = clampInt(limit, 1, 50, 25);
+  const pageNum = clampInt(page, 1, 20, 1);
+  const url = new URL('https://api.datacite.org/dois');
+  url.search = new URLSearchParams({
+    query,
+    'page[size]': String(size),
+    'page[number]': String(pageNum),
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/vnd.api+json, application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('DataCite 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (Array.isArray(data?.data) ? data.data : []).flatMap(entry => {
+    const attrs = entry?.attributes || {};
+    const title = plain(attrs.titles?.[0]?.title);
+    if (!title) return [];
+    const doi = doiOf(attrs.doi || entry?.id);
+    const authors = (Array.isArray(attrs.creators) ? attrs.creators : [])
+      .map(c => plain(c?.name || [c?.givenName, c?.familyName].filter(Boolean).join(' ')))
+      .filter(Boolean)
+      .slice(0, 20);
+    const desc = (Array.isArray(attrs.descriptions) ? attrs.descriptions : [])
+      .find(d => /abstract/i.test(String(d?.descriptionType || '')))?.description
+      || attrs.descriptions?.[0]?.description || '';
+    const rights = Array.isArray(attrs.rightsList) ? attrs.rightsList : [];
+    const hasOpenLicense = rights.some(r => /creativecommons\.org\/licenses\/|cc-by|open/i.test(String(r?.rightsUri || r?.rights || '')));
+    const targetUrl = doi ? 'https://doi.org/' + encodeURI(doi) : urlOf(attrs.url);
+    return [{
+      id: doi ? 'doi:' + doi : 'datacite:' + slug(title),
+      title,
+      authors,
+      year: yearOf(attrs.publicationYear),
+      venue: plain(attrs.container?.title || attrs.publisher || 'DataCite'),
+      abstract: plain(desc).slice(0, 2400),
+      doi,
+      arxiv: '',
+      url: targetUrl,
+      pdfUrl: '',
+      source: 'DataCite',
+      citationCount: Number.isFinite(attrs.citationCount) ? attrs.citationCount : null,
+      openAccess: hasOpenLicense,
+    }];
+  });
+}
+
+export async function searchZenodo(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const size = clampInt(limit, 1, 50, 25);
+  const pageNum = clampInt(page, 1, 20, 1);
+  const url = new URL('https://zenodo.org/api/records');
+  url.search = new URLSearchParams({
+    q: query,
+    size: String(size),
+    page: String(pageNum),
+    type: 'publication',
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('Zenodo 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (Array.isArray(data?.hits?.hits) ? data.hits.hits : []).flatMap(hit => {
+    const meta = hit?.metadata || {};
+    const title = plain(meta.title);
+    if (!title) return [];
+    const doi = doiOf(hit?.doi || meta.doi);
+    const isOa = String(meta.access_right || '').toLowerCase() === 'open';
+    const pdfFile = (Array.isArray(hit?.files) ? hit.files : [])
+      .find(f => /\.pdf$/i.test(String(f?.key || f?.filename || '')));
+    const rawPdf = isOa ? urlOf(pdfFile?.links?.self || '') : '';
+    const safePdf = rawPdf && isTrustedOaPdfUrl(rawPdf) ? rawPdf : '';
+    const yearMatch = /\b(19|20)\d{2}\b/.exec(String(meta.publication_date || ''));
+    return [{
+      id: doi ? 'doi:' + doi : 'zenodo:' + (hit?.id || slug(title)),
+      title,
+      authors: (Array.isArray(meta.creators) ? meta.creators : []).map(c => plain(c?.name)).filter(Boolean).slice(0, 20),
+      year: yearMatch ? yearOf(yearMatch[0]) : null,
+      venue: plain(meta.journal?.title || meta.conference?.title || 'Zenodo'),
+      abstract: plain(meta.description).slice(0, 2400),
+      doi,
+      arxiv: '',
+      url: urlOf(hit?.links?.self_html || hit?.links?.html) || (doi ? 'https://doi.org/' + encodeURI(doi) : ''),
+      pdfUrl: safePdf,
+      source: 'Zenodo',
+      citationCount: null,
+      openAccess: isOa,
+    }];
+  });
+}
+
+export async function searchEric(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const rowsCount = clampInt(limit, 1, 50, 25);
+  const start = (clampInt(page, 1, 20, 1) - 1) * rowsCount;
+  const url = new URL('https://api.ies.ed.gov/eric/');
+  url.search = new URLSearchParams({
+    search: query,
+    format: 'json',
+    rows: String(rowsCount),
+    start: String(start),
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('ERIC 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (Array.isArray(data?.response?.docs) ? data.response.docs : []).flatMap(doc => {
+    const title = plain(doc?.title);
+    const ericId = normalizeText(doc?.id);
+    if (!title || !ericId) return [];
+    const hasFulltext = Boolean(doc?.e_fulltextauth === 1 || doc?.e_fulltextauth === true);
+    const pdfUrl = hasFulltext && /^E[DJ]\d+$/i.test(ericId)
+      ? `https://files.eric.ed.gov/fulltext/${ericId}.pdf`
+      : '';
+    return [{
+      id: 'eric:' + ericId.toLowerCase(),
+      title,
+      authors: asArray(doc?.author).map(plain).filter(Boolean).slice(0, 20),
+      year: yearOf(doc?.publicationdateyear),
+      venue: plain(doc?.source || 'ERIC'),
+      abstract: plain(doc?.description).slice(0, 2400),
+      doi: '',
+      arxiv: '',
+      url: urlOf(doc?.url) || `https://eric.ed.gov/?id=${encodeURIComponent(ericId)}`,
+      pdfUrl,
+      source: 'ERIC',
+      citationCount: null,
+      openAccess: hasFulltext,
+    }];
+  });
+}
+
+export async function searchPlos(query, { request = fetch, signal, limit = 25, page = 1 } = {}) {
+  const rowsCount = clampInt(limit, 1, 50, 25);
+  const start = (clampInt(page, 1, 20, 1) - 1) * rowsCount;
+  const url = new URL('https://api.plos.org/search');
+  url.search = new URLSearchParams({
+    q: query,
+    wt: 'json',
+    rows: String(rowsCount),
+    start: String(start),
+    fq: 'doc_type:full',
+    fl: 'id,title_display,author_display,publication_date,journal,abstract',
+  });
+  const response = await request(url, requestOptions({ signal, headers: { Accept: 'application/json' } }));
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('PLOS 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (Array.isArray(data?.response?.docs) ? data.response.docs : []).flatMap(doc => {
+    const title = plain(doc?.title_display);
+    const doi = doiOf(doc?.id);
+    if (!title || !doi) return [];
+    const yearMatch = /\b(19|20)\d{2}\b/.exec(String(doc?.publication_date || ''));
+    const pdfUrl = `https://journals.plos.org/plosone/article/file?id=${encodeURIComponent(doi)}&type=printable`;
+    return [{
+      id: 'doi:' + doi,
+      title,
+      authors: asArray(doc?.author_display).map(plain).filter(Boolean).slice(0, 20),
+      year: yearMatch ? yearOf(yearMatch[0]) : null,
+      venue: plain(doc?.journal || 'PLOS'),
+      abstract: plain(asArray(doc?.abstract)[0]).slice(0, 2400),
+      doi,
+      arxiv: '',
+      url: 'https://doi.org/' + encodeURI(doi),
+      pdfUrl,
+      source: 'PLOS',
+      citationCount: null,
+      openAccess: true,
+    }];
+  });
+}
+
+export async function searchCore(query, { request = fetch, signal, coreKey = '', limit = 25, page = 1 } = {}) {
+  const count = clampInt(limit, 1, 50, 25);
+  const offset = (clampInt(page, 1, 20, 1) - 1) * count;
+  const url = new URL('https://api.core.ac.uk/v3/search/works');
+  url.search = new URLSearchParams({
+    q: query,
+    limit: String(count),
+    offset: String(offset),
+  });
+  const headers = { Accept: 'application/json' };
+  if (coreKey) headers.Authorization = 'Bearer ' + coreKey;
+  const response = await request(url, requestOptions({ signal, headers }));
+  if (response.status === 429) {
+    await cancelBody(response);
+    throw new Error('CORE 请求限流，可在检索设置中填写 CORE API Key。');
+  }
+  if (!response.ok) {
+    await cancelBody(response);
+    throw new Error('CORE 返回 HTTP ' + response.status);
+  }
+  const data = await response.json();
+  return (Array.isArray(data?.results) ? data.results : []).flatMap(row => {
+    const title = plain(row?.title);
+    if (!title) return [];
+    const doi = doiOf(row?.doi);
+    const rawPdf = urlOf(row?.downloadUrl || row?.sourceFulltextUrls?.[0] || '');
+    const safePdf = rawPdf && !isBlockedPirateUrl(rawPdf) ? rawPdf : '';
+    const isOa = Boolean(safePdf && (isTrustedOaPdfUrl(safePdf) || row?.fullText));
+    const venue = plain(row?.journals?.[0]?.title || row?.publisher || row?.dataProviders?.[0]?.name || 'CORE');
+    return [{
+      id: doi ? 'doi:' + doi : 'core:' + (row?.id || slug(title)),
+      title,
+      authors: (Array.isArray(row?.authors) ? row.authors : [])
+        .map(a => plain(typeof a === 'string' ? a : a?.name))
+        .filter(Boolean)
+        .slice(0, 20),
+      year: yearOf(row?.yearPublished),
+      venue,
+      abstract: plain(row?.abstract).slice(0, 2400),
+      doi,
+      arxiv: arxivOf(row?.arxivId || ''),
+      url: doi ? 'https://doi.org/' + encodeURI(doi) : (urlOf(row?.links?.[0]?.url) || safePdf),
+      pdfUrl: isOa ? safePdf : '',
+      source: 'CORE',
+      citationCount: Number.isFinite(row?.citationCount) ? row.citationCount : null,
+      openAccess: isOa,
+    }];
+  });
+}
+
 function realUrl(href) {
   try {
     const url = new URL(href, 'https://duckduckgo.com');
@@ -654,7 +1029,10 @@ export async function searchTavily(query, { request = fetch, signal, apiKey = ''
       include_domains: [
         'arxiv.org', 'openreview.net', 'aclanthology.org', 'proceedings.mlr.press',
         'proceedings.neurips.cc', 'openaccess.thecvf.com', 'nature.com', 'science.org',
-        'cell.com', 'ieeexplore.ieee.org', 'dl.acm.org', 'pubmed.ncbi.nlm.nih.gov', 'semanticscholar.org',
+        'cell.com', 'ieeexplore.ieee.org', 'dl.acm.org', 'pubmed.ncbi.nlm.nih.gov',
+        'semanticscholar.org', 'biorxiv.org', 'medrxiv.org', 'springer.com',
+        'sciencedirect.com', 'wiley.com', 'ssrn.com', 'hal.science', 'zenodo.org',
+        'cnki.net', 'wanfangdata.com.cn', 'chinaxiv.org',
       ],
     }),
   }));
@@ -777,6 +1155,14 @@ const runners = {
   doaj: searchDoaj,
   openaire: searchOpenAire,
   arxiv: searchArxiv,
+  openreview: searchOpenReview,
+  biorxiv: searchBioRxiv,
+  hal: searchHal,
+  datacite: searchDataCite,
+  zenodo: searchZenodo,
+  eric: searchEric,
+  plos: searchPlos,
+  core: searchCore,
   web: searchWeb,
 };
 
@@ -853,7 +1239,7 @@ export function withTimeout(promise, ms, message) {
 
 export async function searchAll(query, {
   sources, signal, request = fetch, semanticKey = '', openalexKey = '', pubmedKey = '',
-  tavilyKey = '', braveKey = '',
+  coreKey = '', tavilyKey = '', braveKey = '',
   limit, page = 1, depth = 'standard',
 } = {}) {
   const text = normalizeQuery(query);
@@ -861,9 +1247,9 @@ export async function searchAll(query, {
   if (!selected.length) throw new Error('请至少选择一个检索来源。');
   const isDeep = depth === 'deep';
   const perSourceLimit = clampInt(limit ?? (isDeep ? 50 : 30), 5, 50, isDeep ? 50 : 30);
-  const pageNum = clampInt(page, 1, 10, 1);
+  const pageNum = clampInt(page, 1, 20, 1);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), isDeep ? 30000 : 24000);
+  const timer = setTimeout(() => controller.abort(), isDeep ? 32000 : 25000);
   const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   const statuses = selected.map(id => ({ id, label: SOURCE_LABELS[id], status: 'running', count: 0 }));
   const rows = [];
@@ -877,7 +1263,7 @@ export async function searchAll(query, {
         return await withTimeout(
           runners[id](text, {
             request, signal: sourceSignal, semanticKey, openalexKey, pubmedKey,
-            tavilyKey, braveKey,
+            coreKey, tavilyKey, braveKey,
             limit: perSourceLimit, page: pageNum,
           }),
           sourceTimeout,

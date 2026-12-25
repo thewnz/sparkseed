@@ -7,7 +7,7 @@
 <img src="docs/media/v040/hero_banner_zh.png" alt="Sparkseed 火种 · 本地多智能体科研桌面工作台" width="100%" />
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.7.2-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.2" />
+  <img src="https://img.shields.io/badge/Release-v0.7.3-E85D3F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.3" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%26%20macOS-1D2645?style=for-the-badge" alt="Windows & macOS" />
   <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
   <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
@@ -18,7 +18,7 @@
 
 <h3>面向科研人员、高校课题组与企业研发团队的本地多智能体科研桌面工作台</h3>
 
-[**📦 下载 v0.7.2（Windows / macOS）**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部发布版本**](https://github.com/thewnz/sparkseed/releases)　·　[**📘 完整使用说明**](使用说明.md)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
+[**📦 下载 v0.7.3（Windows / macOS）**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部发布版本**](https://github.com/thewnz/sparkseed/releases)　·　[**📘 完整使用说明**](使用说明.md)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
 
 </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { IdeaInspector, IdeaStarMap, ScorePips } from './idea-star-map.jsx';
 import { StarPreferences } from './star-preferences.jsx';
@@ -6,10 +6,24 @@ import { buildIdeaMap, ideaUsability, sortIdeasByUsability } from './idea-map.mj
 import { formatIdeaMarkdown, ideaDates, ideaDisplayStatus, ideaLead, ideaLeadNote, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { ResearchPanel, useIdeaRelations } from './research-work.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { DateRangeFilter } from './ui/date-filter.jsx';
+import { notify } from './ui/toast.jsx';
 
 const usabilityLabels = ['仅有线索', '方向待明确', '可开始查证', '推进路径较清楚', '可直接推进'];
 
-function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
+function inDateRange(value, range) {
+  if (!range?.from) return true;
+  const ts = Date.parse(value);
+  if (!Number.isFinite(ts)) return false;
+  const fromStart = new Date(range.from.getFullYear(), range.from.getMonth(), range.from.getDate(), 0, 0, 0, 0).getTime();
+  if (ts < fromStart) return false;
+  if (!range.to) return true;
+  const toEnd = new Date(range.to.getFullYear(), range.to.getMonth(), range.to.getDate(), 23, 59, 59, 999).getTime();
+  return ts <= toEnd;
+}
+
+const IdeaCard = React.memo(function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
   const intro = ideaLead(idea);
   const introNote = intro ? '' : ideaLeadNote(idea);
   const usability = ideaUsability(idea);
@@ -17,7 +31,7 @@ function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
 
   return <article className="library-card bento-idea-card" data-idea-id={idea.id} data-previewed={previewed || undefined}>
     <button type="button" className="library-card-open" aria-label={ideaTitle(idea)} aria-expanded={previewed}
-      aria-controls={previewed ? 'idea-card-inspector' : undefined} onClick={open}>
+      aria-controls={previewed ? 'idea-card-inspector' : undefined} onClick={event => open(idea.id, event.currentTarget)}>
       <span className="library-card-top">
         <span className="library-card-badges">
           <span className="library-card-status status-pill" data-status={state.key}>{state.label}</span>
@@ -57,7 +71,7 @@ function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
       </div>
     </footer>
   </article>;
-}
+});
 
 function CardInspector({ idea, ideas, choose, close, open, openDiscussion }) {
   const graph = useMemo(() => buildIdeaMap(ideas), [ideas]);
@@ -198,6 +212,8 @@ export function IdeaLibrary({
   const [layoutMode, setLayoutMode] = useState('grid'); // 'grid' | 'compact' inside 'cards' view
   const [quickFilter, setQuickFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const [dateRange, setDateRange] = useState(undefined);
   const [sort, setSort] = useState('usability');
   const [copiedDossier, setCopiedDossier] = useState(false);
   const copiedTimer = useRef(null);
@@ -212,12 +228,13 @@ export function IdeaLibrary({
   }), [ideas]);
 
   const cardIdeas = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase();
+    const term = deferredQuery.trim().toLocaleLowerCase();
     const matching = ideas.filter(item => {
       if (quickFilter === 'pinned' && !item.pinned_at) return false;
       if (quickFilter === 'high' && (ideaUsability(item) || 0) < 4) return false;
       if (quickFilter === 'waiting' && !(item.discussion?.at(-1)?.question && !item.discussion.at(-1)?.answer)) return false;
       if (quickFilter === 'synthesized' && !item.analysis) return false;
+      if (!inDateRange(item.created, dateRange)) return false;
       if (!term) return true;
       return [ideaTitle(item), ideaLead(item), ideaPreview(item), item.body, item.paper]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(term);
@@ -226,13 +243,21 @@ export function IdeaLibrary({
     if (sort === 'researchValue') return [...matching].sort((a, b) => (b.research_value || 0) - (a.research_value || 0));
     if (sort === 'importance') return [...matching].sort((a, b) => (b.importance || 0) - (a.importance || 0));
     return sortIdeasByUsability(matching);
-  }, [ideas, query, sort, quickFilter]);
+  }, [ideas, deferredQuery, dateRange, sort, quickFilter]);
 
   const cardTrigger = useRef(null);
+  const handleOpenDossier = useCallback(id => {
+    setCardPreview('');
+    select(id);
+  }, [select]);
+  const handleTogglePreview = useCallback((id, trigger) => {
+    cardTrigger.current = trigger;
+    setCardPreview(current => current === id ? '' : id);
+  }, []);
   const idea = ideas.find(item => item.id === selected);
   const previewIdea = view === 'cards' && ideas.find(item => item.id === cardPreview);
   const connected = Boolean(provider);
-  const isFiltered = Boolean(query.trim()) || quickFilter !== 'all';
+  const isFiltered = Boolean(query.trim()) || quickFilter !== 'all' || Boolean(dateRange?.from);
 
   function closeCardPreview() {
     setCardPreview('');
@@ -266,9 +291,10 @@ export function IdeaLibrary({
             try {
               await navigator.clipboard.writeText(formatIdeaMarkdown(idea));
               setCopiedDossier(true);
+              notify.copied('已复制灵感档案 Markdown');
               clearTimeout(copiedTimer.current);
               copiedTimer.current = setTimeout(() => setCopiedDossier(false), 1500);
-            } catch { /* ignore */ }
+            } catch { notify.error('复制失败，请检查剪贴板权限'); }
           }}>
             <Icon name={copiedDossier ? 'check' : 'copy'} />{copiedDossier ? '已复制' : '复制档案'}
           </button>
@@ -282,8 +308,8 @@ export function IdeaLibrary({
       </header>
 
       <div className="dossier-body">
-        <div className="dossier-split-grid">
-          <div className="dossier-left-col">
+        <div className="dossier-split-grid ant-grid-24">
+          <div className="dossier-left-col col-span-15">
             <header className="dossier-hero">
               <div className="dossier-hero-meta">
                 <span className="status-pill" data-status={state.key}>{state.label}</span>
@@ -344,7 +370,7 @@ export function IdeaLibrary({
             </details>}
           </div>
 
-          <aside className="dossier-right-col" aria-label="文献研究">
+          <aside className="dossier-right-col col-span-9" aria-label="文献研究">
             <ResearchPanel key={idea.id} idea={idea} ideas={ideas} entries={entries} openIdea={select} openPaper={openPaper} />
           </aside>
         </div>
@@ -360,11 +386,11 @@ export function IdeaLibrary({
       {view === 'stars' ? <div className="star-hud-brand">
         <Icon name="constellation" />
         <h1>关联星图</h1>
-        {ideas.length > 0 && <span className="star-hud-count">{stats.total}</span>}
+        {ideas.length > 0 && <span className="star-hud-count"><MetricNumber value={stats.total} /></span>}
       </div> : <div className="library-heading-group">
         <h1>灵感库</h1>
         {ideas.length > 0 && <span className="library-count-pill">
-          {stats.total} 条{stats.highPotential > 0 ? ` · 高价值 ${stats.highPotential}` : ''}
+          <MetricNumber value={stats.total} /> 条{stats.highPotential > 0 ? <> · 高价值 <MetricNumber value={stats.highPotential} /></> : ''}
         </span>}
       </div>}
 
@@ -436,11 +462,12 @@ export function IdeaLibrary({
       </div>
 
       <div className="library-findbar-right">
+        <DateRangeFilter range={dateRange} onChange={setDateRange} label="记录日期" />
         <span className="library-result-count" role="status">
           {isFiltered ? `${cardIdeas.length} / ${ideas.length} 条` : `共 ${ideas.length} 条`}
         </span>
         {isFiltered && <button type="button" className="quiet library-reset-btn"
-          onClick={() => { setQuery(''); setQuickFilter('all'); }}>重置</button>}
+          onClick={() => { setQuery(''); setQuickFilter('all'); setDateRange(undefined); }}>重置</button>}
         <label className="library-sort">
           <span className="visually-hidden">排列方式</span>
           <select value={sort} onChange={event => setSort(event.target.value)}>
@@ -462,12 +489,9 @@ export function IdeaLibrary({
               ? <div className="library-grid">
                   {cardIdeas.map(item => <IdeaCard key={item.id} idea={item}
                     previewed={cardPreview === item.id}
-                    openDossier={id => { setCardPreview(''); select(id); }}
+                    openDossier={handleOpenDossier}
                     openDiscussion={openDiscussion}
-                    open={event => {
-                      cardTrigger.current = event.currentTarget;
-                      setCardPreview(current => current === item.id ? '' : item.id);
-                    }} />)}
+                    open={handleTogglePreview} />)}
                 </div>
               : <div className="library-compact-table">
                   <div className="compact-table-head" aria-hidden="true">
@@ -518,7 +542,7 @@ export function IdeaLibrary({
               : <div className="library-no-results page-empty-state">
                   <Icon name="search" />
                   <h2>没有匹配的灵感</h2>
-                  <button type="button" onClick={() => { setQuery(''); setQuickFilter('all'); }}>清除筛选</button>
+                  <button type="button" onClick={() => { setQuery(''); setQuickFilter('all'); setDateRange(undefined); }}>清除筛选</button>
                 </div>}
           </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { createStudioDrafts } from './studio-drafts.mjs';
 import { safeGet, safeSet } from './safe-storage.mjs';
@@ -9,11 +9,16 @@ import { BriefSummary, FigureIntake } from './figure-intake.jsx';
 import { FigureConcept } from './figure-concept.jsx';
 import { FlowAssembly } from './flow-assembly.jsx';
 import { figureBriefComplete, figureBriefKind, figureBriefQuestions, figureBriefRecord } from '../desktop/figure-brief.mjs';
-import { FIGURE_TEXT_LIMITS, normalizeFigureDraft } from '../desktop/scientific-figure.mjs';
+import { FIGURE_MAX_DATA, FIGURE_TEXT_LIMITS, FIGURE_TYPES, normalizeFigureDraft } from '../desktop/scientific-figure.mjs';
 import { builtInFigureSkills, overviewDetailLayout } from '../desktop/figure-workflow.mjs';
 import { pictureTypeOf, pictureWorkflowOf } from '../desktop/picture-workflow.mjs';
 import { flowReferencePreviewData, getFlowReferenceProfile } from '../desktop/flow-reference-gallery.mjs';
 import { StudioDrawio } from './studio-drawio.jsx';
+import { notify } from './ui/toast.jsx';
+import { SparkCarousel } from './ui/carousel.jsx';
+import { FloatingPopover, Tooltip } from './ui/floating.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { SparkDropzone } from './ui/dropzone.jsx';
 import './studio.css';
 
 const api = window.recorder;
@@ -50,23 +55,47 @@ export function ArtifactPreview({ artifact, filmstrip = false, allowZoom = false
     </div>
   </div>;
   if (artifact.type === 'image') return <img className="studio-image" src={artifact.data} alt={artifact.title} />;
-  const slide = artifact.slides[Math.min(index, artifact.slides.length - 1)];
-  const multiple = artifact.slides.length > 1;
-  return <div className="studio-deck" data-pages={multiple ? 'multiple' : 'single'} data-filmstrip={filmstrip && multiple}>
-    <SlideContent slide={slide} cover={index === 0 ? artifact.cover : null} />
-    {multiple && filmstrip && <nav className="studio-filmstrip" aria-label="幻灯片大纲">
-      {artifact.slides.map((page, pageIndex) => <button key={pageIndex} className="quiet" type="button"
-        aria-current={pageIndex === index ? 'page' : undefined}
-        onClick={() => setIndex(pageIndex)} title={page.title}>
-        <span>{String(pageIndex + 1).padStart(2, '0')}</span>
-        <strong>{page.title}</strong>
-      </button>)}
-    </nav>}
-    {multiple && !filmstrip && <div className="inline-actions studio-pager">
-      <button type="button" className="quiet" disabled={index === 0} onClick={() => setIndex(index - 1)}>上一页</button>
-      <span>{index + 1} / {artifact.slides.length}</span>
-      <button type="button" className="quiet" disabled={index + 1 >= artifact.slides.length} onClick={() => setIndex(index + 1)}>下一页</button>
-    </div>}
+  const slides = artifact.slides || [];
+  const safeIndex = Math.min(index, Math.max(0, slides.length - 1));
+  const multiple = slides.length > 1;
+  return <div
+    className="studio-deck"
+    data-pages={multiple ? 'multiple' : 'single'}
+    data-filmstrip={filmstrip && multiple}
+    tabIndex={multiple ? 0 : undefined}
+    aria-label={multiple ? '幻灯片演示预览' : undefined}
+    onKeyDown={multiple ? event => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setIndex(current => Math.max(0, current - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setIndex(current => Math.min(slides.length - 1, current + 1));
+      }
+    } : undefined}
+  >
+    {multiple ? (
+      <SparkCarousel
+        items={slides}
+        activeIndex={safeIndex}
+        onIndexChange={setIndex}
+        showArrows
+        showDots={!filmstrip}
+        className="studio-deck-carousel"
+        renderSlide={(page, pageIndex) => (
+          <SlideContent slide={page} cover={pageIndex === 0 ? artifact.cover : null} />
+        )}
+        renderThumb={filmstrip ? (page, pageIndex, active) => (
+          <span className="studio-filmstrip-thumb" data-active={active || undefined} title={page.title}>
+            <span>{String(pageIndex + 1).padStart(2, '0')}</span>
+            <strong>{page.title}</strong>
+          </span>
+        ) : undefined}
+      />
+    ) : (
+      slides[0] && <SlideContent slide={slides[0]} cover={artifact.cover || null} />
+    )}
   </div>;
 }
 
@@ -332,35 +361,142 @@ function ProjectName({ project, save, close }) {
   </StudioDialog>;
 }
 
-function ProjectPicker({ projects, activeId, choose, create, generating, loading }) {
-  const available = projects.filter(item => !item.archived);
-  const archived = projects.filter(item => item.archived);
-  function option(item) {
-    return <option key={item.id} value={item.id}>{item.title}{item.id === generating ? '（生成中）' : ''}</option>;
+function ProjectPicker({ projects, activeId, choose, create, generating, loading, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const currentItem = projects.find(item => item.id === activeId);
+  const filtered = useMemo(() => {
+    const term = deferredQuery.trim().toLowerCase();
+    if (!term) return projects;
+    return projects.filter(item => String(item.title || '').toLowerCase().includes(term));
+  }, [projects, deferredQuery]);
+  const available = filtered.filter(item => !item.archived);
+  const archived = filtered.filter(item => item.archived);
+
+  function renderRow(item) {
+    const active = item.id === activeId;
+    const isGenerating = item.id === generating;
+    const count = Number(item.versionCount) || 0;
+    return <div key={item.id} className="studio-project-row-wrap" data-active={active || undefined}>
+      <button
+        type="button"
+        className="quiet studio-project-row"
+        data-active={active || undefined}
+        aria-current={active ? 'true' : undefined}
+        onClick={() => {
+          choose(item.id);
+          setOpen(false);
+        }}
+      >
+        <span className="studio-project-row-main">
+          <span className="studio-project-row-title">{item.title}</span>
+          {isGenerating && <span className="status-pill" data-status="running">生成中</span>}
+        </span>
+        <span className="studio-project-row-meta">
+          <span className="studio-project-version-count" title="已保存版本数">
+            <MetricNumber value={count} />
+          </span>
+          {active && <Icon name="check" />}
+        </span>
+      </button>
+      {onDelete && <button
+        type="button"
+        className="quiet icon-only-btn studio-project-row-delete"
+        disabled={isGenerating}
+        title={isGenerating ? '生成中暂不可删除' : `删除项目「${item.title}」`}
+        aria-label={`删除项目 ${item.title}`}
+        onClick={event => {
+          event.stopPropagation();
+          setOpen(false);
+          onDelete(item);
+        }}
+      >
+        <Icon name="trash" />
+      </button>}
+    </div>;
   }
+
   return <div className="studio-project-picker" role="group" aria-label="项目管理">
-    <label className="studio-project-select">
-      <Icon name="layers" />
-      <span className="visually-hidden">当前项目</span>
-      <select value={activeId} disabled={loading || !projects.length} onChange={event => choose(event.target.value)}>
-        {!activeId && <option value="" disabled>{loading ? '正在读取项目…' : projects.length ? '选择制图项目' : '暂无项目'}</option>}
-        {available.length > 0 && <optgroup label="进行中项目">{available.map(option)}</optgroup>}
-        {archived.length > 0 && <optgroup label="已归档">{archived.map(option)}</optgroup>}
-      </select>
-    </label>
-    <button className="quiet studio-icon-btn" type="button" disabled={loading} onClick={create} title="新建制图项目" aria-label="新建制图项目">
-      <Icon name="plus" />
-    </button>
+    <FloatingPopover
+      open={open}
+      onOpenChange={next => {
+        setOpen(next);
+        if (!next) setQuery('');
+      }}
+      placement="bottom-start"
+      className="studio-project-popover"
+      trigger={
+        <button
+          type="button"
+          className="quiet studio-project-trigger"
+          disabled={loading}
+          aria-label="切换制图项目"
+        >
+          <Icon name="layers" />
+          <span className="studio-project-trigger-title">
+            {currentItem ? currentItem.title : loading ? '正在读取项目…' : projects.length ? '选择制图项目' : '暂无项目'}
+          </span>
+          {currentItem && <span className="studio-project-version-pill">
+            <MetricNumber value={Number(currentItem.versionCount) || 0} />
+          </span>}
+          <Icon name="chevronDown" className="studio-project-chevron" />
+        </button>
+      }
+    >
+      <div className="studio-project-popover-body ds-stack">
+        <label className="studio-project-search search-input-box">
+          <Icon name="search" />
+          <input
+            type="search"
+            value={query}
+            maxLength={80}
+            placeholder="搜索项目"
+            aria-label="搜索项目"
+            onChange={event => setQuery(event.target.value)}
+          />
+          {query && <button type="button" className="quiet icon-only-btn" aria-label="清空项目搜索"
+            onClick={() => setQuery('')}><Icon name="close" /></button>}
+        </label>
+        <div className="studio-project-list">
+          {available.length > 0 && <div className="studio-project-group">
+            <span className="studio-project-group-label">进行中项目</span>
+            {available.map(renderRow)}
+          </div>}
+          {archived.length > 0 && <div className="studio-project-group">
+            <span className="studio-project-group-label">已归档</span>
+            {archived.map(renderRow)}
+          </div>}
+          {filtered.length === 0 && <p className="muted studio-project-empty">
+            {projects.length ? '没有匹配的项目' : '暂无制图项目'}
+          </p>}
+        </div>
+        <div className="studio-project-popover-foot">
+          <button type="button" className="primary icon-label studio-project-create-cta" onClick={() => {
+            setOpen(false);
+            create();
+          }}>
+            <Icon name="plus" />新建项目
+          </button>
+        </div>
+      </div>
+    </FloatingPopover>
+    <Tooltip content="新建制图项目" placement="bottom">
+      <button className="quiet studio-icon-btn" type="button" disabled={loading} onClick={create} aria-label="新建制图项目">
+        <Icon name="plus" />
+      </button>
+    </Tooltip>
   </div>;
 }
 
 function DeleteProject({ project, close, remove }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const versionTotal = Array.isArray(project?.versions) ? project.versions.length : (Number(project?.versionCount) || 0);
   return <StudioDialog title="删除项目" close={() => { if (!busy) close(); }}>
     <div className="studio-delete-body">
       <p>确定删除「{project.title}」？</p>
-      <p>草稿与 {project.versions.length} 个作品版本会一并删除。</p>
+      <p>草稿与 {versionTotal} 个作品版本会一并删除。</p>
       <p className="muted">此操作无法撤销。</p>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="studio-dialog-actions inline-actions">
@@ -393,10 +529,10 @@ function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, 
   const visionReview = artifact?.figure?.visionReview;
   const trace = artifact?.figure?.superAgentTrace;
   const roles = [
-    { id: 'router', title: '规划', agent: leader, tone: 'cobalt' },
-    { id: 'researcher', title: '核验', agent: isLocalData ? '数据约束' : '文献', tone: 'teal' },
-    { id: 'drawer', title: '出图', agent: drawer, tone: 'indigo' },
-    { id: 'critic', title: '视觉质检', agent: critic, tone: visionDisabled ? 'muted' : 'emerald' },
+    { id: 'router', title: '规划', agent: leader },
+    { id: 'researcher', title: '核验', agent: isLocalData ? '数据约束' : '文献' },
+    { id: 'drawer', title: '出图', agent: drawer },
+    { id: 'critic', title: '视觉质检', agent: critic, tone: visionDisabled ? 'muted' : undefined },
   ];
 
   return <div className="superagent-panel" data-compact={!open || undefined} data-active={active || undefined} aria-label="制图流程">
@@ -407,7 +543,7 @@ function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, 
         <strong>制图流程</strong>
         <span className="superagent-summary-chip">{drawer}</span>
         {visionReview && <span className="superagent-score-badge" data-valid={visionReview.valid}>
-          {visionReview.score != null ? `视觉 ${visionReview.score}/10` : visionReview.valid ? '视觉通过' : '待修订'}
+          {visionReview.score != null ? <>视觉 <MetricNumber value={visionReview.score} suffix="/10" /></> : visionReview.valid ? '视觉通过' : '待修订'}
           {visionReview.refined ? ` · 精修 ${visionReview.rounds} 轮` : ''}
         </span>}
         <span className="superagent-chevron" data-open={open || undefined} aria-hidden="true"><Icon name="chevronDown" /></span>
@@ -452,6 +588,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const [canvasZoom, setCanvasZoom] = useState(1);
   const [settings, setSettings] = useState(null);
   const [dialog, setDialog] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [canvasMat, setCanvasMat] = useState('grid');
   const [canvasTab, setCanvasTab] = useState('preview'); // 'preview' | 'review' | 'revise'
@@ -467,8 +604,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const [retry, setRetry] = useState(0);
   const [artifactRetry, setArtifactRetry] = useState(0);
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [studioSurface, setStudioSurface] = useState(() => safeGet('sparkseed.studio.surface') === 'drawio' ? 'drawio' : 'ai');
   const [draftPreviewProject, setDraftPreviewProject] = useState(null);
   const [preferLiveData, setPreferLiveData] = useState(true);
@@ -539,7 +675,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       const saved = safeGet(storedProject);
       activeProject.current = result.projects.find(item => item.id === saved)?.id || result.projects.find(item => !item.archived)?.id || '';
       setActiveId(activeProject.current);
-    }, failure => { if (active) { setFailedRead('initial'); setError(errorText(failure)); } });
+    }, failure => { if (active) { setFailedRead('initial'); notify.error(errorText(failure) || '读取制图项目失败'); } });
     return () => { active = false; };
   }, [retry]);
 
@@ -551,7 +687,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       setProject(result);
       setFailedRead('');
       setDestination(ideas.some(item => item.id === result.draft.ideaId) ? result.draft.ideaId : '');
-    }, failure => { if (active) { setFailedRead('project'); setError(errorText(failure)); } });
+    }, failure => { if (active) { setFailedRead('project'); notify.error(errorText(failure) || '读取项目详情失败'); } });
     return () => { active = false; };
   }, [activeId, retry]);
 
@@ -566,7 +702,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         setArtifact(result);
         setFailedRead(result ? '' : 'artifact');
       }
-    }, failure => { if (active) { setFailedRead('artifact'); setError(errorText(failure)); } });
+    }, failure => { if (active) { setFailedRead('artifact'); notify.error(errorText(failure) || '读取作品版本失败'); } });
     return () => { active = false; };
   }, [versionId, artifactRetry]);
 
@@ -583,10 +719,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     let active = true;
     const unsubscribe = api.onStudioChanged(() => {
       void api.listStudioProjects().then(result => { if (active) setShelf(result); },
-        failure => { if (active) setError(errorText(failure)); });
+        failure => { if (active) notify.error(errorText(failure) || '刷新项目列表失败'); });
       if (activeId) void api.getStudioProject(activeId).then(result => {
         if (active) setProject(previous => previous?.id === result.id ? { ...previous, versions: result.versions } : previous);
-      }, failure => { if (active) setError(errorText(failure)); });
+      }, failure => { if (active) notify.error(errorText(failure) || '刷新项目版本失败'); });
     });
     return () => { active = false; unsubscribe(); };
   }, [activeId]);
@@ -595,6 +731,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     if (id === activeProject.current) return;
     activeProject.current = id;
     setActiveId(id);
+    setProjectMenuOpen(false);
     setVersion('');
     setArtifact(null);
     setWorkflowPreview(null);
@@ -609,18 +746,17 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     setPreviousAnswers({});
     setFailedRead('');
     setFigureFormat('svg');
-    setError('');
-    setNotice('');
     if (id) safeSet(storedProject, id);
   }
 
   async function run(action, operation) {
     if (busy) return;
     setBusy(action);
-    setError('');
-    setNotice('');
     try { await operation(); }
-    catch (failure) { setError(errorText(failure)); }
+    catch (failure) {
+      const msg = errorText(failure);
+      if (msg) notify.error(msg);
+    }
     finally { setBusy(''); }
   }
 
@@ -650,8 +786,6 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     setPreferLiveData(type === 'data');
     setHistoryVisible(false);
     setFailedRead('');
-    setNotice('');
-    setError('');
     if (type === 'data' && current.draft.figure?.kind === 'diagram') {
       changes.flowFigure = current.draft.flowFigure || current.draft.figure;
       changes.figure = normalizeFigureDraft();
@@ -679,7 +813,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         ideaId: !variant && hasIdea ? current.draft.ideaId : '',
       });
       if (activeProject.current !== activeId) return;
-      if (!result) { setNotice('已停止生成。'); return; }
+      if (!result) { notify.info('已停止生成'); return; }
       const saved = await api.getStudioProject(activeId);
       if (activeProject.current !== activeId) return;
       setArtifact(result);
@@ -691,11 +825,15 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       if (revise) setRevision('');
       setDestination(hasIdea ? current.draft.ideaId : '');
       if (result.figure?.fallback || result.figure?.qualityFallback) {
-        setError(result.figure.fallbackReason || result.figure.qualityFallbackReason || '模型绘制未能达标，已自动回退为本地合规矢量图。');
+        const reason = result.figure.fallbackReason || result.figure.qualityFallbackReason || '模型绘制未能达标，已自动回退为本地合规矢量图。';
+        notify.error(reason);
       } else if (result.figure || result.concept) {
-        setNotice('作品已保存，可在右侧画布预览与导出。');
+        notify.success('作品已生成并保存');
         requestAnimationFrame(() => canvas.current?.scrollIntoView({ block: 'start' }));
-      } else showPreview(true);
+      } else {
+        notify.success(mode === 'slides' ? '演示文稿已生成' : '作品已生成');
+        showPreview(true);
+      }
     });
   }
 
@@ -717,7 +855,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     setProject(previous => previous?.id === activeId ? { ...previous, versions: saved.versions } : previous);
     setArtifact(result.artifact);
     setVersion(result.artifact.id);
-    setNotice('流程图已验收保存，可在作品画布中导出。');
+    notify.success('流程图已验收并保存');
     requestAnimationFrame(() => canvas.current?.scrollIntoView({ block: 'start' }));
     return result;
   }
@@ -731,6 +869,60 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
     await api.saveStudioDraft(id, { type: type === 'slides' ? 'slides' : 'figure', pictureType: type === 'slides' ? undefined : type, ideaId: defaultIdea });
     setShelf(await api.listStudioProjects());
     choose(id);
+    notify.success(`已创建「${creationTypes[type]}项目」`);
+  }
+
+  async function handleQuickDropFiles(files) {
+    const file = files?.[0];
+    if (!file) return;
+    await run('quick-drop', async () => {
+      const isJSON = /\.json$/i.test(file.name);
+      if (!isJSON && !/\.(csv|tsv|txt)$/i.test(file.name)) {
+        throw new Error('请选择 CSV、TSV、TXT 或 Sparkseed 图稿（.json）。');
+      }
+      if (file.size > FIGURE_MAX_DATA * 6 + 20000) {
+        throw new Error('文件太大，请先保留需要绘制的数据。');
+      }
+      const raw = await file.text();
+      const baseTitle = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 60) || '数据图项目';
+      let projectTitle = baseTitle;
+      let nextDraft;
+      if (isJSON) {
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch { /* handled below */ }
+        if (parsed?.format !== 'sparkseed-scientific-figure' || parsed.version !== 1 ||
+            typeof parsed.specification?.data !== 'string' || !Object.hasOwn(FIGURE_TYPES, parsed.specification.kind)) {
+          throw new Error('请选择由 Sparkseed 导出的科研图稿 JSON。');
+        }
+        if (parsed.specification.data.length > FIGURE_MAX_DATA) {
+          throw new Error('图稿中的数据超出长度上限。');
+        }
+        const normalized = normalizeFigureDraft(parsed.specification);
+        projectTitle = (normalized.title || baseTitle).slice(0, 60);
+        if (normalized.kind === 'diagram') {
+          nextDraft = { type: 'figure', pictureType: 'flow', flowFigure: normalized, ideaId: defaultIdea };
+        } else {
+          nextDraft = { type: 'figure', pictureType: 'data', figure: normalized, ideaId: defaultIdea };
+        }
+      } else {
+        if (raw.length > FIGURE_MAX_DATA) throw new Error('文件太大，请先保留需要绘制的数据。');
+        if (raw.includes('\uFFFD') || raw.includes('\0')) throw new Error('请将表格另存为 UTF-8 CSV 或 TSV 后再导入。');
+        nextDraft = {
+          type: 'figure',
+          pictureType: 'data',
+          figure: normalizeFigureDraft({ kind: 'line', title: baseTitle, data: raw }),
+          ideaId: defaultIdea,
+        };
+      }
+      const id = await api.createStudioProject({
+        title: projectTitle,
+        ideaId: defaultIdea,
+        draft: nextDraft,
+      });
+      setShelf(await api.listStudioProjects());
+      choose(id);
+      notify.success(`已从「${file.name}」创建数据图项目`);
+    });
   }
 
   function answerFigure(id, value) {
@@ -750,7 +942,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         const note = answers.uncertainty?.note || answers.emphasis?.note;
         changes[materialKey] = { ...(sample ? figureExample(kind) : material), kind, ...(note ? { caption: note.slice(0, 450) } : {}) };
       }
-      if (answers.purpose?.selected.length > 1) setNotice('已按你最先勾选的目标推荐图型，绘图时可切换。');
+      if (answers.purpose?.selected.length > 1) notify.info('已按你最先勾选的目标推荐图型，绘图时可切换');
       if (conceptVisible && sample && !current.draft.concept) {
         changes.concept = '示例：绘制研究数据工作流。左侧为「数据采集」，中间为「数据质检」，右侧为「结果汇总」。只用箭头表达先后顺序，不展示数值。';
       }
@@ -802,35 +994,47 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
         </div>
 
         {studioSurface === 'ai' && <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}
-          generating={generating} loading={!shelf} create={() => setDialog('create')} />}
+          generating={generating} loading={!shelf} create={() => setDialog('create')}
+          onDelete={item => { setDeleteTarget(item); setDialog('delete'); }} />}
 
         {studioSurface === 'ai' && current && <>
           <span className="studio-save-state" data-state={saveState?.status || 'saved'} role="status"
             title={current.archived ? '已归档 · 只读' : saveLabel}>
             {current.archived ? '只读' : saveState?.status === 'saving' ? '保存中' : saveState?.status === 'error' ? '未保存' : '已保存'}
           </span>
-          <details className="studio-project-menu" key={activeId} onKeyDown={event => {
-            if (event.key !== 'Escape' || !event.currentTarget.open) return;
-            event.stopPropagation();
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector('summary')?.focus();
-          }}>
-            <summary aria-label="项目操作"><Icon name="sliders" />项目</summary>
-            <div className="studio-project-actions" onClick={event => {
-              if (event.target?.closest?.('button:not(:disabled)')) event.currentTarget.parentElement.open = false;
-            }}>
-              <button type="button" className="quiet" disabled={Boolean(busy)} onClick={() => setDialog('rename')}>重命名项目</button>
-              <button type="button" className="quiet" disabled={Boolean(busy) || generating === activeId} onClick={() => void run('archive', async () => {
-                await saveBeforeAction();
-                await api.archiveStudioProject(activeId, !current.archived);
-                setProject(previous => previous?.id === activeId ? { ...previous, archived: current.archived ? 0 : 1 } : previous);
-                setShelf(await api.listStudioProjects());
-                if (activeProject.current === activeId) setNotice(current.archived ? '项目已恢复。' : '项目已归档。');
-              })}>{current.archived ? '恢复项目' : '归档项目'}</button>
-              <button type="button" className="quiet studio-delete-link" disabled={Boolean(busy) || generating === activeId}
-                onClick={() => setDialog('delete')}>删除项目</button>
-            </div>
-          </details>
+          <FloatingPopover
+            open={projectMenuOpen}
+            onOpenChange={setProjectMenuOpen}
+            placement="bottom-end"
+            className="studio-project-actions-popover"
+            trigger={
+              <button type="button" className="quiet icon-label studio-project-menu-trigger" aria-label="项目操作">
+                <Icon name="sliders" />项目
+              </button>
+            }
+          >
+            {({ close }) => <div className="studio-project-actions">
+              <button type="button" className="quiet icon-label" disabled={Boolean(busy)} onClick={() => { close(); setDialog('rename'); }}>
+                <Icon name="compose" />重命名项目
+              </button>
+              <button type="button" className="quiet icon-label" disabled={Boolean(busy) || generating === activeId} onClick={() => {
+                close();
+                void run('archive', async () => {
+                  await saveBeforeAction();
+                  await api.archiveStudioProject(activeId, !current.archived);
+                  setProject(previous => previous?.id === activeId ? { ...previous, archived: current.archived ? 0 : 1 } : previous);
+                  setShelf(await api.listStudioProjects());
+                  notify.success(current.archived ? '项目已恢复' : '项目已归档');
+                });
+              }}>
+                <Icon name="layers" />{current.archived ? '恢复项目' : '归档项目'}
+              </button>
+              <button type="button" className="quiet icon-label studio-delete-link" disabled={Boolean(busy) || generating === activeId}
+                onClick={() => { close(); setDeleteTarget(current); setDialog('delete'); }}>
+                <Icon name="trash" />删除项目
+              </button>
+            </div>}
+          </FloatingPopover>
         </>}
       </div>
 
@@ -845,22 +1049,28 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       )}
 
       <div className="inline-actions studio-heading-actions">
-        {studioSurface === 'ai' && current && !current.archived && <button type="button" className="quiet studio-model-pill icon-label"
-          disabled={!settings} onClick={() => setDialog('settings')}>
-          <span className={generatorLabel ? 'connection-dot connected' : 'connection-dot'} aria-hidden="true" />
-          <span>{generatorLabel ? generatorLabel : pictureType === 'data' && mode === 'figure' ? '本地绘图引擎' : '连接生成模型'}</span>
-        </button>}
-        {studioSurface === 'ai' && !current && <button type="button" className="quiet icon-label" disabled={!settings} onClick={() => setDialog('settings')}>
-          <Icon name="preferences" />生成设置
-        </button>}
-        {studioSurface === 'ai' && flowWorkspace && <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
-          setHistoryVisible(!historyVisible);
-          setCanvasTab('preview');
-          if (historyVisible) setDraftPreviewProject(activeId);
-          if (!historyVisible) requestAnimationFrame(() => canvas.current?.scrollIntoView({ block: 'start' }));
-        }}>
-          <Icon name="history" />{historyVisible ? '返回分块审核' : `版本 · ${versions.length}`}
-        </button>}
+        {studioSurface === 'ai' && current && !current.archived && <Tooltip content="制图与生成引擎设置" placement="bottom">
+          <button type="button" className="quiet studio-model-pill icon-label"
+            disabled={!settings} onClick={() => setDialog('settings')}>
+            <span className={generatorLabel ? 'connection-dot connected' : 'connection-dot'} aria-hidden="true" />
+            <span>{generatorLabel ? generatorLabel : pictureType === 'data' && mode === 'figure' ? '本地绘图引擎' : '连接生成模型'}</span>
+          </button>
+        </Tooltip>}
+        {studioSurface === 'ai' && !current && <Tooltip content="制图与生成引擎设置" placement="bottom">
+          <button type="button" className="quiet icon-label" disabled={!settings} onClick={() => setDialog('settings')}>
+            <Icon name="preferences" />生成设置
+          </button>
+        </Tooltip>}
+        {studioSurface === 'ai' && flowWorkspace && <Tooltip content={historyVisible ? '返回流程图分块审核' : '查看已保存版本'} placement="bottom">
+          <button type="button" className="quiet icon-label" aria-pressed={historyVisible} onClick={() => {
+            setHistoryVisible(!historyVisible);
+            setCanvasTab('preview');
+            if (historyVisible) setDraftPreviewProject(activeId);
+            if (!historyVisible) requestAnimationFrame(() => canvas.current?.scrollIntoView({ block: 'start' }));
+          }}>
+            <Icon name="history" />{historyVisible ? '返回分块审核' : <>版本 · <MetricNumber value={versions.length} /></>}
+          </button>
+        </Tooltip>}
       </div>
     </header>
 
@@ -884,33 +1094,46 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
           });
           setShelf(await api.listStudioProjects());
           choose(id);
+          notify.success(`已创建项目「${name}」`);
         } else {
           await api.renameStudioProject(activeId, name);
           setProject(previous => previous?.id === activeId ? { ...previous, title: name } : previous);
           setShelf(await api.listStudioProjects());
+          notify.success(`项目已重命名为「${name}」`);
         }
         setDialog('');
       }} />}
 
-    {dialog === 'delete' && current && <DeleteProject project={current} close={() => setDialog('')} remove={async () => {
-      try { await saveBeforeAction(); } catch { /* don't block deleting a broken/unwanted project */ }
-      const result = await api.removeStudioProject(current.id);
-      setShelf(result);
-      if (activeProject.current === current.id) choose(result.projects.find(item => !item.archived)?.id || result.projects[0]?.id || '');
-      setDialog('');
-      setNotice('项目已删除。');
-    }} />}
+    {dialog === 'delete' && (deleteTarget || current) && (() => {
+      const target = deleteTarget || current;
+      return <DeleteProject project={target} close={() => { setDialog(''); setDeleteTarget(null); }} remove={async () => {
+        if (target.id === activeProject.current) {
+          try { await saveBeforeAction(); } catch { /* don't block deleting a broken/unwanted project */ }
+        }
+        const result = await api.removeStudioProject(target.id);
+        setShelf(result);
+        if (activeProject.current === target.id) choose(result.projects.find(item => !item.archived)?.id || result.projects[0]?.id || '');
+        setDialog('');
+        setDeleteTarget(null);
+        notify.success(`已删除项目「${target.title}」`);
+      }} />;
+    })()}
 
     {studioSurface === 'drawio' ? <StudioDrawio /> : <div className="studio-layout">
-      <div className="studio-work" data-mode={mode} data-flow={flowWorkspace} data-history={historyVisible}
-        data-layout={current && !current.archived ? 'editor' : 'single'}>
+      <div
+        className={current && !current.archived && !expanded ? 'studio-work ant-grid-24' : 'studio-work'}
+        data-mode={mode}
+        data-flow={flowWorkspace}
+        data-history={historyVisible}
+        data-layout={current && !current.archived && !expanded ? 'editor' : 'single'}
+      >
         {current ? <>
           {saveState?.status === 'error' && <div className="studio-feedback studio-save-error" role="alert">
             <span>草稿未写入磁盘：{errorText(saveState.error)}。输入仍保留在本窗口。</span>
             <button type="button" className="quiet" onClick={() => draftStore.update(activeId, current.draft)}>重试保存</button>
           </div>}
 
-          <div className="studio-editor-column" hidden={current.archived || expanded}>
+          <div className="studio-editor-column col-span-10" hidden={current.archived || expanded}>
             {!expanded && !current.archived && mode === 'figure' && !(pictureType === 'data' && pictureWorkflow === 'hybrid') && (
               <SuperAgentBar
                 settings={settings}
@@ -970,7 +1193,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     <summary>绘图技能（{builtInFigureSkills.length}）</summary>
                     <ul className="figure-skill-list">{builtInFigureSkills.map(skill => <li key={skill.name}>
                       <button type="button" className="quiet icon-label"
-                        onClick={() => void api.openSourceLink(skill.source).catch(failure => setError(errorText(failure)))}>
+                        onClick={() => void api.openSourceLink(skill.source).catch(failure => notify.error(errorText(failure) || '打开链接失败'))}>
                         {skill.name}<Icon name="external" />
                       </button>
                     </li>)}</ul>
@@ -1060,10 +1283,11 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
               }}>查看图面</button>}
           </div>
 
-          <div className="studio-results" hidden={!showResults}>
+          <div className={current && !current.archived && !expanded ? 'studio-results col-span-14' : 'studio-results col-span-24'} hidden={!showResults}>
             {(() => {
               const displayArtifact = selectedArtifact || draftPreview || (pictureType === 'data' && mode === 'figure' ? liveDataPreview : null);
               const isLiveOnly = Boolean(!selectedArtifact && !draftPreview && displayArtifact?.live);
+              const activeVersionIdx = Math.max(0, versions.findIndex(item => item.id === versionId));
               const fallbackNotice = selectedArtifact?.figure?.fallbackReason || selectedArtifact?.figure?.qualityFallbackReason ||
                 (selectedArtifact?.figure?.fallback ? '模型未能完成绘制，当前展示本地兜底矢量图，可检查模型后重试。' : '');
               const suggestedFixes = [
@@ -1088,8 +1312,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                   a.download = `${safeName}.svg`;
                   a.click();
                   setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  setNotice(`已导出 ${safeName}.svg`);
-                } catch { setError('导出 SVG 失败，请重试。'); }
+                  notify.success(`已导出 ${safeName}.svg`);
+                } catch {
+                  notify.error('导出 SVG 失败，请重试');
+                }
               };
               const copySvgText = async dataUrl => {
                 try {
@@ -1098,9 +1324,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     : decodeURIComponent(dataUrl.split(',')[1] || '');
                   await navigator.clipboard.writeText(raw);
                   setCopiedSvg(true);
+                  notify.copied('已复制 SVG 源码');
                   if (copyTimer.current) clearTimeout(copyTimer.current);
                   copyTimer.current = setTimeout(() => setCopiedSvg(false), 1600);
-                } catch { /* ignore */ }
+                } catch { notify.error('复制 SVG 失败'); }
               };
               return <section className="studio-canvas studio-glass" data-filled={Boolean(displayArtifact)} ref={canvas} aria-label="作品预览">
               <header className="studio-canvas-heading">
@@ -1121,13 +1348,23 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 </div>
                 <div className="studio-canvas-tools">
                   {canvasTab === 'preview' && displayArtifact && <div className="studio-zoom-bar" role="group" aria-label="画布缩放">
-                    <button type="button" className="quiet" aria-label="缩小画布" disabled={canvasZoom <= 0.5}
-                      onClick={() => setCanvasZoom(z => Math.max(0.5, +(z - 0.25).toFixed(2)))}>−</button>
-                    <button type="button" className="quiet" title="重置缩放" aria-label={`当前缩放 ${Math.round(canvasZoom * 100)}%，重置为 100%`} onClick={() => setCanvasZoom(1)}>
-                      {Math.round(canvasZoom * 100)}%
-                    </button>
-                    <button type="button" className="quiet" aria-label="放大画布" disabled={canvasZoom >= 2}
-                      onClick={() => setCanvasZoom(z => Math.min(2, +(z + 0.25).toFixed(2)))}>+</button>
+                    <Tooltip content="缩小画布" placement="bottom">
+                      <button type="button" className="quiet icon-only-btn" aria-label="缩小画布" disabled={canvasZoom <= 0.5}
+                        onClick={() => setCanvasZoom(z => Math.max(0.5, +(z - 0.25).toFixed(2)))}>
+                        <Icon name="minus" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="重置缩放为 100%" placement="bottom">
+                      <button type="button" className="quiet studio-zoom-readout" aria-label={`当前缩放 ${Math.round(canvasZoom * 100)}%，重置为 100%`} onClick={() => setCanvasZoom(1)}>
+                        <MetricNumber value={Math.round(canvasZoom * 100)} suffix="%" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="放大画布" placement="bottom">
+                      <button type="button" className="quiet icon-only-btn" aria-label="放大画布" disabled={canvasZoom >= 2}
+                        onClick={() => setCanvasZoom(z => Math.min(2, +(z + 0.25).toFixed(2)))}>
+                        <Icon name="plus" />
+                      </button>
+                    </Tooltip>
                   </div>}
                   {canvasTab === 'preview' && <div className="studio-mat-switch" role="group" aria-label="画布底色">
                     {[['grid', '网格'], ['paper', '白底'], ['dark', '深色']].map(([id, label]) =>
@@ -1150,10 +1387,12 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       </option>)}
                     </select>
                   </label>}
-                  {displayArtifact && <button ref={previewToggle} type="button" className="quiet icon-label"
-                    aria-expanded={expanded} onClick={() => { setCanvasTab('preview'); showPreview(!expanded); }}>
-                    <Icon name={expanded ? 'minimize' : 'maximize'} />{expanded ? '恢复双栏' : '全宽'}
-                  </button>}
+                  {displayArtifact && <Tooltip content={expanded ? '恢复双栏布局' : '全宽画布预览'} placement="bottom">
+                    <button ref={previewToggle} type="button" className="quiet icon-label"
+                      aria-expanded={expanded} onClick={() => { setCanvasTab('preview'); showPreview(!expanded); }}>
+                      <Icon name={expanded ? 'minimize' : 'maximize'} />{expanded ? '恢复双栏' : '全宽'}
+                    </button>
+                  </Tooltip>}
                 </div>
                 {generatingHere && selectedArtifact && <span className="status-pill" data-status="running" role="status">正在渲染…</span>}
               </header>
@@ -1179,7 +1418,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                             <span className="studio-stage-symbol"><Icon name={generatingHere ? 'layers' : modeIcon[mode]} /></span>}
                           <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载…' : generatingHere ? '正在绘制…' : '画布'}</p>
                           {failedRead === 'artifact' && <button type="button" onClick={() => {
-                            setFailedRead(''); setError(''); setArtifactRetry(value => value + 1);
+                            setFailedRead(''); setArtifactRetry(value => value + 1);
                           }}>重试加载</button>}
                           {!versionId && !generatingHere && <small>{emptyHint}</small>}
                           {!versionId && !generatingHere && draftBrief && <div className="studio-draft-brief">
@@ -1279,7 +1518,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                           <figcaption>
                             {item.url || item.paperId ? <button type="button" className="quiet" onClick={() => {
                               const opening = item.url ? api.openSourceLink(item.url) : api.openPaper(item.paperId);
-                              void opening.catch(failure => setError(errorText(failure)));
+                              void opening.catch(failure => notify.error(errorText(failure) || '打开文献失败'));
                             }}>{item.paper} · {item.label}</button> : <span>{item.paper} · {item.label}</span>}
                             <span>{item.used ? '已用于风格分析' : '已检索，未用于风格分析'}</span>
                           </figcaption>
@@ -1296,7 +1535,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     {selectedArtifact.figure.literature.error && <p>{selectedArtifact.figure.literature.error}</p>}
                     {!selectedArtifact.figure.literature.papers.length && <p>暂无参考论文</p>}
                     <ul>{selectedArtifact.figure.literature.papers.map(paper => <li key={paper.id}>
-                      {paper.url ? <button type="button" className="quiet" onClick={() => void api.openSourceLink(paper.url).catch(failure => setError(errorText(failure)))}>{paper.title || paper.id}</button> : paper.title || paper.id}
+                      {paper.url ? <button type="button" className="quiet" onClick={() => void api.openSourceLink(paper.url).catch(failure => notify.error(errorText(failure) || '打开链接失败'))}>{paper.title || paper.id}</button> : paper.title || paper.id}
                       {' · '}{paper.pages?.length || paper.sections?.length ? '已读取部分正文' : paper.abstract ? '摘要' : '题录'}
                     </li>)}</ul>
                   </div>}
@@ -1308,7 +1547,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       {!node.citations.length && <span> · 未找到节点原文</span>}
                       {node.citations.map((citation, index) => <div key={index}>
                         <span>{citation.verified ? '✓ 原文匹配' : `未通过：${citation.reason}`} · </span>
-                        {citation.url ? <button type="button" className="quiet" onClick={() => void api.openSourceLink(citation.url).catch(failure => setError(errorText(failure)))}>{citation.title || citation.id}</button> : citation.title || citation.id}
+                        {citation.url ? <button type="button" className="quiet" onClick={() => void api.openSourceLink(citation.url).catch(failure => notify.error(errorText(failure) || '打开链接失败'))}>{citation.title || citation.id}</button> : citation.title || citation.id}
                         {citation.location && ` · ${citation.location}`}
                         {citation.quote && <blockquote lang="en">{citation.quote}</blockquote>}
                       </div>)}
@@ -1365,6 +1604,60 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                 </div>}
               </div>
 
+              {versions.length > 1 && canvasTab === 'preview' && !viewingHistory && (
+                <div className="studio-version-strip" aria-label="历史版本画廊">
+                  <div className="studio-version-strip-head">
+                    <span className="studio-version-strip-label">
+                      <Icon name="history" />
+                      <span>版本记录</span>
+                      <span className="pill-counter"><MetricNumber value={versions.length} /></span>
+                    </span>
+                  </div>
+                  <SparkCarousel
+                    items={versions}
+                    activeIndex={activeVersionIdx}
+                    onIndexChange={idx => {
+                      const target = versions[idx];
+                      if (!target || generatingHere) return;
+                      setDraftPreviewProject(null);
+                      setPreferLiveData(false);
+                      setFailedRead('');
+                      setVersion(target.id);
+                    }}
+                    showDots={false}
+                    showArrows
+                    className="studio-version-carousel"
+                    renderSlide={(item, idx) => {
+                      const isCurrent = !showDraftPreview && !showLiveData && item.id === versionId;
+                      return (
+                        <button
+                          type="button"
+                          className="quiet studio-version-thumb"
+                          disabled={generatingHere}
+                          data-active={isCurrent || undefined}
+                          aria-pressed={isCurrent}
+                          onClick={() => {
+                            setDraftPreviewProject(null);
+                            setPreferLiveData(false);
+                            setFailedRead('');
+                            setVersion(item.id);
+                          }}
+                        >
+                          <span className="studio-version-thumb-top">
+                            <span className="mini-tag">V{versions.length - idx}</span>
+                            <span className="muted">{versionLabel[item.type] || item.type}</span>
+                          </span>
+                          <strong title={item.title}>{item.title}</strong>
+                          {item.created && Number.isFinite(Date.parse(item.created)) && (
+                            <time className="muted" dateTime={item.created}>{ideaDates.format(new Date(item.created))}</time>
+                          )}
+                        </button>
+                      );
+                    }}
+                  />
+                </div>
+              )}
+
               {isLiveOnly && <footer className="studio-output-actions">
                 <div className="studio-output-meta">
                   <span className="muted">本机渲染{displayArtifact.figure?.summary ? ' · ' + displayArtifact.figure.summary : ''}</span>
@@ -1407,7 +1700,9 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     <Icon name={copiedSvg ? 'check' : 'copy'} />{copiedSvg ? '已复制 SVG' : '复制 SVG'}
                   </button>}
                   <button type="button" className="icon-label" disabled={Boolean(busy)} onClick={() => void run('export', async () => {
-                    if (await api.exportStudio(selectedArtifact.id, selectedArtifact.figure ? effectiveFormat : undefined)) setNotice('文件已导出保存。');
+                    if (await api.exportStudio(selectedArtifact.id, selectedArtifact.figure ? effectiveFormat : undefined)) {
+                      notify.success('文件已导出保存');
+                    }
                   })}>
                     <Icon name="export" />导出{selectedArtifact.figure ? '' : selectedArtifact.type === 'slides' ? ' PPTX' : '图片'}
                   </button>
@@ -1426,36 +1721,48 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
             </section>;
             })()}
           </div>
-        </> : <div className="studio-first studio-glass">
+        </> : <div className="studio-first studio-glass ds-stack">
           <div className="studio-first-hero">
             <span className="studio-stage-symbol"><Icon name="layers" /></span>
             <h2>{failedRead === 'project' || failedRead === 'initial' ? '无法读取制图项目' :
               activeId || !shelf ? '正在加载…' : '科研制图'}</h2>
+            {!activeId && shelf && !failedRead && <p className="muted">选择作品类型新建项目，或拖入数据文件即刻生成科研图表</p>}
             {(failedRead === 'project' || failedRead === 'initial') &&
-              <button type="button" onClick={() => { setFailedRead(''); setError(''); setRetry(value => value + 1); }}>重试读取</button>}
+              <button type="button" onClick={() => { setFailedRead(''); setRetry(value => value + 1); }}>重试读取</button>}
           </div>
 
-          {!activeId && shelf && <div className="studio-start-options studio-bento-grid">
-            {Object.entries(creationTypes).map(([type, label]) => <button key={type} type="button"
-              className="studio-start-option starter-bento-card"
-              disabled={Boolean(busy)} onClick={() => void run('figure-start', () => startFigure(type))}>
-              <span className="studio-start-top">
-                <span className="studio-start-icon"><Icon name={creationIcons[type]} /></span>
-                <span className="mini-tag">{creationFormats[type]}</span>
-              </span>
+          {!activeId && shelf && <>
+            <div className="studio-start-options studio-bento-grid ant-grid-24">
+              {Object.entries(creationTypes).map(([type, label]) => <button key={type} type="button"
+                className="studio-start-option starter-bento-card col-span-8"
+                disabled={Boolean(busy)} onClick={() => void run('figure-start', () => startFigure(type))}>
+                <span className="studio-start-top">
+                  <span className="studio-start-icon"><Icon name={creationIcons[type]} /></span>
+                  <span className="mini-tag">{creationFormats[type]}</span>
+                </span>
                 <span className="studio-start-copy">
-                <strong>{label}</strong>
-              </span>
-              <span className="studio-start-cta">新建 <Icon name="forward" /></span>
-            </button>)}
-          </div>}
+                  <strong>{label}</strong>
+                </span>
+                <span className="studio-start-cta">新建 <Icon name="forward" /></span>
+              </button>)}
+            </div>
+
+            <SparkDropzone
+              className="studio-quick-drop"
+              accept={{
+                'text/csv': ['.csv'],
+                'text/tab-separated-values': ['.tsv'],
+                'text/plain': ['.txt'],
+                'application/json': ['.json'],
+              }}
+              label="拖入 CSV / TSV / TXT / JSON 数据文件，立即创建数据图项目"
+              hint="支持表格数据或 Sparkseed 可重绘图稿（.json）"
+              onFiles={files => void handleQuickDropFiles(files)}
+              onReject={() => notify.error('仅支持 .csv、.tsv、.txt 或 .json 数据文件')}
+            />
+          </>}
         </div>}
       </div>
-    </div>}
-
-    {(error || notice) && <div className={error ? 'error studio-feedback studio-toast' : 'studio-feedback studio-toast success'} role={error ? 'alert' : 'status'}>
-      <span>{error || notice}</span>
-      <button type="button" className="quiet studio-toast-close" aria-label="关闭提示" onClick={() => { setError(''); setNotice(''); }}><Icon name="close" /></button>
     </div>}
   </section>;
 }

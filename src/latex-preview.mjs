@@ -277,8 +277,20 @@ export function writingHints(source) {
   return hints;
 }
 
+export function detectPreviewLayout(source) {
+  const text = String(source || '');
+  const docClass = text.match(/\\documentclass(\[[^\]]*\])?\{([^}]+)\}/);
+  const opts = (docClass?.[1] || '').toLowerCase();
+  const cls = (docClass?.[2] || '').toLowerCase();
+  if (cls.includes('ieeetran') || opts.includes('twocolumn') || opts.includes('conference')) return 'ieee';
+  if (cls.includes('ctexrep') || cls.includes('ctexbook') || (cls.includes('ctexart') && opts.includes('12pt'))) return 'thesis';
+  if (cls === 'article' && (/\\usepackage[^}]*geometry/i.test(text) || /booktabs/i.test(text))) return 'ml';
+  return 'article';
+}
+
 export function renderLatexPreview(source) {
   const text = String(source || '').replace(/(^|[^\\])%.*$/gm, '$1');
+  const layout = detectPreviewLayout(text);
   const body = text
     .replace(/\\documentclass(?:\[[^\]]*\])?\{[^}]*\}/g, '')
     .replace(/\\usepackage(?:\[[^\]]*\])?\{[^}]*\}/g, '')
@@ -305,8 +317,19 @@ export function renderLatexPreview(source) {
 
   html = html.replace(/@@TITLE@@([^\n]*)/g, '<h1>$1</h1>');
   html = html.replace(/@@AUTHOR@@([^\n]*)/g, '<p class="latex-author">$1</p>');
-  html = html.replace(/\\section\*?\{([^{}]*)\}/g, '<h2>$1</h2>');
-  html = html.replace(/\\subsection\*?\{([^{}]*)\}/g, '<h3>$1</h3>');
+  let secNum = 0;
+  let subNum = 0;
+  html = html.replace(/\\section\*?\{([^{}]*)\}/g, (_, t) => {
+    secNum += 1;
+    subNum = 0;
+    const prefix = layout === 'ieee' ? `${toRoman(secNum)}. ` : layout === 'thesis' ? `第${secNum}章 ` : '';
+    return `<h2>${prefix}${t}</h2>`;
+  });
+  html = html.replace(/\\subsection\*?\{([^{}]*)\}/g, (_, t) => {
+    subNum += 1;
+    const prefix = layout === 'ieee' ? `${String.fromCharCode(64 + Math.min(26, subNum))}. ` : '';
+    return `<h3>${prefix}${t}</h3>`;
+  });
   html = html.replace(/\\subsubsection\*?\{([^{}]*)\}/g, '<h4>$1</h4>');
   html = html.replace(/\\textbf\{([^{}]*)\}/g, '<strong>$1</strong>');
   html = html.replace(/\\textit\{([^{}]*)\}/g, '<em>$1</em>');
@@ -345,7 +368,18 @@ export function renderLatexPreview(source) {
     return `<p>${trimmed.replaceAll('\n', '<br>')}</p>`;
   }).join('');
   html = html.replace(/@@SLOT(\d+)@@/g, (_, index) => slots[Number(index)] || '');
-  return html || '<p class="latex-empty">开始输入后，这里会显示章节、公式和引用的预览。</p>';
+  if (!html) return '<p class="latex-empty">开始输入后，这里会显示章节、公式和引用的预览。</p>';
+  return `<div class="latex-doc latex-layout-${layout}">${html}</div>`;
+}
+
+function toRoman(num) {
+  const pairs = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let n = Math.max(1, num);
+  let out = '';
+  for (const [v, s] of pairs) {
+    while (n >= v) { out += s; n -= v; }
+  }
+  return out;
 }
 
 function renderMath(source, display) {

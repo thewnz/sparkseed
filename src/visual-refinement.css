@@ -793,8 +793,6 @@ kbd {
   border-radius: var(--radius-md);
   border: 1px solid var(--star-edge, rgba(176, 188, 228, 0.20));
   background: var(--star-glass, rgba(15, 19, 34, 0.84));
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 
 .map-score-filter button {
@@ -963,7 +961,7 @@ select.notes-sort-select,
 .session-card-wrap[data-selected="true"] {
   background: var(--paper);
   border-color: var(--edge);
-  box-shadow: var(--shadow-xs), inset 2.5px 0 0 var(--accent);
+  box-shadow: var(--shadow-xs), inset 2px 0 0 var(--accent);
 }
 
 /* Studio Spec Bar, Concept Scaffolds & Canvas Inspector Tabs */
@@ -1122,8 +1120,6 @@ select.studio-compact-select,
   border: 1px solid var(--star-edge, rgba(176, 188, 228, 0.20));
   border-radius: var(--radius-md);
   padding: 3px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 
 :is(.workspace[data-surface="stars"], .cosmic-library) :is(.segmented-pills, .library-views) > button {
@@ -1237,11 +1233,11 @@ select.studio-compact-select,
 }
 
 .topbar-nav-toggle {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
 }
 
@@ -1264,10 +1260,8 @@ select.studio-compact-select,
   width: min(520px, 100%);
   padding: 28px;
   border-radius: 16px;
-  border: 1px solid var(--glass-edge);
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--edge);
+  background: var(--paper);
   box-shadow: var(--glass-shadow);
   display: flex;
   flex-direction: column;
@@ -1301,17 +1295,16 @@ select.studio-compact-select,
 }
 
 /* Whisper-Translucent Topbar & Dock when paper-glass is enabled */
-.workspace:not([data-surface="stars"]) .workspace-topbar {
+.workspace:not([data-surface="stars"]) :is(.workspace-topbar, .app-dock) {
   background: var(--sidebar-glass);
   backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.workspace:not([data-surface="stars"]) .workspace-topbar {
   border-bottom-color: var(--glass-edge);
 }
 
 .workspace:not([data-surface="stars"]) .app-dock {
-  background: var(--sidebar-glass);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   border-right-color: var(--glass-edge);
 }
 
@@ -1322,44 +1315,38 @@ select.studio-compact-select,
   }
 }
 
-/* Sticky Module Command Bars */
+/* Sticky Module Command Bars (crisp solid paper; zero compositor blur cost) */
 .academic-command-bar,
 .studio-command-bar {
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--paper);
   border-color: var(--line);
 }
 
-/* Elevated Translucent Modals, Quick Capture & Floating Toasts */
+/* Elevated Translucent Modals, Quick Capture & Floating Chrome */
 .command-palette-dialog,
 .quick-capture-sheet,
 .studio-dialog,
-.research-warning {
+.research-warning,
+.awb-dialog {
   background: var(--glass-modal);
   backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
   border: 1px solid var(--edge);
   box-shadow: var(--glass-depth);
 }
 
 .command-palette-dialog::backdrop,
 .studio-dialog::backdrop,
-.research-warning::backdrop {
-  background: rgba(12, 14, 22, 0.34);
-  backdrop-filter: blur(5px);
-}
-
-.spotlight-capture-overlay {
-  background: rgba(12, 14, 22, 0.30);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+.research-warning::backdrop,
+.awb-dialog::backdrop,
+.star-preferences::backdrop,
+.spotlight-capture-overlay,
+.reader-figure-lightbox {
+  background: rgba(12, 14, 22, 0.36);
+  backdrop-filter: var(--glass-blur-backdrop);
 }
 
 .studio-toast {
-  background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--paper);
   border-color: var(--edge);
   box-shadow: var(--glass-shadow);
 }
@@ -1401,10 +1388,14 @@ select.studio-compact-select,
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .workspace :is(.bento-idea-card, .starter-bento-card, .paper-row, .studio-start-option, .work-job, .connection-card, .research-module-rich):hover:not(:disabled, :active) {
-    transform: translateY(-2px);
-    border-color: color-mix(in srgb, var(--accent) 32%, var(--edge));
+  .workspace :is(.bento-idea-card, .starter-bento-card, .studio-start-option, .connection-card, .research-module-rich):hover:not(:disabled, :active) {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--accent) 28%, var(--edge));
     box-shadow: var(--card-rim), var(--shadow-md);
+  }
+  .workspace :is(.paper-row, .work-job):hover:not(:disabled, :active) {
+    border-color: color-mix(in srgb, var(--accent) 24%, var(--edge));
+    box-shadow: var(--card-rim), var(--shadow-sm);
   }
 }
 
@@ -1446,8 +1437,7 @@ select.studio-compact-select,
   place-items: center;
   padding: 24px;
   background: color-mix(in srgb, var(--canvas) 58%, transparent);
-  backdrop-filter: blur(10px) saturate(112%);
-  -webkit-backdrop-filter: blur(10px) saturate(112%);
+  backdrop-filter: var(--glass-blur-overlay);
   pointer-events: none;
 }
 
@@ -1544,12 +1534,23 @@ select.studio-compact-select,
   border-radius: 12px;
   border: 1px solid var(--glass-edge);
   background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
   box-shadow: var(--glass-inner-ring), var(--glass-depth);
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Unified frosted glass exclusively for floating popovers & selection overlays */
+:is(
+  .notes-template-popover,
+  .desk-more-popover,
+  .reader-inline-popover,
+  .reader-cite-popover,
+  .pdf-selection-tools,
+  .studio-project-actions,
+  .vault-float-suggest
+) {
+  backdrop-filter: var(--glass-blur-heavy);
 }
 
 .notes-template-popover button {

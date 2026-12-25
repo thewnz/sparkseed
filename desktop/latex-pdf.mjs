@@ -92,6 +92,86 @@ p { margin: 0.45em 0; }
 .latex-figure { margin: 12px 0; padding: 18px; border: 1px solid #d5dde6; text-align: center; color: #5c6b7a; }
 .latex-bibliography { margin-top: 18px; }
 .katex-display { margin: 0.8em 0; }
+
+/* Authentic template-specific PDF layouts */
+.latex-layout-ieee {
+  column-count: 2;
+  column-gap: 20px;
+  font-family: "Times New Roman", "Noto Serif SC", "Songti SC", serif;
+  font-size: 10.5px;
+  line-height: 1.5;
+  text-align: justify;
+}
+.latex-layout-ieee h1 {
+  column-span: all;
+  font-size: 21px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.latex-layout-ieee .latex-author {
+  column-span: all;
+  font-size: 11px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #d8dee6;
+}
+.latex-layout-ieee .latex-abstract {
+  font-style: italic;
+  font-size: 10px;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.latex-layout-ieee h2 {
+  font-size: 11px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 12px 0 6px;
+}
+.latex-layout-ieee h3 { font-size: 10.5px; font-style: italic; margin: 8px 0 4px; }
+
+.latex-layout-ml {
+  font-family: "Times New Roman", "Noto Serif SC", Georgia, serif;
+  font-size: 11.5px;
+  line-height: 1.62;
+}
+.latex-layout-ml h1 {
+  font-size: 19px;
+  font-weight: 700;
+  padding: 12px 0;
+  border-top: 3px solid #181a1f;
+  border-bottom: 1px solid #181a1f;
+  margin-bottom: 10px;
+}
+.latex-layout-ml .latex-abstract {
+  margin: 14px 24px 18px;
+  padding: 10px 14px;
+  background: #f7f8fa;
+  border-left: 2px solid #181a1f;
+  font-size: 11px;
+}
+.latex-layout-ml h2 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
+
+.latex-layout-thesis {
+  font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  font-size: 13px;
+  line-height: 1.9;
+}
+.latex-layout-thesis h1 {
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid #222;
+}
+.latex-layout-thesis h2 {
+  font-size: 16.5px;
+  text-align: center;
+  margin: 22px 0 10px;
+  letter-spacing: 0.06em;
+}
+.latex-layout-thesis p:not(.latex-author) {
+  text-indent: 2em;
+}
 </style>
 </head>
 <body><article>${sanitizePrintHtml(bodyHtml)}</article></body>

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  downloadPdf, mergeResults, normalizeQuery, resultMeta, searchAll, searchArxiv, searchCrossref,
-  searchDblp, searchDoaj, searchEuropePmc, searchOpenAire, searchOpenAlex, searchPubMed,
-  searchSemantic, searchWeb, SOURCE_IDS, validateDownloadUrl,
+  downloadPdf, mergeResults, normalizeQuery, resultMeta, searchAll, searchArxiv, searchBioRxiv,
+  searchCore, searchCrossref, searchDataCite, searchDblp, searchDoaj, searchEric, searchEuropePmc,
+  searchHal, searchOpenAire, searchOpenAlex, searchOpenReview, searchPlos, searchPubMed,
+  searchSemantic, searchWeb, searchZenodo, SOURCE_IDS, validateDownloadUrl,
 } from '../desktop/paper-search.mjs';
 
 const json = value => ({ ok: true, status: 200, json: async () => value, text: async () => JSON.stringify(value) });
@@ -396,4 +397,130 @@ test('Pass 10 版权与连接卫生：Crossref/OpenAIRE 严控 OA，mergeResults
   }) });
   assert.equal(openaireClosed[0].openAccess, false);
   assert.equal(openaireClosed[0].pdfUrl, '');
+});
+
+test('扩展学术来源（OpenReview/bioRxiv/HAL/DataCite/Zenodo/ERIC/PLOS/CORE）均能正确归一化', async () => {
+  assert.ok(SOURCE_IDS.length >= 18);
+
+  const orRows = await searchOpenReview('diffusion', {
+    request: async () => json({
+      notes: [{
+        id: 'abc123', forum: 'abc123', pdate: Date.UTC(2025, 2, 1),
+        content: {
+          title: { value: 'Fast Diffusion' },
+          authors: { value: ['Ada Lovelace'] },
+          venue: { value: 'ICLR 2025' },
+          abstract: { value: 'Fast sampling.' },
+          pdf: { value: '/pdf/abc123.pdf' },
+        },
+      }],
+    }),
+  });
+  assert.equal(orRows[0].source, 'OpenReview');
+  assert.equal(orRows[0].openAccess, true);
+  assert.equal(orRows[0].pdfUrl, 'https://openreview.net/pdf?id=abc123');
+
+  const bioRows = await searchBioRxiv('crispr', {
+    request: async () => json({
+      resultList: { result: [{
+        id: 'PPR1', title: 'CRISPR Editing', doi: '10.1101/2025.01.01.123456',
+        pubYear: '2025', bookOrReportDetails: { publisher: 'bioRxiv' },
+        abstractText: 'Gene editing.', authorList: { author: [{ fullName: 'Jennifer Doudna' }] },
+      }] },
+    }),
+  });
+  assert.equal(bioRows[0].source, 'bioRxiv / medRxiv');
+  assert.equal(bioRows[0].openAccess, true);
+  assert.match(bioRows[0].pdfUrl, /biorxiv\.org\/content\/10\.1101/);
+
+  const halRows = await searchHal('algebra', {
+    request: async () => json({
+      response: { docs: [{
+        halId_s: 'hal-01234567', title_s: ['Algebraic Methods'], authFullName_s: ['Henri Poincare'],
+        producedDateY_i: 2024, journalTitle_s: 'Annals', abstract_s: ['Proofs.'],
+        uri_s: 'https://hal.science/hal-01234567', fileMain_s: 'https://hal.science/hal-01234567/document',
+      }] },
+    }),
+  });
+  assert.equal(halRows[0].source, 'HAL');
+  assert.equal(halRows[0].openAccess, true);
+
+  const dcRows = await searchDataCite('climate', {
+    request: async () => json({
+      data: [{
+        id: '10.5281/zenodo.999',
+        attributes: {
+          doi: '10.5281/zenodo.999', titles: [{ title: 'Climate Benchmark' }],
+          creators: [{ name: 'Jane Doe' }], publicationYear: 2024, publisher: 'Zenodo',
+          rightsList: [{ rightsUri: 'https://creativecommons.org/licenses/by/4.0/' }],
+        },
+      }],
+    }),
+  });
+  assert.equal(dcRows[0].source, 'DataCite');
+  assert.equal(dcRows[0].doi, '10.5281/zenodo.999');
+  assert.equal(dcRows[0].openAccess, true);
+
+  const zenRows = await searchZenodo('dataset', {
+    request: async () => json({
+      hits: { hits: [{
+        id: 42, doi: '10.5281/zenodo.42',
+        links: { self_html: 'https://zenodo.org/records/42' },
+        metadata: {
+          title: 'Open Dataset Paper', creators: [{ name: 'Alan Turing' }],
+          publication_date: '2025-03-10', access_right: 'open', description: 'Open data.',
+        },
+        files: [{ key: 'paper.pdf', links: { self: 'https://zenodo.org/api/records/42/files/paper.pdf/content' } }],
+      }] },
+    }),
+  });
+  assert.equal(zenRows[0].source, 'Zenodo');
+  assert.equal(zenRows[0].openAccess, true);
+  assert.match(zenRows[0].pdfUrl, /zenodo\.org/);
+
+  const ericRows = await searchEric('pedagogy', {
+    request: async () => json({
+      response: { docs: [{
+        id: 'EJ123456', title: 'Active Learning Study', author: ['John Dewey'],
+        publicationdateyear: 2023, source: 'Journal of Education',
+        description: 'Classroom outcomes.', e_fulltextauth: 1,
+      }] },
+    }),
+  });
+  assert.equal(ericRows[0].source, 'ERIC');
+  assert.equal(ericRows[0].openAccess, true);
+  assert.equal(ericRows[0].pdfUrl, 'https://files.eric.ed.gov/fulltext/EJ123456.pdf');
+
+  const plosRows = await searchPlos('genomics', {
+    request: async () => json({
+      response: { docs: [{
+        id: '10.1371/journal.pone.0123456', title_display: 'Genomics Atlas',
+        author_display: ['Rosalind Franklin'], publication_date: '2024-05-01T00:00:00Z',
+        journal: 'PLOS ONE', abstract: ['Full atlas.'],
+      }] },
+    }),
+  });
+  assert.equal(plosRows[0].source, 'PLOS');
+  assert.equal(plosRows[0].openAccess, true);
+  assert.match(plosRows[0].pdfUrl, /journals\.plos\.org/);
+
+  let coreAuth = '';
+  const coreRows = await searchCore('transformers', {
+    coreKey: 'core-secret',
+    request: async (url, opts) => {
+      coreAuth = opts.headers.Authorization;
+      return json({
+        results: [{
+          id: 777, title: 'Open Repository Transformer', doi: '10.1000/CORE',
+          authors: [{ name: 'Grace Hopper' }], yearPublished: 2025,
+          abstract: 'Efficient attention.', downloadUrl: 'https://core.ac.uk/download/pdf/777.pdf',
+          citationCount: 15,
+        }],
+      });
+    },
+  });
+  assert.equal(coreAuth, 'Bearer core-secret');
+  assert.equal(coreRows[0].source, 'CORE');
+  assert.equal(coreRows[0].openAccess, true);
+  assert.equal(coreRows[0].citationCount, 15);
 });

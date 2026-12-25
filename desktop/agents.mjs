@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -76,46 +76,89 @@ export async function listImageModels(name, config) {
   }
 }
 
+const CLI_FALLBACK_MODELS = {
+  codex: ['gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2-codex', 'gpt-5.1-codex', 'o3', 'o4-mini'],
+  claude: ['claude-sonnet-4-6', 'claude-opus-4-6', 'sonnet', 'opus', 'haiku'],
+  kimi: ['kimi-k2.5', 'kimi-k2-thinking', 'kimi-latest'],
+  agy: ['gemini-2.5-pro', 'gemini-2.5-flash', 'claude-sonnet-4-6'],
+};
+
+async function readLocalCliConfigModels(name) {
+  const home = homedir();
+  const found = [];
+  const push = value => {
+    const clean = String(value || '').trim().replace(/^["']|["']$/g, '');
+    if (clean && /^[a-z0-9][a-z0-9._:/-]{1,120}$/i.test(clean)) found.push(clean);
+  };
+  try {
+    if (name === 'codex') {
+      const toml = await readFile(join(home, '.codex', 'config.toml'), 'utf8');
+      for (const m of toml.matchAll(/^\s*model\s*=\s*["']([^"'\r\n]+)["']/gm)) push(m[1]);
+    } else if (name === 'claude') {
+      const jsonText = await readFile(join(home, '.claude', 'settings.json'), 'utf8');
+      const parsed = JSON.parse(jsonText);
+      if (parsed?.model) push(parsed.model);
+    } else if (name === 'kimi') {
+      const toml = await readFile(join(home, '.kimi', 'config.toml'), 'utf8');
+      for (const m of toml.matchAll(/^\s*(?:default_model|model)\s*=\s*["']([^"'\r\n]+)["']/gm)) push(m[1]);
+    }
+  } catch { /* ignore missing or unreadable local config */ }
+  return found;
+}
+
 export async function listCliModels(name) {
   if (!['codex', 'claude', 'kimi', 'agy'].includes(name)) throw new Error('未知 CLI。');
-  if (name === 'claude') return ['sonnet', 'opus', 'haiku'];
+  const localModels = await readLocalCliConfigModels(name);
+  const fallbacks = CLI_FALLBACK_MODELS[name] || [];
+  if (name === 'claude') return [...new Set([...localModels, ...fallbacks])];
   const cwd = await mkdtemp(join(tmpdir(), 'sparkseed-models-'));
   const signal = AbortSignal.timeout(8000);
+  let liveModels = [];
   try {
     if (name === 'agy') {
       try {
         const output = await runTextCli('agy', ['models'], cwd, '', signal);
-        return [...new Set(output.split(/\r?\n/)
+        liveModels = output.split(/\r?\n/)
           .map(line => line.trim())
           .filter(line => line && !/^(fetching|available|models?:|---|error|please sign in)/i.test(line))
           .map(line => line.replace(/^[-*•]\s*/, '').split(/\s+/)[0])
-          .filter(id => /^[a-z0-9][a-z0-9._:/-]{1,120}$/i.test(id)))].slice(0, 60);
-      } catch {
-        return [];
-      }
+          .filter(id => /^[a-z0-9][a-z0-9._:/-]{1,120}$/i.test(id));
+      } catch { liveModels = []; }
+    } else if (name === 'codex') {
+      try {
+        liveModels = await withCliRpc(openCli(name, codexArgs([]), cwd), signal, { failure: detail => agentError(name, detail) }, async rpc => {
+          await rpc.call('initialize', { clientInfo: cliClient });
+          rpc.notify('initialized', {});
+          const result = await rpc.call('model/list', { includeHidden: false, limit: 50 });
+          return (result?.data || []).map(item => item.model || item.id).filter(Boolean);
+        });
+      } catch { liveModels = []; }
+    } else {
+      try {
+        const profile = join(cwd, 'reader.md');
+        await writeFile(profile, '---\nname: reader\ndescription: Text assistant\ntools: []\nsubagents: []\n---\nOnly reply with text.\n');
+        liveModels = await withCliRpc(openCli(name, ['--agent-file', profile, '--skills-dir', cwd, 'acp'], cwd), signal,
+          { envelope: { jsonrpc: '2.0' }, failure: detail => agentError(name, detail) }, async rpc => {
+            await rpc.call('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: cliClient });
+            const result = await rpc.call('session/new', { cwd, mcpServers: [] });
+            const option = result?.configOptions?.find(item => item.category === 'model');
+            return (option?.options || result?.models?.availableModels || [])
+              .map(item => item.value || item.modelId).filter(value => typeof value === 'string');
+          });
+      } catch { liveModels = []; }
     }
-    if (name === 'codex') {
-      return await withCliRpc(openCli(name, codexArgs([]), cwd), signal, { failure: detail => agentError(name, detail) }, async rpc => {
-        await rpc.call('initialize', { clientInfo: cliClient });
-        rpc.notify('initialized', {});
-        const result = await rpc.call('model/list', { includeHidden: false, limit: 50 });
-        return (result?.data || []).map(item => item.model || item.id).filter(Boolean);
-      });
-    }
-    const profile = join(cwd, 'reader.md');
-    await writeFile(profile, '---\nname: reader\ndescription: Text assistant\ntools: []\nsubagents: []\n---\nOnly reply with text.\n');
-    return await withCliRpc(openCli(name, ['--agent-file', profile, '--skills-dir', cwd, 'acp'], cwd), signal,
-      { envelope: { jsonrpc: '2.0' }, failure: detail => agentError(name, detail) }, async rpc => {
-        await rpc.call('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: cliClient });
-        const result = await rpc.call('session/new', { cwd, mcpServers: [] });
-        const option = result?.configOptions?.find(item => item.category === 'model');
-        return (option?.options || result?.models?.availableModels || [])
-          .map(item => item.value || item.modelId).filter(value => typeof value === 'string');
-      });
+    return [...new Set([...liveModels, ...localModels, ...fallbacks])].slice(0, 60);
   } finally { await rm(cwd, { recursive: true, force: true, maxRetries: 2 }).catch(() => {}); }
 }
 
-export function findCli(name) {
+export const cliPathCache = new Map();
+const CLI_CACHE_TTL_MS = 15_000;
+
+function findCli(name) {
+  const cached = cliPathCache.get(name);
+  if (cached && Date.now() - cached.at < CLI_CACHE_TTL_MS && existsSync(cached.path)) {
+    return cached.path;
+  }
   const home = homedir();
   const npm = join(process.env.APPDATA || join(home, 'AppData', 'Roaming'), 'npm');
   const localAppData = process.env.LOCALAPPDATA || join(home, 'AppData', 'Local');
@@ -128,10 +171,16 @@ export function findCli(name) {
   ];
   for (const root of roots.map(path => path.replace(/^"|"$/g, '')).filter(isAbsolute)) {
     const direct = join(root, process.platform === 'win32' ? name + '.exe' : name);
-    if (existsSync(direct)) return direct;
+    if (existsSync(direct)) {
+      cliPathCache.set(name, { path: direct, at: Date.now() });
+      return direct;
+    }
     if (name === 'claude') {
       const bundled = join(root, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
-      if (existsSync(bundled)) return bundled;
+      if (existsSync(bundled)) {
+        cliPathCache.set(name, { path: bundled, at: Date.now() });
+        return bundled;
+      }
     }
     if (name === 'codex' && process.platform === 'win32') {
       const scope = join(root, 'node_modules', '@openai');
@@ -143,11 +192,15 @@ export function findCli(name) {
         try { folders = readdirSync(vendor); } catch { continue; }
         for (const folder of folders) {
           const bundled = join(vendor, folder, 'bin', 'codex.exe');
-          if (existsSync(bundled)) return bundled;
+          if (existsSync(bundled)) {
+            cliPathCache.set(name, { path: bundled, at: Date.now() });
+            return bundled;
+          }
         }
       }
     }
   }
+  cliPathCache.delete(name);
 }
 
 function openCli(name, args, cwd) {

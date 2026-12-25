@@ -1,7 +1,16 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import {
+  ContextTokenMeter,
+  ModelPickerPill,
+  ReasoningEffortPill,
+  contextLimitFor,
+  estimateTokens,
+  formatCompactTokens,
+  resolveDisplayModel,
+} from './ui/composer-controls.jsx';
 import './agent-workbench.css';
 
 const api = window.recorder;
@@ -86,10 +95,12 @@ function statusMeta(status) {
   return { label: '执行中', tone: 'info' };
 }
 
+const sessionTimeFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
 function formatTime(iso) {
   if (!iso) return '';
   try {
-    return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    return sessionTimeFormat.format(new Date(iso));
   } catch {
     return '';
   }
@@ -120,16 +131,19 @@ function renderInline(text, keyPrefix = 'i') {
   return parts;
 }
 
-function CodeBlock({ lang, code }) {
+const CodeBlock = memo(function CodeBlock({ lang, code }) {
   const [copied, setCopied] = useState('');
+  const timerRef = useRef(null);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
   async function handleCopy() {
+    clearTimeout(timerRef.current);
     try {
       await navigator.clipboard.writeText(code);
       setCopied('ok');
-      setTimeout(() => setCopied(''), 1400);
+      timerRef.current = setTimeout(() => setCopied(''), 1400);
     } catch {
       setCopied('fail');
-      setTimeout(() => setCopied(''), 1800);
+      timerRef.current = setTimeout(() => setCopied(''), 1800);
     }
   }
   return (
@@ -144,9 +158,9 @@ function CodeBlock({ lang, code }) {
       <pre className="awb-md-pre"><code>{code}</code></pre>
     </div>
   );
-}
+});
 
-function MarkdownText({ text = '' }) {
+const MarkdownText = memo(function MarkdownText({ text = '' }) {
   const source = String(text ?? '');
   if (!source) return null;
   const segments = source.split(/(```[\s\S]*?```)/g);
@@ -205,7 +219,7 @@ function MarkdownText({ text = '' }) {
       })}
     </div>
   );
-}
+});
 
 function ApprovalDiffCard({ approval, busy, onDecide }) {
   const { approvalId, name, preview } = approval;
@@ -484,8 +498,9 @@ function extractLatestPlan(session) {
   return latest;
 }
 
-export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, handoff = null, onConsumeHandoff }) {
+export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, onRefreshSettings, handoff = null, onConsumeHandoff }) {
   const [wbMode, setWbMode] = useState(handoff?.mode === 'work' ? 'work' : 'chat');
+  const [rightTab, setRightTab] = useState('overview'); // 'overview' | 'trace' | 'tools' | 'env'
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [activeSession, setActiveSession] = useState(null);
@@ -556,6 +571,34 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     () => entries.find(e => e.id === provider) || null,
     [entries, provider]
   );
+
+  const displayModel = resolveDisplayModel(activeEntry, provider);
+
+  const historyTokens = useMemo(() => {
+    const msgs = activeSession?.messages || [];
+    let total = 0;
+    for (const m of msgs) {
+      total += estimateTokens(m.content || '') + 6;
+      if (Array.isArray(m.steps)) {
+        for (const st of m.steps) {
+          total += estimateTokens(st?.thought || '');
+          for (const c of st?.calls || []) {
+            total += estimateTokens(c?.summary || '');
+          }
+        }
+      }
+    }
+    return total;
+  }, [activeSession?.messages]);
+
+  const draftTokens = useMemo(() => estimateTokens(draft), [draft]);
+
+  const tokenStats = useMemo(() => {
+    const total = historyTokens + draftTokens;
+    const limit = contextLimitFor(provider, activeEntry?.model);
+    const pct = Math.min(100, Math.round((total / limit) * 100));
+    return { historyTokens, draftTokens, total, limit, pct };
+  }, [historyTokens, draftTokens, provider, activeEntry?.model]);
 
   async function refreshSessions(targetMode = wbMode, pickId) {
     const seq = ++modeSeqRef.current;
@@ -990,317 +1033,204 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
     const q = sessionQuery.trim().toLowerCase();
     return q ? sessions.filter(s => String(s.title || '').toLowerCase().includes(q)) : sessions;
   }, [sessions, sessionQuery]);
+
+  const projectGroups = useMemo(() => {
+    const groups = new Map();
+    for (const s of filteredSessions) {
+      const rawCwd = String(s.cwd || '').trim();
+      const folder = rawCwd ? rawCwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || rawCwd : '未归属对话';
+      if (!groups.has(folder)) groups.set(folder, { name: folder, cwd: rawCwd, items: [] });
+      groups.get(folder).items.push(s);
+    }
+    return [...groups.values()];
+  }, [filteredSessions]);
+
+  const activeFolderLabel = useMemo(() => {
+    const raw = String(activeSession?.cwd || '').trim();
+    return raw ? raw.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || raw : '默认工作区';
+  }, [activeSession?.cwd]);
+
+  const donePlanCount = useMemo(
+    () => planTasks.filter(t => t.status === 'done').length,
+    [planTasks],
+  );
+  const enabledMcpCount = useMemo(
+    () => mcpServers.filter(s => s.enabled).length,
+    [mcpServers],
+  );
+  const enabledSkillCount = useMemo(
+    () => skills.filter(s => s.enabled).length,
+    [skills],
+  );
+
   const allMsgsCollapsed = messages.length > 0 && messages.every(m => collapsedMsgs.has(m.id));
   function toggleCollapseAll() {
     if (allMsgsCollapsed) setCollapsedMsgs(new Set());
     else setCollapsedMsgs(new Set(messages.map(m => m.id)));
   }
 
+  function openRightPanel(tab) {
+    setRightTab(tab);
+    toggleInspectorOpen(true);
+  }
+
   return (
-    <section className="agent-wb" data-wb-mode={wbMode} aria-label="Agent">
-      <header className="agent-wb-bar">
-        <div className="awb-bar-left">
-          <span className="awb-brand-icon"><Icon name="agent" /></span>
-          <strong className="awb-brand-title">Agent</strong>
-          <button type="button" className="awb-provider-pill" title="Agent 接入"
-            onClick={() => onOpenSettings?.('agents')}>
-            <span className={`awb-dot${activeEntry?.ready ? ' is-ready' : ''}`} aria-hidden="true" />
-            <span>{activeEntry?.label || '未选择 Agent'}</span>
-          </button>
-        </div>
-
-        <div className="awb-mode-switch" role="tablist" aria-label="模式">
-          <button type="button" role="tab" aria-selected={wbMode === 'chat'}
-            className={wbMode === 'chat' ? 'is-active' : ''}
-            onClick={() => { if (!running) setWbMode('chat'); }}>
-            <Icon name="discussion" />
-            对话
-          </button>
-          <button type="button" role="tab" aria-selected={wbMode === 'work'}
-            className={wbMode === 'work' ? 'is-active' : ''}
-            onClick={() => { if (!running) setWbMode('work'); }}>
-            <Icon name="terminal" />
-            工作
-          </button>
-        </div>
-
-        <div className="awb-bar-right">
-          <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
-            aria-pressed={leftOpen}
-            onClick={() => toggleLeftOpen()}
-            title={leftOpen ? '收起会话栏 ([)' : '展开会话栏 ([)'}>
-            <Icon name="sidebar" />
-            <span>{wbMode === 'work' ? '工作栏' : '会话'}</span>
-          </button>
-          {wbMode === 'work' && (
-            <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
-              aria-pressed={inspectorOpen}
-              onClick={() => toggleInspectorOpen()}
-              title={inspectorOpen ? '收起检查器 (])' : '展开检查器 (])'}>
-              <Icon name="sliders" />
-              <span>检查器</span>
-            </button>
-          )}
-          <button type="button" className="quiet awb-btn-sm" disabled={running} onClick={createNewSession}>
-            <Icon name="plus" />
-            <span>新会话</span>
-          </button>
-          {running && (
-            <button type="button" className="awb-stop-btn awb-btn-sm" onClick={handleStop}>
-              <Icon name="pause" />
-              <span>停止</span>
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="awb-body" data-left={leftOpen ? 'open' : 'closed'} data-inspector={wbMode === 'work' && inspectorOpen ? 'open' : 'closed'}>
-        {!leftOpen && (
-          <button type="button" className="awb-edge-restore" title="展开会话栏 ([)" aria-label="展开会话栏"
-            onClick={() => toggleLeftOpen(true)}>
-            <Icon name="sidebar" />
-          </button>
-        )}
+    <section className="agent-wb awb-hub" data-wb-mode={wbMode} aria-label="Agent">
+      <div className="awb-body awb-hub-body" data-left={leftOpen ? 'open' : 'closed'} data-inspector={inspectorOpen ? 'open' : 'closed'}>
+        {/* 1. LEFT NAVIGATION & PROJECT-GROUPED CONVERSATION RAIL */}
         {leftOpen && (
-          <aside className="awb-left-rail" aria-label={wbMode === 'work' ? '工作区与 MCP 栏' : '会话列表'}>
-            <div className="awb-rail-section">
-              <div className="awb-rail-head">
-                <button type="button" className="awb-rail-fold-btn" aria-expanded={sessionListOpen}
-                  onClick={() => setSessionListOpen(v => !v)}>
-                  <Icon name={sessionListOpen ? 'chevronDown' : 'chevronRight'} />
-                  <span>{wbMode === 'work' ? '工作会话' : '对话会话'}（{sessions.length}）</span>
-                </button>
-                <span className="awb-rail-head-actions">
-                  <button type="button" className="quiet awb-icon-xs" title="新建会话" disabled={running} onClick={createNewSession}>
-                    <Icon name="plus" />
-                  </button>
-                  <button type="button" className="quiet awb-icon-xs" title="收起侧栏 ([)" aria-label="收起侧栏"
-                    onClick={() => toggleLeftOpen(false)}>
-                    <Icon name="back" />
-                  </button>
-                </span>
-              </div>
-              {sessionListOpen && <>
-                {sessions.length >= 4 && (
-                  <div className="awb-session-search">
-                    <Icon name="search" />
-                    <input value={sessionQuery} placeholder="筛选会话" onChange={e => setSessionQuery(e.target.value)} />
-                    {sessionQuery && <button type="button" className="quiet awb-icon-xs" aria-label="清空"
-                      onClick={() => setSessionQuery('')}><Icon name="close" /></button>}
-                  </div>
-                )}
-                <div className="awb-session-list">
-                {!filteredSessions.length ? (
-                  <p className="awb-rail-empty">{sessions.length ? '没有匹配的会话' : '暂无会话'}</p>
-                ) : filteredSessions.map(s => (
-                  <div key={s.id} role="button" tabIndex={0}
-                    className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
-                    onClick={() => selectSession(s.id)}
-                    onDoubleClick={() => { setRenamingId(s.id); setRenameDraft(s.title); }}
-                    onKeyDown={e => {
-                      if (e.target !== e.currentTarget || renamingId === s.id) return;
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        void selectSession(s.id);
-                      }
-                    }}>
-                    {renamingId === s.id ? (
-                      <input
-                        type="text"
-                        className="awb-rename-input"
-                        value={renameDraft}
-                        autoFocus
-                        onClick={e => e.stopPropagation()}
-                        onChange={e => setRenameDraft(e.target.value)}
-                        onBlur={() => void commitRename(s.id)}
-                        onKeyDown={e => {
-                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void commitRename(s.id);
-                          }
-                          if (e.key === 'Escape') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            skipRenameBlurRef.current = true;
-                            setRenamingId('');
-                          }
-                        }}
-                      />
-                    ) : (
-                      <span className="awb-session-title-row">
-                        <Icon name={wbMode === 'work' ? 'terminal' : 'discussion'} className="awb-session-ico" />
-                        <span className="awb-session-title" title="双击可重命名">{s.title}</span>
-                      </span>
-                    )}
-                    <span className="awb-session-meta">{formatTime(s.updated)}</span>
-                    <button type="button" className={`quiet awb-session-del${confirmDeleteId === s.id ? ' is-confirm' : ''}`}
-                      title={confirmDeleteId === s.id ? '再次点击确认删除' : '删除会话'}
-                      aria-label={confirmDeleteId === s.id ? '确认删除会话' : '删除会话'}
-                      aria-pressed={confirmDeleteId === s.id}
-                      onClick={e => void removeSession(s.id, e)}>
-                      {confirmDeleteId === s.id ? <span>确认删除</span> : <Icon name="trash" />}
-                    </button>
-                  </div>
-                ))}
-                </div>
-              </>}
+          <aside className="awb-left-rail awb-hub-left" aria-label="项目与对话导航">
+            <div className="awb-hub-nav-top">
+              <button type="button" className="awb-hub-nav-btn is-primary" disabled={running} onClick={createNewSession}>
+                <Icon name="plus" />
+                <span>新建对话</span>
+              </button>
+              <button type="button" className="awb-hub-nav-btn" onClick={() => onOpenSettings?.('automation')}>
+                <Icon name="queue" />
+                <span>自动化</span>
+              </button>
+              <button type="button" className="awb-hub-nav-btn" onClick={() => openRightPanel('tools')}>
+                <Icon name="layers" />
+                <span>插件与技能</span>
+                <small>{enabledMcpCount + enabledSkillCount}</small>
+              </button>
+              <button type="button" className="awb-hub-nav-btn" onClick={() => openRightPanel('env')}>
+                <Icon name="sliders" />
+                <span>工作区环境</span>
+              </button>
             </div>
 
-            {wbMode === 'work' && (
-              <>
-                <div className="awb-rail-section">
-                  <div className="awb-rail-head">
-                    <span>工作目录</span>
-                    <button type="button" className="quiet awb-link-xs" disabled={running} onClick={handlePickCwd}>选择</button>
-                  </div>
-                  <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
-                    {activeSession?.cwd || '未绑定目录'}
-                  </div>
+            <div className="awb-hub-projects">
+              <div className="awb-rail-head">
+                <span>项目与对话（{sessions.length}）</span>
+                <button type="button" className="quiet awb-icon-xs" title="新建对话" disabled={running} onClick={createNewSession}>
+                  <Icon name="plus" />
+                </button>
+              </div>
+              {sessions.length >= 4 && (
+                <div className="awb-session-search">
+                  <Icon name="search" />
+                  <input value={sessionQuery} placeholder="筛选对话…" onChange={e => setSessionQuery(e.target.value)} />
+                  {sessionQuery && <button type="button" className="quiet awb-icon-xs" aria-label="清空"
+                    onClick={() => setSessionQuery('')}><Icon name="close" /></button>}
                 </div>
-
-                <div className="awb-rail-section">
-                  <div className="awb-rail-head">
-                    <span>MCP 服务（{mcpServers.length}）</span>
-                    <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({})}>
-                      添加
-                    </button>
-                  </div>
-                  <div className="awb-mcp-list">
-                    {!mcpServers.length ? (
-                      <p className="awb-rail-empty">暂无 MCP 服务</p>
-                    ) : mcpServers.map(server => {
-                      const diag = diagResults[server.id];
-                      const ok = diag ? diag.ok : server.status?.connected;
-                      const toolsOpen = expandedToolsId === server.id && diag?.tools?.length > 0;
-                      return (
-                        <div key={server.id} className={`awb-mcp-card${!server.enabled ? ' is-disabled' : ''}`}>
-                          <div className="awb-mcp-top">
-                            <span className={`awb-dot${ok ? ' is-ready' : (diag && !diag.ok ? ' is-err' : '')}`} />
-                            <strong className="awb-mcp-name">{server.name}</strong>
-                            <span className="awb-mcp-badge" data-transport={server.transport}>
-                              {server.transport === 'http' ? 'HTTP' : 'Stdio'}
+              )}
+              <div className="awb-project-tree">
+                {!projectGroups.length ? (
+                  <p className="awb-rail-empty">{sessions.length ? '没有匹配的对话' : '暂无对话'}</p>
+                ) : projectGroups.map(group => (
+                  <div key={group.name} className="awb-project-group">
+                    <div className="awb-project-group-head" title={group.cwd || '未绑定本地目录'}>
+                      <Icon name="layers" />
+                      <span>{group.name}</span>
+                    </div>
+                    <div className="awb-session-list">
+                      {group.items.map(s => (
+                        <div key={s.id} role="button" tabIndex={0}
+                          className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
+                          onClick={() => selectSession(s.id)}
+                          onDoubleClick={() => { setRenamingId(s.id); setRenameDraft(s.title); }}
+                          onKeyDown={e => {
+                            if (e.target !== e.currentTarget || renamingId === s.id) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              void selectSession(s.id);
+                            }
+                          }}>
+                          {renamingId === s.id ? (
+                            <input
+                              type="text"
+                              className="awb-rename-input"
+                              value={renameDraft}
+                              autoFocus
+                              onClick={e => e.stopPropagation()}
+                              onChange={e => setRenameDraft(e.target.value)}
+                              onBlur={() => void commitRename(s.id)}
+                              onKeyDown={e => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                                if (e.key === 'Enter') { e.preventDefault(); void commitRename(s.id); }
+                                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); skipRenameBlurRef.current = true; setRenamingId(''); }
+                              }}
+                            />
+                          ) : (
+                            <span className="awb-session-title-row">
+                              <span className="awb-session-title" title="双击可重命名">{s.title}</span>
                             </span>
-                          </div>
-                          <div className="awb-mcp-target" title={server.transport === 'http' ? server.url : `${server.command} ${(server.args || []).join(' ')}`}>
-                            {server.transport === 'http' ? server.url : `${server.command} ${(server.args || []).join(' ')}`}
-                          </div>
-                          {diag && (
-                            <button type="button"
-                              className={`awb-mcp-diag${diag.ok ? ' is-ok' : ' is-err'}`}
-                              onClick={() => {
-                                if (diag.ok && diag.tools?.length) {
-                                  setExpandedToolsId(curr => curr === server.id ? '' : server.id);
-                                }
-                              }}>
-                              <span>
-                                {diag.ok
-                                  ? `健康 · ${diag.latencyMs}ms · ${diag.toolCount} 工具`
-                                  : `连接失败：${diag.error}`}
-                              </span>
-                              {diag.ok && diag.tools?.length > 0 && (
-                                <Icon name={toolsOpen ? 'chevronDown' : 'chevronRight'} />
-                              )}
-                            </button>
                           )}
-                          {toolsOpen && (
-                            <div className="awb-mcp-tools-list">
-                              {diag.tools.slice(0, 8).map(t => (
-                                <div key={t.name} className="awb-mcp-tool-item">
-                                  <code>{t.name}</code>
-                                  {t.description && <span>{t.description}</span>}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          <div className="awb-mcp-actions">
-                            <button type="button" className="quiet awb-link-xs" onClick={() => handleToggleMcp(server)}>
-                              {server.enabled ? '停用' : '启用'}
-                            </button>
-                            <button type="button" className="quiet awb-link-xs" disabled={Boolean(diagnosingId)}
-                              onClick={() => handleDiagnoseMcp(server)}>
-                              {diagnosingId === server.id ? '诊断中…' : '诊断'}
-                            </button>
-                            <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({ server })}>编辑</button>
-                            <button type="button" className="quiet awb-link-xs awb-danger"
-                              title={confirmMcpId === server.id ? '再次点击确认删除该 MCP 服务' : '删除 MCP 服务'}
-                              onClick={() => void handleDeleteMcp(server.id)}>
-                              {confirmMcpId === server.id ? '确认删除' : '删除'}
-                            </button>
-                          </div>
+                          <span className="awb-session-meta">{formatTime(s.updated)}</span>
+                          <button type="button" className={`quiet awb-session-del${confirmDeleteId === s.id ? ' is-confirm' : ''}`}
+                            title={confirmDeleteId === s.id ? '再次点击确认删除' : '删除会话'}
+                            aria-label={confirmDeleteId === s.id ? '确认删除会话' : '删除会话'}
+                            aria-pressed={confirmDeleteId === s.id}
+                            onClick={e => void removeSession(s.id, e)}>
+                            {confirmDeleteId === s.id ? <span>确认</span> : <Icon name="trash" />}
+                          </button>
                         </div>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
-                </div>
+                ))}
+              </div>
+            </div>
 
-                <div className="awb-rail-section">
-                  <div className="awb-rail-head">
-                    <span>电脑操控</span>
-                    <button type="button" className={`awb-toggle-pill${computer.enabled ? ' is-on' : ''}`}
-                      disabled={computerBusy || computer.supported === false}
-                      onClick={handleToggleComputer}>
-                      <span className="awb-toggle-dot" aria-hidden="true" />
-                      {computer.enabled ? '已开启' : '已关闭'}
-                    </button>
-                  </div>
-                  <div className="awb-computer-card">
-                    <p>{computer.enabled ? '操作确认' : '已关闭'}</p>
-                    {computer.enabled && (
-                      <button type="button" className="quiet awb-link-xs" disabled={computerBusy}
-                        onClick={handleTestScreenshot}>
-                        <Icon name="eye" />
-                        <span>截屏</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="awb-rail-section">
-                  <div className="awb-rail-head">
-                    <span>SKILL.md（{skills.filter(s => s.enabled).length}/{skills.length}）</span>
-                    <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('skills')}>管理</button>
-                  </div>
-                  <div className="awb-skill-list">
-                    {skills.slice(0, 8).map(skill => (
-                      <label key={skill.id} className="awb-skill-row">
-                        <input type="checkbox" checked={Boolean(skill.enabled)} onChange={() => void handleToggleSkill(skill)} />
-                        <span>{skill.name}</span>
-                      </label>
-                    ))}
-                    {skills.length > 8 && (
-                      <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('skills')}>
-                        其余 {skills.length - 8} 项
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
+            <div className="awb-hub-left-foot">
+              <button type="button" className="awb-hub-nav-btn" onClick={() => onOpenSettings?.('agents')}>
+                <Icon name="preferences" />
+                <span>设置与模型接入</span>
+              </button>
+            </div>
           </aside>
         )}
 
-        <main className="awb-stream-pane">
-          <div className="awb-stream-scroll" ref={scrollRef}>
-            <div className="awb-context-bar" data-mode={wbMode}>
-              <span className="awb-context-lead">
-                <Icon name={wbMode === 'work' ? 'terminal' : 'shield'} />
-                <strong>{wbMode === 'work' ? '工作模式' : '对话模式'}</strong>
-              </span>
-              <span className="awb-context-text">
-                {wbMode === 'work' && computer.enabled ? '电脑操控' : null}
-              </span>
-              <span className="awb-context-chip">操作确认</span>
-              {messages.length > 0 && (
-                <button type="button" className="quiet awb-collapse-all-btn"
-                  title={allMsgsCollapsed ? '展开全部' : '收起全部'}
-                  onClick={toggleCollapseAll}>
-                  <Icon name={allMsgsCollapsed ? 'chevronRight' : 'chevronDown'} />
-                  <span>{allMsgsCollapsed ? '展开全部' : '收起全部'}</span>
-                </button>
-              )}
+        {/* 2. CENTER CONVERSATION & EXECUTION STREAM */}
+        <main className="awb-stream-pane awb-hub-center">
+          <header className="awb-center-bar">
+            <div className="awb-center-bar-left">
+              <button type="button" className="quiet awb-icon-xs"
+                aria-pressed={leftOpen}
+                onClick={() => toggleLeftOpen()}
+                title={leftOpen ? '收起左侧栏 ([)' : '展开左侧栏 ([)'}>
+                <Icon name="sidebar" />
+              </button>
+              <button type="button" className="quiet awb-breadcrumb-cwd" disabled={running} onClick={handlePickCwd}
+                title={activeSession?.cwd || '点击绑定工作目录'}>
+                {activeFolderLabel}
+              </button>
+              <span className="awb-breadcrumb-sep">/</span>
+              <strong className="awb-breadcrumb-title">{activeSession?.title || '新对话'}</strong>
             </div>
 
+            <div className="awb-center-bar-right">
+              <div className="awb-mode-switch" role="tablist" aria-label="执行模式">
+                <button type="button" role="tab" aria-selected={wbMode === 'chat'}
+                  className={wbMode === 'chat' ? 'is-active' : ''}
+                  onClick={() => { if (!running) setWbMode('chat'); }}>
+                  对话
+                </button>
+                <button type="button" role="tab" aria-selected={wbMode === 'work'}
+                  className={wbMode === 'work' ? 'is-active' : ''}
+                  onClick={() => { if (!running) setWbMode('work'); }}>
+                  工作
+                </button>
+              </div>
+              {messages.length > 0 && (
+                <button type="button" className="quiet awb-btn-sm" onClick={toggleCollapseAll}
+                  title={allMsgsCollapsed ? '展开全部对话' : '收起全部对话'}>
+                  <Icon name={allMsgsCollapsed ? 'chevronRight' : 'chevronDown'} />
+                  <span>{allMsgsCollapsed ? '展开' : '收起'}</span>
+                </button>
+              )}
+              <button type="button" className="quiet awb-btn-sm awb-bar-toggle"
+                aria-pressed={inspectorOpen}
+                onClick={() => toggleInspectorOpen()}
+                title={inspectorOpen ? '收起右侧工作面板 (])' : '展开右侧工作面板 (])'}>
+                <Icon name="split" />
+                <span>概览</span>
+              </button>
+            </div>
+          </header>
+
+          <div className="awb-stream-scroll" ref={scrollRef}>
             {handoffNotice && (
               <div className="awb-handoff-bar" role="status">
                 <Icon name="socratic" />
@@ -1314,7 +1244,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
             {!messages.length && !running ? (
               <div className="awb-empty">
                 <div className="awb-empty-icon"><Icon name={wbMode === 'work' ? 'layers' : 'agent'} /></div>
-                <h2>{wbMode === 'work' ? '工作模式' : '对话模式'}</h2>
+                <h2>{wbMode === 'work' ? '工作模式' : '随时提问，开启协同研究'}</h2>
                 {wbMode === 'work' && (
                   <div className="awb-cap-grid" aria-label="已内置能力">
                     {CAPABILITY_CHIPS.map(label => (
@@ -1341,35 +1271,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                   const previewLine = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 72);
                   return (
                   <article key={msg.id} className={`awb-msg awb-msg-${msg.role}${isCollapsed ? ' is-collapsed' : ''}`}>
-                    <div className="awb-msg-head">
-                      <span className="awb-msg-role">
-                        {msg.role === 'assistant' && (
-                          <span className="awb-role-crest" aria-hidden="true">
-                            <Icon name={wbMode === 'work' ? 'terminal' : 'agent'} />
-                          </span>
-                        )}
-                        {msg.role === 'user' ? '你' : (activeEntry?.label || 'Agent')}
-                      </span>
-                      <span className="awb-msg-head-actions">
-                        <button type="button" className="quiet awb-copy-btn"
-                          title={isCollapsed ? '展开此条对话' : '收起此条对话'}
-                          onClick={() => toggleMsgCollapse(msg.id)}>
-                          <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
-                          <span>{isCollapsed ? '展开' : '收起'}</span>
-                        </button>
-                        {msg.role === 'assistant' && msg.content && (
-                          <button type="button" className="quiet awb-copy-btn" title="复制回复"
-                            onClick={() => handleCopyMessage(msg)}>
-                            <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                            <span>{copiedId === msg.id ? '已复制' : copiedId === 'fail:' + msg.id ? '复制失败' : '复制'}</span>
-                          </button>
-                        )}
-                      </span>
-                    </div>
                     {isCollapsed ? (
                       <button type="button" className="awb-msg-collapsed-preview" onClick={() => toggleMsgCollapse(msg.id)}>
                         <span>{previewLine || '（已收起）'}{(msg.content || '').length > 72 ? '…' : ''}</span>
-                        <small>{(msg.content || '').length} 字</small>
+                        <small>{(msg.content || '').length} 字 · 展开</small>
                       </button>
                     ) : (
                       <>
@@ -1378,7 +1283,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                             steps={msg.steps}
                             defaultOpen={wbMode === 'work'}
                             selectedId={effectiveCall?.id}
-                            onSelectCall={call => { setSelectedCall(call); if (wbMode === 'work') toggleInspectorOpen(true); }}
+                            onSelectCall={call => { setSelectedCall(call); openRightPanel('trace'); }}
                           />
                         )}
                         <div className="awb-msg-content">
@@ -1386,17 +1291,43 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                         </div>
                       </>
                     )}
+                    <div className="awb-msg-foot">
+                      <span className="awb-msg-head-actions">
+                        {msg.role === 'assistant' && msg.content && (
+                          <button type="button" className="quiet awb-copy-btn" title="复制回复"
+                            onClick={() => handleCopyMessage(msg)}>
+                            <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
+                            <span>{copiedId === msg.id ? '已复制' : copiedId === 'fail:' + msg.id ? '复制失败' : '复制'}</span>
+                          </button>
+                        )}
+                        <button type="button" className="quiet awb-copy-btn"
+                          title={isCollapsed ? '展开此条对话' : '收起此条对话'}
+                          onClick={() => toggleMsgCollapse(msg.id)}>
+                          <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
+                          <span>{isCollapsed ? '展开' : '收起'}</span>
+                        </button>
+                      </span>
+                    </div>
                   </article>
                   );
                 })}
 
+                {planTasks.length > 0 && (
+                  <div className="awb-inline-checklist" role="region" aria-label="任务进度清单">
+                    {planTasks.map((t, i) => (
+                      <div key={`${t.title}-${i}`} className="awb-checklist-row" data-status={t.status}>
+                        <Icon name={t.status === 'done' ? 'check' : 'history'} />
+                        <span>{t.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {running && (
                   <article className="awb-msg awb-msg-assistant is-live" aria-live="polite">
-                    <div className="awb-msg-head">
-                      <span className="awb-msg-role">
-                        <span className="awb-pulse" aria-hidden="true" />
-                        {activeEntry?.label || 'Agent'} · {liveStage || '思考中…'}
-                      </span>
+                    <div className="awb-live-status">
+                      <span className="awb-pulse" aria-hidden="true" />
+                      <span>{liveStage || '正在思考…'}</span>
                     </div>
                     {liveSteps.map((step, i) => step && (
                       <div key={i} className="awb-step-row">
@@ -1405,7 +1336,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                           {step.thought && <span className="awb-step-thought">{step.thought}</span>}
                         </div>
                         <StepCalls calls={step.calls} selectedId={effectiveCall?.id}
-                          onSelect={call => { setSelectedCall(call); if (wbMode === 'work') setInspectorOpen(true); }} />
+                          onSelect={call => { setSelectedCall(call); openRightPanel('trace'); }} />
                       </div>
                     ))}
                   </article>
@@ -1437,95 +1368,303 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, ha
                     void handleSend();
                   }
                 }}
-                placeholder={wbMode === 'work' ? '任务' : '消息'}
+                placeholder="随时提问，输入任务目标或研究问题…"
                 disabled={running}
               />
               <div className="awb-composer-foot">
-                <span className="awb-composer-hint">
-                  {wbMode === 'work'
-                    ? `工具就绪 · MCP ${mcpServers.filter(s => s.enabled).length} 个 · 技能 ${skills.filter(s => s.enabled).length} 个`
-                    : '操作确认'}
-                </span>
-                {running ? (
-                  <button type="button" className="awb-stop-btn awb-btn-sm" onClick={handleStop}>
-                    <Icon name="pause" />
-                    停止
+                <div className="awb-composer-meta">
+                  <button type="button" className="quiet awb-icon-xs" title="绑定/切换工作目录" disabled={running} onClick={handlePickCwd}>
+                    <Icon name="plus" />
                   </button>
-                ) : (
-                  <button type="submit" className="primary awb-btn-sm awb-send-btn" disabled={!draft.trim()}>
-                    <Icon name="send" />
-                    发送
+
+                  <ModelPickerPill
+                    entries={entries}
+                    provider={provider}
+                    disabled={running}
+                    onOpenSettings={onOpenSettings}
+                    onRefreshSettings={onRefreshSettings}
+                  />
+
+                  <ContextTokenMeter
+                    historyTokens={tokenStats.historyTokens}
+                    draftTokens={tokenStats.draftTokens}
+                    limit={tokenStats.limit}
+                  />
+                </div>
+
+                <div className="awb-composer-right">
+                  <ReasoningEffortPill disabled={running} />
+                  <button type="button" className="quiet awb-mode-pill-mini" disabled={running}
+                    title="切换对话/工作执行模式"
+                    onClick={() => setWbMode(m => (m === 'work' ? 'chat' : 'work'))}>
+                    <Icon name={wbMode === 'work' ? 'terminal' : 'shield'} />
+                    <span>{wbMode === 'work' ? '工作自主' : '对话确认'}</span>
                   </button>
-                )}
+                  {running ? (
+                    <button type="button" className="awb-stop-btn awb-send-round" aria-label="停止生成" onClick={handleStop}>
+                      <Icon name="pause" />
+                    </button>
+                  ) : (
+                    <button type="submit" className="primary awb-send-round" aria-label="发送消息" disabled={!draft.trim()}>
+                      <Icon name="send" />
+                    </button>
+                  )}
+                </div>
               </div>
             </form>
           </div>
         </main>
 
-        {wbMode === 'work' && inspectorOpen && (
-          <aside className="awb-inspector" aria-label="工具执行检查器">
-            <div className="awb-rail-head">
-              <span>检查器</span>
-              <button type="button" className="quiet awb-icon-xs" title="收起检查器 (])" onClick={() => toggleInspectorOpen(false)}>
+        {/* 3. RIGHT LIVE OVERVIEW & WORKBENCH PANEL */}
+        {inspectorOpen && (
+          <aside className="awb-inspector awb-hub-right" aria-label="右侧工作概览面板">
+            <div className="awb-hub-right-head">
+              <div className="awb-hub-right-title">
+                <strong>{activeSession?.title || '工作概览'}</strong>
+                <span className={`awb-live-pill${running ? ' is-running' : ''}`}>
+                  <span className="awb-dot is-ready" aria-hidden="true" />
+                  {running ? 'Live' : '就绪'}
+                </span>
+              </div>
+              <button type="button" className="quiet awb-icon-xs" title="收起面板 (])" onClick={() => toggleInspectorOpen(false)}>
                 <Icon name="close" />
               </button>
             </div>
-            <div className="awb-stat-grid">
-              <div><strong>{callStats.total}</strong><span>总调用</span></div>
-              <div data-tone="ok"><strong>{callStats.ok}</strong><span>成功</span></div>
-              <div data-tone="warn"><strong>{callStats.rejected}</strong><span>拒绝</span></div>
-              <div data-tone="error"><strong>{callStats.error}</strong><span>失败</span></div>
+
+            <div className="awb-hub-right-tabs" role="tablist" aria-label="右侧面板标签">
+              {[
+                ['overview', '概览', planTasks.length],
+                ['trace', '轨迹', callStats.total],
+                ['tools', '插件', enabledMcpCount + enabledSkillCount],
+                ['env', '环境', 0],
+              ].map(([id, label, count]) => (
+                <button key={id} type="button" role="tab" aria-selected={rightTab === id}
+                  className={rightTab === id ? 'is-active' : ''}
+                  onClick={() => setRightTab(id)}>
+                  <span>{label}</span>
+                  {count > 0 && <small>{count}</small>}
+                </button>
+              ))}
             </div>
-            {planTasks.length > 0 && (
-              <div className="awb-plan-box">
-                <div className="awb-rail-head">
-                  <span>执行计划</span>
-                  <span>{planTasks.filter(t => t.status === 'done').length}/{planTasks.length}</span>
-                </div>
-                <ul className="awb-plan-list">
-                  {planTasks.map((t, i) => (
-                    <li key={`${t.title}-${i}`} data-status={t.status}>
-                      <span className="awb-plan-dot" aria-hidden="true" />
-                      <span>{t.title}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {effectiveCall ? (
-              <div className="awb-inspector-detail">
-                <div className="awb-inspector-title">
-                  <code>{effectiveCall.name}</code>
-                  <span className="awb-call-badge" data-tone={statusMeta(effectiveCall.status).tone}>
-                    {statusMeta(effectiveCall.status).label}
-                  </span>
-                </div>
-                {typeof effectiveCall.durationMs === 'number' && (
-                  <div className="awb-inspector-meta">耗时 {effectiveCall.durationMs} ms</div>
-                )}
-                {effectiveCall.result?.dataUrl && (
-                  <div className="awb-detail-block">
-                    <span>屏幕画面（{effectiveCall.result.width}×{effectiveCall.result.height}）</span>
-                    <img className="awb-screenshot-img" src={effectiveCall.result.dataUrl} alt="桌面截图预览" />
+
+            <div className="awb-hub-right-body">
+              {rightTab === 'overview' && (
+                <div className="awb-overview-stack">
+                  <div className="awb-goal-card">
+                    <span className="awb-card-kicker">当前目标</span>
+                    <strong>{activeSession?.title || '未命名对话'}</strong>
+                    <p className="muted">
+                      模型：{displayModel} · 上下文 {formatCompactTokens(tokenStats.total)} / {formatCompactTokens(tokenStats.limit)}
+                    </p>
                   </div>
-                )}
-                <div className="awb-detail-block">
-                  <span>调用参数</span>
-                  <pre>{formatValue(effectiveCall.args)}</pre>
+
+                  {planTasks.length > 0 && (
+                    <div className="awb-plan-box">
+                      <div className="awb-rail-head">
+                        <span>{donePlanCount} / {planTasks.length} 项任务已完成</span>
+                        <span>{Math.round((donePlanCount / planTasks.length) * 100)}%</span>
+                      </div>
+                      <ul className="awb-plan-list">
+                        {planTasks.map((t, i) => (
+                          <li key={`${t.title}-${i}`} data-status={t.status}>
+                            <span className="awb-plan-dot" aria-hidden="true" />
+                            <span>{t.title}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="awb-stat-grid">
+                    <div><strong>{messages.length}</strong><span>消息</span></div>
+                    <div data-tone="ok"><strong>{callStats.ok}</strong><span>成功调用</span></div>
+                    <div><strong>{enabledMcpCount}</strong><span>MCP</span></div>
+                    <div><strong>{enabledSkillCount}</strong><span>技能</span></div>
+                  </div>
                 </div>
-                <div className="awb-detail-block">
-                  <span>输出结果</span>
-                  <pre>{effectiveCall.result?.dataUrl
-                    ? `${effectiveCall.result.name || '主屏幕'} · ${effectiveCall.result.width}×${effectiveCall.result.height}`
-                    : formatValue(effectiveCall.result)}</pre>
+              )}
+
+              {rightTab === 'trace' && (
+                <div className="awb-overview-stack">
+                  <div className="awb-stat-grid">
+                    <div><strong>{callStats.total}</strong><span>总调用</span></div>
+                    <div data-tone="ok"><strong>{callStats.ok}</strong><span>成功</span></div>
+                    <div data-tone="warn"><strong>{callStats.rejected}</strong><span>拒绝</span></div>
+                    <div data-tone="error"><strong>{callStats.error}</strong><span>失败</span></div>
+                  </div>
+                  {effectiveCall ? (
+                    <div className="awb-inspector-detail">
+                      <div className="awb-inspector-title">
+                        <code>{effectiveCall.name}</code>
+                        <span className="awb-call-badge" data-tone={statusMeta(effectiveCall.status).tone}>
+                          {statusMeta(effectiveCall.status).label}
+                        </span>
+                      </div>
+                      {typeof effectiveCall.durationMs === 'number' && (
+                        <div className="awb-inspector-meta">耗时 {effectiveCall.durationMs} ms</div>
+                      )}
+                      {effectiveCall.result?.dataUrl && (
+                        <div className="awb-detail-block">
+                          <span>屏幕画面（{effectiveCall.result.width}×{effectiveCall.result.height}）</span>
+                          <img className="awb-screenshot-img" src={effectiveCall.result.dataUrl} alt="桌面截图预览" />
+                        </div>
+                      )}
+                      <div className="awb-detail-block">
+                        <span>调用参数</span>
+                        <pre>{formatValue(effectiveCall.args)}</pre>
+                      </div>
+                      <div className="awb-detail-block">
+                        <span>输出结果</span>
+                        <pre>{effectiveCall.result?.dataUrl
+                          ? `${effectiveCall.result.name || '主屏幕'} · ${effectiveCall.result.width}×${effectiveCall.result.height}`
+                          : formatValue(effectiveCall.result)}</pre>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="awb-inspector-empty">
+                      <span className="awb-inspector-empty-icon"><Icon name="sliders" /></span>
+                      <p>暂无工具调用记录</p>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ) : (
-              <div className="awb-inspector-empty">
-                <span className="awb-inspector-empty-icon"><Icon name="sliders" /></span>
-                <p>暂无工具详情</p>
-              </div>
-            )}
+              )}
+
+              {rightTab === 'tools' && (
+                <div className="awb-overview-stack">
+                  <div className="awb-rail-section">
+                    <div className="awb-rail-head">
+                      <span>MCP 服务（{mcpServers.length}）</span>
+                      <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({})}>+ 添加</button>
+                    </div>
+                    <div className="awb-mcp-list">
+                      {!mcpServers.length ? (
+                        <p className="awb-rail-empty">暂无 MCP 服务</p>
+                      ) : mcpServers.map(server => {
+                        const diag = diagResults[server.id];
+                        const ok = diag ? diag.ok : server.status?.connected;
+                        const toolsOpen = expandedToolsId === server.id && diag?.tools?.length > 0;
+                        return (
+                          <div key={server.id} className={`awb-mcp-card${!server.enabled ? ' is-disabled' : ''}`}>
+                            <div className="awb-mcp-top">
+                              <span className={`awb-dot${ok ? ' is-ready' : (diag && !diag.ok ? ' is-err' : '')}`} />
+                              <strong className="awb-mcp-name">{server.name}</strong>
+                              <span className="awb-mcp-badge" data-transport={server.transport}>
+                                {server.transport === 'http' ? 'HTTP' : 'Stdio'}
+                              </span>
+                            </div>
+                            <div className="awb-mcp-target" title={server.transport === 'http' ? server.url : `${server.command} ${(server.args || []).join(' ')}`}>
+                              {server.transport === 'http' ? server.url : `${server.command} ${(server.args || []).join(' ')}`}
+                            </div>
+                            {diag && (
+                              <button type="button"
+                                className={`awb-mcp-diag${diag.ok ? ' is-ok' : ' is-err'}`}
+                                onClick={() => {
+                                  if (diag.ok && diag.tools?.length) {
+                                    setExpandedToolsId(curr => curr === server.id ? '' : server.id);
+                                  }
+                                }}>
+                                <span>
+                                  {diag.ok
+                                    ? `健康 · ${diag.latencyMs}ms · ${diag.toolCount} 工具`
+                                    : `连接失败：${diag.error}`}
+                                </span>
+                                {diag.ok && diag.tools?.length > 0 && (
+                                  <Icon name={toolsOpen ? 'chevronDown' : 'chevronRight'} />
+                                )}
+                              </button>
+                            )}
+                            {toolsOpen && (
+                              <div className="awb-mcp-tools-list">
+                                {diag.tools.slice(0, 8).map(t => (
+                                  <div key={t.name} className="awb-mcp-tool-item">
+                                    <code>{t.name}</code>
+                                    {t.description && <span>{t.description}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <div className="awb-mcp-actions">
+                              <button type="button" className="quiet awb-link-xs" onClick={() => handleToggleMcp(server)}>
+                                {server.enabled ? '停用' : '启用'}
+                              </button>
+                              <button type="button" className="quiet awb-link-xs" disabled={Boolean(diagnosingId)}
+                                onClick={() => handleDiagnoseMcp(server)}>
+                                {diagnosingId === server.id ? '诊断中…' : '诊断'}
+                              </button>
+                              <button type="button" className="quiet awb-link-xs" onClick={() => setMcpDialog({ server })}>编辑</button>
+                              <button type="button" className="quiet awb-link-xs awb-danger"
+                                onClick={() => void handleDeleteMcp(server.id)}>
+                                {confirmMcpId === server.id ? '确认删除' : '删除'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="awb-rail-section">
+                    <div className="awb-rail-head">
+                      <span>SKILL.md（{enabledSkillCount}/{skills.length}）</span>
+                      <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('skills')}>管理</button>
+                    </div>
+                    <div className="awb-skill-list">
+                      {skills.slice(0, 12).map(skill => (
+                        <label key={skill.id} className="awb-skill-row">
+                          <input type="checkbox" checked={Boolean(skill.enabled)} onChange={() => void handleToggleSkill(skill)} />
+                          <span>{skill.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {rightTab === 'env' && (
+                <div className="awb-overview-stack">
+                  <div className="awb-rail-section">
+                    <div className="awb-rail-head">
+                      <span>工作目录</span>
+                      <button type="button" className="quiet awb-link-xs" disabled={running} onClick={handlePickCwd}>选择目录</button>
+                    </div>
+                    <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
+                      {activeSession?.cwd || '未绑定目录'}
+                    </div>
+                  </div>
+
+                  <div className="awb-rail-section">
+                    <div className="awb-rail-head">
+                      <span>电脑操控</span>
+                      <button type="button" className={`awb-toggle-pill${computer.enabled ? ' is-on' : ''}`}
+                        disabled={computerBusy || computer.supported === false}
+                        onClick={handleToggleComputer}>
+                        <span className="awb-toggle-dot" aria-hidden="true" />
+                        {computer.enabled ? '已开启' : '已关闭'}
+                      </button>
+                    </div>
+                    <div className="awb-computer-card">
+                      <p>{computer.enabled ? '执行敏感操作前会弹出确认卡片' : '当前已关闭桌面操控权限'}</p>
+                      {computer.enabled && (
+                        <button type="button" className="quiet awb-link-xs" disabled={computerBusy}
+                          onClick={handleTestScreenshot}>
+                          <Icon name="eye" /><span>测试截屏</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="awb-rail-section">
+                    <div className="awb-rail-head">
+                      <span>模型与接入</span>
+                      <button type="button" className="quiet awb-link-xs" onClick={() => onOpenSettings?.('agents')}>前往设置</button>
+                    </div>
+                    <div className="awb-cwd-box">
+                      {activeEntry?.label || '未选择引擎'}{activeEntry?.model ? ` · ${activeEntry.model}` : '（默认模型）'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </aside>
         )}
       </div>

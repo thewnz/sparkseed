@@ -84,19 +84,17 @@
 
 .pdf-selection-tools {
   position: absolute;
-  z-index: 12;
+  z-index: var(--z-popover, 40);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 4px;
   max-width: 468px;
   padding: 4px;
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);
   background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--card-rim), var(--shadow-md);
 }
 
 .pdf-selection-tools button {
@@ -187,13 +185,13 @@
 
 .annotation-card {
   border: 1px solid var(--line);
-  border-left: 2.5px solid var(--accent);
+  border-left: 2px solid var(--accent);
   border-radius: var(--radius-md);
-  padding: 10px 12px;
+  padding: 12px;
   background: var(--paper);
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 

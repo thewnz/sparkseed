@@ -45,21 +45,19 @@
   to { transform: rotate(360deg); }
 }
 
-/* Flush 52px Literature Command Bar (Aligned with Socratic & Agent Workbench) */
+/* Flush 48px Literature Command Bar (Aligned with Socratic & Agent Workbench) */
 .paper-command-bar {
   flex: 0 0 auto;
-  height: 54px;
-  min-height: 54px;
+  height: 48px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 0 clamp(14px, 2cqw, 22px);
+  gap: 12px;
+  padding: 0 clamp(16px, 2cqw, 24px);
   border-bottom: 1px solid var(--line);
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  z-index: 10;
+  background: var(--paper);
+  z-index: var(--z-sticky, 10);
 }
 
 .paper-command-leading {
@@ -1733,7 +1731,7 @@
 
 .compare-stage-head {
   flex: none;
-  min-height: 54px;
+  min-height: 48px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1741,7 +1739,7 @@
   gap: 12px;
   padding: 8px clamp(16px, 2.5vw, 28px);
   border-bottom: 1px solid var(--line);
-  background: var(--glass-chrome);
+  background: var(--paper);
 }
 
 .compare-stage-head h2 {
@@ -1914,9 +1912,7 @@
   gap: 12px;
   padding: 7px clamp(14px, 2cqw, 22px);
   border-top: 1px solid var(--line);
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--paper);
   font-size: max(12px, 0.8rem);
 }
 
@@ -1958,7 +1954,7 @@
       "tabs tabs";
     align-items: center;
     height: auto;
-    min-height: 54px;
+    min-height: 48px;
     row-gap: 8px;
     padding-block: 8px;
   }
@@ -1992,7 +1988,7 @@
     position: absolute;
     inset: 0 0 0 auto;
     width: min(372px, 100%);
-    z-index: 12;
+    z-index: var(--z-drawer, 30);
     box-shadow: var(--shadow-lg);
   }
 }
@@ -2020,7 +2016,7 @@
   .paper-library-body[data-filters="true"] .paper-library-side {
     display: flex;
     position: absolute;
-    z-index: 14;
+    z-index: var(--z-drawer, 30);
     inset: 0 auto 0 0;
     width: min(268px, 88%);
     background: var(--paper);

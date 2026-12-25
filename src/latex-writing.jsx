@@ -1,24 +1,46 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import katex from 'katex';
 import { Icon } from './icons.jsx';
 import {
   citedKeys, commandSuggestions, ensureEntries, entryFromPaper, formatBibtexEntry, insertCite,
-  latexIssues, latexOutline, latexTemplates, parseBibtex, renderLatexPreview, writingHints,
+  latexIssues, latexOutline, parseBibtex, renderLatexPreview, writingHints,
 } from './latex-preview.mjs';
-import { citationToken, parseSimpleDoc, serializeSimpleDoc, simpleDocSupport } from './latex-simple.mjs';
+import {
+  applyTemplateToSource,
+  citationToken,
+  detectTemplateDivergence,
+  extractTemplatePreamble,
+  parseSimpleDoc,
+  serializeSimpleDoc,
+  simpleDocSupport,
+} from './latex-simple.mjs';
 import { pdfBytes, renderPdfPages, sheetsToPdf } from './latex-pdf-client.mjs';
+import {
+  builtinLatexTemplates, loadCustomTemplates, parseImportedTemplateText, removeCustomTemplate, saveCustomTemplate,
+} from './latex-templates.mjs';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import { FloatingPopover, Tooltip } from './ui/floating.jsx';
+import { SparkDropzone } from './ui/dropzone.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { notify } from './ui/toast.jsx';
 import 'katex/dist/katex.min.css';
 import './latex-writing.css';
 
+const MathFormulaEditor = lazy(() =>
+  import('./ui/math-formula-editor.jsx').then(m => ({ default: m.MathFormulaEditor }))
+);
+
 const api = window.recorder;
 const snippets = [
-  ['章节', '\\section{标题}\n', '标题', true],
-  ['小节', '\\subsection{标题}\n', '标题', true],
-  ['加粗', '\\textbf{文字}', '文字', false],
-  ['行内公式', '$x$', 'x', false],
-  ['独立公式', '\\begin{equation}\n  \n\\end{equation}\n', '', true],
-  ['列表', '\\begin{itemize}\n  \\item \n\\end{itemize}\n', '', true],
-  ['图片', '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{图题}\n  \\label{fig:main}\n\\end{figure}\n', '图题', true],
+  ['章节', '\\section{标题}\n', '标题', true, '插入一级章节'],
+  ['小节', '\\subsection{标题}\n', '标题', true, '插入二级小节'],
+  ['加粗', '\\textbf{文字}', '文字', false, '粗体强调'],
+  ['斜体', '\\emph{文字}', '文字', false, '斜体强调'],
+  ['行内公式', '$x$', 'x', false, '行内数学公式'],
+  ['独立公式', '\\begin{equation}\n  \n\\end{equation}\n', '', true, '带编号独立方程'],
+  ['列表', '\\begin{itemize}\n  \\item \n\\end{itemize}\n', '', true, '无序项目列表'],
+  ['表格', '\\begin{table}[ht]\n  \\centering\n  \\caption{表题}\n  \\begin{tabular}{lcc}\n    \\hline\n    方法 & 指标 A & 指标 B \\\\\n    \\hline\n    基线 & 0.0 & 0.0 \\\\\n    \\hline\n  \\end{tabular}\n\\end{table}\n', '表题', true, '三线学术表格'],
+  ['图片', '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{图题}\n  \\label{fig:main}\n\\end{figure}\n', '图题', true, '浮动插图环境'],
 ];
 
 function isLatexNote(note) {
@@ -35,8 +57,68 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const inlineKatexCache = new Map();
+function renderInlineKatex(tex) {
+  const key = String(tex || '').trim() || '\\text{空白公式}';
+  const cached = inlineKatexCache.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    const html = katex.renderToString(key, {
+      throwOnError: false,
+      displayMode: true,
+      strict: 'ignore',
+    });
+    if (inlineKatexCache.size >= 120) {
+      inlineKatexCache.delete(inlineKatexCache.keys().next().value);
+    }
+    inlineKatexCache.set(key, html);
+    return html;
+  } catch {
+    return '';
+  }
+}
+
+async function extractZipTemplate(file) {
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(file);
+  const entries = Object.values(zip.files).filter(entry => !entry.dir && !entry.name.startsWith('__MACOSX/'));
+  const texFiles = entries.filter(entry => /\.tex$/i.test(entry.name));
+  if (!texFiles.length) throw new Error('ZIP 压缩包中没有找到 .tex 文件。');
+  let mainEntry = texFiles.find(entry => /(^|\/)(main|paper|manuscript|thesis)\.tex$/i.test(entry.name)) || texFiles[0];
+  let mainText = await mainEntry.async('string');
+  for (const candidate of texFiles) {
+    const candidateText = await candidate.async('string');
+    if (candidateText.includes('\\begin{document}')) {
+      mainEntry = candidate;
+      mainText = candidateText;
+      break;
+    }
+  }
+  const bibEntry = entries.find(entry => /\.bib$/i.test(entry.name));
+  const bibText = bibEntry ? await bibEntry.async('string') : '';
+  const parsed = parseImportedTemplateText(file.name, mainText);
+  return { ...parsed, bib: bibText };
+}
+
+function loadDocTemplateMap() {
+  try {
+    const raw = safeGet('sparkseed:latex-doc-templates');
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDocTemplateId(docId, templateId) {
+  if (!docId || !templateId) return;
+  const map = loadDocTemplateMap();
+  map[docId] = templateId;
+  safeSet('sparkseed:latex-doc-templates', JSON.stringify(map));
+}
+
 export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed }) {
   const editor = useRef(null);
+  const gutterRef = useRef(null);
   const sheetHost = useRef(null);
   const saveTimer = useRef(null);
   const pdfTimer = useRef(null);
@@ -45,7 +127,10 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const pdfSeq = useRef(0);
   const latest = useRef({ id: '', title: '', source: '' });
   const pdfRef = useRef(null);
+
   const [notes, setNotes] = useState([]);
+  const [noteQuery, setNoteQuery] = useState('');
+  const deferredNoteQuery = useDeferredValue(noteQuery);
   const [activeId, setActiveId] = useState('');
   const [title, setTitle] = useState('');
   const [source, setSource] = useState('');
@@ -54,23 +139,63 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [paperQuery, setPaperQuery] = useState('');
   const [citeOpen, setCiteOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(() => false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [guide, setGuide] = useState(null);
   const [guideBusy, setGuideBusy] = useState(false);
   const [guideError, setGuideError] = useState('');
   const [pdfPages, setPdfPages] = useState([]);
   const [pdfState, setPdfState] = useState('idle');
   const [pdfNote, setPdfNote] = useState('');
+  const [pdfZoom, setPdfZoom] = useState(1);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [pane, setPane] = useState('split');
   const [railOpen, setRailOpen] = useState(() => safeGet('sparkseed.latex.rail') !== 'false');
   const [suggestIndex, setSuggestIndex] = useState(0);
-  const [writingMode, setWritingMode] = useState(() => safeGet('sparkseed.latex.mode', 'simple') === 'pro' ? 'pro' : 'simple');
+  const [writingMode, setWritingMode] = useState(() => {
+    const saved = safeGet('sparkseed.latex.mode', 'simple');
+    return saved === 'pro' || saved === 'sync' ? saved : 'simple';
+  });
   const [simpleDoc, setSimpleDoc] = useState(null);
   const [simpleLocked, setSimpleLocked] = useState(false);
+  const [customTemplates, setCustomTemplates] = useState(() => loadCustomTemplates());
+  const [docTemplates, setDocTemplates] = useState(() => loadDocTemplateMap());
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [toolbarTplOpen, setToolbarTplOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [saveImportAsTemplate, setSaveImportAsTemplate] = useState(true);
+  const [formulaOpen, setFormulaOpen] = useState(false);
+  const [formulaSeed, setFormulaSeed] = useState({ latex: '', label: '', sectionIndex: null, blockIndex: null });
+  const syncedBaselines = useRef({});
+
   const caretRef = useRef(0);
   const simpleFocus = useRef(null);
   const [library, setLibrary] = useState([]);
   const preview = useMemo(() => renderLatexPreview(source), [source]);
+  const builtinTemplates = useMemo(() => builtinLatexTemplates(), []);
+  const allTemplates = useMemo(() => [...customTemplates, ...builtinTemplates], [customTemplates, builtinTemplates]);
+
+  const activeTemplate = useMemo(() => {
+    const mappedId = activeId ? docTemplates[activeId] : '';
+    const byId = mappedId && allTemplates.find(t => t.id === mappedId);
+    if (byId) return byId;
+    if (source.trim()) {
+      const currentPre = extractTemplatePreamble(source);
+      const matched = allTemplates.find(t => extractTemplatePreamble(t.text) === currentPre);
+      if (matched) return matched;
+    }
+    return builtinTemplates[0];
+  }, [activeId, docTemplates, allTemplates, builtinTemplates, source]);
+
+  const expectedPreamble = useMemo(
+    () => extractTemplatePreamble(activeTemplate?.text || ''),
+    [activeTemplate],
+  );
+
+  const divergence = useMemo(
+    () => (activeId && source.trim() ? detectTemplateDivergence(source, expectedPreamble) : { diverged: false, reasons: [], details: [] }),
+    [activeId, source, expectedPreamble],
+  );
+
   useEffect(() => {
     if (!citeOpen && !guideOpen) return undefined;
     function onKey(event) {
@@ -81,10 +206,19 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [citeOpen, guideOpen]);
+
   const outline = useMemo(() => latexOutline(source), [source]);
   const issues = useMemo(() => latexIssues(source), [source]);
   const hints = useMemo(() => writingHints(source), [source]);
+  const lineCount = useMemo(() => Math.max(1, source.split('\n').length), [source]);
+  const charCount = useMemo(() => source.replace(/\s+/g, '').length, [source]);
   latest.current = { id: activeId, title, source };
+
+  const filteredNotes = useMemo(() => {
+    const term = deferredNoteQuery.trim().toLowerCase();
+    if (!term) return notes;
+    return notes.filter(note => (note.title || '').toLowerCase().includes(term) || (note.text || '').toLowerCase().includes(term));
+  }, [notes, deferredNoteQuery]);
 
   const catalog = useMemo(() => {
     const fromLibrary = papers.map(entryFromPaper);
@@ -94,6 +228,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     }
     return merged;
   }, [papers, library]);
+
   const usedKeys = useMemo(() => citedKeys(source), [source]);
   const usedLabels = useMemo(() => {
     const bibliography = parseSimpleDoc(source).bibliography;
@@ -105,10 +240,12 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       return (parts[1] || parts[0] || key).slice(0, 40);
     });
   }, [usedKeys, catalog, source]);
+
   const references = useMemo(() => {
     const query = paperQuery.trim().toLowerCase();
     return catalog.filter(entry => !query || [entry.title, entry.author, entry.year, entry.key].some(value => String(value || '').toLowerCase().includes(query)));
   }, [catalog, paperQuery]);
+
   const visibleIssues = writingMode === 'simple' ? issues.filter(item => !item.includes('\\')) : issues;
   const visibleHints = writingMode === 'simple' ? hints.filter(item => !item.includes('\\')) : hints;
 
@@ -120,7 +257,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       setActiveId(current.id);
       setTitle(current.title || '');
       setSource(current.text || '');
-      showSimple(current.text || '', catalog);
+      const tplId = docTemplates[current.id];
+      const tpl = tplId ? allTemplates.find(t => t.id === tplId) : null;
+      const pre = tpl ? extractTemplatePreamble(tpl.text) : extractTemplatePreamble(current.text || '');
+      showSimple(current.text || '', catalog, pre);
+      if (!detectTemplateDivergence(current.text || '', pre).diverged) {
+        syncedBaselines.current[current.id] = current.text || '';
+      }
     } else {
       setActiveId('');
       setTitle('');
@@ -130,8 +273,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     }
   }
 
-  function showSimple(text, refs = catalog) {
-    const parsed = parseSimpleDoc(text, refs);
+  function showSimple(text, refs = catalog, preamble = expectedPreamble) {
+    const parsed = parseSimpleDoc(text, refs, preamble);
     setSimpleDoc(parsed);
     setSimpleLocked(parsed.support.advanced);
   }
@@ -140,9 +283,9 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
   const catalogKey = catalog.map(item => `${item.key}:${item.title || ''}`).join('|');
   useEffect(() => {
-    if (writingMode !== 'simple' || !latest.current.id) return;
-    showSimple(latest.current.source, catalog);
-  }, [catalogKey, writingMode, activeId]);
+    if (!['simple', 'sync'].includes(writingMode) || !latest.current.id) return;
+    showSimple(latest.current.source, catalog, expectedPreamble);
+  }, [catalogKey, writingMode, activeId, expectedPreamble]);
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -176,7 +319,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   function updateSource(next, caret) {
     setSource(next);
     queueSave(title, next);
-    if (writingMode === 'simple') showSimple(next);
+    const div = detectTemplateDivergence(next, expectedPreamble);
+    if (!div.diverged && activeId) {
+      syncedBaselines.current[activeId] = next;
+    }
+    if (writingMode === 'simple' || writingMode === 'sync') {
+      showSimple(next, catalog, expectedPreamble);
+    }
     if (caret != null) requestAnimationFrame(() => {
       editor.current?.focus();
       editor.current?.setSelectionRange(caret, caret);
@@ -185,27 +334,114 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
   function switchMode(nextMode) {
     if (nextMode === writingMode) return;
-    if (nextMode === 'simple') showSimple(source);
+    if (nextMode === 'simple' || nextMode === 'sync') showSimple(source, catalog, expectedPreamble);
     setWritingMode(nextMode);
     safeSet('sparkseed.latex.mode', nextMode);
   }
 
   function commitSimple(nextDoc, refs = catalog) {
     if (!activeId || simpleLocked) return;
-    const tex = serializeSimpleDoc(nextDoc, refs);
-    setSimpleDoc(nextDoc);
+    const tex = serializeSimpleDoc(nextDoc, refs, { preamble: expectedPreamble });
+    setSimpleDoc({ ...nextDoc, preamble: expectedPreamble });
     setSource(tex);
+    syncedBaselines.current[activeId] = tex;
     queueSave(title, tex);
     guideHold.current = false;
   }
 
-  async function create(template = latexTemplates()[0]) {
-    const title = uniqueManuscriptTitle(template.label, notes.map(note => note.title));
-    const row = await api.saveNote({
-      title, text: template.text, html: '', tags: ['LaTeX'], sourceType: 'manual',
+  function applyTemplateToCurrent(template) {
+    if (!activeId || !template?.text) return;
+    const nextPre = extractTemplatePreamble(template.text);
+    const nextSource = applyTemplateToSource(source, template.text, catalog);
+    saveDocTemplateId(activeId, template.id);
+    setDocTemplates(prev => ({ ...prev, [activeId]: template.id }));
+    setSource(nextSource);
+    syncedBaselines.current[activeId] = nextSource;
+    showSimple(nextSource, catalog, nextPre);
+    queueSave(title, nextSource);
+    setTemplateMenuOpen(false);
+    setToolbarTplOpen(false);
+    notify.success(`已套用「${template.label}」模板，正文内容已保留`);
+  }
+
+  function restoreTemplateSync() {
+    if (!activeId) return;
+    const baseline = syncedBaselines.current[activeId];
+    let restored = '';
+    if (baseline && !detectTemplateDivergence(baseline, expectedPreamble).diverged) {
+      restored = baseline;
+    } else {
+      const parsed = parseSimpleDoc(source, catalog, expectedPreamble);
+      restored = serializeSimpleDoc(parsed, catalog, { preamble: expectedPreamble });
+    }
+    setSource(restored);
+    syncedBaselines.current[activeId] = restored;
+    showSimple(restored, catalog, expectedPreamble);
+    queueSave(title, restored);
+    notify.success(`已恢复与「${activeTemplate.label}」简单模式模板的同步对应`);
+  }
+
+  async function forkProManuscript() {
+    if (!activeId || !source.trim()) return;
+    const proSource = source;
+    const originId = activeId;
+    const originTitle = title || '未命名文稿';
+    const baseline = syncedBaselines.current[originId];
+
+    // Restore original manuscript to its last clean synced baseline if available
+    if (baseline && baseline !== proSource && !detectTemplateDivergence(baseline, expectedPreamble).diverged) {
+      await api.saveNote({
+        id: originId,
+        title: originTitle,
+        text: baseline,
+        html: '',
+        tags: ['LaTeX'],
+        sourceType: 'manual',
+      });
+    }
+
+    const newTitle = uniqueManuscriptTitle(`${originTitle}（专业版）`, notes.map(n => n.title));
+    const created = await api.saveNote({
+      title: newTitle,
+      text: proSource,
+      html: '',
+      tags: ['LaTeX'],
+      sourceType: 'manual',
     });
+    setWritingMode('pro');
+    safeSet('sparkseed.latex.mode', 'pro');
+    await reload(created.id);
+    notify.success(`已另建专业文稿「${newTitle}」，原稿保持模板同步`);
+  }
+
+  async function create(template = builtinTemplates[0]) {
+    const nextTitle = uniqueManuscriptTitle(template.label, notes.map(note => note.title));
+    const row = await api.saveNote({
+      title: nextTitle, text: template.text, html: '', tags: ['LaTeX'], sourceType: 'manual',
+    });
+    saveDocTemplateId(row.id, template.id);
+    setDocTemplates(prev => ({ ...prev, [row.id]: template.id }));
+    if (template.bib) {
+      const entries = parseBibtex(template.bib);
+      if (entries.length) {
+        setLibrary(previous => {
+          const next = [...previous];
+          for (const entry of entries) if (!next.some(item => item.key === entry.key)) next.push(entry);
+          return next;
+        });
+      }
+    }
+    const pre = extractTemplatePreamble(template.text);
+    const diverged = detectTemplateDivergence(template.text, pre).diverged;
     await reload(row.id);
+    if (diverged) {
+      setWritingMode('pro');
+      safeSet('sparkseed.latex.mode', 'pro');
+    }
     setStatus('已保存');
+    setTemplateMenuOpen(false);
+    setToolbarTplOpen(false);
+    notify.success(`已基于「${template.label}」新建文稿`);
   }
 
   function insertAtCursor(snippet, placeholder = '', block = false) {
@@ -221,6 +457,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     const selectEnd = placeholder && piece.includes(placeholder) ? caret + placeholder.length : caret;
     setSource(next);
     queueSave(title, next);
+    if (writingMode === 'sync') showSimple(next, catalog, expectedPreamble);
     requestAnimationFrame(() => {
       field?.focus();
       field?.setSelectionRange(caret, selectEnd);
@@ -246,15 +483,17 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     for (const entry of entries) if (!nextLibrary.some(item => item.key === entry.key)) nextLibrary.push(entry);
     setLibrary(nextLibrary);
     const refs = mergeCatalog(papers, nextLibrary);
-    if (writingMode === 'simple' && !simpleLocked) {
+    if ((writingMode === 'simple' || writingMode === 'sync') && !simpleLocked) {
       const withBib = ensureEntries(source, entries);
-      const doc = parseSimpleDoc(withBib, refs);
+      const doc = parseSimpleDoc(withBib, refs, expectedPreamble);
       insertSimpleCitation(doc, entries, refs, simpleFocus.current);
-      const tex = serializeSimpleDoc(doc, refs);
+      const tex = serializeSimpleDoc(doc, refs, { preamble: expectedPreamble });
       setSimpleDoc(doc);
       setSource(tex);
+      syncedBaselines.current[activeId] = tex;
       queueSave(title, tex);
       setCiteOpen(false);
+      notify.success(`已插入 ${entries.length} 条引用`);
       return;
     }
     const withBib = ensureEntries(source, entries);
@@ -262,43 +501,150 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     const inserted = insertCite(withBib, entries.map(entry => entry.key), caret);
     updateSource(inserted.text, inserted.caret);
     setCiteOpen(false);
+    notify.success(`已插入 ${entries.length} 条引用`);
   }
 
-  async function importDropped(files) {
-    const file = [...files].find(item => /\.(bib|tex)$/i.test(item.name));
-    if (!file) {
-      setError('请导入 .bib 或 .tex。');
+  async function importDropped(files, options = {}) {
+    setError('');
+    const list = [...(files || [])];
+    const zipFile = list.find(item => /\.zip$/i.test(item.name));
+    const texFile = list.find(item => /\.(tex|cls|sty)$/i.test(item.name));
+    const bibFile = list.find(item => /\.bib$/i.test(item.name));
+
+    if (!zipFile && !texFile && !bibFile) {
+      const msg = '请导入 .tex、.zip 模板包或 .bib 文献库。';
+      setError(msg);
+      notify.error(msg);
       return;
     }
-    const text = await file.text();
-    if (/\.tex$/i.test(file.name)) {
-      const row = await api.saveNote({ title: file.name.replace(/\.tex$/i, ''), text, html: '', tags: ['LaTeX'], sourceType: 'manual' });
-      await reload(row.id);
-      if (simpleDocSupport(text).advanced) {
-        setWritingMode('pro');
-        safeSet('sparkseed.latex.mode', 'pro');
+
+    try {
+      if (zipFile || texFile) {
+        const imported = zipFile
+          ? await extractZipTemplate(zipFile)
+          : parseImportedTemplateText(texFile.name, await texFile.text());
+        if (options.asTemplate ?? saveImportAsTemplate) {
+          setCustomTemplates(saveCustomTemplate({
+            label: imported.label,
+            text: imported.text,
+            bib: imported.bib || '',
+            desc: imported.desc,
+          }));
+        }
+        if (options.onlySaveTemplate) {
+          setStatus(`已保存模板「${imported.label}」`);
+          notify.success(`已导入并保存模板「${imported.label}」`);
+          return;
+        }
+        const nextTitle = uniqueManuscriptTitle(imported.label, notes.map(note => note.title));
+        const row = await api.saveNote({ title: nextTitle, text: imported.text, html: '', tags: ['LaTeX'], sourceType: 'manual' });
+        if (imported.bib) {
+          const entries = parseBibtex(imported.bib);
+          if (entries.length) {
+            setLibrary(previous => {
+              const next = [...previous];
+              for (const entry of entries) if (!next.some(item => item.key === entry.key)) next.push(entry);
+              return next;
+            });
+          }
+        }
+        await reload(row.id);
+        if (simpleDocSupport(imported.text).advanced) {
+          setWritingMode('pro');
+          safeSet('sparkseed.latex.mode', 'pro');
+        }
+        setTemplateMenuOpen(false);
+        setStatus('已导入模板文稿');
+        notify.success(`已导入模板「${imported.label}」${options.asTemplate ?? saveImportAsTemplate ? '并存入模板库' : ''}`);
+        return;
       }
-      setStatus('已导入文稿');
-      return;
+
+      const bibText = await bibFile.text();
+      const entries = parseBibtex(bibText);
+      if (!entries.length) {
+        setError('这个 BibTeX 文件里没有读到文献条目。');
+        notify.error('未识别到有效 BibTeX 条目');
+        return;
+      }
+      setLibrary(previous => {
+        const next = [...previous];
+        for (const entry of entries) if (!next.some(item => item.key === entry.key)) next.push(entry);
+        return next;
+      });
+      setCiteOpen(true);
+      setStatus(`已导入 ${entries.length} 条文献`);
+      notify.success(`已导入 ${entries.length} 条 BibTeX 文献`);
+    } catch (failure) {
+      const msg = failure?.message || '导入模板失败。';
+      setError(msg);
+      notify.error(msg);
     }
-    const entries = parseBibtex(text);
-    if (!entries.length) {
-      setError('这个 BibTeX 文件里没有读到文献条目。');
-      return;
+  }
+
+  function openFormulaStudio(seed = {}) {
+    let initialLatex = seed.latex ?? '';
+    if (!initialLatex && writingMode === 'pro') {
+      const sel = selectedSource().trim();
+      if (sel) {
+        initialLatex = sel
+          .replace(/^\\begin\{equation\*?\}|\s*\\end\{equation\*?\}$/g, '')
+          .replace(/^\$\$?|\$\$?$/g, '')
+          .trim();
+      }
     }
-    setLibrary(previous => {
-      const next = [...previous];
-      for (const entry of entries) if (!next.some(item => item.key === entry.key)) next.push(entry);
-      return next;
+    setFormulaSeed({
+      latex: initialLatex,
+      label: seed.label || '',
+      sectionIndex: seed.sectionIndex ?? null,
+      blockIndex: seed.blockIndex ?? null,
     });
-    setCiteOpen(true);
-    setStatus(`已导入 ${entries.length} 条文献`);
+    setFormulaOpen(true);
+  }
+
+  function handleInsertFormula(latexCode, mode) {
+    const clean = String(latexCode || '').trim();
+    if (!clean || !activeId) return;
+    if (formulaSeed.sectionIndex !== null && formulaSeed.blockIndex !== null && simpleDoc && !simpleLocked) {
+      const next = structuredClone(simpleDoc);
+      ensureBlock(next, formulaSeed.sectionIndex, formulaSeed.blockIndex, { type: 'equation', text: '' });
+      next.sections[formulaSeed.sectionIndex].blocks[formulaSeed.blockIndex].text = clean;
+      commitSimple(next);
+      notify.success('已更新章节公式');
+      return;
+    }
+    if (writingMode === 'simple' && simpleDoc && !simpleLocked) {
+      const next = structuredClone(simpleDoc);
+      if (mode === 'inline') {
+        const target = simpleField(next, simpleFocus.current);
+        if (target) {
+          const start = Math.max(0, Math.min(simpleFocus.current?.start ?? target.value.length, target.value.length));
+          const end = Math.max(start, Math.min(simpleFocus.current?.end ?? start, target.value.length));
+          target.set(`${target.value.slice(0, start)}$${clean}$${target.value.slice(end)}`);
+          commitSimple(next);
+          notify.success('行内公式已插入段落');
+          return;
+        }
+      }
+      if (!next.sections.length) next.sections.push({ level: 'section', title: '正文', blocks: [] });
+      const sectionIndex = Math.min(simpleFocus.current?.section || 0, next.sections.length - 1);
+      next.sections[sectionIndex].blocks.push({ type: 'equation', text: clean });
+      commitSimple(next);
+      notify.success('独立公式已插入章节');
+      return;
+    }
+    if (mode === 'inline') {
+      insertAtCursor(`$${clean}$`, '', false);
+      notify.success('行内公式已插入源码');
+    } else {
+      insertAtCursor(`\\begin{equation}\n  ${clean}\n\\end{equation}\n`, '', true);
+      notify.success('独立公式已插入源码');
+    }
   }
 
   function jumpTo(index) {
     if (writingMode === 'simple') {
       const order = outline.findIndex(item => item.index === index);
-      document.querySelector(`[data-simple-section="${Math.max(0, order)}"]`)?.scrollIntoView({ block: 'start' });
+      document.querySelector(`[data-simple-section="${Math.max(0, order)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       return;
     }
     const field = editor.current;
@@ -306,7 +652,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     field.focus();
     field.setSelectionRange(index, index);
     const before = source.slice(0, index).split('\n').length;
-    field.scrollTop = Math.max(0, (before - 3) * 22);
+    field.scrollTop = Math.max(0, (before - 3) * 23);
   }
 
   useEffect(() => {
@@ -395,34 +741,93 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   }
 
   async function exportPdf() {
-    if (!pdfRef.current) {
-      setPdfState('updating');
-      await refreshPdf(++pdfSeq.current, source, preview);
+    if (!source.trim() || exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      if (!pdfRef.current) {
+        setPdfState('updating');
+        await refreshPdf(++pdfSeq.current, source, preview);
+      }
+      const bytes = pdfRef.current;
+      if (bytes?.byteLength) {
+        const filename = `${safeName(title)}.pdf`;
+        download(filename, new Blob([bytes.slice()], { type: 'application/pdf' }));
+        notify.success(`已导出 ${filename}`);
+      } else {
+        setError('PDF 未生成，请检查 LaTeX 语法后重试。');
+        notify.error('PDF 导出失败，请先检查文稿语法');
+      }
+    } finally {
+      setExportingPdf(false);
     }
-    const bytes = pdfRef.current;
-    if (bytes?.byteLength) download(`${safeName(title)}.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }));
-    else setError('PDF 未生成。');
+  }
+
+  function exportTex() {
+    if (!source.trim()) return;
+    const filename = `${safeName(title)}.tex`;
+    download(filename, source, 'application/x-tex;charset=utf-8');
+    setStatus('已导出 .tex');
+    notify.success(`已导出 ${filename}`);
+  }
+
+  async function copyLatexSource() {
+    if (!source.trim()) return;
+    try {
+      await navigator.clipboard.writeText(source);
+      notify.copied('已复制全部 LaTeX 源码');
+    } catch {
+      notify.error('复制失败');
+    }
+  }
+
+  async function exportZipBundle() {
+    if (!source.trim()) return;
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = new JSZip();
+      const stem = safeName(title);
+      zip.file(`${stem}.tex`, source);
+      if (references.length) {
+        zip.file('references.bib', references.map(formatBibtexEntry).join('\n\n') + '\n');
+      }
+      const blob = await zip.generateAsync({ type: 'blob' });
+      download(`${stem}-latex.zip`, blob, 'application/zip');
+      notify.success(`已导出完整源码包 ${stem}-latex.zip`);
+    } catch {
+      notify.error('打包 ZIP 失败');
+    }
   }
 
   function addSimpleSection(level) {
     if (!simpleDoc || simpleLocked) return;
     const next = structuredClone(simpleDoc);
-    const focus = Math.min(simpleFocus.current.section || 0, Math.max(0, next.sections.length - 1));
+    const focus = Math.min(simpleFocus.current?.section || 0, Math.max(0, next.sections.length - 1));
     next.sections.splice(focus + 1, 0, { level, title: level === 'section' ? '新章节' : '新小节', blocks: [{ type: 'p', text: '' }] });
     commitSimple(next);
   }
 
-  function addSimpleBlock(type) {
+  function addSimpleBlock(type, targetSectionIdx = null) {
     if (!simpleDoc || simpleLocked) return;
     const next = structuredClone(simpleDoc);
     if (!next.sections.length) next.sections.push({ level: 'section', title: '正文', blocks: [] });
-    const sectionIndex = Math.min(simpleFocus.current.section || 0, next.sections.length - 1);
+    const sectionIndex = targetSectionIdx !== null
+      ? Math.max(0, Math.min(targetSectionIdx, next.sections.length - 1))
+      : Math.min(simpleFocus.current?.section || 0, next.sections.length - 1);
     const block = type === 'equation' ? { type, text: '' }
       : type === 'list' ? { type, items: [''] }
-      : type === 'figure' ? { type, text: '插图' }
-      : { type: 'p', text: '' };
+        : type === 'figure' ? { type, text: '插图' }
+          : { type: 'p', text: '' };
     next.sections[sectionIndex].blocks.push(block);
     commitSimple(next);
+    if (type === 'equation') {
+      const newBlockIdx = next.sections[sectionIndex].blocks.length - 1;
+      openFormulaStudio({
+        latex: '',
+        label: `${next.sections[sectionIndex].title || '正文'} · 公式`,
+        sectionIndex,
+        blockIndex: newBlockIdx,
+      });
+    }
   }
 
   function selectedSource() {
@@ -489,7 +894,95 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     });
   }
 
-  return <div className="latex-writing" data-pane={pane} data-rail={railOpen ? 'open' : 'collapsed'} aria-label="LaTeX 写作"
+  const templatePopoverBody = (
+    <div className="latex-template-popover ds-stack">
+      <div className="latex-template-popover-head">
+        <strong>LaTeX 模板库与导入</strong>
+        <label className="latex-template-save-toggle">
+          <input
+            type="checkbox"
+            checked={saveImportAsTemplate}
+            onChange={e => setSaveImportAsTemplate(e.target.checked)}
+          />
+          <span>导入时同步存为模板</span>
+        </label>
+      </div>
+
+      <SparkDropzone
+        className="latex-template-dropzone"
+        accept={{
+          'application/x-tex': ['.tex', '.cls', '.sty'],
+          'application/zip': ['.zip'],
+          'application/x-bibtex': ['.bib'],
+          'text/plain': ['.tex', '.bib'],
+        }}
+        label="拖入或点击导入 LaTeX 模板 (.tex / .zip / .bib)"
+        hint="支持单文件 .tex、期刊模板压缩包 .zip（自动识别主文件与 .bib）"
+        onFiles={files => void importDropped(files, { asTemplate: saveImportAsTemplate })}
+        onReject={() => notify.error('仅支持 .tex、.zip、.cls、.sty 或 .bib 文件')}
+      />
+
+      {customTemplates.length > 0 && (
+        <div className="latex-template-group">
+          <div className="latex-template-group-label">自定义导入模板（{customTemplates.length}）</div>
+          <div className="latex-template-grid">
+            {customTemplates.map(tpl => (
+              <div key={tpl.id} className="latex-template-card" data-active={activeTemplate?.id === tpl.id || undefined}>
+                <div className="latex-template-card-open">
+                  <strong>{tpl.label}</strong>
+                  <small>{tpl.desc}</small>
+                  <div className="latex-template-card-actions">
+                    {activeId && (
+                      <button type="button" className="quiet" onClick={() => applyTemplateToCurrent(tpl)}>套用到当前稿</button>
+                    )}
+                    <button type="button" className="quiet" onClick={() => void create(tpl)}>以此新建</button>
+                  </div>
+                </div>
+                <Tooltip content="删除此自定义模板">
+                  <button
+                    type="button"
+                    className="quiet icon-only-btn latex-template-del"
+                    aria-label={`删除模板 ${tpl.label}`}
+                    onClick={() => {
+                      setCustomTemplates(removeCustomTemplate(tpl.id));
+                      notify.info(`已删除模板「${tpl.label}」`);
+                    }}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </Tooltip>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="latex-template-group">
+        <div className="latex-template-group-label">内置学术模板（{builtinTemplates.length}）</div>
+        <div className="latex-template-grid">
+          {builtinTemplates.map(tpl => (
+            <div key={tpl.id} className="latex-template-card latex-template-card-btn" data-active={activeTemplate?.id === tpl.id || undefined}>
+              <div className="latex-template-card-top">
+                <strong>{tpl.label}</strong>
+                <span className="mini-tag">{tpl.category}</span>
+              </div>
+              <small>{tpl.desc}</small>
+              <div className="latex-template-card-actions">
+                {activeId && (
+                  <button type="button" className={activeTemplate?.id === tpl.id ? 'primary' : 'quiet'} onClick={() => applyTemplateToCurrent(tpl)}>
+                    {activeTemplate?.id === tpl.id ? '当前模板' : '套用到当前稿'}
+                  </button>
+                )}
+                <button type="button" className="quiet" onClick={() => void create(tpl)}>以此新建</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  return <div className="latex-writing" data-pane={pane} data-rail={railOpen ? 'open' : 'collapsed'} data-mode={writingMode} aria-label="LaTeX 写作"
     onDragOver={event => { if (event.dataTransfer?.types?.includes('Files')) event.preventDefault(); }}
     onDrop={event => {
       const files = [...(event.dataTransfer?.files || [])];
@@ -501,20 +994,51 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     <aside className="latex-rail" aria-label="文稿栏">
       {railOpen ? <>
         <div className="latex-rail-head">
-          <strong>文稿</strong>
+          <div className="ds-inline">
+            <strong>文稿</strong>
+            <span className="pill-counter"><MetricNumber value={notes.length} /></span>
+          </div>
           <div className="inline-actions">
-            <button type="button" className="quiet icon-label" onClick={() => void create()}><Icon name="plus" />新建</button>
-            <button type="button" className="quiet icon-only-btn" title="收起文稿栏" aria-label="收起文稿栏" onClick={() => toggleRail(false)}>
-              <Icon name="sidebar" />
-            </button>
+            <Tooltip content="新建中文论文草稿">
+              <button type="button" className="quiet icon-label" onClick={() => void create()}><Icon name="plus" />新建</button>
+            </Tooltip>
+            <Tooltip content="收起文稿栏">
+              <button type="button" className="quiet icon-only-btn" aria-label="收起文稿栏" onClick={() => toggleRail(false)}>
+                <Icon name="sidebar" />
+              </button>
+            </Tooltip>
           </div>
         </div>
         <div className="latex-rail-body">
-          <div className="latex-template-row">
-            {latexTemplates().map(template => <button key={template.id} type="button" className="quiet" onClick={() => void create(template)}>{template.label}</button>)}
+          <div className="latex-rail-quick">
+            <FloatingPopover
+              open={templateMenuOpen}
+              onOpenChange={setTemplateMenuOpen}
+              placement="bottom-start"
+              className="latex-template-popover-shell"
+              trigger={
+                <button type="button" className="quiet icon-label latex-import-tpl-btn">
+                  <Icon name="import" /><span>导入 / 选用模板</span>
+                </button>
+              }
+            >
+              {templatePopoverBody}
+            </FloatingPopover>
+            <label className="search-input-box latex-rail-search">
+              <Icon name="search" />
+              <input
+                type="search"
+                value={noteQuery}
+                maxLength={60}
+                placeholder="筛选文稿"
+                aria-label="筛选文稿"
+                onChange={e => setNoteQuery(e.target.value)}
+              />
+            </label>
           </div>
+
           <div className="latex-note-list">
-            {notes.map(note => <button key={note.id} type="button" aria-current={note.id === activeId || undefined}
+            {filteredNotes.map(note => <button key={note.id} type="button" aria-current={note.id === activeId || undefined}
               onClick={() => {
                 if (saveTimer.current) clearTimeout(saveTimer.current);
                 if (activeId) void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' });
@@ -523,19 +1047,25 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
               <strong>{note.title || '未命名文稿'}</strong>
               <span>{(note.text || '').replace(/\s+/g, '').length} 字</span>
             </button>)}
-            {!notes.length && <p>暂无文稿</p>}
+            {!filteredNotes.length && <p className="latex-rail-empty">{notes.length ? '无匹配文稿' : '暂无文稿'}</p>}
           </div>
+
           <section className="latex-rail-outline">
-            <h2>大纲</h2>
+            <div className="latex-rail-outline-head">
+              <h2>大纲</h2>
+              {outline.length > 0 && <span className="muted"><MetricNumber value={outline.length} /></span>}
+            </div>
             {outline.length ? <ol className="latex-outline">{outline.map(item => <li key={item.index} data-level={item.level}>
               <button type="button" className="quiet" onClick={() => jumpTo(item.index)}>{item.title}</button>
-            </li>)}</ol> : <p>暂无章节</p>}
+            </li>)}</ol> : <p className="latex-rail-empty">暂无章节</p>}
           </section>
         </div>
       </> : <div className="latex-rail-collapsed-head">
-        <button type="button" className="quiet icon-only-btn" title="展开文稿栏" aria-label="展开文稿栏" onClick={() => toggleRail(true)}>
-          <Icon name="sidebar" />
-        </button>
+        <Tooltip content="展开文稿栏" placement="right">
+          <button type="button" className="quiet icon-only-btn" aria-label="展开文稿栏" onClick={() => toggleRail(true)}>
+            <Icon name="sidebar" />
+          </button>
+        </Tooltip>
       </div>}
     </aside>
 
@@ -544,88 +1074,298 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         <div className="latex-toolbar-main">
           <input value={title} maxLength={120} placeholder="文稿标题" disabled={!activeId} aria-label="文稿标题"
             onChange={event => { setTitle(event.target.value); queueSave(event.target.value, source); }} />
-          <span className="latex-save-status">{activeId ? (status || '尚未保存') : '暂无文稿'}</span>
+          <FloatingPopover
+            open={toolbarTplOpen}
+            onOpenChange={setToolbarTplOpen}
+            placement="bottom-start"
+            className="latex-template-popover-shell"
+            trigger={
+              <button type="button" className="quiet latex-template-pill" title="自主选择、切换或导入 LaTeX 模板" aria-label="选择 LaTeX 模板">
+                <Icon name="template" />
+                <span>{activeTemplate?.label || '选择模板'}</span>
+                <Icon name="chevronDown" />
+              </button>
+            }
+          >
+            {templatePopoverBody}
+          </FloatingPopover>
+          <span className="latex-save-status" data-state={status === '保存失败' ? 'error' : status === '保存中' ? 'saving' : 'saved'}>
+            {activeId ? (status || '已就绪') : '暂无文稿'}
+          </span>
           <div className="segmented-pills latex-mode-switch" role="group" aria-label="写作模式">
             <button type="button" className="quiet" aria-pressed={writingMode === 'simple'} onClick={() => switchMode('simple')}>简单</button>
+            <button type="button" className="quiet" aria-pressed={writingMode === 'sync'} onClick={() => switchMode('sync')}>对照</button>
             <button type="button" className="quiet" aria-pressed={writingMode === 'pro'} onClick={() => switchMode('pro')}>专业</button>
           </div>
-          <div className="latex-pane-switch segmented-pills" role="group" aria-label="写作视图">
-            <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
-            <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
-            <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
-          </div>
         </div>
+
         {activeId && <div className="latex-toolbar-actions">
-          <button type="button" className="quiet" aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>引用</button>
-          <button type="button" className="quiet" aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>AI 指导</button>
-          <button type="button" className="quiet" disabled={!source} onClick={() => { void exportPdf(); }}>PDF</button>
-          <button type="button" className="quiet" disabled={!source} onClick={() => {
-            download(`${safeName(title)}.tex`, source, 'application/x-tex;charset=utf-8');
-            setStatus('已导出 .tex');
-          }}>.tex</button>
-          {!confirmDelete ? <button type="button" className="quiet icon-only-btn latex-toolbar-delete" title="删除文稿" aria-label="删除" onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>
+          <Tooltip content="打开 MathLive 全可视化公式编辑器与历史库">
+            <button type="button" className="quiet icon-label latex-formula-trigger" onClick={() => openFormulaStudio()}>
+              <Icon name="bibtex" /><span>公式</span>
+            </button>
+          </Tooltip>
+          <button type="button" className="quiet icon-label" aria-pressed={citeOpen} onClick={() => { setCiteOpen(value => !value); setGuideOpen(false); }}>
+            <Icon name="book" /><span>引用</span>
+          </button>
+          <button type="button" className="quiet icon-label" aria-pressed={guideOpen} onClick={() => { setGuideOpen(value => !value); setCiteOpen(false); }}>
+            <Icon name="spark" /><span>指导</span>
+          </button>
+
+          <span className="latex-toolbar-sep" aria-hidden="true" />
+
+          <div className="latex-export-group" role="group" aria-label="导出 LaTeX 与 PDF">
+            <Tooltip content="导出 .tex 源文件">
+              <button type="button" className="quiet icon-label" disabled={!source} onClick={exportTex}>
+                <Icon name="document" /><span>.tex</span>
+              </button>
+            </Tooltip>
+            <Tooltip content="编译并导出对应 PDF 文件">
+              <button type="button" className="primary icon-label" disabled={!source || exportingPdf} onClick={() => void exportPdf()}>
+                <Icon name="export" /><span>{exportingPdf ? '导出中…' : '导出 PDF'}</span>
+              </button>
+            </Tooltip>
+            <FloatingPopover
+              open={exportMenuOpen}
+              onOpenChange={setExportMenuOpen}
+              placement="bottom-end"
+              className="latex-export-popover"
+              trigger={
+                <button type="button" className="quiet icon-only-btn" title="更多导出与复制选项" aria-label="更多导出选项" disabled={!source}>
+                  <Icon name="chevronDown" />
+                </button>
+              }
+            >
+              <div className="latex-export-menu">
+                <button type="button" className="quiet icon-label" onClick={() => { setExportMenuOpen(false); void copyLatexSource(); }}>
+                  <Icon name="copy" /><span>复制全部 LaTeX 代码</span>
+                </button>
+                <button type="button" className="quiet icon-label" onClick={() => { setExportMenuOpen(false); exportTex(); }}>
+                  <Icon name="document" /><span>下载 .tex 源码</span>
+                </button>
+                <button type="button" className="quiet icon-label" onClick={() => { setExportMenuOpen(false); void exportPdf(); }}>
+                  <Icon name="export" /><span>导出编译 PDF</span>
+                </button>
+                <button type="button" className="quiet icon-label" onClick={() => { setExportMenuOpen(false); void exportZipBundle(); }}>
+                  <Icon name="layers" /><span>打包导出源码包 (.zip)</span>
+                </button>
+                <button type="button" className="quiet icon-label" disabled={!references.length} onClick={() => {
+                  setExportMenuOpen(false);
+                  const bib = references.map(formatBibtexEntry).join('\n\n') + '\n';
+                  download(`${safeName(title) || 'references'}.bib`, bib, 'application/x-bibtex;charset=utf-8');
+                  notify.success('已导出 references.bib');
+                }}>
+                  <Icon name="book" /><span>导出参考文献 (.bib)</span>
+                </button>
+              </div>
+            </FloatingPopover>
+          </div>
+
+          <Tooltip content={pane === 'source' ? '展开右侧 PDF 预览' : '收起右侧 PDF 预览'}>
+            <button
+              type="button"
+              className="quiet icon-label latex-pdf-toggle-btn"
+              aria-pressed={pane !== 'source'}
+              onClick={() => setPane(p => (p === 'source' ? 'split' : 'source'))}
+            >
+              <Icon name="sidebar" />
+              <span>{pane === 'source' ? '展开 PDF' : '收起 PDF'}</span>
+            </button>
+          </Tooltip>
+
+          {!confirmDelete ? <Tooltip content="删除当前文稿">
+            <button type="button" className="quiet icon-only-btn latex-toolbar-delete" aria-label="删除文稿" onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>
+          </Tooltip>
             : <>
               <button type="button" className="quiet latex-toolbar-danger" onClick={() => {
-                void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); });
+                void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); notify.info('已删除文稿'); });
               }}>确认删除</button>
               <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
             </>}
         </div>}
       </header>
+
+      {activeId && divergence.diverged && (
+        <div className="latex-divergence-banner" role="alert">
+          <div className="latex-divergence-copy">
+            <Icon name="warning" />
+            <div>
+              <strong>专业源码已偏离「{activeTemplate?.label || '当前'}」简单模式模板</strong>
+              <span>
+                {divergence.details.length
+                  ? `检测到偏离项：${divergence.details.slice(0, 5).join('、')}。`
+                  : '当前源码结构已超出简单模式双向映射范围。'}
+              </span>
+            </div>
+          </div>
+          <div className="latex-divergence-actions">
+            <Tooltip content="将当前文稿恢复为简单模式模板的同步对应状态">
+              <button type="button" className="quiet icon-label" onClick={restoreTemplateSync}>
+                <Icon name="refresh" /><span>恢复模板同步</span>
+              </button>
+            </Tooltip>
+            <Tooltip content="将当前自定义的专业源码另存为新文稿继续编辑，同时原稿保留模板同步">
+              <button type="button" className="primary icon-label" onClick={() => void forkProManuscript()}>
+                <Icon name="plus" /><span>另建专业稿</span>
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      )}
+
       {writingMode === 'pro' ? <div className="latex-snippets" role="toolbar" aria-label="常用 LaTeX 片段">
-        {snippets.map(([label, snippet, placeholder, block]) => <button key={label} type="button" className="quiet" disabled={!activeId}
-          onClick={() => insertAtCursor(snippet, placeholder, block)}>{label}</button>)}
-      </div> : activeId && <div className="latex-snippets" role="toolbar" aria-label="简单写作">
-        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleSection('section')}>新章节</button>
-        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleSection('subsection')}>新小节</button>
-        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('p')}>加一段</button>
-        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('equation')}>公式</button>
-        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('list')}>列表</button>
-        <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('figure')}>插图</button>
+        <div className="latex-snippets-left">
+          {snippets.map(([label, snippet, placeholder, block, hint]) => (
+            <Tooltip key={label} content={hint}>
+              <button type="button" className="quiet" disabled={!activeId}
+                onClick={() => insertAtCursor(snippet, placeholder, block)}>{label}</button>
+            </Tooltip>
+          ))}
+        </div>
+        <button type="button" className="quiet icon-label latex-snippet-formula-btn" disabled={!activeId} onClick={() => openFormulaStudio()}>
+          <Icon name="bibtex" /><span>可视化公式</span>
+        </button>
+      </div> : activeId && <div className="latex-snippets" role="toolbar" aria-label="简单写作工具栏">
+        <div className="latex-snippets-left">
+          <button type="button" className="quiet icon-label" disabled={simpleLocked} onClick={() => addSimpleSection('section')}><Icon name="plus" />新章节</button>
+          <button type="button" className="quiet icon-label" disabled={simpleLocked} onClick={() => addSimpleSection('subsection')}><Icon name="plus" />新小节</button>
+          <button type="button" className="quiet" disabled={simpleLocked} onClick={() => addSimpleBlock('p')}>+ 段落</button>
+          <button type="button" className="quiet icon-label" disabled={simpleLocked} onClick={() => addSimpleBlock('equation')}><Icon name="bibtex" />+ 公式</button>
+          <button type="button" className="quiet icon-label" disabled={simpleLocked} onClick={() => addSimpleBlock('list')}><Icon name="list" />+ 列表</button>
+          <button type="button" className="quiet icon-label" disabled={simpleLocked} onClick={() => addSimpleBlock('figure')}><Icon name="media" />+ 插图</button>
+        </div>
+        <button type="button" className="quiet icon-label latex-snippet-formula-btn" onClick={() => openFormulaStudio()}>
+          <Icon name="bibtex" /><span>公式库</span>
+        </button>
       </div>}
-      {activeId && writingMode === 'simple' ? <SimpleManuscript
+
+      {activeId && writingMode === 'sync' ? <div className="latex-sync-split">
+        <SimpleManuscript
+          doc={simpleDoc}
+          locked={simpleLocked}
+          onChange={commitSimple}
+          onFocus={target => { simpleFocus.current = target; }}
+          onProfessional={() => switchMode('pro')}
+          onAddBlock={addSimpleBlock}
+          onAddSection={addSimpleSection}
+          onOpenCite={() => { setCiteOpen(true); setGuideOpen(false); }}
+          onOpenFormula={openFormulaStudio}
+        />
+        <div className="latex-sync-pro-col">
+          <div className="latex-sync-col-head">
+            <strong>专业 LaTeX 源码（实时同步 · 可直接修改）</strong>
+            <span className="latex-sync-badge" data-diverged={divergence.diverged || undefined}>
+              {divergence.diverged ? '已偏离模板' : '模板同步中'}
+            </span>
+          </div>
+          <div className="latex-pro-editor-wrap">
+            <div className="latex-line-gutter" ref={gutterRef} aria-hidden="true">
+              {Array.from({ length: lineCount }, (_, i) => <span key={i}>{i + 1}</span>)}
+            </div>
+            <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="专业模式 LaTeX 源码"
+              onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
+              onChange={event => {
+                guideHold.current = false;
+                caretRef.current = event.target.selectionStart;
+                setSuggestIndex(0);
+                updateSource(event.target.value);
+              }}
+              onSelect={event => { caretRef.current = event.target.selectionStart; }}
+              onKeyDown={event => {
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+                  event.preventDefault();
+                  if (saveTimer.current) clearTimeout(saveTimer.current);
+                  void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).then(() => { setStatus('已保存'); notify.success('文稿已保存'); });
+                  return;
+                }
+                if (event.key !== 'Tab') return;
+                event.preventDefault();
+                insertAtCursor('  ');
+              }} />
+          </div>
+        </div>
+      </div> : activeId && writingMode === 'simple' ? <SimpleManuscript
         doc={simpleDoc}
         locked={simpleLocked}
         onChange={commitSimple}
         onFocus={target => { simpleFocus.current = target; }}
         onProfessional={() => switchMode('pro')}
-      /> : activeId ? <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="LaTeX 源码"
-        onChange={event => { guideHold.current = false; caretRef.current = event.target.selectionStart; setSuggestIndex(0); setSource(event.target.value); queueSave(title, event.target.value); }}
-        onSelect={event => { caretRef.current = event.target.selectionStart; }}
-        onKeyDown={event => {
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        onAddBlock={addSimpleBlock}
+        onAddSection={addSimpleSection}
+        onOpenCite={() => { setCiteOpen(true); setGuideOpen(false); }}
+        onOpenFormula={openFormulaStudio}
+      /> : activeId ? <div className="latex-pro-editor-wrap">
+        <div className="latex-line-gutter" ref={gutterRef} aria-hidden="true">
+          {Array.from({ length: lineCount }, (_, i) => <span key={i}>{i + 1}</span>)}
+        </div>
+        <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="LaTeX 源码"
+          onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
+          onChange={event => { guideHold.current = false; caretRef.current = event.target.selectionStart; setSuggestIndex(0); updateSource(event.target.value); }}
+          onSelect={event => { caretRef.current = event.target.selectionStart; }}
+          onKeyDown={event => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+              event.preventDefault();
+              if (saveTimer.current) clearTimeout(saveTimer.current);
+              void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).then(() => { setStatus('已保存'); notify.success('文稿已保存'); });
+              return;
+            }
+            if (caretCommand.length && suggestIndex >= 0) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                setSuggestIndex(index => (index + (event.key === 'ArrowDown' ? 1 : caretCommand.length - 1)) % caretCommand.length);
+                return;
+              }
+              if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                acceptCommand(caretCommand[suggestIndex]?.command || caretCommand[0].command);
+                return;
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setSuggestIndex(-1);
+                return;
+              }
+            }
+            if (event.key !== 'Tab') return;
             event.preventDefault();
-            if (saveTimer.current) clearTimeout(saveTimer.current);
-            void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).then(() => setStatus('已保存'));
-            return;
-          }
-          if (caretCommand.length && suggestIndex >= 0) {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              setSuggestIndex(index => (index + (event.key === 'ArrowDown' ? 1 : caretCommand.length - 1)) % caretCommand.length);
-              return;
-            }
-            if (event.key === 'Enter' || event.key === 'Tab') {
-              event.preventDefault();
-              acceptCommand(caretCommand[suggestIndex]?.command || caretCommand[0].command);
-              return;
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              setSuggestIndex(-1);
-              return;
-            }
-          }
-          if (event.key !== 'Tab') return;
-          event.preventDefault();
-          insertAtCursor('  ');
-        }} /> : <div className="latex-blank">
-        <h2>文稿</h2>
-        <div className="latex-blank-actions">
-          <button type="button" className="primary" onClick={() => void create()}>论文草稿</button>
-          {latexTemplates().slice(1).map(template => <button key={template.id} type="button" onClick={() => void create(template)}>{template.label}</button>)}
+            insertAtCursor('  ');
+          }} />
+      </div> : <div className="latex-blank">
+        <div className="latex-blank-card ds-stack">
+          <div className="latex-blank-head">
+            <span className="page-heading-icon"><Icon name="bibtex" /></span>
+            <div>
+              <h2>开始 LaTeX 论文写作</h2>
+              <p className="muted">选择内置学术模板，或直接拖入您的 .tex / .zip 期刊模板开始创作。</p>
+            </div>
+          </div>
+          <div className="latex-blank-grid ant-grid-24">
+            {builtinTemplates.map(template => (
+              <button key={template.id} type="button" className="latex-template-card latex-template-card-btn col-span-8" onClick={() => void create(template)}>
+                <div className="latex-template-card-top">
+                  <strong>{template.label}</strong>
+                  <span className="mini-tag">{template.category}</span>
+                </div>
+                <small>{template.desc}</small>
+              </button>
+            ))}
+          </div>
+          <SparkDropzone
+            className="latex-template-dropzone"
+            accept={{
+              'application/x-tex': ['.tex', '.cls', '.sty'],
+              'application/zip': ['.zip'],
+              'application/x-bibtex': ['.bib'],
+              'text/plain': ['.tex', '.bib'],
+            }}
+            label="拖入或点击导入 LaTeX 模板 (.tex / .zip / .bib)"
+            hint="导入后自动载入并可永久保存至自定义模板库"
+            onFiles={files => void importDropped(files, { asTemplate: true })}
+            onReject={() => notify.error('仅支持 .tex、.zip 或 .bib 文件')}
+          />
         </div>
       </div>}
+
       {writingMode === 'pro' && caretCommand.length > 0 && suggestIndex >= 0 && <div className="latex-suggest" role="listbox" aria-label="命令补全">
         {caretCommand.map((item, index) => <button key={item.command} type="button" aria-selected={index === suggestIndex}
           onMouseDown={event => event.preventDefault()}
@@ -633,18 +1373,29 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           \{item.command}<span>{item.label}</span>
         </button>)}
       </div>}
-      {(visibleIssues.length > 0 || visibleHints.length > 0) && <div className="latex-checks">
-        {visibleIssues.map(item => <span key={item}>{item}</span>)}
-        {visibleHints.map(item => <span key={item}>{item}</span>)}
-      </div>}
-      {error && <p className="error" role="alert">{error}</p>}
+
+      {activeId && <footer className="latex-status-bar">
+        <div className="latex-status-metrics">
+          <span><MetricNumber value={lineCount} suffix=" 行" /></span>
+          <span><MetricNumber value={charCount} suffix=" 字" /></span>
+          <span><MetricNumber value={outline.length} suffix=" 节" /></span>
+          <span><MetricNumber value={usedKeys.length} suffix=" 引" /></span>
+        </div>
+        {(visibleIssues.length > 0 || visibleHints.length > 0) && <div className="latex-checks">
+          {visibleIssues.map(item => <span key={item} data-kind="issue">{item}</span>)}
+          {visibleHints.map(item => <span key={item}>{item}</span>)}
+        </div>}
+      </footer>}
+
+      {error && <p className="error latex-inline-error" role="alert">{error}</p>}
+
       {citeOpen && <div className="latex-drawer" role="dialog" aria-label="引用文献">
         <header>
           <strong>引用文献</strong>
           <button type="button" className="quiet" onClick={() => setCiteOpen(false)}>关闭</button>
         </header>
         <div className="latex-drawer-actions">
-          <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="文献" aria-label="搜索要引用的文献" />
+          <input value={paperQuery} onChange={event => setPaperQuery(event.target.value)} placeholder="搜索文献题名、作者或引用键" aria-label="搜索要引用的文献" />
           <label className="quiet latex-file-btn">导入 .bib
             <input type="file" accept=".bib,text/x-bibtex" hidden onChange={event => {
               const file = event.target.files?.[0];
@@ -655,6 +1406,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           <button type="button" className="quiet" disabled={!references.length} onClick={() => {
             const bib = references.map(formatBibtexEntry).join('\n\n') + '\n';
             download(`${safeName(title) || 'references'}.bib`, bib, 'application/x-bibtex;charset=utf-8');
+            notify.success('已导出 .bib 文件');
           }}>导出 .bib</button>
         </div>
         {usedLabels.length > 0 && <p className="latex-used">本文已引用 {usedLabels.join('、')}</p>}
@@ -663,12 +1415,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
             <strong>{entry.title || entry.key}</strong>
             <span>{[entry.author, entry.year, entry.key].filter(Boolean).join(' · ')}</span>
           </button>)}
-          {!references.length && <p>暂无文献</p>}
+          {!references.length && <p className="muted">暂无文献</p>}
         </div>
       </div>}
+
       {guideOpen && <div className="latex-drawer latex-guide" role="dialog" aria-label="AI 写作指导">
         <header>
-          <strong>AI 指导</strong>
+          <strong>AI 写作指导</strong>
           <button type="button" className="quiet" onClick={() => setGuideOpen(false)}>关闭</button>
         </header>
         <div className="latex-drawer-actions">
@@ -677,11 +1430,11 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('formula')}>整理公式</button>
           <button type="button" className="quiet" disabled={guideBusy} onClick={() => void askGuide('explain')}>解释问题</button>
         </div>
-        {guideBusy && <p role="status">正在阅读当前文稿…</p>}
+        {guideBusy && <p role="status" className="muted">正在阅读当前文稿…</p>}
         {guideError && <p className="error" role="alert">{guideError}</p>}
         {guide && <div className="latex-guide-card">
           <p>{guide.summary}</p>
-          {guide.model && <span>{guide.model}</span>}
+          {guide.model && <span className="muted">{guide.model}</span>}
           <ul>{(guide.suggestions || []).map(item => <li key={item.title + item.detail}>
             <strong>{item.title}</strong>
             <span>{item.detail}</span>
@@ -694,20 +1447,59 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     </section>
 
     <aside className="latex-pdf-pane" aria-label="PDF 对照">
-      <header>
+      <header className="latex-pdf-head">
         <div className="latex-pdf-head-left">
           <strong>PDF 对照</strong>
-          <span>{pdfState === 'updating' ? '正在更新' : pdfNote || '待生成'}</span>
+          <span className="latex-pdf-status-pill" data-state={pdfState}>
+            {pdfState === 'updating' ? '编译中…' : pdfNote || '待生成'}
+          </span>
+          {source.trim() && (
+            <span className="pill-counter"><MetricNumber value={pdfPages.length || sheets.length} suffix=" 页" /></span>
+          )}
         </div>
-        <div className="latex-pane-switch latex-pdf-pane-switch segmented-pills" role="group" aria-label="写作视图">
-          <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
-          <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
-          <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
+        <div className="latex-pdf-tools">
+          {source.trim() && (
+            <div className="latex-pdf-zoom" role="group" aria-label="PDF 缩放">
+              <button type="button" className="quiet icon-only-btn" aria-label="缩小预览" disabled={pdfZoom <= 0.6}
+                onClick={() => setPdfZoom(z => Math.max(0.6, +(z - 0.15).toFixed(2)))}>
+                <Icon name="minus" />
+              </button>
+              <button type="button" className="quiet latex-pdf-zoom-val" onClick={() => setPdfZoom(1)}>
+                <MetricNumber value={Math.round(pdfZoom * 100)} suffix="%" />
+              </button>
+              <button type="button" className="quiet icon-only-btn" aria-label="放大预览" disabled={pdfZoom >= 1.6}
+                onClick={() => setPdfZoom(z => Math.min(1.6, +(z + 0.15).toFixed(2)))}>
+                <Icon name="plus" />
+              </button>
+            </div>
+          )}
+          <Tooltip content="重新编译 PDF">
+            <button type="button" className="quiet icon-only-btn" aria-label="重新编译 PDF" disabled={!source.trim() || pdfState === 'updating'}
+              onClick={() => {
+                pdfRef.current = null;
+                setPdfState('updating');
+                void refreshPdf(++pdfSeq.current, source, preview);
+              }}>
+              <Icon name="refresh" />
+            </button>
+          </Tooltip>
+          <div className="latex-pane-switch latex-pdf-pane-switch segmented-pills" role="group" aria-label="写作视图">
+            <button type="button" className="quiet" aria-pressed={pane === 'source'} onClick={() => setPane('source')}>写作</button>
+            <button type="button" className="quiet" aria-pressed={pane === 'split'} onClick={() => setPane('split')}>对照</button>
+            <button type="button" className="quiet" aria-pressed={pane === 'pdf'} onClick={() => setPane('pdf')}>PDF</button>
+          </div>
+          <Tooltip content="收起 PDF 预览">
+            <button type="button" className="quiet icon-only-btn" aria-label="收起 PDF 预览" onClick={() => setPane('source')}>
+              <Icon name="close" />
+            </button>
+          </Tooltip>
         </div>
       </header>
-      <div className="latex-pdf-scroll">
+      <div className="latex-pdf-scroll" style={{ '--pdf-zoom': pdfZoom }}>
         {!source.trim() ? <div className="latex-pdf-empty-card">
-          <strong>暂无 PDF</strong>
+          <Icon name="document" />
+          <strong>暂无 PDF 预览</strong>
+          <small className="muted">新建或导入模板后自动编译对照</small>
         </div> : pdfPages.length ? pdfPages.map((page, index) => <img key={page.slice(-24) + index} className="latex-pdf-page" alt={`PDF 第 ${index + 1} 页`} src={page} />)
           : <div className="latex-sheet-stack" ref={sheetHost}>
             {sheets.map((html, index) => <article key={index} className="latex-sheet" dangerouslySetInnerHTML={{ __html: html }} />)}
@@ -719,6 +1511,17 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       {pdfPages.length > 0 && sheets.map((html, index) => <article key={index} className="latex-sheet" dangerouslySetInnerHTML={{ __html: html }} />)}
     </div>
 
+    {formulaOpen && (
+      <Suspense fallback={null}>
+        <MathFormulaEditor
+          open={formulaOpen}
+          initialLatex={formulaSeed.latex}
+          targetLabel={formulaSeed.label}
+          onInsert={handleInsertFormula}
+          onClose={() => setFormulaOpen(false)}
+        />
+      </Suspense>
+    )}
   </div>;
 }
 
@@ -762,7 +1565,7 @@ function replaceSimpleSelection(doc, focus, replacement) {
 function appendSimpleInsert(doc, focus, insert) {
   const plain = plainSuggestion(insert, [], doc.bibliography);
   if (/\\begin\{equation\}/.test(insert)) {
-    const sectionIndex = Math.min(focus.section || 0, Math.max(0, doc.sections.length - 1));
+    const sectionIndex = Math.min(focus?.section || 0, Math.max(0, doc.sections.length - 1));
     if (!doc.sections[sectionIndex]) doc.sections.push({ level: 'section', title: '正文', blocks: [] });
     const math = insert.replace(/\\begin\{equation\}|\\end\{equation\}/g, '').trim();
     doc.sections[sectionIndex].blocks.push({ type: 'equation', text: math });
@@ -801,8 +1604,8 @@ function simpleField(doc, focus) {
   return { get value() { return block.text || ''; }, set(value) { block.text = value; } };
 }
 
-function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
-  if (!doc) return <div className="latex-simple"><p>正在打开文稿…</p></div>;
+function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional, onAddBlock, onAddSection, onOpenCite, onOpenFormula }) {
+  if (!doc) return <div className="latex-simple"><p className="muted">正在打开文稿…</p></div>;
   const remember = (kind, section, block, item, field) => onFocus({
     kind, section, block, item,
     start: field.selectionStart ?? field.value.length,
@@ -814,67 +1617,296 @@ function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional }) {
     updater(next);
     onChange(next);
   };
+  const autoRows = (text, min = 2) => {
+    const lines = String(text || '').split('\n');
+    const wrapped = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 38)), 0);
+    return Math.max(min, Math.min(18, wrapped));
+  };
+
+  let secNum = 0;
+  let subNum = 0;
+  let eqNum = 0;
+  let figNum = 0;
+
   return <div className="latex-simple" aria-label="简单模式文稿">
-    {locked && <p className="latex-simple-lock" role="status">
-      专业命令{doc.support.unknown.length ? `（${doc.support.unknown.join('、')}）` : ''}
-      <button type="button" className="quiet" onClick={onProfessional}>转到专业模式</button>
-    </p>}
-    <label>题目<input value={doc.title} disabled={locked} aria-label="论文题目" placeholder="论文题目"
-      onFocus={event => remember('title', 0, 0, 0, event.target)}
-      onSelect={event => remember('title', 0, 0, 0, event.target)}
-      onChange={event => { remember('title', 0, 0, 0, event.target); edit(next => { next.title = event.target.value; }); }} /></label>
-    <label>作者<input value={doc.author} disabled={locked} aria-label="作者" placeholder="作者"
-      onFocus={event => remember('author', 0, 0, 0, event.target)}
-      onSelect={event => remember('author', 0, 0, 0, event.target)}
-      onChange={event => { remember('author', 0, 0, 0, event.target); edit(next => { next.author = event.target.value; }); }} /></label>
-    <label>摘要<textarea value={doc.abstract} disabled={locked} aria-label="摘要" placeholder="摘要"
-      onFocus={event => remember('abstract', 0, 0, 0, event.target)}
-      onSelect={event => remember('abstract', 0, 0, 0, event.target)}
-      onChange={event => { remember('abstract', 0, 0, 0, event.target); edit(next => { next.abstract = event.target.value; }); }} /></label>
-    {doc.sections.map((section, sectionIndex) => <section key={`${section.level}-${sectionIndex}`} className="latex-simple-section" data-simple-section={sectionIndex}>
-      <div className="latex-simple-heading">
-        <input value={section.title} disabled={locked} aria-label={`${section.level === 'section' ? '章节' : '小节'}标题`}
-          onFocus={event => remember('heading', sectionIndex, 0, 0, event.target)}
-          onSelect={event => remember('heading', sectionIndex, 0, 0, event.target)}
-          onChange={event => { remember('heading', sectionIndex, 0, 0, event.target); edit(next => { next.sections[sectionIndex].title = event.target.value; }); }} />
-        {!locked && doc.sections.length > 1 && <button type="button" className="quiet" onClick={() => edit(next => { next.sections.splice(sectionIndex, 1); })}>删除本章</button>}
+    {locked && <div className="latex-simple-lock" role="status">
+      <Icon name="warning" />
+      <span>当前文稿包含专业 LaTeX 命令{doc.support.unknown.length ? `（${doc.support.unknown.join('、')}）` : ''}，为防丢失已只读锁定。</span>
+      <button type="button" className="primary" onClick={onProfessional}>转到专业模式编辑</button>
+    </div>}
+
+    <article className="latex-paper-sheet" aria-label="学术论文正文编辑区">
+      {/* 1. 论文题头：题目居中 → 作者居中 → 分割线 */}
+      <header className="latex-paper-header">
+        <input
+          className="latex-paper-title-input"
+          value={doc.title}
+          disabled={locked}
+          aria-label="论文题目"
+          placeholder="输入论文题目"
+          onFocus={event => remember('title', 0, 0, 0, event.target)}
+          onSelect={event => remember('title', 0, 0, 0, event.target)}
+          onChange={event => { remember('title', 0, 0, 0, event.target); edit(next => { next.title = event.target.value; }); }}
+        />
+        <input
+          className="latex-paper-author-input"
+          value={doc.author}
+          disabled={locked}
+          aria-label="作者"
+          placeholder="作者姓名 · 所属单位"
+          onFocus={event => remember('author', 0, 0, 0, event.target)}
+          onSelect={event => remember('author', 0, 0, 0, event.target)}
+          onChange={event => { remember('author', 0, 0, 0, event.target); edit(next => { next.author = event.target.value; }); }}
+        />
+      </header>
+
+      {/* 2. 摘要：紧跟题头下方 */}
+      <section className="latex-paper-abstract" aria-label="论文摘要">
+        <div className="latex-paper-abstract-heading">摘 要</div>
+        <textarea
+          className="latex-paper-prose"
+          value={doc.abstract}
+          disabled={locked}
+          rows={autoRows(doc.abstract, 3)}
+          aria-label="摘要"
+          placeholder="用三到五句话概括研究问题、核心方法、实验结果与主要结论…"
+          onFocus={event => remember('abstract', 0, 0, 0, event.target)}
+          onSelect={event => remember('abstract', 0, 0, 0, event.target)}
+          onChange={event => { remember('abstract', 0, 0, 0, event.target); edit(next => { next.abstract = event.target.value; }); }}
+        />
+      </section>
+
+      {/* 3. 正文章节：连续流式论文排版 */}
+      <div className="latex-paper-sections">
+        {doc.sections.map((section, sectionIndex) => {
+          if (section.level === 'subsection') subNum += 1;
+          else { secNum += 1; subNum = 0; }
+          const badge = section.level === 'subsection' ? `${Math.max(1, secNum)}.${subNum}` : `${secNum}`;
+
+          return <section key={`${section.level}-${sectionIndex}`} className="latex-paper-section" data-level={section.level} data-simple-section={sectionIndex}>
+            <div className="latex-paper-section-head">
+              <span className="latex-paper-section-num">{badge}</span>
+              <input
+                value={section.title}
+                disabled={locked}
+                className="latex-paper-section-title"
+                aria-label={`${section.level === 'section' ? '章节' : '小节'}标题`}
+                placeholder={section.level === 'section' ? '输入章节标题（如：引言、方法、实验）' : '输入小节标题'}
+                onFocus={event => remember('heading', sectionIndex, 0, 0, event.target)}
+                onSelect={event => remember('heading', sectionIndex, 0, 0, event.target)}
+                onChange={event => { remember('heading', sectionIndex, 0, 0, event.target); edit(next => { next.sections[sectionIndex].title = event.target.value; }); }}
+              />
+              {!locked && <div className="latex-paper-section-tools">
+                <button type="button" className="quiet" title="切换章节/小节层级"
+                  onClick={() => edit(next => {
+                    next.sections[sectionIndex].level = next.sections[sectionIndex].level === 'section' ? 'subsection' : 'section';
+                  })}>
+                  {section.level === 'section' ? '一级节' : '二级节'}
+                </button>
+                {sectionIndex > 0 && <Tooltip content="上移此节">
+                  <button type="button" className="quiet icon-only-btn" aria-label="上移此节" onClick={() => edit(next => {
+                    const [moved] = next.sections.splice(sectionIndex, 1);
+                    next.sections.splice(sectionIndex - 1, 0, moved);
+                  })}><Icon name="chevronUp" /></button>
+                </Tooltip>}
+                {sectionIndex < doc.sections.length - 1 && <Tooltip content="下移此节">
+                  <button type="button" className="quiet icon-only-btn" aria-label="下移此节" onClick={() => edit(next => {
+                    const [moved] = next.sections.splice(sectionIndex, 1);
+                    next.sections.splice(sectionIndex + 1, 0, moved);
+                  })}><Icon name="chevronDown" /></button>
+                </Tooltip>}
+                {doc.sections.length > 1 && <Tooltip content="删除此节">
+                  <button type="button" className="quiet icon-only-btn" aria-label="删除此节"
+                    onClick={() => edit(next => { next.sections.splice(sectionIndex, 1); })}><Icon name="trash" /></button>
+                </Tooltip>}
+              </div>}
+            </div>
+
+            <div className="latex-paper-blocks">
+              {(section.blocks.length ? section.blocks : [{ type: 'p', text: '' }]).map((block, blockIndex) => {
+                const currentEqNo = block.type === 'equation' ? ++eqNum : 0;
+                const currentFigNo = block.type === 'figure' ? ++figNum : 0;
+                return (
+                  <div key={blockIndex} className="latex-paper-block" data-type={block.type}>
+                    {block.type === 'p' && (
+                      <div className="latex-paper-para">
+                        <textarea
+                          className="latex-paper-prose"
+                          value={block.text}
+                          disabled={locked}
+                          rows={autoRows(block.text, 2)}
+                          aria-label={`${section.title || '正文'}段落`}
+                          placeholder="在此直接撰写正文段落（支持行内公式 $E=mc^2$，点击顶栏「引用」插入文献）…"
+                          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+                          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+                          onChange={event => {
+                            remember('block', sectionIndex, blockIndex, 0, event.target);
+                            edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; });
+                          }}
+                        />
+                        {!locked && section.blocks.length > 1 && (
+                          <button type="button" className="quiet icon-only-btn latex-paper-block-del" aria-label="删除段落" title="删除段落"
+                            onClick={() => edit(next => { next.sections[sectionIndex].blocks.splice(blockIndex, 1); })}>
+                            <Icon name="trash" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {block.type === 'equation' && (
+                      <div className="latex-paper-equation">
+                        <div className="latex-paper-eq-stage">
+                          <div
+                            className="latex-paper-eq-math"
+                            title="点击打开 MathLive 可视化公式编辑器"
+                            onClick={() => {
+                              if (!locked) onOpenFormula({
+                                latex: block.text || '',
+                                label: `${section.title || '正文'} · 式 (${currentEqNo})`,
+                                sectionIndex,
+                                blockIndex,
+                              });
+                            }}
+                            dangerouslySetInnerHTML={{ __html: renderInlineKatex(block.text) }}
+                          />
+                          <span className="latex-paper-eq-num">({currentEqNo})</span>
+                        </div>
+                        <div className="latex-paper-eq-bar">
+                          <input
+                            className="latex-paper-eq-source"
+                            value={block.text}
+                            disabled={locked}
+                            spellCheck={false}
+                            aria-label="公式 LaTeX"
+                            placeholder="LaTeX 公式源码，如 \hat{y} = f(x;\theta)"
+                            onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+                            onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+                            onChange={event => {
+                              remember('block', sectionIndex, blockIndex, 0, event.target);
+                              edit(next => {
+                                ensureBlock(next, sectionIndex, blockIndex, block);
+                                next.sections[sectionIndex].blocks[blockIndex].text = event.target.value;
+                              });
+                            }}
+                          />
+                          {!locked && <div className="ds-inline">
+                            <button
+                              type="button"
+                              className="quiet icon-label"
+                              onClick={() => onOpenFormula({
+                                latex: block.text || '',
+                                label: `${section.title || '正文'} · 式 (${currentEqNo})`,
+                                sectionIndex,
+                                blockIndex,
+                              })}
+                            >
+                              <Icon name="compose" /><span>可视化编辑</span>
+                            </button>
+                            <button type="button" className="quiet icon-only-btn" aria-label="删除公式块"
+                              onClick={() => edit(next => { next.sections[sectionIndex].blocks.splice(blockIndex, 1); })}>
+                              <Icon name="trash" />
+                            </button>
+                          </div>}
+                        </div>
+                      </div>
+                    )}
+
+                    {block.type === 'figure' && (
+                      <figure className="latex-paper-figure">
+                        <div className="latex-paper-figure-box">
+                          <Icon name="media" />
+                          <span>图表占位区域（导出时生成标准 figure 环境）</span>
+                          {!locked && <button type="button" className="quiet icon-only-btn latex-paper-block-del" aria-label="删除插图块"
+                            onClick={() => edit(next => { next.sections[sectionIndex].blocks.splice(blockIndex, 1); })}>
+                            <Icon name="trash" />
+                          </button>}
+                        </div>
+                        <figcaption className="latex-paper-figcaption">
+                          <span className="latex-paper-fig-label">图 {currentFigNo}</span>
+                          <input value={block.text} disabled={locked} aria-label="图题" placeholder="输入图表标题与说明…"
+                            onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+                            onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
+                            onChange={event => {
+                              remember('block', sectionIndex, blockIndex, 0, event.target);
+                              edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; });
+                            }} />
+                        </figcaption>
+                      </figure>
+                    )}
+
+                    {block.type === 'list' && (
+                      <div className="latex-paper-list">
+                        {(block.items.length ? block.items : ['']).map((item, itemIndex) => (
+                          <div key={itemIndex} className="latex-paper-list-row">
+                            <span className="latex-list-bullet" aria-hidden="true">•</span>
+                            <input value={item} disabled={locked} aria-label={`列表第 ${itemIndex + 1} 项`} placeholder="输入列表要点…"
+                              onFocus={event => remember('item', sectionIndex, blockIndex, itemIndex, event.target)}
+                              onSelect={event => remember('item', sectionIndex, blockIndex, itemIndex, event.target)}
+                              onChange={event => {
+                                remember('item', sectionIndex, blockIndex, itemIndex, event.target);
+                                edit(next => {
+                                  ensureBlock(next, sectionIndex, blockIndex, { type: 'list', items: [''] });
+                                  const items = next.sections[sectionIndex].blocks[blockIndex].items;
+                                  if (!items.length) items.push('');
+                                  items[itemIndex] = event.target.value;
+                                });
+                              }} />
+                          </div>
+                        ))}
+                        {!locked && <div className="latex-paper-list-actions">
+                          <button type="button" className="quiet" onClick={() => edit(next => {
+                            ensureBlock(next, sectionIndex, blockIndex, { type: 'list', items: [''] });
+                            next.sections[sectionIndex].blocks[blockIndex].items.push('');
+                          })}>+ 加一项</button>
+                          <button type="button" className="quiet" onClick={() => edit(next => {
+                            next.sections[sectionIndex].blocks.splice(blockIndex, 1);
+                          })}>删除列表</button>
+                        </div>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {!locked && <div className="latex-paper-inserter">
+              <button type="button" className="quiet" onClick={() => onAddBlock('p', sectionIndex)}>+ 段落</button>
+              <button type="button" className="quiet" onClick={() => onAddBlock('equation', sectionIndex)}>+ 公式</button>
+              <button type="button" className="quiet" onClick={() => onAddBlock('list', sectionIndex)}>+ 列表</button>
+              <button type="button" className="quiet" onClick={() => onAddBlock('figure', sectionIndex)}>+ 插图</button>
+            </div>}
+          </section>;
+        })}
+
+        {!locked && onAddSection && (
+          <div className="latex-paper-add-section">
+            <button type="button" className="quiet icon-label" onClick={() => onAddSection('section')}>
+              <Icon name="plus" />添加新章节
+            </button>
+            <button type="button" className="quiet icon-label" onClick={() => onAddSection('subsection')}>
+              <Icon name="plus" />添加小节
+            </button>
+          </div>
+        )}
       </div>
-      {(section.blocks.length ? section.blocks : [{ type: 'p', text: '' }]).map((block, blockIndex) => <div key={blockIndex} className="latex-simple-block" data-type={block.type}>
-        {block.type === 'equation' && <label>公式<textarea value={block.text} disabled={locked} aria-label="公式" placeholder="公式"
-          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
-          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
-          onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} /></label>}
-        {block.type === 'figure' && <label>图题<input value={block.text} disabled={locked} aria-label="图题" placeholder="图题"
-          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
-          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
-          onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} /></label>}
-        {block.type === 'list' && <div className="latex-simple-list">
-          {(block.items.length ? block.items : ['']).map((item, itemIndex) => <input key={itemIndex} value={item} disabled={locked} aria-label={`列表第 ${itemIndex + 1} 项`} placeholder="列表内容"
-            onFocus={event => remember('item', sectionIndex, blockIndex, itemIndex, event.target)}
-            onSelect={event => remember('item', sectionIndex, blockIndex, itemIndex, event.target)}
-            onChange={event => { remember('item', sectionIndex, blockIndex, itemIndex, event.target); edit(next => {
-              ensureBlock(next, sectionIndex, blockIndex, { type: 'list', items: [''] });
-              const items = next.sections[sectionIndex].blocks[blockIndex].items;
-              if (!items.length) items.push('');
-              items[itemIndex] = event.target.value;
-            }); }} />)}
-          {!locked && <button type="button" className="quiet" onClick={() => edit(next => {
-            ensureBlock(next, sectionIndex, blockIndex, { type: 'list', items: [''] });
-            next.sections[sectionIndex].blocks[blockIndex].items.push('');
-          })}>加一项</button>}
-        </div>}
-        {block.type === 'p' && <textarea value={block.text} disabled={locked} aria-label={`${section.title || '正文'}段落`} placeholder="正文"
-          onFocus={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
-          onSelect={event => remember('block', sectionIndex, blockIndex, 0, event.target)}
-          onChange={event => { remember('block', sectionIndex, blockIndex, 0, event.target); edit(next => { ensureBlock(next, sectionIndex, blockIndex, block); next.sections[sectionIndex].blocks[blockIndex].text = event.target.value; }); }} />}
-        {!locked && block.type !== 'p' && <button type="button" className="quiet" onClick={() => edit(next => { next.sections[sectionIndex].blocks.splice(blockIndex, 1); })}>去掉</button>}
-      </div>)}
-    </section>)}
-    {!doc.bibliography.length && <p className="latex-simple-bib">暂无参考文献</p>}
-    {doc.bibliography.length > 0 && <section className="latex-simple-bib">
-      <h3>参考文献</h3>
-      <ol>{doc.bibliography.map(item => <li key={item.key}>{item.text || item.key}</li>)}</ol>
-    </section>}
+
+      {/* 4. 参考文献：置于文末，符合标准学术论文顺序 */}
+      <section className="latex-paper-bib" aria-label="参考文献">
+        <div className="latex-paper-bib-head">
+          <h3>参考文献</h3>
+          {onOpenCite && !locked && (
+            <button type="button" className="quiet icon-label" onClick={onOpenCite}>
+              <Icon name="book" />插入引用
+            </button>
+          )}
+        </div>
+        {doc.bibliography.length > 0
+          ? <ol className="latex-paper-bib-list">{doc.bibliography.map((item, idx) => (
+            <li key={item.key}><span className="latex-paper-bib-idx">[{idx + 1}]</span><span>{item.text || item.key}</span></li>
+          ))}</ol>
+          : <p className="muted latex-paper-bib-empty">暂无参考文献，点击右侧「插入引用」从文献库或 .bib 导入。</p>}
+      </section>
+    </article>
   </div>;
 }
 

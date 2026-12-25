@@ -1,7 +1,13 @@
+/* ============================================================================
+   SPARKSEED LATEX WRITING WORKSPACE & MATHLIVE VISUAL FORMULA EDITOR
+   Converges: Apple HIG · Material Design 3 · Fluent 2 (4px) · IBM Carbon · Atlassian · Ant 24-Col
+   Zero backdrop-filter · Zero raw z-index magic numbers · 4-Palette WCAG AA
+   ============================================================================ */
+
 .latex-writing {
   position: relative;
   display: grid;
-  grid-template-columns: 212px minmax(0, 1.06fr) minmax(0, 0.94fr);
+  grid-template-columns: 248px minmax(0, 1.08fr) minmax(0, 0.92fr);
   min-height: 0;
   height: 100%;
   overflow: hidden;
@@ -10,55 +16,76 @@
 }
 
 .latex-writing[data-rail="collapsed"] {
-  grid-template-columns: 44px minmax(0, 1.06fr) minmax(0, 0.94fr);
+  grid-template-columns: 48px minmax(0, 1.08fr) minmax(0, 0.92fr);
 }
 
-.latex-rail,
-.latex-pdf-pane {
+.latex-writing[data-pane="source"] {
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+
+.latex-writing[data-rail="collapsed"][data-pane="source"] {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.latex-writing[data-pane="source"] .latex-pdf-pane {
+  display: none;
+}
+
+.latex-writing[data-pane="pdf"] {
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+
+.latex-writing[data-rail="collapsed"][data-pane="pdf"] {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.latex-writing[data-pane="pdf"] .latex-editor-pane {
+  display: none;
+}
+
+/* ----------------------------------------------------------------------------
+   1. LEFT MANUSCRIPT RAIL (Material 3 Navigation Rail)
+   ---------------------------------------------------------------------------- */
+.latex-rail {
   min-height: 0;
   min-width: 0;
-  background: var(--canvas);
-}
-
-.latex-rail {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-right: 1px solid var(--line);
+  background: var(--sidebar);
 }
 
 .latex-rail-head,
 .latex-rail-collapsed-head,
 .latex-toolbar,
-.latex-pdf-pane > header {
+.latex-pdf-head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 54px;
+  gap: var(--space-200);
+  min-height: 48px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--line);
-  background: var(--glass-chrome);
+  background: var(--paper);
 }
 
 .latex-rail-head {
-  flex: none;
-  height: 54px;
   justify-content: space-between;
-  padding: 0 10px 0 14px;
+  padding: var(--space-200) var(--space-300);
+  background: var(--sidebar);
 }
 
 .latex-rail-collapsed-head {
-  flex: none;
-  height: 54px;
   justify-content: center;
-  padding: 0 6px;
+  padding: var(--space-200) var(--space-100);
+  background: var(--sidebar);
 }
 
-.latex-rail-head .inline-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
+.latex-rail-head strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
 }
 
 .latex-rail-body {
@@ -66,413 +93,1531 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--space-300);
+  padding: var(--space-300);
   overflow: auto;
   overscroll-behavior: contain;
 }
 
-.latex-drawer header,
-.latex-drawer-actions {
+.latex-rail-quick {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.latex-drawer header { justify-content: space-between; }
-
-.latex-rail strong,
-.latex-toolbar input,
-.latex-pdf-pane > header strong,
-.latex-drawer strong,
-.latex-blank h2,
-.latex-rail-outline h2 { font-size: max(13px, 0.9rem); }
-
-.latex-template-row,
-.latex-snippets,
-.latex-note-list,
-.latex-paper-list,
-.latex-outline,
-.latex-drawer-actions { display: flex; gap: 6px; }
-
-.latex-template-row,
-.latex-snippets,
-.latex-drawer-actions { flex-wrap: wrap; }
-
-.latex-rail .latex-template-row {
   flex-direction: column;
-  flex-wrap: nowrap;
+  gap: var(--space-200);
 }
 
-.latex-rail .latex-template-row button {
+.latex-import-tpl-btn {
   width: 100%;
-  justify-content: flex-start;
-  min-height: 30px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
+  justify-content: center;
+  min-height: 32px;
+  padding: var(--space-100) var(--space-300);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--paper);
-}
-
-.latex-note-list,
-.latex-paper-list,
-.latex-outline { flex-direction: column; }
-
-.latex-template-row button,
-.latex-note-list button,
-.latex-paper-list button,
-.latex-snippets button,
-.latex-save-status,
-.latex-toolbar button,
-.latex-note-list p,
-.latex-paper-list p,
-.latex-rail-outline p,
-.latex-pdf-pane > header span,
-.latex-drawer p,
-.latex-checks,
-.latex-blank p,
-.latex-used { font-size: max(12px, 0.78rem); }
-
-.latex-note-list button,
-.latex-paper-list button {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  padding: 8px 10px;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--paper);
   color: var(--ink);
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  font-size: 12px;
+  font-weight: 540;
 }
 
-.latex-note-list button strong,
-.latex-paper-list button strong {
+@media (hover: hover) {
+  .latex-import-tpl-btn:hover {
+    border-color: var(--accent);
+    background: var(--wash);
+  }
+}
+
+.latex-rail-search {
+  width: 100%;
+  min-height: 32px;
+}
+
+.latex-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-100);
+}
+
+.latex-note-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-050);
+  width: 100%;
+  padding: var(--space-200) var(--space-300);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.latex-note-list button strong {
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.latex-note-list button span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .latex-note-list button:hover {
+    background: var(--hover);
+  }
+}
+
+.latex-note-list button[aria-current="true"] {
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: inset 2px 0 0 var(--accent), var(--shadow-xs);
+}
+
+.latex-note-list button[aria-current="true"] strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.latex-rail-outline {
+  margin-top: auto;
+  padding-top: var(--space-300);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+}
+
+.latex-rail-outline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.latex-rail-outline h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.latex-outline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-050);
+}
+
+.latex-outline li[data-level="subsection"] {
+  padding-left: var(--space-300);
+}
+
+.latex-outline button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--space-100) var(--space-200);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.latex-note-list button[aria-current="true"],
-.latex-paper-list button:hover {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
-  background: var(--wash);
+.latex-rail-empty {
+  margin: 0;
+  padding: var(--space-200);
+  font-size: 12px;
+  color: var(--muted);
 }
 
-.latex-note-list span,
-.latex-paper-list span,
-.latex-save-status,
-.latex-pdf-pane > header span,
-.latex-guide-card span { color: var(--muted); }
-.latex-guide-note { color: var(--muted); font-size: max(12px, 0.78rem); }
-
-.latex-toolbar button,
-.latex-snippets button,
-.latex-template-row button,
-.latex-save-status { white-space: nowrap; }
-
-.latex-rail-outline {
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+/* ----------------------------------------------------------------------------
+   2. TEMPLATE POPOVER & GALLERY
+   ---------------------------------------------------------------------------- */
+.latex-template-popover-shell {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(620px, calc(100vh - 96px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-400);
 }
-.latex-rail-outline h2 { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.latex-outline { list-style: none; padding: 0; margin: 0; }
-.latex-outline li[data-level="subsection"] { padding-left: 12px; }
-.latex-outline li[data-level="subsubsection"] { padding-left: 22px; }
-.latex-outline button { width: 100%; justify-content: flex-start; text-align: left; min-height: 28px; padding: 3px 6px; font-size: 12px; }
 
-.latex-editor-pane {
+.latex-template-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-300);
+}
+
+.latex-template-popover-head strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.latex-template-save-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-200);
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.latex-template-dropzone {
+  padding: var(--space-400);
+}
+
+.latex-template-group {
   display: flex;
   flex-direction: column;
+  gap: var(--space-200);
+}
+
+.latex-template-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+
+.latex-template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-200);
+}
+
+.latex-template-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-200);
+  padding: var(--space-300);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.latex-template-card-btn {
+  flex-direction: column;
+  cursor: pointer;
+}
+
+.latex-template-card-open {
+  flex: 1 1 auto;
   min-width: 0;
-  min-height: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-100);
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.latex-template-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+  width: 100%;
+}
+
+.latex-template-card strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.latex-template-card small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+@media (hover: hover) {
+  .latex-template-card:hover {
+    border-color: var(--accent);
+    background: var(--wash);
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   3. CENTER EDITOR PANE & PRECISION TOOLBAR
+   ---------------------------------------------------------------------------- */
+.latex-editor-pane {
   position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
   background: var(--paper);
 }
 
 .latex-toolbar {
-  flex: none;
-  flex-wrap: nowrap;
   justify-content: space-between;
-  padding: 6px 10px;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.latex-toolbar::-webkit-scrollbar { display: none; }
-
-.latex-toolbar-main,
-.latex-toolbar-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 5px;
+  flex-wrap: wrap;
+  padding: var(--space-200) var(--space-400);
+  gap: var(--space-200) var(--space-300);
 }
 
 .latex-toolbar-main {
-  flex: 1 1 156px;
-  min-width: 148px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.latex-toolbar-main input {
+  flex: 1 1 120px;
+  min-width: 96px;
+  max-width: 220px;
+  min-height: 32px;
+  padding: var(--space-100) var(--space-200);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.latex-toolbar-main input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.latex-mode-switch {
+  flex: none;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.latex-mode-switch button {
+  flex: none;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.latex-pdf-pane-switch {
+  flex: none;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.latex-pdf-pane-switch button {
+  flex: none;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.latex-pdf-toggle-btn {
+  white-space: nowrap;
+}
+
+.latex-save-status {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.latex-save-status[data-state="error"] {
+  color: var(--error);
+}
+
+.latex-template-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-100);
+  min-height: 30px;
+  max-width: 188px;
+  padding: var(--space-050) var(--space-200);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 540;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+
+.latex-template-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.latex-template-pill:hover {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+
+.latex-template-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-100);
+  margin-top: var(--space-200);
+  width: 100%;
+}
+
+.latex-template-card-actions button {
+  min-height: 26px;
+  padding: var(--space-050) var(--space-200);
+  font-size: 11.5px;
+}
+
+.latex-template-card[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+
+/* Sync Dual-Mode (Simple Cards + Live Editable Pro Source side-by-side) */
+.latex-sync-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.latex-sync-split .latex-simple {
+  border-right: 1px solid var(--line);
+}
+
+.latex-sync-pro-col {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.latex-sync-col-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+  padding: var(--space-200) var(--space-300);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.latex-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-100);
+  padding: 2px var(--space-200);
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+  font-weight: 560;
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid var(--ok-edge);
+}
+
+.latex-sync-badge[data-diverged="true"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: var(--warn-edge);
+}
+
+/* Pro-Mode Template Divergence Alert Banner */
+.latex-divergence-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-200) var(--space-400);
+  padding: var(--space-300) var(--space-400);
+  border-bottom: 1px solid var(--warn-edge);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.latex-divergence-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-200);
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.latex-divergence-copy svg {
+  width: 16px;
+  height: 16px;
+  color: var(--warn);
+  flex: none;
+  margin-top: 2px;
+}
+
+.latex-divergence-copy strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.latex-divergence-copy span {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.latex-divergence-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+  flex: none;
+}
+
+@container latex (max-width: 960px) {
+  .latex-sync-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .latex-sync-split .latex-simple {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
 }
 
 .latex-toolbar-actions {
-  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-100);
 }
 
-.latex-toolbar-actions button {
-  min-height: 28px;
-  padding: 2px 7px;
+.latex-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+  margin: 0 var(--space-100);
 }
 
-.latex-toolbar-delete {
-  width: 28px;
-  min-width: 28px;
-  padding: 0;
+.latex-export-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-100);
+}
+
+.latex-export-popover {
+  padding: var(--space-200);
+  min-width: 200px;
+}
+
+.latex-export-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-050);
+}
+
+.latex-export-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--space-200) var(--space-300);
+  font-size: 12px;
 }
 
 .latex-toolbar-danger {
   color: var(--error);
-  background: var(--error-bg);
   border-color: var(--error-edge);
-}
-
-.latex-toolbar input {
-  flex: 1 1 64px;
-  min-width: 56px;
-  max-width: 220px;
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.latex-save-status {
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
-}
-
-.latex-pane-switch.segmented-pills {
-  display: none;
-  flex: none;
-}
-
-.latex-mode-switch.segmented-pills {
-  display: inline-flex;
-  flex: none;
-}
-
-.latex-mode-switch.segmented-pills > button,
-.latex-pane-switch.segmented-pills > button {
-  min-height: 26px;
-  padding: 2px 8px;
-  font-size: 12px;
+  background: var(--error-bg);
 }
 
 .latex-snippets {
   flex: none;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+  padding: var(--space-200) var(--space-400);
   border-bottom: 1px solid var(--line);
-  background: var(--canvas);
+  background: var(--surface-subtle);
+}
+
+.latex-snippets-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-100);
 }
 
 .latex-snippets button {
-  min-height: 26px;
-  padding: 2px 7px;
+  min-height: 28px;
+  padding: var(--space-050) var(--space-200);
+  font-size: 12px;
   border-radius: var(--radius-xs);
-  color: var(--ink-secondary);
 }
 
+.latex-snippet-formula-btn {
+  flex: none;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 540;
+}
+
+/* ----------------------------------------------------------------------------
+   4. REDESIGNED PRO MODE (Monospace Editor + Synced Line-Number Gutter)
+   ---------------------------------------------------------------------------- */
+.latex-pro-editor-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.latex-line-gutter {
+  flex: none;
+  width: 48px;
+  padding: var(--space-400) var(--space-200);
+  border-right: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.latex-line-gutter span {
+  display: block;
+  min-height: calc(13.5px * 1.65);
+  line-height: calc(13.5px * 1.65);
+}
+
+.latex-source {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  resize: none;
+  padding: var(--space-400);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.65;
+  tab-size: 2;
+  outline: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.latex-suggest {
+  position: absolute;
+  left: 60px;
+  bottom: 44px;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-050);
+  min-width: 220px;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-100);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-md);
+}
+
+.latex-suggest button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-300);
+  padding: var(--space-100) var(--space-200);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.latex-suggest button span {
+  font-family: var(--font-ui);
+  color: var(--muted);
+}
+
+.latex-suggest button[aria-selected="true"] {
+  background: var(--wash);
+  color: var(--accent);
+}
+
+/* ----------------------------------------------------------------------------
+   5. REDESIGNED SIMPLE MODE (Continuous Academic Manuscript Paper Sheet)
+   ---------------------------------------------------------------------------- */
 .latex-simple {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  gap: 14px;
-  padding: 20px 22px 32px;
-  background: var(--canvas);
-}
-
-.latex-simple > * {
-  width: min(100%, 660px);
-}
-
-.latex-simple > label:first-of-type input {
-  min-height: 44px;
-  font-family: var(--typeface);
-  font-size: max(18px, 1.15rem);
-  font-weight: 650;
-  text-align: center;
-}
-
-.latex-simple label,
-.latex-simple-block label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: max(12px, 0.8rem);
-}
-
-.latex-simple input,
-.latex-simple textarea,
-.latex-simple-heading input {
-  width: 100%;
-  min-height: 36px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: max(14px, 0.94rem);
-  line-height: 1.65;
-}
-
-.latex-simple textarea {
-  min-height: 88px;
-  resize: vertical;
-  font-family: var(--typeface);
-}
-
-.latex-simple-block[data-type="equation"] textarea {
-  min-height: 64px;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-}
-
-.latex-simple-section {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--paper);
-  box-shadow: var(--shadow-xs);
-}
-
-.latex-simple-heading,
-.latex-simple-list,
-.latex-simple-block {
+  padding: clamp(20px, 3vw, 40px) clamp(16px, 3vw, 32px) 64px;
   display: flex;
-  gap: 8px;
-  align-items: start;
-}
-
-.latex-simple-heading { align-items: center; }
-.latex-simple-heading input { flex: 1 1 auto; min-width: 0; font-weight: 650; }
-.latex-simple-heading button,
-.latex-simple-block > button { flex: none; white-space: nowrap; }
-.latex-simple-list,
-.latex-simple-block { flex-direction: column; width: 100%; }
-.latex-simple-block textarea { width: 100%; }
-
-.latex-simple-lock,
-.latex-simple-bib {
-  margin: 0;
-  color: var(--ink-secondary);
-  font-size: max(12px, 0.82rem);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-400);
+  background: var(--canvas);
 }
 
 .latex-simple-lock {
+  width: 100%;
+  max-width: 780px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
-  padding: 8px 12px;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+  padding: var(--space-300) var(--space-400);
+  border: 1px solid var(--warn-edge);
+  border-left: 2px solid var(--warn);
   border-radius: var(--radius-sm);
-  background: var(--wash);
+  background: var(--warn-bg);
+  color: var(--ink);
+  font-size: 13px;
 }
 
-.latex-simple-bib h3 { margin: 0 0 6px; font-size: max(13px, 0.9rem); }
-.latex-simple-bib ol { margin: 0; padding-left: 1.2em; }
+.latex-simple-lock svg {
+  width: 16px;
+  height: 16px;
+  color: var(--warn);
+  flex: none;
+}
 
-.latex-source {
-  flex: 1 1 auto;
+.latex-simple-lock button {
+  margin-left: auto;
+}
+
+/* Single continuous A4-proportioned academic manuscript sheet */
+.latex-paper-sheet {
   width: 100%;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  resize: none;
-  border: 0;
-  padding: 16px 20px 24px;
+  max-width: 780px;
+  padding: clamp(32px, 4.5vw, 56px) clamp(24px, 5vw, 64px);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--card-rim), var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-600);
+  font-family: var(--typeface-serif, Georgia, 'Noto Serif SC', serif);
+  color: var(--ink);
+}
+
+/* 1. Front Matter: Title centered -> Author centered below */
+.latex-paper-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-200);
+  padding-bottom: var(--space-500);
+  border-bottom: 1px solid var(--line);
+}
+
+.latex-paper-title-input {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: var(--space-100) var(--space-200);
   background: transparent;
   color: var(--ink);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: max(13px, 0.92rem);
-  line-height: 1.68;
+  font-family: inherit;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  letter-spacing: -0.01em;
 }
 
-.latex-blank {
-  margin: auto;
-  padding: 28px;
-  display: grid;
-  gap: 12px;
-  align-content: start;
-  width: min(36em, calc(100% - 48px));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+.latex-paper-title-input:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.latex-paper-title-input:focus {
+  outline: none;
+  border-color: var(--accent);
   background: var(--paper);
-  box-shadow: var(--card-rim), var(--shadow-xs);
 }
 
-.latex-kicker {
-  margin: 0;
+.latex-paper-author-input {
+  width: min(100%, 480px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: var(--space-100) var(--space-200);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 450;
+  text-align: center;
+}
+
+.latex-paper-author-input:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.latex-paper-author-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+/* 2. Abstract Block */
+.latex-paper-abstract {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  padding: var(--space-400) var(--space-500);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border-left: 2px solid var(--edge-strong);
+}
+
+.latex-paper-abstract-heading {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 640;
+  letter-spacing: 0.16em;
+  text-align: center;
+  color: var(--ink);
+}
+
+/* Shared borderless flowing prose textarea */
+.latex-paper-prose {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: var(--space-100) var(--space-200);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.85;
+  resize: none;
+  overflow: hidden;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.latex-paper-prose:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
+}
+
+.latex-paper-prose:focus {
+  outline: none;
+  background: var(--paper);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* 3. Continuous Body Sections */
+.latex-paper-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-600);
+}
+
+.latex-paper-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+}
+
+.latex-paper-section[data-level="subsection"] {
+  margin-top: calc(var(--space-200) * -1);
+}
+
+.latex-paper-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-200);
+}
+
+.latex-paper-section-num {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  min-width: 24px;
+}
+
+.latex-paper-section[data-level="subsection"] .latex-paper-section-num {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.latex-paper-section-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: var(--space-050) var(--space-100);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.latex-paper-section[data-level="subsection"] .latex-paper-section-title {
+  font-size: 15.5px;
+  font-weight: 640;
+}
+
+.latex-paper-section-title:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.latex-paper-section-title:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.latex-paper-section-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-050);
+  flex: none;
+  font-family: var(--font-ui);
+  opacity: 0.32;
+  transition: opacity 140ms ease;
+}
+
+.latex-paper-section:hover .latex-paper-section-tools,
+.latex-paper-section:focus-within .latex-paper-section-tools {
+  opacity: 1;
+}
+
+.latex-paper-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-300);
+}
+
+.latex-paper-para {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-100);
+}
+
+.latex-paper-block-del {
+  flex: none;
+  opacity: 0;
   color: var(--muted);
-  font-size: max(12px, 0.78rem);
-  letter-spacing: 0.04em;
+  transition: opacity 140ms ease, color 140ms ease;
 }
 
-.latex-blank-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.latex-paper-para:hover .latex-paper-block-del,
+.latex-paper-para:focus-within .latex-paper-block-del,
+.latex-paper-figure:hover .latex-paper-block-del {
+  opacity: 0.85;
+}
+
+.latex-paper-block-del:hover {
+  color: var(--error);
+}
+
+/* Academic Centered Display Equation with (1) numbering */
+.latex-paper-equation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  padding: var(--space-300) var(--space-400);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.latex-paper-equation:hover,
+.latex-paper-equation:focus-within {
+  border-color: var(--line);
+  background: var(--surface-subtle);
+}
+
+.latex-paper-eq-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 44px;
+  padding: var(--space-100) 40px;
+}
+
+.latex-paper-eq-math {
+  cursor: pointer;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.latex-paper-eq-num {
+  position: absolute;
+  right: 4px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.latex-paper-eq-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-200);
+  font-family: var(--font-ui);
+}
+
+.latex-paper-eq-source {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-100) var(--space-200);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--paper);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.latex-paper-eq-source:focus {
+  outline: none;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+/* Academic Figure with caption underneath */
+.latex-paper-figure {
+  margin: var(--space-100) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-200);
+}
+
+.latex-paper-figure-box {
+  position: relative;
+  width: 100%;
+  min-height: 92px;
+  border: 1px dashed var(--edge-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-200);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.latex-paper-figure-box .latex-paper-block-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.latex-paper-figcaption {
+  width: min(100%, 540px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-200);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.latex-paper-fig-label {
+  flex: none;
+  font-weight: 640;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.latex-paper-figcaption input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: var(--space-050) var(--space-100);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.latex-paper-figcaption input:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.latex-paper-figcaption input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Academic List */
+.latex-paper-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-100);
+  padding-left: var(--space-400);
+}
+
+.latex-paper-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-200);
+}
+
+.latex-list-bullet {
+  color: var(--ink-secondary);
+  font-weight: 700;
+}
+
+.latex-paper-list-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: var(--space-050) var(--space-100);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+.latex-paper-list-row input:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.latex-paper-list-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.latex-paper-list-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-200);
+  padding-left: var(--space-300);
+  font-family: var(--font-ui);
+}
+
+.latex-paper-list-actions button {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px var(--space-200);
+}
+
+/* Quiet per-section inline inserter */
+.latex-paper-inserter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-100);
+  padding-top: var(--space-100);
+  font-family: var(--font-ui);
+  opacity: 0.35;
+  transition: opacity 140ms ease;
+}
+
+.latex-paper-section:hover .latex-paper-inserter,
+.latex-paper-section:focus-within .latex-paper-inserter {
+  opacity: 1;
+}
+
+.latex-paper-inserter button {
+  font-size: 12px;
+  min-height: 26px;
+  padding: 2px var(--space-200);
+  color: var(--muted);
+}
+
+.latex-paper-inserter button:hover {
+  color: var(--accent);
+}
+
+.latex-paper-add-section {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-200);
+  padding-top: var(--space-300);
+  border-top: 1px dashed var(--line);
+  font-family: var(--font-ui);
+}
+
+/* 4. Back Matter: References */
+.latex-paper-bib {
+  padding-top: var(--space-500);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-300);
+}
+
+.latex-paper-bib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+  font-family: var(--font-ui);
+}
+
+.latex-paper-bib-head h3 {
+  margin: 0;
+  font-family: var(--typeface-serif, Georgia, 'Noto Serif SC', serif);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.latex-paper-bib-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.latex-paper-bib-list li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-200);
+}
+
+.latex-paper-bib-idx {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.latex-paper-bib-empty {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+/* ----------------------------------------------------------------------------
+   6. STATUS BAR, EMPTY LAUNCHPAD & DRAWERS
+   ---------------------------------------------------------------------------- */
+.latex-status-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-200) var(--space-400);
+  min-height: 36px;
+  padding: var(--space-100) var(--space-400);
+  border-top: 1px solid var(--line);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.latex-status-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-300);
+}
 
 .latex-checks {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-secondary);
-  background: var(--canvas);
+  gap: var(--space-200);
 }
 
 .latex-checks span {
-  padding: 3px 8px;
-  border-radius: 999px;
+  padding: 1px var(--space-200);
+  border-radius: var(--radius-xs);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+}
+
+.latex-checks span[data-kind="issue"] {
+  border-color: var(--warn-edge);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.latex-inline-error {
+  margin: 0;
+  padding: var(--space-200) var(--space-400);
+  border-top: 1px solid var(--error-edge);
+  background: var(--error-bg);
+  font-size: 12px;
+}
+
+.latex-blank {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: var(--space-600);
+  background: var(--canvas);
+}
+
+.latex-blank-card {
+  width: 100%;
+  max-width: 720px;
+  padding: var(--space-600);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  gap: var(--space-500);
+}
+
+.latex-blank-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-300);
+}
+
+.latex-blank-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 640;
+}
+
+.latex-blank-head p {
+  margin: var(--space-050) 0 0;
+  font-size: 13px;
+}
+
+.latex-drawer {
+  position: absolute;
+  right: var(--space-400);
+  top: 56px;
+  z-index: var(--z-drawer);
+  width: min(400px, calc(100% - 32px));
+  max-height: calc(100% - 96px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-300);
+  padding: var(--space-400);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-lg);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.latex-drawer header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+}
+
+.latex-drawer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+}
+
+.latex-drawer-actions input {
+  flex: 1 1 140px;
+  min-height: 30px;
+  padding: var(--space-100) var(--space-200);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.latex-paper-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-100);
+}
+
+.latex-paper-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-050);
+  padding: var(--space-200) var(--space-300);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+
+.latex-paper-list button:hover {
+  border-color: var(--accent);
   background: var(--wash);
 }
 
-.latex-pdf-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border-left: 1px solid var(--line);
+.latex-paper-list button strong {
+  font-size: 12.5px;
+  color: var(--ink);
 }
 
-.latex-pdf-pane > header {
-  flex: none;
-  height: 54px;
+.latex-paper-list button span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.latex-used {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.latex-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  font-size: 13px;
+}
+
+.latex-guide-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+}
+
+.latex-guide-card li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-100);
+  padding: var(--space-300);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+/* ----------------------------------------------------------------------------
+   7. PDF PREVIEW PANE
+   ---------------------------------------------------------------------------- */
+.latex-pdf-pane {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+
+.latex-pdf-head {
   justify-content: space-between;
-  padding: 0 14px;
+  flex-wrap: wrap;
+  padding: var(--space-200) var(--space-400);
 }
 
 .latex-pdf-head-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-200);
   min-width: 0;
 }
 
-.latex-pdf-head-left span {
+.latex-pdf-head-left strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.latex-pdf-status-pill {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 180px;
+}
+
+.latex-pdf-status-pill[data-state="updating"] {
+  color: var(--accent);
+}
+
+.latex-pdf-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-200);
+}
+
+.latex-pdf-zoom {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  padding: var(--space-050);
+}
+
+.latex-pdf-zoom-val {
+  min-width: 48px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 var(--space-100);
 }
 
 .latex-pdf-scroll {
@@ -480,209 +1625,518 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 20px 22px 28px;
-  background: color-mix(in srgb, var(--ink) 5%, var(--canvas));
+  padding: var(--space-500);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-400);
 }
 
-.latex-sheet,
-.latex-pdf-page {
-  display: block;
-  width: min(100%, 540px);
-  margin: 0 auto 16px;
-  border-radius: 4px;
+.latex-pdf-page,
+.latex-sheet {
+  width: calc(min(100%, 720px) * var(--pdf-zoom, 1));
+  max-width: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
   background: #ffffff;
-  color: #1c2430;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+  color: #181a1f;
+  box-shadow: var(--shadow-md);
 }
 
 .latex-sheet {
-  min-height: 640px;
-  padding: 40px 38px;
   box-sizing: border-box;
-  font-family: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", Georgia, serif;
-  font-size: 14px;
-  line-height: 1.75;
+  padding: 40px 44px;
+  line-height: 1.7;
+  font-family: "Noto Serif SC Variable", "Songti SC", Georgia, serif;
 }
 
-.latex-sheet .katex,
-.latex-sheet .katex * {
-  color: #1c2430;
+.latex-sheet .latex-layout-ieee {
+  column-count: 2;
+  column-gap: 20px;
+  font-family: "Times New Roman", "Noto Serif SC Variable", serif;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: justify;
 }
-
-.latex-sheet h1 { margin: 0 0 8px; font-size: 22px; text-align: center; color: #111827; }
-.latex-sheet h2 { margin: 1.15em 0 0.35em; font-size: 16px; color: #111827; }
-.latex-sheet h3 { margin: 0.9em 0 0.3em; font-size: 14px; color: #111827; }
-.latex-sheet p { margin: 0.45em 0; color: #1c2430; overflow-wrap: anywhere; }
-.latex-sheet .latex-author { text-align: center; color: #475569; }
-.latex-sheet .latex-cite { color: #1d4f7a; white-space: nowrap; }
-.latex-sheet .latex-biblist { padding-left: 1.2em; color: #1c2430; overflow-wrap: anywhere; }
-.latex-sheet .latex-biblist li { margin: 0.35em 0; }
-.latex-sheet .latex-figure { margin: 12px 0; padding: 16px; border: 1px solid #d5dde6; text-align: center; color: #475569; }
-.latex-pdf-page { height: auto; }
-.latex-pdf-empty { text-align: center; color: var(--muted); }
-
-.latex-pdf-scroll:has(.latex-pdf-empty-card) {
-  display: grid;
-  place-items: center;
+.latex-sheet .latex-layout-ieee h1,
+.latex-sheet .latex-layout-ieee .latex-author {
+  column-span: all;
+  text-align: center;
+}
+.latex-sheet .latex-layout-ieee h2 {
+  font-size: 11.5px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.latex-sheet .latex-layout-ml h1 {
+  padding: 10px 0;
+  border-top: 3px solid #181a1f;
+  border-bottom: 1px solid #181a1f;
+  text-align: center;
+}
+.latex-sheet .latex-layout-ml .latex-abstract {
+  margin: 12px 20px 16px;
+  padding: 10px 14px;
+  background: #f7f8fa;
+  border-left: 2px solid #181a1f;
+}
+.latex-sheet .latex-layout-thesis h1 {
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid #222;
+  text-align: center;
+}
+.latex-sheet .latex-layout-thesis h2 {
+  text-align: center;
+}
+.latex-sheet .latex-layout-thesis p:not(.latex-author) {
+  text-indent: 2em;
 }
 
 .latex-pdf-empty-card {
-  width: min(100%, 280px);
-  margin: 0;
-  padding: 22px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--paper);
-  text-align: center;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-200);
+  padding: var(--space-600);
+  color: var(--muted);
 }
 
-.latex-pdf-empty-card strong { display: block; margin-bottom: 6px; }
-.latex-pdf-empty-card p { margin: 0; color: var(--muted); }
+.latex-pdf-empty-card svg {
+  width: 24px;
+  height: 24px;
+}
 
 .latex-measure {
-  position: absolute;
-  left: -12000px;
+  position: fixed;
+  left: -99999px;
   top: 0;
-  width: 520px;
+  width: 720px;
   pointer-events: none;
+  visibility: hidden;
 }
 
-.latex-suggest {
-  position: absolute;
-  left: 16px;
-  bottom: 52px;
+/* ----------------------------------------------------------------------------
+   8. MATHLIVE VISUAL FORMULA EDITOR + PERSISTENT HISTORY MODAL
+   ---------------------------------------------------------------------------- */
+.ss-math-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--space-400);
+  background: rgba(10, 12, 18, 0.48);
+}
+
+.ss-math-modal {
+  width: min(1080px, calc(100vw - 32px));
+  max-height: min(760px, calc(100vh - 32px));
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: calc(100% - 32px);
-  padding: 8px;
+  flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--edge);
-  border-radius: var(--radius-md);
-  background: var(--paper);
+  border-radius: var(--radius-lg);
+  background: var(--canvas);
+  color: var(--ink);
   box-shadow: var(--shadow-lg);
 }
 
-.latex-suggest button[aria-selected="true"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+.ss-math-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-400);
+  padding: var(--space-300) var(--space-500);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.ss-math-head-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-300);
+  min-width: 0;
+}
+
+.ss-math-head-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--accent);
+  flex: none;
+}
+
+.ss-math-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 640;
+}
+
+.ss-math-head p {
+  margin: var(--space-050) 0 0;
+  font-size: 12px;
+}
+
+.ss-math-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--space-400);
+  gap: var(--space-400);
+}
+
+.ss-math-workspace {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: var(--space-300);
+}
+
+.ss-math-field-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  padding: var(--space-400);
+}
+
+.ss-math-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ss-math-label-input {
+  min-width: 180px;
+  max-width: 240px;
+  min-height: 28px;
+  padding: var(--space-050) var(--space-200);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.ss-math-field-wrap {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  padding: var(--space-300) var(--space-400);
+}
+
+.ss-math-field-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.ss-math-field,
+math-field.ss-math-field {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  font-size: 22px;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+  --caret-color: var(--accent);
+  --selection-background-color: var(--wash-strong);
+  --selection-color: var(--ink);
+  --contains-highlight-background-color: var(--wash);
+  --placeholder-color: var(--muted);
+}
+
+.ss-math-palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-300);
+  padding: var(--space-300);
+}
+
+.ss-math-palette-tabs {
+  align-self: flex-start;
+}
+
+.ss-math-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: var(--space-100);
+}
+
+.ss-math-symbol-btn {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: var(--space-100);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.ss-math-symbol-btn:hover {
+  border-color: var(--accent);
   background: var(--wash);
 }
 
-.latex-suggest button {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  min-height: 28px;
-  padding: 2px 8px;
-  font-size: max(12px, 0.78rem);
-}
-
-.latex-drawer {
-  position: absolute;
-  top: 62px;
-  right: 12px;
-  z-index: 6;
-  max-width: calc(100% - 24px);
+.ss-math-raw-wrap,
+.ss-math-formats {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(360px, calc(100% - 24px));
-  max-height: calc(100% - 76px);
-  padding: 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-lg);
-  background: var(--paper);
-  box-shadow: var(--shadow-lg);
+  gap: var(--space-200);
+  padding: var(--space-300);
 }
 
-.latex-drawer input {
-  flex: 1 1 100%;
-  min-width: 0;
+.ss-math-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+}
+
+.ss-math-section-head label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.ss-math-raw-latex {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-200) var(--space-300);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ss-math-format-tabs {
+  flex-wrap: wrap;
+}
+
+.ss-math-code-box {
+  margin: 0;
+  padding: var(--space-300);
+  max-height: 112px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.ss-math-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-200);
+  padding-top: var(--space-200);
+}
+
+.ss-math-history {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-300);
+  padding: var(--space-300);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.ss-math-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+}
+
+.ss-math-history-head strong {
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.ss-math-history-search {
+  width: 100%;
   min-height: 32px;
-  padding: 4px 8px;
+}
+
+.ss-math-history-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+}
+
+.ss-math-history-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  padding: var(--space-300);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--canvas);
+  transition: border-color 120ms ease;
+}
+
+.ss-math-history-card[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+
+.ss-math-history-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
   color: var(--ink);
+  width: 100%;
 }
 
-.latex-file-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; cursor: pointer; }
-.latex-guide-card { display: grid; gap: 8px; }
-.latex-guide-card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.latex-guide-card li {
-  display: grid;
-  gap: 4px;
-  padding: 8px 10px;
+.ss-math-history-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ss-math-history-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-100);
+  font-weight: 560;
+  color: var(--ink-secondary);
+}
+
+.ss-math-history-name svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+
+.ss-math-history-preview {
+  padding: var(--space-200);
+  border-radius: var(--radius-xs);
+  background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  overflow-x: auto;
+  text-align: center;
 }
 
-/* Container-driven adaptation: keep true 3-column horizontal flow on desktop */
-@container latex (max-width: 1120px) {
-  .latex-writing {
-    grid-template-columns: 184px minmax(0, 1.05fr) minmax(0, 0.95fr);
+.ss-math-history-tex {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ss-math-history-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-050);
+  padding-top: var(--space-100);
+  border-top: 1px solid var(--line);
+}
+
+@media (hover: hover) {
+  .ss-math-del-btn:hover {
+    color: var(--error);
   }
-  .latex-save-status {
+}
+
+.ss-math-history-empty {
+  margin: auto;
+  text-align: center;
+  padding: var(--space-600) var(--space-300);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-200);
+  color: var(--muted);
+}
+
+.ss-math-history-empty p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+/* ----------------------------------------------------------------------------
+   9. MATERIAL DESIGN 3 ADAPTIVE BREAKPOINTS
+   ---------------------------------------------------------------------------- */
+@container latex (max-width: 1023px) {
+  .latex-writing:not([data-pane="source"]):not([data-pane="pdf"]) {
+    grid-template-columns: 48px minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+}
+
+@container latex (max-width: 780px) {
+  .latex-writing:is([data-rail], :not([data-rail])):is([data-pane], :not([data-pane])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .latex-rail,
+  .latex-pdf-pane {
     display: none;
   }
-}
-
-@container latex (max-width: 820px) {
-  .latex-writing {
-    grid-template-columns: 176px minmax(0, 1fr) minmax(0, 0.92fr);
-  }
-  .latex-editor-pane .latex-pane-switch.segmented-pills {
-    display: inline-flex;
-  }
-  .latex-writing[data-pane="pdf"] .latex-pdf-pane-switch.segmented-pills {
-    display: inline-flex;
-  }
-  .latex-writing[data-pane="source"] {
-    grid-template-columns: 176px minmax(0, 1fr);
-  }
-  .latex-writing[data-pane="source"][data-rail="collapsed"],
-  .latex-writing[data-pane="pdf"][data-rail="collapsed"] {
-    grid-template-columns: 44px minmax(0, 1fr);
-  }
-  .latex-writing[data-pane="pdf"] {
-    grid-template-columns: 176px minmax(0, 1fr);
-  }
-  .latex-writing[data-pane="source"] .latex-pdf-pane,
   .latex-writing[data-pane="pdf"] .latex-editor-pane {
     display: none;
   }
+  .latex-writing[data-pane="pdf"] .latex-pdf-pane {
+    display: flex;
+  }
 }
 
-@container latex (max-width: 720px) {
-  .latex-writing,
-  .latex-writing[data-rail="collapsed"],
-  .latex-writing[data-pane="source"],
-  .latex-writing[data-pane="pdf"] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+@media (max-width: 960px) {
+  .ss-math-body .ss-math-workspace,
+  .ss-math-body .ss-math-history {
+    grid-column: span 24;
   }
-  .latex-rail {
-    max-height: 148px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  .ss-math-body {
+    overflow: auto;
   }
-  .latex-rail-body {
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding: 8px 12px;
+  .ss-math-history {
+    max-height: 280px;
   }
-  .latex-rail .latex-template-row {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .latex-template-grid {
+    grid-template-columns: 1fr;
   }
-  .latex-rail .latex-template-row button {
-    width: auto;
-  }
-  .latex-note-list { flex-direction: row; overflow: auto; }
-  .latex-note-list button { width: auto; min-width: 148px; }
-  .latex-rail-outline { display: none; }
-  .latex-sheet { min-height: 480px; padding: 28px 22px; }
-  .latex-blank { margin: 16px; padding: 20px; }
 }

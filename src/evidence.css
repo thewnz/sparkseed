@@ -143,7 +143,7 @@
 }
 
 .evidence-claim-tools button {
-  min-height: 26px;
+  min-height: 28px;
   padding: 2px 8px;
   font-size: max(12px, 0.76rem);
   color: var(--muted);
@@ -193,10 +193,10 @@
 
 .evidence-link {
   display: grid;
-  gap: 7px;
-  padding: 11px 12px;
+  gap: 8px;
+  padding: 12px;
   border-radius: var(--radius-sm);
-  border-left: 3px solid var(--line);
+  border-left: 2px solid var(--line);
   background: var(--paper);
 }
 
@@ -334,7 +334,7 @@
 
 .evidence-confirmation {
   position: absolute;
-  z-index: 8;
+  z-index: var(--z-sticky, 10);
   inset: 12px 14px auto auto;
   width: min(420px, calc(100% - 28px));
   max-height: calc(100% - 24px);
@@ -344,9 +344,7 @@
   gap: 10px;
   padding: 16px;
   color: var(--ink);
-  background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  background: var(--paper);
   border: 1px solid var(--edge);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { latexTemplates } from '../src/latex-preview.mjs';
-import { parseSimpleDoc, serializeSimpleDoc, simpleDocSupport } from '../src/latex-simple.mjs';
+import {
+  applyTemplateToSource,
+  detectTemplateDivergence,
+  extractTemplatePreamble,
+  parseSimpleDoc,
+  serializeSimpleDoc,
+  simpleDocSupport,
+} from '../src/latex-simple.mjs';
 
 test('论文草稿可以拆成简单模式的题目、摘要和章节', () => {
   const doc = parseSimpleDoc(latexTemplates()[0].text, [{ key: 'example2024', title: '示例文献' }]);
@@ -41,4 +48,28 @@ test('专业模式写下的注释不会被简单模式改掉', () => {
   for (const template of latexTemplates()) assert.equal(simpleDocSupport(template.text).advanced, false);
   const support = simpleDocSupport(`${latexTemplates()[0].text}\n% 专业注释\n`);
   assert.equal(support.advanced, true);
+});
+
+test('自主切换模板保留正文并精确检测专业模式导言区与正文偏离', () => {
+  const ieeeTpl = `\\documentclass[conference]{IEEEtran}\n\\usepackage{amsmath,amssymb}\n\\title{T}\n\\begin{document}\n\\section{Intro}\nHello.\n\\end{document}\n`;
+  const pre = extractTemplatePreamble(ieeeTpl);
+  assert.match(pre, /IEEEtran/);
+  assert.match(pre, /amsmath/);
+
+  const switched = applyTemplateToSource(latexTemplates()[0].text, ieeeTpl);
+  assert.match(switched, /\\documentclass\[conference\]\{IEEEtran\}/);
+  assert.match(switched, /\\section\{引言\}/);
+  assert.equal(detectTemplateDivergence(switched, pre).diverged, false);
+
+  // Modifying preamble triggers divergence
+  const alteredPre = switched.replace('\\usepackage{amsmath,amssymb}', '\\usepackage{amsmath,tikz}');
+  const preDiv = detectTemplateDivergence(alteredPre, pre);
+  assert.equal(preDiv.diverged, true);
+  assert.ok(preDiv.details.includes('模板导言区变更'));
+
+  // Adding unsupported environment in body triggers divergence
+  const alteredBody = switched.replace('\\section{讨论}', '\\begin{align}x &= 1\\end{align}\n\\section{讨论}');
+  const bodyDiv = detectTemplateDivergence(alteredBody, pre);
+  assert.equal(bodyDiv.diverged, true);
+  assert.ok(bodyDiv.details.includes('align'));
 });

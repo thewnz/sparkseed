@@ -45,23 +45,21 @@
   overflow: hidden;
 }
 
-/* Streamlined Flush 54px Reader Header Bar */
+/* Streamlined Flush 48px Reader Header Bar */
 .desk-bar {
   flex: 0 0 auto;
-  height: 54px;
-  min-height: 54px;
+  height: 48px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 10px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--card-rim), 0 1px 0 color-mix(in srgb, var(--ink) 3%, transparent);
+  background: var(--paper);
+  box-shadow: var(--card-rim);
   position: relative;
-  z-index: 20;
+  z-index: var(--z-chrome, 20);
 }
 
 .desk-bar button {
@@ -226,8 +224,6 @@
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);
   background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
   box-shadow: var(--shadow-md);
   display: grid;
   gap: 6px;
@@ -421,9 +417,7 @@
   gap: 4px;
   padding: 10px 6px;
   border: 1px solid var(--edge);
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--paper);
   color: var(--muted);
   font-size: max(12px, 0.72rem);
   font-weight: 540;
@@ -650,9 +644,7 @@
   padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid var(--edge);
-  background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  background: var(--paper);
   box-shadow: var(--shadow-md);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -781,9 +773,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 6px 10px;
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 
@@ -876,8 +866,7 @@
   padding: 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--paper) 95%, transparent);
-  backdrop-filter: var(--glass-blur);
+  background: var(--paper);
   box-shadow: var(--shadow-md);
 }
 
@@ -1321,15 +1310,13 @@
 /* Inline Annotation & Citation Popovers + Figure Lightbox */
 .reader-inline-popover {
   position: absolute;
-  z-index: 25;
+  z-index: var(--z-popover, 40);
   width: min(312px, calc(100% - 24px));
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);
   background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--card-rim), var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1377,15 +1364,13 @@
 
 .reader-cite-popover {
   position: absolute;
-  z-index: 26;
+  z-index: var(--z-popover, 40);
   width: min(336px, calc(100% - 24px));
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);
   background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--card-rim), var(--shadow-lg);
   font-size: max(12px, 0.79rem);
   line-height: 1.55;
 }
@@ -1400,10 +1385,8 @@
 .reader-figure-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-modal, 50);
   background: rgba(12, 14, 22, 0.54);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   display: grid;
   place-items: center;
   padding: 28px;
@@ -2266,9 +2249,7 @@
   padding: 12px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-lg);
-  background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  background: var(--paper);
   box-shadow: var(--shadow-lg);
   animation: desk-excerpt-in 0.18s ease;
 }

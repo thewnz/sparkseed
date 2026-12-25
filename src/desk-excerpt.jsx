@@ -19,23 +19,6 @@ export function DeskPinBar({ pin, onJump, onClear }) {
   </div>;
 }
 
-export function DeskSegmentBar({ block, page, current, translation, recorded, onRecord, onPin }) {
-  if (!block?.text) return null;
-  return <div className="desk-segment-bar">
-    <p>
-      <strong>{current ? '当前段' : '本页首段'} · 第 {page} 页{recorded ? ' · 已记入' : ''}</strong>
-      <span className="desk-segment-copy">
-        <span>{block.text}</span>
-        {translation && <span className="desk-segment-translation">{translation}</span>}
-      </span>
-    </p>
-    <div className="desk-pin-actions">
-      <button type="button" onClick={onRecord} title="记入对照 (E)">{recorded ? '更新对照' : '记入对照'}</button>
-      <button type="button" className="quiet" onClick={onPin}>钉住</button>
-    </div>
-  </div>;
-}
-
 export function DeskExcerptCard({ draft, busy, error, onChange, onTranslate, onPin, onSave, onClose }) {
   if (!draft) return null;
   const role = excerptRole(draft.role);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { GuideDemo } from './guide-demo.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import { SparkCarousel } from './ui/carousel.jsx';
 import './user-guide.css';
 
 const topics = [
@@ -150,7 +151,7 @@ const productFeatures = [
 
 function ProductIntro({ onNavigate }) {
   const go = target => onNavigate?.(target);
-  const [scene, setScene] = useState(researchJourney[0][2]);
+  const [journeyIndex, setJourneyIndex] = useState(0);
   return <section className="guide-product" aria-labelledby="guide-product-title">
     <div className="guide-product-lead">
       <div className="guide-product-heading">
@@ -189,23 +190,32 @@ function ProductIntro({ onNavigate }) {
     <section className="guide-product-block" aria-labelledby="guide-journey-title">
       <div className="guide-product-block-heading"><h3 id="guide-journey-title">模块</h3></div>
       <ol className="guide-product-journey" aria-label="研究流程">
-        {researchJourney.map(([icon, title, id], idx) => <li key={id} data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}>
-          <button type="button" className="quiet" aria-pressed={scene === id} aria-controls="guide-intro-demo" onClick={() => setScene(id)}>
+        {researchJourney.map(([icon, title, id], idx) => <li key={id}>
+          <button type="button" className="quiet" aria-pressed={journeyIndex === idx} aria-controls="guide-intro-demo" onClick={() => setJourneyIndex(idx)}>
             <span className="guide-journey-icon"><Icon name={icon} /></span>
             <span><strong>{title}</strong></span>
           </button>
         </li>)}
       </ol>
       <div className="guide-stage guide-intro-stage" id="guide-intro-demo">
-        <GuideDemo key={scene} id={scene} autoPlay={false} />
+        <SparkCarousel
+          items={researchJourney}
+          activeIndex={journeyIndex}
+          onIndexChange={setJourneyIndex}
+          showDots
+          showArrows
+          className="guide-journey-carousel"
+          renderSlide={([, , id]) => (
+            <GuideDemo id={id} autoPlay={false} />
+          )}
+        />
       </div>
     </section>
 
     <section className="guide-product-block" aria-labelledby="guide-features-title">
       <div className="guide-product-block-heading"><div><p>模块</p><h3 id="guide-features-title">工作区</h3></div></div>
       <div className="guide-feature-grid">
-        {productFeatures.map((feature, idx) => <article className="guide-feature-card" key={feature.title}
-          data-tone={['iris', 'sky', 'jade', 'amber'][idx % 4]}>
+        {productFeatures.map(feature => <article className="guide-feature-card" key={feature.title}>
           <header><span><Icon name={feature.icon} /></span></header>
           <h4>{feature.title}</h4>
           {onNavigate && <button type="button" className="quiet icon-label" onClick={() => go(feature.target)}>{feature.action}<Icon name="forward" /></button>}

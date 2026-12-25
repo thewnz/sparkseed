@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons.jsx';
+import { DroppableCategoryTarget } from './ui/sortable-dnd.jsx';
 
 function buildTree(categories) {
   const map = new Map(categories.map(category => [category.id, { ...category, children: [] }]));
@@ -142,58 +143,63 @@ export function PaperSidebar({
       const hasChildren = category.children.length > 0;
       const active = filter === 'cat:' + category.id;
       return <div className="category-node" key={category.id}>
-        <div className="category-row"
-          data-active={active || undefined}
-          data-confirm={confirmCatId === category.id || undefined}
-          data-dragover={dragOverId === category.id || undefined}
-          style={{ '--depth': depth }}
-          onDragOver={event => {
-            event.preventDefault();
-            if (dragOverId !== category.id) setDragOverId(category.id);
-          }}
-          onDragLeave={() => { if (dragOverId === category.id) setDragOverId(''); }}
-          onDrop={event => {
-            const paperId = event.dataTransfer.getData('text/paper-id');
-            event.preventDefault();
-            setDragOverId('');
-            if (paperId) void onAssign(paperId, category.id, true).catch(err => setError(err.message));
-          }}>
-          <button className="category-twisty" type="button" aria-label={open ? '收起子分类' : '展开子分类'}
-            disabled={!hasChildren} onClick={() => setExpanded(previous => {
-              const next = new Set(previous);
-              if (next.has(category.id)) next.delete(category.id);
-              else next.add(category.id);
-              return next;
-            })}>
-            {hasChildren ? <Icon name={open ? 'chevronDown' : 'chevronRight'} /> : <span className="twisty-placeholder" />}
-          </button>
-          <button className="category-main" type="button" title={category.name} onClick={() => setFilter('cat:' + category.id)}>
-            <span className="color-dot" style={{ background: category.color || 'var(--accent)' }} />
-            <span className="category-name">{category.name}</span>
-            <span className="category-count">{counts.get(category.id) || 0}</span>
-          </button>
-          <span className="category-actions">
-            <button type="button" title="新建子分类" onClick={() => { setError(''); setEditing({ name: '', parentId: category.id, color: presetColors[0] }); }}>
-              <Icon name="plus" />
-            </button>
-            <button type="button" title="编辑分类" onClick={() => { setError(''); setEditing({
-              id: category.id,
-              name: category.name,
-              parentId: category.parentId || '',
-              color: category.color || presetColors[0],
-            }); }}>
-              <Icon name="compose" />
-            </button>
-            <button type="button" disabled={Boolean(removingCatId)}
+        <DroppableCategoryTarget categoryId={category.id}>
+          {({ setNodeRef, isOver }) => (
+            <div ref={setNodeRef}
+              className={isOver ? 'category-row ss-dnd-drop-active' : 'category-row'}
+              data-active={active || undefined}
               data-confirm={confirmCatId === category.id || undefined}
-              title={confirmCatId === category.id ? '再次点击确认删除（不删论文），Esc 取消' : '删除分类'}
-              aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
-              aria-pressed={confirmCatId === category.id}
-              onClick={() => void remove(category)}>
-              <Icon name="trash" />
-            </button>
-          </span>
-        </div>
+              data-dragover={isOver || dragOverId === category.id || undefined}
+              style={{ '--depth': depth }}
+              onDragOver={event => {
+                event.preventDefault();
+                if (dragOverId !== category.id) setDragOverId(category.id);
+              }}
+              onDragLeave={() => { if (dragOverId === category.id) setDragOverId(''); }}
+              onDrop={event => {
+                const paperId = event.dataTransfer.getData('text/paper-id');
+                event.preventDefault();
+                setDragOverId('');
+                if (paperId) void onAssign(paperId, category.id, true).catch(err => setError(err.message));
+              }}>
+              <button className="category-twisty" type="button" aria-label={open ? '收起子分类' : '展开子分类'}
+                disabled={!hasChildren} onClick={() => setExpanded(previous => {
+                  const next = new Set(previous);
+                  if (next.has(category.id)) next.delete(category.id);
+                  else next.add(category.id);
+                  return next;
+                })}>
+                {hasChildren ? <Icon name={open ? 'chevronDown' : 'chevronRight'} /> : <span className="twisty-placeholder" />}
+              </button>
+              <button className="category-main" type="button" title={category.name} onClick={() => setFilter('cat:' + category.id)}>
+                <span className="color-dot" style={{ background: category.color || 'var(--accent)' }} />
+                <span className="category-name">{category.name}</span>
+                <span className="category-count">{counts.get(category.id) || 0}</span>
+              </button>
+              <span className="category-actions">
+                <button type="button" title="新建子分类" onClick={() => { setError(''); setEditing({ name: '', parentId: category.id, color: presetColors[0] }); }}>
+                  <Icon name="plus" />
+                </button>
+                <button type="button" title="编辑分类" onClick={() => { setError(''); setEditing({
+                  id: category.id,
+                  name: category.name,
+                  parentId: category.parentId || '',
+                  color: category.color || presetColors[0],
+                }); }}>
+                  <Icon name="compose" />
+                </button>
+                <button type="button" disabled={Boolean(removingCatId)}
+                  data-confirm={confirmCatId === category.id || undefined}
+                  title={confirmCatId === category.id ? '再次点击确认删除（不删论文），Esc 取消' : '删除分类'}
+                  aria-label={confirmCatId === category.id ? '确认删除 ' + category.name : '删除 ' + category.name}
+                  aria-pressed={confirmCatId === category.id}
+                  onClick={() => void remove(category)}>
+                  <Icon name="trash" />
+                </button>
+              </span>
+            </div>
+          )}
+        </DroppableCategoryTarget>
         {hasChildren && open && renderNodes(category.children, depth + 1)}
       </div>;
     });
