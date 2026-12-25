@@ -1,5 +1,5 @@
 {
-  "version": "0.7.2",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.2",
-  "notes": "Sparkseed 0.7.2：思辨对话改用对齐的记录卡片，科研制图的 Draw 图稿栏可以收起，也可以删除过往图稿。"
+  "version": "0.7.3",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.3",
+  "notes": "Sparkseed 0.7.3：Agent 工作台新增发送/截停与分支回退，LaTeX 写作台集成 MathLive 公式编辑器，全新互动指南与性能精修。"
 }
