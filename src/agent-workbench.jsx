@@ -1,6 +1,8 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
+import { FloatingPopover } from './ui/floating.jsx';
+import { notify } from './ui/toast.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
 import {
   ContextTokenMeter,
@@ -103,6 +105,27 @@ function formatTime(iso) {
     return sessionTimeFormat.format(new Date(iso));
   } catch {
     return '';
+  }
+}
+
+function formatRelativeTime(iso) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 45) return '刚刚';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+  if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)} 小时前`;
+  if (diffSec < 7 * 86_400) return `${Math.floor(diffSec / 86_400)} 天前`;
+  return formatTime(iso);
+}
+
+function loadMsgFeedback() {
+  try {
+    const raw = safeGet('sparkseed:awb-feedback');
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
   }
 }
 
@@ -550,6 +573,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
   const [approvingId, setApprovingId] = useState('');
   const [selectedCall, setSelectedCall] = useState(null);
   const [copiedId, setCopiedId] = useState('');
+  const [feedbackMap, setFeedbackMap] = useState(() => loadMsgFeedback());
+  const copyTimerRef = useRef(null);
+  const runIdRef = useRef('');
+  useEffect(() => () => clearTimeout(copyTimerRef.current), []);
   const [renamingId, setRenamingId] = useState('');
   const [renameDraft, setRenameDraft] = useState('');
   const [mcpServers, setMcpServers] = useState([]);
@@ -835,13 +862,70 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
   }
 
   async function handleCopyMessage(msg) {
+    clearTimeout(copyTimerRef.current);
     try {
       await navigator.clipboard.writeText(msg.content || '');
       setCopiedId(msg.id);
-      setTimeout(() => setCopiedId(curr => curr === msg.id ? '' : curr), 1500);
+      notify.copied('已复制消息');
+      copyTimerRef.current = setTimeout(() => setCopiedId(curr => curr === msg.id ? '' : curr), 1500);
     } catch {
       setCopiedId('fail:' + msg.id);
-      setTimeout(() => setCopiedId(curr => curr === 'fail:' + msg.id ? '' : curr), 1800);
+      copyTimerRef.current = setTimeout(() => setCopiedId(curr => curr === 'fail:' + msg.id ? '' : curr), 1800);
+    }
+  }
+
+  function handleFeedback(msgId, value) {
+    setFeedbackMap(prev => {
+      const next = { ...prev };
+      if (next[msgId] === value) delete next[msgId];
+      else next[msgId] = value;
+      safeSet('sparkseed:awb-feedback', JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function handleBranchMessage(msg) {
+    if (!activeSession || running || String(msg.id).startsWith('tmp-')) return;
+    setError('');
+    try {
+      const branched = await api.branchAgentSession(activeSession.id, msg.id);
+      if (branched?.id) {
+        setSelectedCall(null);
+        setCollapsedMsgs(new Set());
+        await refreshSessions(branched.mode || wbMode, branched.id);
+        notify.success(`已从该节点创建分支：${branched.title}`);
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }
+    } catch (err) {
+      setError(err?.message || String(err));
+      notify.error(err?.message || '创建分支失败');
+    }
+  }
+
+  async function handleRewindMessage(msg, inclusive = false) {
+    if (!activeSession || String(msg.id).startsWith('tmp-')) return;
+    setError('');
+    try {
+      const res = await api.rewindAgentSession(activeSession.id, msg.id, { inclusive });
+      if (res?.session) {
+        setActiveSession(res.session);
+        setPlanTasks(extractLatestPlan(res.session));
+        setCollapsedMsgs(prev => {
+          const valid = new Set((res.session.messages || []).map(m => m.id));
+          return new Set([...prev].filter(id => valid.has(id)));
+        });
+        if (res.removedPrompt) {
+          setDraft(res.removedPrompt);
+          notify.success('已回退并恢复问题至输入框，可修改后重新发送');
+        } else {
+          notify.success(`已回退至该节点（移除 ${res.removedCount || 0} 条后续消息）`);
+        }
+        await refreshSessions(wbMode, res.session.id);
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }
+    } catch (err) {
+      setError(err?.message || String(err));
+      notify.error(err?.message || '对话回退失败');
     }
   }
 
@@ -868,6 +952,11 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
     setError('');
     setHandoffNotice('');
     setDraft('');
+    const clientRunId = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    runIdRef.current = clientRunId;
+    setActiveRunId(clientRunId);
     setRunning(true);
     setLiveStage('正在连接 Agent…');
     try {
@@ -885,6 +974,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
 
       const result = await api.sendAgentMessage({
         sessionId: targetSession.id,
+        runId: clientRunId,
         mode: wbMode,
         message: text,
         cwd: targetSession.cwd || '',
@@ -900,6 +990,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
       setDraft(prev => prev || text);
       setError(err?.message || String(err));
     } finally {
+      runIdRef.current = '';
       setRunning(false);
       setActiveRunId('');
       setLiveStage('');
@@ -909,10 +1000,28 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
   }
 
   async function handleStop() {
-    if (!activeRunId) return;
-    try { await api.stopAgentRun(activeRunId); }
-    catch (err) { setError(err?.message || String(err)); }
+    const rid = activeRunId || runIdRef.current;
+    if (!rid) return;
+    setLiveStage('正在截停…');
+    try {
+      await api.stopAgentRun(rid);
+      notify.info('已发送截停指令');
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
   }
+
+  useEffect(() => {
+    if (!running) return undefined;
+    const onKey = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (mcpDialog) return;
+      event.preventDefault();
+      void handleStop();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [running, activeRunId, mcpDialog]);
 
   async function handleDecideApproval(approvalId, approved) {
     setApprovingId(approvalId);
@@ -1266,11 +1375,15 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
               </div>
             ) : (
               <div className="awb-messages">
-                {messages.map(msg => {
+                {messages.map((msg, msgIndex) => {
                   const isCollapsed = collapsedMsgs.has(msg.id);
+                  const isLast = msgIndex === messages.length - 1;
+                  const isTemp = String(msg.id).startsWith('tmp-');
+                  const relTime = formatRelativeTime(msg.created);
+                  const fb = feedbackMap[msg.id] || '';
                   const previewLine = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 72);
                   return (
-                  <article key={msg.id} className={`awb-msg awb-msg-${msg.role}${isCollapsed ? ' is-collapsed' : ''}`}>
+                  <article key={msg.id} className={`awb-msg awb-msg-${msg.role}${isCollapsed ? ' is-collapsed' : ''}${isLast ? ' is-latest' : ''}`}>
                     {isCollapsed ? (
                       <button type="button" className="awb-msg-collapsed-preview" onClick={() => toggleMsgCollapse(msg.id)}>
                         <span>{previewLine || '（已收起）'}{(msg.content || '').length > 72 ? '…' : ''}</span>
@@ -1292,21 +1405,69 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                       </>
                     )}
                     <div className="awb-msg-foot">
-                      <span className="awb-msg-head-actions">
-                        {msg.role === 'assistant' && msg.content && (
-                          <button type="button" className="quiet awb-copy-btn" title="复制回复"
-                            onClick={() => handleCopyMessage(msg)}>
-                            <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                            <span>{copiedId === msg.id ? '已复制' : copiedId === 'fail:' + msg.id ? '复制失败' : '复制'}</span>
+                      <div className="awb-msg-actionbar" role="group" aria-label="消息操作">
+                        <button type="button" className="quiet awb-action-icon" title="复制内容" aria-label="复制内容"
+                          onClick={() => handleCopyMessage(msg)}>
+                          <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
+                        </button>
+                        {!isTemp && (
+                          <button type="button" className="quiet awb-action-icon" title="从此节点创建分支对话" aria-label="从此节点创建分支对话"
+                            disabled={running} onClick={() => void handleBranchMessage(msg)}>
+                            <Icon name="branch" />
                           </button>
                         )}
-                        <button type="button" className="quiet awb-copy-btn"
-                          title={isCollapsed ? '展开此条对话' : '收起此条对话'}
-                          onClick={() => toggleMsgCollapse(msg.id)}>
-                          <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
-                          <span>{isCollapsed ? '展开' : '收起'}</span>
-                        </button>
-                      </span>
+                        {msg.role === 'user' && !isTemp && (
+                          <button type="button" className="quiet awb-action-icon" title="回退并重新编辑此条消息" aria-label="回退并重新编辑此条消息"
+                            onClick={() => void handleRewindMessage(msg, true)}>
+                            <Icon name="rewind" />
+                          </button>
+                        )}
+                        {msg.role === 'assistant' && (
+                          <>
+                            <button type="button" className={`quiet awb-action-icon${fb === 'up' ? ' is-selected' : ''}`}
+                              title="有帮助" aria-label="赞同" aria-pressed={fb === 'up'}
+                              onClick={() => handleFeedback(msg.id, 'up')}>
+                              <Icon name="thumbsUp" />
+                            </button>
+                            <button type="button" className={`quiet awb-action-icon${fb === 'down' ? ' is-selected' : ''}`}
+                              title="需改进" aria-label="不赞同" aria-pressed={fb === 'down'}
+                              onClick={() => handleFeedback(msg.id, 'down')}>
+                              <Icon name="thumbsDown" />
+                            </button>
+                            <FloatingPopover
+                              placement="bottom-start"
+                              className="awb-msg-more-popover"
+                              trigger={
+                                <button type="button" className="quiet awb-action-icon" title="更多操作" aria-label="更多操作">
+                                  <Icon name="more" />
+                                </button>
+                              }
+                            >
+                              {({ close }) => (
+                                <div className="awb-msg-more-menu">
+                                  {!isTemp && msgIndex < messages.length - 1 && (
+                                    <button type="button" className="quiet" onClick={() => { close(); void handleRewindMessage(msg, false); }}>
+                                      <Icon name="rewind" />
+                                      <span>回退到此回复之后</span>
+                                    </button>
+                                  )}
+                                  {!isTemp && (
+                                    <button type="button" className="quiet" disabled={running} onClick={() => { close(); void handleBranchMessage(msg); }}>
+                                      <Icon name="branch" />
+                                      <span>创建新分支对话</span>
+                                    </button>
+                                  )}
+                                  <button type="button" className="quiet" onClick={() => { close(); toggleMsgCollapse(msg.id); }}>
+                                    <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
+                                    <span>{isCollapsed ? '展开此条消息' : '收起此条消息'}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </FloatingPopover>
+                          </>
+                        )}
+                        {relTime && <span className="awb-msg-time" title={formatTime(msg.created)}>{relTime}</span>}
+                      </div>
                     </div>
                   </article>
                   );
@@ -1400,15 +1561,16 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                     <Icon name={wbMode === 'work' ? 'terminal' : 'shield'} />
                     <span>{wbMode === 'work' ? '工作自主' : '对话确认'}</span>
                   </button>
-                  {running ? (
-                    <button type="button" className="awb-stop-btn awb-send-round" aria-label="停止生成" onClick={handleStop}>
-                      <Icon name="pause" />
-                    </button>
-                  ) : (
-                    <button type="submit" className="primary awb-send-round" aria-label="发送消息" disabled={!draft.trim()}>
-                      <Icon name="send" />
-                    </button>
-                  )}
+                  <button
+                    type={running ? 'button' : 'submit'}
+                    className={`awb-send-round ${running ? 'awb-stop-unified' : 'primary'}`}
+                    aria-label={running ? '截停当前回复' : '发送消息'}
+                    title={running ? '截停当前回复 (Esc)' : '发送消息 (Enter)'}
+                    disabled={!running && !draft.trim()}
+                    onClick={running ? event => { event.preventDefault(); void handleStop(); } : undefined}
+                  >
+                    <Icon name={running ? 'stop' : 'send'} />
+                  </button>
                 </div>
               </div>
             </form>

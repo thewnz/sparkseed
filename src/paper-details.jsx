@@ -570,13 +570,21 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     if (activeAnnotation === id) setActiveAnnotation('');
   }
 
+  const scrollMarkTimer = useRef(null);
+  const copyParaTimer = useRef(null);
+  useEffect(() => () => {
+    clearTimeout(scrollMarkTimer.current);
+    clearTimeout(copyParaTimer.current);
+  }, []);
+
   function openAnnotation(annotation) {
     if (annotation.target === 'translation' && readingView === 'original') {
       switchReadingView('parallel');
     }
     go(annotation.page, annotation.id);
     if (annotation.target === 'translation') {
-      setTimeout(() => {
+      clearTimeout(scrollMarkTimer.current);
+      scrollMarkTimer.current = setTimeout(() => {
         translationPane.current?.querySelector(`.trans-annotation-mark[data-id="${CSS.escape(annotation.id)}"]`)
           ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 150);
@@ -757,7 +765,8 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     try {
       await navigator.clipboard.writeText(text);
       setCopiedPara(key);
-      setTimeout(() => setCopiedPara(''), 1400);
+      clearTimeout(copyParaTimer.current);
+      copyParaTimer.current = setTimeout(() => setCopiedPara(''), 1400);
     } catch { /* ignore */ }
   }
 
@@ -925,7 +934,8 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       const htmlBlock = `<blockquote><p><strong>第 ${excerptPage} 页摘录</strong><br/>${escape(snippet).replace(/\n/g, '<br/>')}</p></blockquote>`;
       await api.savePaperNote(paper.id, { text: nextText, html: (existing?.html || '') + htmlBlock });
       setCopiedPara(key);
-      setTimeout(() => setCopiedPara(''), 1600);
+      clearTimeout(copyParaTimer.current);
+      copyParaTimer.current = setTimeout(() => setCopiedPara(''), 1600);
     } catch (err) { setError(errorText(err)); }
   }
 

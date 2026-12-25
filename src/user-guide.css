@@ -396,7 +396,7 @@
 
 .guide-product-journey {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
   margin: 0 0 12px;
   padding: 5px;
@@ -577,6 +577,25 @@
 .guide-product-principles svg { color: var(--accent); width: 18px; height: 18px; }
 .guide-product-principles h3 { margin: 8px 0 5px; font-size: max(12px, 0.94rem); }
 .guide-product-principles p { font-size: max(12px, 0.8rem); color: var(--muted); line-height: 1.68; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-copy {
+    animation: guide-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .guide-product-lead {
+    animation: guide-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .guide-topics button,
+  .guide-lessons button.quiet,
+  .guide-product-journey button.quiet {
+    transition: background 140ms ease, color 140ms ease;
+  }
+}
+
+@keyframes guide-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 @container workspace (max-width: 860px) {
   .guide-layout,

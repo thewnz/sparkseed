@@ -407,3 +407,35 @@ test('Pass 12: workspace-tools allows ..filename inside root, computer-tools val
   const openUrl = tools.find(t => t.name === 'desktop_open_url');
   await assert.rejects(() => openUrl.execute({ url: 'not-a-url' }), /合法/);
 });
+
+test('branchSession and rewindSession isolate and truncate conversation history cleanly', () => {
+  const db = new DatabaseSync(':memory:');
+  const wb = createAgentWorkbenchStore(db);
+  const s = wb.createSession({ mode: 'chat', title: '原始会话', cwd: '/repo' });
+  const m1 = wb.appendMessage(s.id, { role: 'user', content: '第一问' });
+  const m2 = wb.appendMessage(s.id, { role: 'assistant', content: '第一答' });
+  const m3 = wb.appendMessage(s.id, { role: 'user', content: '第二问' });
+  wb.appendMessage(s.id, { role: 'assistant', content: '第二答' });
+
+  const branched = wb.branchSession(s.id, m2.id);
+  assert.notEqual(branched.id, s.id);
+  assert.equal(branched.title, '原始会话（分支）');
+  assert.equal(branched.cwd, '/repo');
+  assert.equal(branched.messages.length, 2);
+  assert.deepEqual(branched.messages.map(m => m.content), ['第一问', '第一答']);
+
+  const rewoundExclusive = wb.rewindSession(s.id, m2.id, { inclusive: false });
+  assert.equal(rewoundExclusive.removedCount, 2);
+  assert.equal(rewoundExclusive.removedPrompt, '');
+  assert.deepEqual(rewoundExclusive.session.messages.map(m => m.content), ['第一问', '第一答']);
+
+  const rewoundInclusive = wb.rewindSession(s.id, m1.id, { inclusive: true });
+  assert.equal(rewoundInclusive.removedCount, 2);
+  assert.equal(rewoundInclusive.removedPrompt, '第一问');
+  assert.equal(rewoundInclusive.session.messages.length, 0);
+
+  // Branch source id validation & untouched branch
+  assert.equal(wb.getSession(branched.id).messages.length, 2);
+  assert.throws(() => wb.rewindSession(s.id, m3.id), /找不到/);
+  db.close();
+});

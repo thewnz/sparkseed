@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, session as electronSession } from 'electron';
 import { pathToFileURL } from 'node:url';
 import { findTexEngine } from './latex-engine.mjs';
 import { blockedTexReason, sanitizePrintHtml } from './latex-guard.mjs';
@@ -35,9 +35,26 @@ export async function compileTex(source, engine = findTexEngine()) {
   }
 }
 
+const PRINT_PARTITION = 'latex-print';
+const MAX_TEX_LOG_CHARS = 128 * 1024;
+const activePrintUrls = new Set();
+let printGuardInstalled = false;
+
+function ensurePrintSessionGuard() {
+  if (printGuardInstalled) return;
+  printGuardInstalled = true;
+  const sess = electronSession.fromPartition(PRINT_PARTITION);
+  sess.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+    callback({ cancel: !activePrintUrls.has(details.url) && !details.url.startsWith('data:') });
+  });
+}
+
 export async function printHtmlToPdf(bodyHtml) {
   const dir = await mkdtemp(join(tmpdir(), 'sparkseed-latex-'));
   const file = join(dir, 'manuscript.html');
+  const allowed = pathToFileURL(file).href;
+  ensurePrintSessionGuard();
+  activePrintUrls.add(allowed);
   const window = new BrowserWindow({
     show: false,
     width: 900,
@@ -45,18 +62,16 @@ export async function printHtmlToPdf(bodyHtml) {
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
+      nodeIntegration: false,
       javascript: false,
       webSecurity: true,
-      partition: `latex-print-${Date.now()}`,
+      partition: PRINT_PARTITION,
     },
   });
   try {
     await writeFile(file, wrapPrintHtml(bodyHtml), 'utf8');
-    const allowed = pathToFileURL(file).href;
-    window.webContents.session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-      callback({ cancel: details.url !== allowed && !details.url.startsWith('data:') });
-    });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', event => event.preventDefault());
     await window.loadFile(file);
     await new Promise(resolve => setTimeout(resolve, 180));
     const pdf = await window.webContents.printToPDF({
@@ -66,6 +81,7 @@ export async function printHtmlToPdf(bodyHtml) {
     });
     return pdf;
   } finally {
+    activePrintUrls.delete(allowed);
     if (!window.isDestroyed()) window.destroy();
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -200,12 +216,18 @@ function run(command, args, cwd, timeout) {
       env: { ...process.env, openout_any: 'p', shell_escape: 'f' },
     });
     let log = '';
+    const appendLog = chunk => {
+      log += String(chunk);
+      if (log.length > MAX_TEX_LOG_CHARS) {
+        log = log.slice(-MAX_TEX_LOG_CHARS);
+      }
+    };
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error('编译超时。'));
     }, timeout);
-    child.stdout?.on('data', chunk => { log += chunk; });
-    child.stderr?.on('data', chunk => { log += chunk; });
+    child.stdout?.on('data', appendLog);
+    child.stderr?.on('data', appendLog);
     child.on('error', error => {
       clearTimeout(timer);
       reject(error);

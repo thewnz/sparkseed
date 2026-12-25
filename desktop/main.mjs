@@ -710,7 +710,7 @@ function createWindow(geometry, icon) {
       titleBarOverlay: titlebar(palette),
     } : {}),
     title: appTitle,
-    webPreferences: { preload: runtime.preload, contextIsolation: true, sandbox: true },
+    webPreferences: { preload: runtime.preload, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
@@ -2254,6 +2254,13 @@ function installHandlers() {
         } catch { /* reject unsafe schemes */ }
         return { action: 'deny' };
       });
+      academicBrowser.webContents.on('will-navigate', (event, url) => {
+        try {
+          validateDownloadUrl(url);
+        } catch {
+          event.preventDefault();
+        }
+      });
       academicBrowser.webContents.on('did-navigate', emitBrowserState);
       academicBrowser.webContents.on('did-navigate-in-page', emitBrowserState);
       academicBrowser.webContents.on('page-title-updated', emitBrowserState);
@@ -3484,6 +3491,27 @@ function installHandlers() {
     }
     return store.agentWorkbench.removeSession(safeId);
   });
+  handle('agent:session-branch', workspace, (sessionId, messageId) =>
+    store.agentWorkbench.branchSession(clean(sessionId, 80), clean(messageId, 80)));
+  handle('agent:session-rewind', workspace, (sessionId, messageId, options) => {
+    const safeId = clean(sessionId, 80);
+    const runIds = activeAgentSessionRuns.get(safeId);
+    if (runIds) {
+      for (const rid of runIds) {
+        activeAgentRuns.get(rid)?.abort();
+        for (const [approvalId, pending] of pendingApprovals.entries()) {
+          if (pending.runId === rid) {
+            pendingApprovals.delete(approvalId);
+            pending.resolve(false);
+          }
+        }
+      }
+      activeAgentSessionRuns.delete(safeId);
+    }
+    return store.agentWorkbench.rewindSession(safeId, clean(messageId, 80), {
+      inclusive: options?.inclusive === true,
+    });
+  });
   handle('agent:pick-cwd', workspace, async () => {
     const picked = await dialog.showOpenDialog(main, { title: '选择工作目录', properties: ['openDirectory', 'createDirectory'] });
     return picked.canceled ? '' : (picked.filePaths[0] || '');
@@ -3747,6 +3775,10 @@ else {
     memoryTimers.clear();
     studioRequest?.controller.abort();
     disposeFigureWindow();
+    if (academicBrowser && !academicBrowser.isDestroyed()) {
+      try { academicBrowser.destroy(); } catch {}
+      academicBrowser = null;
+    }
     automationController?.abort();
     for (const controller of activeAgentRuns.values()) controller.abort();
     activeAgentRuns.clear();

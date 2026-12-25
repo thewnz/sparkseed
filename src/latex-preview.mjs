@@ -291,11 +291,13 @@ export function detectPreviewLayout(source) {
 export function renderLatexPreview(source) {
   const text = String(source || '').replace(/(^|[^\\])%.*$/gm, '$1');
   const layout = detectPreviewLayout(text);
+  const titleTok = '\uE000TITLE\uE001';
+  const authorTok = '\uE000AUTHOR\uE001';
   const body = text
     .replace(/\\documentclass(?:\[[^\]]*\])?\{[^}]*\}/g, '')
     .replace(/\\usepackage(?:\[[^\]]*\])?\{[^}]*\}/g, '')
-    .replace(/\\title\{([^{}]*)\}/g, '\n@@TITLE@@$1\n')
-    .replace(/\\author\{([^{}]*)\}/g, '\n@@AUTHOR@@$1\n')
+    .replace(/\\title\{([^{}]*)\}/g, `\n${titleTok}$1\n`)
+    .replace(/\\author\{([^{}]*)\}/g, `\n${authorTok}$1\n`)
     .replace(/\\date\{[^{}]*\}/g, '')
     .replace(/\\maketitle/g, '')
     .replace(/\\begin\{document\}/g, '')
@@ -303,7 +305,7 @@ export function renderLatexPreview(source) {
 
   const slots = [];
   const hold = html => {
-    const token = `@@SLOT${slots.length}@@`;
+    const token = `\uE000SLOT${slots.length}\uE001`;
     slots.push(html);
     return token;
   };
@@ -315,8 +317,8 @@ export function renderLatexPreview(source) {
   html = html.replace(/\$([^$\n]+?)\$/g, (_, math) => hold(renderMath(math, false)));
   html = html.replace(/\\begin\{(equation|align\*?|gather\*?)\}([\s\S]*?)\\end\{\1\}/g, (_, _env, math) => hold(renderMath(unescapeHeld(math), true)));
 
-  html = html.replace(/@@TITLE@@([^\n]*)/g, '<h1>$1</h1>');
-  html = html.replace(/@@AUTHOR@@([^\n]*)/g, '<p class="latex-author">$1</p>');
+  html = html.replace(/\uE000TITLE\uE001([^\n]*)/g, '<h1>$1</h1>');
+  html = html.replace(/\uE000AUTHOR\uE001([^\n]*)/g, '<p class="latex-author">$1</p>');
   let secNum = 0;
   let subNum = 0;
   html = html.replace(/\\section\*?\{([^{}]*)\}/g, (_, t) => {
@@ -367,7 +369,7 @@ export function renderLatexPreview(source) {
     if (/^<(h\d|ul|ol|section|p)/.test(trimmed)) return trimmed;
     return `<p>${trimmed.replaceAll('\n', '<br>')}</p>`;
   }).join('');
-  html = html.replace(/@@SLOT(\d+)@@/g, (_, index) => slots[Number(index)] || '');
+  html = html.replace(/\uE000SLOT(\d+)\uE001/g, (_, index) => slots[Number(index)] || '');
   if (!html) return '<p class="latex-empty">开始输入后，这里会显示章节、公式和引用的预览。</p>';
   return `<div class="latex-doc latex-layout-${layout}">${html}</div>`;
 }

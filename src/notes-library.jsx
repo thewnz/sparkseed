@@ -312,6 +312,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [creating, setCreating] = useState(false);
   const titleRef = useRef(null);
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
   const [choice, setChoice] = useState(0);
   const [wikiSuggest, setWikiSuggest] = useState(null); // { query, start, end }
   const [slashMenu, setSlashMenu] = useState(null); // { query, start, end }
@@ -768,7 +770,8 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       await navigator.clipboard.writeText(payload);
       setCopied(true);
       notify.copied(`已复制笔记 ${label}`);
-      setTimeout(() => setCopied(false), 1500);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1500);
     } catch {
       setError('复制失败，请检查剪贴板权限。');
       notify.error('复制失败，请检查剪贴板权限');

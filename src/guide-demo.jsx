@@ -3,7 +3,11 @@ import { Icon } from './icons.jsx';
 import { guideExamples, guideScenes } from './guide-scenes.mjs';
 import './guide-demo.css';
 
-const { example, excerpt, idea, paper, question, claim, translationSource, translationText } = guideExamples;
+const {
+  example, excerpt, idea, paper, question, claim, translationSource, translationText,
+  latexFormula,
+} = guideExamples;
+
 const screens = {
   workspace: ['guide', 'Sparkseed'], capture: ['capture', '快速记录'], discussion: ['socratic', '思辨'],
   notes: ['document', '笔记库'], research: ['search', '后台任务'], merge: ['constellation', '灵感库'],
@@ -12,26 +16,80 @@ const screens = {
   figure: ['layers', '科研制图'], api: ['agent', 'Agent 接入'], automation: ['bolt', '自动化规则'],
   figureSkills: ['skill', '制图技能'], citations: ['connection', '论文详情'], compare: ['split', '跨篇对比'],
   evidence: ['shield', '证据台'], translation: ['book', '研读'], flow: ['flow', '科研制图'],
+  agentWorkbench: ['agent', 'Agent 工作台'], latex: ['document', 'LaTeX 学术写作'],
 };
+
 const studioTypes = [['chart', '数据图'], ['flow', '流程图'], ['constellation', '概念示意'], ['media', '自由配图'], ['document', '演示文稿']];
-const navigation = [['socratic', '思辨'], ['agent', 'Agent'], ['constellation', '灵感库'], ['book', '文献库'], ['document', '笔记库'],
-  ['queue', '后台任务'], ['layers', '科研制图'], ['bolt', '快速记录'], ['guide', '使用指南'], ['preferences', '偏好设置']];
+const navigation = [
+  ['socratic', '思辨'], ['agent', 'Agent'], ['constellation', '灵感库'],
+  ['book', '文献'], ['document', '笔记'], ['queue', '任务'], ['layers', '制图'],
+  ['bolt', '快速记录'], ['preferences', '偏好设置'],
+];
+const searchSources = ['OpenAlex', 'arXiv', 'Crossref', 'OpenReview', 'PubMed'];
 
 function DemoScreen({ name, state: s, action, typed }) {
   const target = label => action.target === label ? 'true' : undefined;
-  const control = (label, icon, variant) => <span key={label} className="demo-control" data-target={target(label)} data-variant={variant}>
-    {icon && <Icon name={icon} />}{variant !== 'icon' && label}</span>;
-  const field = (label, value, placeholder) => <div className="demo-field" data-target={target(label)}>
-    <small>{label}</small><p>{action.kind === 'type' && action.target === label
-      ? <>{typed}<i className="demo-caret" /></>
-      : value || (placeholder && <span className="demo-placeholder">{placeholder}</span>)}</p></div>;
-  const status = (title, detail, icon = 'check') => <div className="demo-result"><Icon name={icon} />
-    <div><strong>{title}</strong>{detail && <p>{detail}</p>}</div></div>;
+  const control = (label, icon, variant, extraClass = '') => (
+    <span
+      key={label}
+      className={['demo-control', extraClass].filter(Boolean).join(' ')}
+      data-target={target(label)}
+      data-variant={variant}
+    >
+      {icon && <Icon name={icon} />}
+      {variant !== 'icon' && label}
+    </span>
+  );
+  const iconButton = (label, icon, variant, extraClass = '') => (
+    <span
+      key={label}
+      className={['demo-control', 'demo-icon-btn', extraClass].filter(Boolean).join(' ')}
+      aria-label={label}
+      title={label}
+      data-target={target(label)}
+      data-variant={variant}
+    >
+      <Icon name={icon} />
+    </span>
+  );
+  const field = (label, value, placeholder) => (
+    <div className="demo-field" data-target={target(label)}>
+      <small>{label}</small>
+      <p>
+        {action.kind === 'type' && action.target === label
+          ? <>{typed}<i className="demo-caret" /></>
+          : value || (placeholder && <span className="demo-placeholder">{placeholder}</span>)}
+      </p>
+    </div>
+  );
+  const status = (title, detail, icon = 'check', pulsing = false) => (
+    <div className="demo-result" data-pulsing={pulsing || undefined}>
+      <Icon name={icon} />
+      <div><strong>{title}</strong>{detail && <p>{detail}</p>}</div>
+    </div>
+  );
   const bar = (...controls) => <div className="demo-toolbar">{controls}</div>;
   const tabs = (...controls) => <div className="demo-tabs">{controls}</div>;
   const nav = labels => <aside className="demo-nav">{labels.map(([icon, label]) => control(label, icon))}</aside>;
   const studioTabs = selected => tabs(...studioTypes.map(([icon, label]) =>
     control(label, icon, selected === label ? 'selected' : undefined)));
+  const composerFooter = (roundLabel = '发送', roundIcon = 'send', roundClass = '', extraLeft = null) => (
+    <div className="demo-composer-bar">
+      <div className="demo-composer-left">
+        {extraLeft}
+        <span className="demo-meta-chip"><i className="demo-status-dot" />claude-sonnet-4-6</span>
+        <span className="demo-token-meter" aria-label="Token 占用">
+          <i className="demo-token-fill" style={{ transform: `scaleX(${s.streaming || s.replied ? 0.34 : s.sent ? 0.22 : 0.08})` }} />
+        </span>
+        <small className="demo-token-text">{s.streaming || s.replied ? '34% · 68K' : s.sent ? '22% · 44K' : '8% · 16K'}</small>
+      </div>
+      <div className="demo-composer-right">
+        <span className="demo-meta-chip">思考: 中</span>
+        {iconButton(roundLabel, roundIcon, roundClass === 'is-stop' ? 'stop' : 'icon', ['demo-round-btn', roundClass].filter(Boolean).join(' '))}
+      </div>
+    </div>
+  );
+
   const discussion = <>
     <div className="demo-row"><strong>{idea}</strong>{bar(control('研究', 'search'), control('记录', 'document'))}</div>
     <div className="demo-message demo-user">{example}</div>
@@ -39,17 +97,23 @@ function DemoScreen({ name, state: s, action, typed }) {
       {bar(control('采样方法', s.picked ? 'check' : null, s.picked ? 'selected' : undefined),
         control('评估指标'), control('自己补充'), control('朗读问题'))}</div>}
     {s.sent && <div className="demo-message demo-user">{s.sent}</div>}
-    {s.voice && status('正在听写，识别结束后发送…', '先比较分层采样和随机采样。', 'microphone')}
+    {s.voice && status('正在听写，识别结束后发送…', '先比较分层采样和随机采样。', 'microphone', true)}
     {s.attachment && status('小样本研究汇报 · PPT', '讨论附件', 'document')}
-    <div className="demo-compose">{s.picked && <small>已选 1 项</small>}
-      {bar(control('跳过'), control('语音发送', 'microphone'), control('发送', 'send', 'icon'))}</div>
+    <div className="demo-compose-box">
+      <div className="demo-compose-top">
+        {s.picked ? <small className="demo-saved">已选 1 项</small> : <small className="demo-placeholder">继续追问或补充观点…</small>}
+        {bar(control('跳过'), control('语音发送', 'microphone'))}
+      </div>
+      {composerFooter('发送', 'send')}
+    </div>
   </>;
 
   switch (name) {
     case 'workspace':
       return <div className="demo-workspace">{nav(navigation)}
         <div className="demo-stack">{s.notebook ? <>
-          <strong>笔记库</strong>{status('待查：样本量对区间覆盖率的影响。', idea + ' · 记录', 'document')}
+          <div className="demo-row"><strong>笔记库</strong><small className="demo-saved">TXT / Markdown / LaTeX</small></div>
+          {status('待查：样本量对区间覆盖率的影响。', idea + ' · Markdown 记录', 'document')}
         </> : <><strong>{s.saved ? '讨论记录' : '新讨论'}</strong>
           {s.saved ? status(s.saved, '刚刚 · 已保存', 'discussion') : field('第一条消息', '', '研究问题')}</>}
         </div></div>;
@@ -60,7 +124,7 @@ function DemoScreen({ name, state: s, action, typed }) {
           {field('论文名或链接', s.paper, '选填')}{field('页码', s.page, '选填')}
         </div>}
         {s.excerpt && <blockquote className="demo-quote">{s.excerpt}</blockquote>}
-        {s.voice && status('正在听写，识别结束后自动保存…', '分层采样能改善小样本估计吗？', 'microphone')}
+        {s.voice && status('正在听写，识别结束后自动保存…', '分层采样能改善小样本估计吗？', 'microphone', true)}
         {bar(control(s.excerpt ? '替换引文' : '粘贴引文', 'excerpt'), control(s.paper ? '已填出处' : '出处', 'location'),
           control('论文', 'book'), control('听写', 'microphone'))}
         {s.discussion ? bar(control('发送', 'send', 'icon')) : bar(control(s.voice ? '取消语音保存' : '语音保存', 'microphone'),
@@ -74,15 +138,18 @@ function DemoScreen({ name, state: s, action, typed }) {
           <div className="demo-message"><strong>{idea}</strong><p>{example}</p></div>
           <div className="demo-panel demo-note">
             <div className="demo-row"><strong>记录</strong>{bar(control(s.split ? '悬浮' : '并排'), control('关闭'))}</div>
-            {bar(control('B'), control('I'), control('U'), control('字体'), control('字号'))}
-            {field('记录', s.note, '记录')}
+            <div className="demo-format-pills">
+              {['TXT', 'Markdown', 'LaTeX'].map(fmt =>
+                control(fmt, null, (s.format || 'TXT') === fmt ? 'selected' : undefined))}
+            </div>
+            {field('记录', s.note, '输入笔记内容…')}
             {s.note && <small className="demo-saved"><Icon name="check" /> 已归档到笔记库</small>}
           </div>
         </div></div>;
     case 'research':
       return <>
         {tabs(control('查论文', 'search'), control('查证假设'), control('整理关联', 'stars'))}
-        {s.running && status(s.running, '', 'history')}
+        {s.running && status(s.running, '', 'history', true)}
         {s.initial && <div className="demo-panel"><small>查证问题</small>
           <div className="demo-option" data-target={target('开始深查')}><span>{question}</span><small>开始深查 →</small></div>
         </div>}
@@ -104,13 +171,18 @@ function DemoScreen({ name, state: s, action, typed }) {
       </>;
     case 'papers':
       return <>
-        {tabs(control('本地文献', null, s.search ? undefined : 'selected'), s.search ? <strong key="search">在线检索</strong> : control('在线检索'), control('跨篇对比'))}
+        {tabs(control('本地文献', null, s.search ? undefined : 'selected'),
+          s.search ? <strong key="search">在线检索</strong> : control('在线检索'),
+          control('跨篇对比'))}
         {s.search ? <>
           <div className="demo-input-row">{field('检索词', s.query, '检索词')}{control('检索', 'search', 'primary')}</div>
-          {bar(control('arXiv', 'check', 'selected'), control('Crossref', 'check', 'selected'), control('OpenAlex', 'check', 'selected'))}
-          {s.results && <div className="demo-row"><div><strong>{paper}</strong><p>arXiv · 开放获取 · 演示样例</p></div>
+          <div className="demo-source-strip">
+            <span className="demo-source-badge">18 学术源</span>
+            {searchSources.map(src => control(src, 'check', 'selected'))}
+          </div>
+          {s.results && <div className="demo-row"><div><strong>{paper}</strong><p>OpenAlex · arXiv · 开放获取 · 演示样例</p></div>
             {control('收录并阅读', 'import', 'primary')}</div>}
-        </> : status('文献库', '暂无文献', 'book')}
+        </> : status('文献库', '支持本地馆藏表格、18 源在线检索与双语精读', 'book')}
       </>;
     case 'reader':
       return <>
@@ -140,6 +212,35 @@ function DemoScreen({ name, state: s, action, typed }) {
         </div>
       </>;
     }
+    case 'latex': {
+      const mode = s.mode || 'simple';
+      const sheet = <div className="demo-latex-sheet">
+        <small className="demo-latex-meta">Section 3 · Methodology</small>
+        <strong>分层估计量的方差上界</strong>
+        <p>在各层独立随机抽样时，整体方差由层内方差与权重平方共同决定。</p>
+        {s.formula && <div className="demo-formula-chip">
+          <code>{latexFormula}</code>
+          <small>MathLive 可视化公式</small>
+        </div>}
+      </div>;
+      return <>
+        <div className="demo-row">
+          <strong>draft.tex</strong>
+          <div className="demo-format-pills">
+            {control('简单', null, mode === 'simple' ? 'selected' : undefined)}
+            {control('对照', null, mode === 'split' ? 'selected' : undefined)}
+            {control('专业', null, mode === 'pro' ? 'selected' : undefined)}
+          </div>
+        </div>
+        {bar(control('插入公式', 'spark'), control('导出 PDF', 'export'))}
+        {mode === 'simple' ? sheet : (
+          <div className="demo-latex-split">
+            <pre className="demo-latex-source">{`\\section{Methodology}\n分层估计量方差：\n\\begin{equation}\n${latexFormula}\n\\end{equation}`}</pre>
+            {sheet}
+          </div>
+        )}
+      </>;
+    }
     case 'evidence':
       if (s.confirm) return <div className="demo-panel">
         <strong>绑定到「{claim}」</strong><small>{paper} · PDF 第 3 页</small>
@@ -166,7 +267,8 @@ function DemoScreen({ name, state: s, action, typed }) {
         <div className="demo-row"><strong>项目 · 小样本研究</strong><small>草稿已保存</small></div>
         {studioTabs('流程图')}
         {tabs(...['确认框架', '审核素材', '排版保存'].map((step, i) =>
-          control(step, null, i === (!s.phase ? 0 : s.phase === 'review' ? 1 : 2) ? 'selected' : undefined)))}
+          control(step, null, i === (!s.phase ? 0 : s.phase === 'review' ? 1 : 2) ? 'selected' : undefined)),
+          control('Draw.io 画布', 'layers'))}
         {s.phase === 'review' ? <>
           <div className="demo-adaptive-panes">
             <div className="demo-panel"><strong>框架参考</strong><p>收集样本 → 分层抽样 → 汇总估计</p></div>
@@ -207,6 +309,68 @@ function DemoScreen({ name, state: s, action, typed }) {
         {s.menu && <div className="demo-menu"><small>生成要求</small>{control(idea, 'discussion')}</div>}
         {bar(control('生成演示文稿', 'stars', 'primary'))}
       </>;
+    case 'agentWorkbench':
+      return <div className="demo-awb-layout">
+        <aside className="demo-awb-side">
+          <small>默认工作区</small>
+          <span className="demo-awb-item" data-active={!s.branched || undefined}>
+            <Icon name="discussion" />小样本分层采样
+          </span>
+          {s.branched && (
+            <span className="demo-awb-item demo-branch-row" data-active="true">
+              <Icon name="branch" />小样本分层采样（分支）
+            </span>
+          )}
+        </aside>
+        <div className="demo-awb-main">
+          <div className="demo-row demo-awb-head">
+            <small>{s.branched ? '默认工作区 / 分支会话' : '默认工作区'}</small>
+            <div className="demo-format-pills">
+              {control('对话', null, s.mode === 'chat' ? 'selected' : undefined)}
+              {control('工作', null, s.mode === 'work' ? 'selected' : undefined)}
+            </div>
+          </div>
+          <div className="demo-awb-stream">
+            {s.prompt && <div className="demo-message demo-user">{s.prompt}</div>}
+            {s.streaming && (
+              <div className="demo-awb-assistant demo-stream-line">
+                <span>正在分析方差分解与小样本边界</span>
+                <span className="demo-stream-dots" aria-hidden="true"><i /><i /><i /></span>
+              </div>
+            )}
+            {s.reply && (
+              <div className="demo-awb-reply-wrap">
+                <p className="demo-awb-assistant">{s.reply}</p>
+                <div className="demo-action-bar" aria-label="消息操作">
+                  {iconButton('复制', 'copy')}
+                  {iconButton('分支', 'branch')}
+                  {iconButton('回退', 'rewind')}
+                  {iconButton('有帮助', 'thumbsUp')}
+                  {iconButton('待改进', 'thumbsDown')}
+                  {iconButton('更多', 'more')}
+                  <span className="demo-action-time">刚刚</span>
+                </div>
+              </div>
+            )}
+            {s.rewound && status('已回退到本条输入，可直接修改或重新发送', '', 'rewind')}
+          </div>
+          <div className="demo-compose-box">
+            {field('任务输入', s.draft, '随时提问，输入任务目标或研究问题…')}
+            {composerFooter(
+              s.streaming ? '截停' : '发送',
+              s.streaming ? 'stop' : 'send',
+              s.streaming ? 'is-stop' : '',
+              iconButton('附件', 'plus'),
+            )}
+          </div>
+        </div>
+        <aside className="demo-awb-inspector">
+          <small>概览</small>
+          <small>轨迹</small>
+          <small>插件</small>
+          <small>环境</small>
+        </aside>
+      </div>;
     case 'figure': {
       const briefOptions = {
         purpose: ['这张图最想让读者看懂什么？', '随时间或步骤变化的趋势', '方法或实验组之间的差异'],
@@ -216,10 +380,10 @@ function DemoScreen({ name, state: s, action, typed }) {
       if (s.phase === 'start') return <><div className="demo-row"><strong>项目 · 小样本研究</strong>
         {control('新建项目', 'plus')}</div>{studioTabs()}</>;
       if (Object.hasOwn(briefOptions, s.phase)) {
-        const [question, ...options] = briefOptions[s.phase];
+        const [briefQuestion, ...options] = briefOptions[s.phase];
         return <div className="demo-panel"><strong>确认绘图需求</strong>
           {s.phase === 'audience' && <small>已完成 2 问 · 材料已跳过</small>}
-          <strong>{question}</strong>{bar(...options.map((option, i) =>
+          <strong>{briefQuestion}</strong>{bar(...options.map((option, i) =>
             control(option, s.picked && i === 0 ? 'check' : null, s.picked && i === 0 ? 'selected' : undefined)))}
           {bar(control('自己补充'), control('跳过此问'), control('继续', 'forward', 'primary'))}
         </div>;
@@ -242,7 +406,7 @@ function DemoScreen({ name, state: s, action, typed }) {
         <div className="demo-row"><strong>科研图预览</strong><small>历史版本 · 版本 {s.revised ? 2 : 1}</small></div>
         <b className="demo-chart-label">{s.revised ? '准确率（%）' : '准确率'}</b>
         <div className="demo-figure-chart" role="img" aria-label="三轮准确率分别为 78%、85%、90%">
-          {[78, 85, 90].map((value, index) => <span key={value}><i />第 {index + 1} 轮</span>)}
+          {[78, 85, 90].map((value, idx) => <span key={value} style={{ '--bar-delay': `${idx * 70}ms` }}><i />第 {idx + 1} 轮</span>)}
         </div>{bar(control('导出', 'import'))}
       </div>
       {!s.revised && !s.local && <div className="demo-panel">{field('修改要求', s.revision, '描述需要调整的内容')}
@@ -293,8 +457,8 @@ function DemoScreen({ name, state: s, action, typed }) {
           : s.tab ? <div className="demo-panel"><div className="demo-row"><strong>Codex CLI</strong>
           {s.primary && <small className="demo-saved">默认</small>}</div>
           <p>{s.testing ? '测试中…' : s.tested ? '连接可用' : '已安装 · 待测试'}</p>
-          {(s.testing || s.tested) && <div className="demo-diagnostics">{['安装', '登录', '实际生成', '取消请求'].map((label, index) =>
-            <span key={label}>{label}<small>{s.testing && index > 1 ? '检测中…' : '通过'}</small></span>)}</div>}
+          {(s.testing || s.tested) && <div className="demo-diagnostics">{['安装', '登录', '实际生成', '取消请求'].map((label, idx) =>
+            <span key={label}>{label}<small>{s.testing && idx > 1 ? '检测中…' : '通过'}</small></span>)}</div>}
           {bar(control('模型'), control(s.testing ? '停止测试' : '测试'), ...(!s.primary ? [control('设为默认', null, 'primary')] : []))}
         </div> : field('偏好设置', 'Agent 接入')}
       </>;
@@ -325,9 +489,9 @@ function DemoScreen({ name, state: s, action, typed }) {
 }
 
 const actionLabels = { click: '点击', drag: '拖选', type: '输入', wait: '查看结果' };
-const duration = { click: 2550, drag: 3050, type: 3200, wait: 2500 };
-const typingStart = 950;
-const typingDuration = 1500;
+const duration = { click: 2400, drag: 2900, type: 3000, wait: 2200 };
+const typingStart = 760;
+const typingDuration = 1480;
 
 export function GuideDemo({ id, autoPlay = true }) {
   const [index, setIndex] = useState(0);
@@ -336,11 +500,22 @@ export function GuideDemo({ id, autoPlay = true }) {
   const [typed, setTyped] = useState('');
   const screen = useRef(null);
   const pointer = useRef(null);
-  const steps = guideScenes[id];
-  const [name, state, action] = steps[index];
+  const progressBar = useRef(null);
+  const steps = guideScenes[id] || guideScenes.journey;
+  const [name, state, action] = steps[Math.min(index, steps.length - 1)];
   const [icon, page] = screens[name];
   const last = index === steps.length - 1;
   const actionAt = useRef(0);
+
+  useEffect(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (autoPlay && !reduced && !last) {
+      setStarted(true);
+      setPlaying(true);
+    } else if (!autoPlay) {
+      setPlaying(false);
+    }
+  }, [autoPlay, last]);
 
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -350,13 +525,20 @@ export function GuideDemo({ id, autoPlay = true }) {
   }, []);
 
   useEffect(() => {
-    if (!playing || last) return;
+    const bar = progressBar.current;
+    if (!playing || last) {
+      if (bar) bar.style.setProperty('--demo-progress', last ? '1' : String((index + 1) / steps.length));
+      return;
+    }
     let frame;
     let previous;
+    const total = duration[action.kind];
     const tick = now => {
       if (previous !== undefined) actionAt.current += now - previous;
       previous = now;
-      if (actionAt.current >= duration[action.kind]) {
+      const stepPct = Math.max(0, Math.min(1, actionAt.current / total));
+      if (bar) bar.style.setProperty('--demo-progress', String((index + stepPct) / steps.length));
+      if (actionAt.current >= total) {
         actionAt.current = 0;
         setTyped('');
         setIndex(index + 1);
@@ -375,18 +557,18 @@ export function GuideDemo({ id, autoPlay = true }) {
 
   useLayoutEffect(() => {
     const area = screen.current;
-    const target = area.querySelector('[data-target="true"]');
+    const target = area?.querySelector('[data-target="true"]');
     const cursor = pointer.current;
     if (!target || !cursor) return;
     const locate = () => {
       const bounds = area.getBoundingClientRect();
-      const first = target.getClientRects()[0];
       const parts = target.getClientRects();
+      const first = parts[0];
       const final = parts[parts.length - 1];
       if (!first || !final) return;
       const drag = action.kind === 'drag';
-      cursor.style.left = (drag ? first.left - bounds.left : final.left - bounds.left + final.width * .55) + 'px';
-      cursor.style.top = (first.top - bounds.top + first.height * .65) + 'px';
+      cursor.style.left = (drag ? first.left - bounds.left : final.left - bounds.left + final.width * 0.55) + 'px';
+      cursor.style.top = (first.top - bounds.top + first.height * 0.65) + 'px';
       cursor.style.setProperty('--demo-drag-x', final.right - first.left + 'px');
       cursor.style.setProperty('--demo-drag-y', final.top - first.top + 'px');
     };
@@ -413,9 +595,16 @@ export function GuideDemo({ id, autoPlay = true }) {
 
   return <div className="guide-demo" data-playing={playing}>
     <div className="guide-demo-window">
-      <header><Icon name={icon} /><strong>{page}</strong><span>演示</span></header>
+      <header>
+        <Icon name={icon} />
+        <strong>{page}</strong>
+        <span className="guide-demo-badge">{playing ? '演示中' : last ? '已完成' : '演示'}</span>
+        <i className="guide-demo-progress-track" ref={progressBar} aria-hidden="true" />
+      </header>
       <div className="guide-demo-screen" ref={screen} data-action={action.kind} data-started={started}>
-        <DemoScreen key={'screen-' + index} name={name} state={state} action={action} typed={started ? typed : action.text} />
+        <div className="demo-screen-stage" key={'screen-' + index}>
+          <DemoScreen name={name} state={state} action={action} typed={started ? typed : action.text} />
+        </div>
         {action.target && <div className="guide-demo-pointer-target" data-action={action.kind} ref={pointer} key={'pointer-' + index} aria-hidden="true">
           <span className="guide-demo-pointer" /><i className="guide-demo-click" />
         </div>}
@@ -432,7 +621,8 @@ export function GuideDemo({ id, autoPlay = true }) {
       <span className="guide-demo-counter" aria-label={`第 ${index + 1} 步，共 ${steps.length} 步`}>{index + 1} / {steps.length}</span>
       <div className="guide-demo-steps" role="group" aria-label="逐步查看演示">
         {steps.map(([, , step], position) => <button key={position} type="button" className="quiet"
-          aria-pressed={index === position} aria-label={`第 ${position + 1} 步 · ${step.target || step.caption}`}
+          aria-pressed={index === position} data-complete={position < index || undefined}
+          aria-label={`第 ${position + 1} 步 · ${step.target || step.caption}`}
           title={step.caption} onClick={() => choose(position)}>{position + 1}</button>)}
       </div>
     </div>

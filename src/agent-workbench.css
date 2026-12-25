@@ -1142,13 +1142,136 @@
 }
 
 .awb-send-round {
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
   padding: 0;
   border-radius: 50%;
   display: inline-grid;
   place-items: center;
+  flex: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.awb-stop-unified {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.awb-stop-unified svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+
+@media (hover: hover) {
+  .awb-stop-unified:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 86%, var(--error));
+    border-color: color-mix(in srgb, var(--ink) 86%, var(--error));
+    color: var(--paper);
+  }
+}
+
+.awb-msg-actionbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.awb-msg.is-latest .awb-msg-actionbar,
+.awb-msg:hover .awb-msg-actionbar,
+.awb-msg:focus-within .awb-msg-actionbar,
+.awb-msg-actionbar:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .awb-msg-actionbar {
+    opacity: 1;
+  }
+}
+
+.awb-action-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.awb-action-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (hover: hover) {
+  .awb-action-icon:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.awb-action-icon.is-selected {
+  color: var(--accent);
+  background: var(--wash);
+}
+
+.awb-msg-time {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.awb-msg-more-popover {
+  min-width: 176px;
+  padding: 4px;
+}
+
+.awb-msg-more-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.awb-msg-more-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  text-align: left;
+}
+
+.awb-msg-more-menu button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .awb-msg-more-menu button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 
 .awb-hub-right {

@@ -204,6 +204,8 @@ contextBridge.exposeInMainWorld('recorder', {
   createAgentSession: input => ipcRenderer.invoke('agent:session-create', input),
   updateAgentSession: (id, patch) => ipcRenderer.invoke('agent:session-update', id, patch),
   removeAgentSession: id => ipcRenderer.invoke('agent:session-remove', id),
+  branchAgentSession: (sessionId, messageId) => ipcRenderer.invoke('agent:session-branch', sessionId, messageId),
+  rewindAgentSession: (sessionId, messageId, options) => ipcRenderer.invoke('agent:session-rewind', sessionId, messageId, options),
   sendAgentMessage: input => ipcRenderer.invoke('agent:send', input),
   stopAgentRun: runId => ipcRenderer.invoke('agent:stop', runId),
   approveAgentAction: (approvalId, approved) => ipcRenderer.invoke('agent:approve', approvalId, approved),

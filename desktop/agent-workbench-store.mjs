@@ -123,6 +123,54 @@ export function createAgentWorkbenchStore(db) {
       db.prepare('UPDATE agent_sessions SET updated = ? WHERE id = ?').run(now, sessionId);
       return { id, sessionId, role: role === 'assistant' ? 'assistant' : 'user', content: String(content ?? '').slice(0, 100_000), steps: safeSteps === '[]' ? [] : steps, status, created: now };
     },
+    branchSession(sourceId, messageId) {
+      const source = db.prepare('SELECT * FROM agent_sessions WHERE id = ?').get(sourceId);
+      if (!source) throw new Error('原会话不存在。');
+      const rows = db.prepare('SELECT * FROM agent_messages WHERE session_id = ? ORDER BY created ASC, rowid ASC').all(sourceId);
+      const cutIndex = messageId ? rows.findIndex(r => r.id === messageId) : rows.length - 1;
+      if (cutIndex < 0) throw new Error('找不到要分支的消息节点。');
+      const slice = rows.slice(0, cutIndex + 1);
+      const now = new Date().toISOString();
+      const newId = randomUUID();
+      const baseTitle = String(source.title || '新对话').replace(/（分支(?:\s*\d+)?）$/, '').trim();
+      const newTitle = `${baseTitle}（分支）`.slice(0, 80);
+      const insertSession = db.prepare('INSERT INTO agent_sessions (id, mode, title, cwd, created, updated) VALUES (?, ?, ?, ?, ?, ?)');
+      const insertMsg = db.prepare('INSERT INTO agent_messages (id, session_id, role, content, steps_json, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        insertSession.run(newId, source.mode, newTitle, source.cwd || '', now, now);
+        for (const r of slice) {
+          insertMsg.run(randomUUID(), newId, r.role, r.content, r.steps_json, r.status, r.created);
+        }
+        db.exec('COMMIT');
+      } catch (err) {
+        try { db.exec('ROLLBACK'); } catch {}
+        throw err;
+      }
+      return this.getSession(newId);
+    },
+    rewindSession(sessionId, messageId, { inclusive = false } = {}) {
+      const source = db.prepare('SELECT * FROM agent_sessions WHERE id = ?').get(sessionId);
+      if (!source) throw new Error('会话不存在。');
+      const rows = db.prepare('SELECT id, role, content, rowid FROM agent_messages WHERE session_id = ? ORDER BY created ASC, rowid ASC').all(sessionId);
+      const targetIndex = rows.findIndex(r => r.id === messageId);
+      if (targetIndex < 0) throw new Error('找不到要回退的消息节点。');
+      const deleteFrom = inclusive ? targetIndex : targetIndex + 1;
+      const toRemove = rows.slice(deleteFrom);
+      const removedPrompt = inclusive && rows[targetIndex]?.role === 'user' ? rows[targetIndex].content : '';
+      const now = new Date().toISOString();
+      const delStmt = db.prepare('DELETE FROM agent_messages WHERE id = ? AND session_id = ?');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const r of toRemove) delStmt.run(r.id, sessionId);
+        db.prepare('UPDATE agent_sessions SET updated = ? WHERE id = ?').run(now, sessionId);
+        db.exec('COMMIT');
+      } catch (err) {
+        try { db.exec('ROLLBACK'); } catch {}
+        throw err;
+      }
+      return { session: this.getSession(sessionId), removedCount: toRemove.length, removedPrompt };
+    },
     listMcpServers({ includeSecrets = false } = {}) {
       const rows = db.prepare('SELECT * FROM mcp_servers ORDER BY created DESC, rowid DESC').all().map(decodeMcp);
       if (includeSecrets) return rows;

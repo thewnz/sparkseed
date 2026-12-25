@@ -151,13 +151,17 @@ export async function listCliModels(name) {
   } finally { await rm(cwd, { recursive: true, force: true, maxRetries: 2 }).catch(() => {}); }
 }
 
-export const cliPathCache = new Map();
+const cliPathCache = new Map();
 const CLI_CACHE_TTL_MS = 15_000;
+const CLI_MISS_TTL_MS = 10_000;
 
 export function findCli(name) {
   const cached = cliPathCache.get(name);
-  if (cached && Date.now() - cached.at < CLI_CACHE_TTL_MS && existsSync(cached.path)) {
-    return cached.path;
+  if (cached) {
+    const ttl = cached.path ? CLI_CACHE_TTL_MS : CLI_MISS_TTL_MS;
+    if (Date.now() - cached.at < ttl && (!cached.path || existsSync(cached.path))) {
+      return cached.path || undefined;
+    }
   }
   const home = homedir();
   const npm = join(process.env.APPDATA || join(home, 'AppData', 'Roaming'), 'npm');
@@ -200,7 +204,7 @@ export function findCli(name) {
       }
     }
   }
-  cliPathCache.delete(name);
+  cliPathCache.set(name, { path: '', at: Date.now() });
 }
 
 function openCli(name, args, cwd) {

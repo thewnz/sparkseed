@@ -231,12 +231,20 @@ export function PaperDetailPanel({
     return `${authors}${year} ${paper.title}.${venue}${doi}`.trim();
   }
 
+  const copyCiteTimer = useRef(null);
+  const copyDoiTimer = useRef(null);
+  useEffect(() => () => {
+    clearTimeout(copyCiteTimer.current);
+    clearTimeout(copyDoiTimer.current);
+  }, []);
+
   async function copyCitation(kind) {
     const text = kind === 'bibtex' ? formatBibtex() : formatStandardCitation();
     try {
       await navigator.clipboard.writeText(text);
       setCopiedCite(kind);
-      setTimeout(() => setCopiedCite(''), 1500);
+      clearTimeout(copyCiteTimer.current);
+      copyCiteTimer.current = setTimeout(() => setCopiedCite(''), 1500);
     } catch { /* ignore */ }
   }
 
@@ -359,7 +367,8 @@ export function PaperDetailPanel({
                   try {
                     await navigator.clipboard.writeText(paper.doi);
                     setCopiedDoi(true);
-                    setTimeout(() => setCopiedDoi(false), 1400);
+                    clearTimeout(copyDoiTimer.current);
+                    copyDoiTimer.current = setTimeout(() => setCopiedDoi(false), 1400);
                   } catch { /* ignore */ }
                 }}>{copiedDoi ? '已复制' : '复制'}</button>
               </dd>

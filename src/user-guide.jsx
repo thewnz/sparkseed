@@ -60,6 +60,8 @@ const topics = [
         body: '未读 / 在读 / 已读。目录 / 标注索引 / 全文搜索。' },
       { title: '译文与笔记', scene: 'reader-translation', action: ['papers', '打开文献库'],
         body: '原文 / 双语对照 / 逐段重排 / 纯译文。速读。本页导读。自测。' },
+      { title: 'LaTeX 学术写作', scene: 'latex-writing', action: ['papers', '打开文献库'],
+        body: '连续稿纸：简单 / 对照 / 专业。MathLive 可视化公式。导出 PDF。' },
     ],
   },
   {
@@ -94,8 +96,8 @@ const topics = [
   {
     id: 'agent', title: 'Agent', icon: 'agent',
     steps: [
-      { title: 'Agent', scene: 'agent', action: ['agent', '打开 Agent'],
-        body: '对话模式。工作模式。电脑操控。' },
+      { title: 'Agent 工作台', scene: 'agent-workbench', action: ['agent', '打开 Agent'],
+        body: '对话 / 工作双模式。统一发送与截停（Esc）。消息支持复制、分支、回退与赞踩。' },
       { title: 'CLI 与 API', scene: 'agent', action: ['agents', '前往 Agent 接入'],
         body: '本机 CLI。API 预设。' },
       { title: 'API 预设', scene: 'api-preset', action: ['agents', '前往 Agent 接入'],
@@ -125,19 +127,22 @@ const researchJourney = [
   ['book', '文献库', 'reader-translation'],
   ['shield', '证据台', 'discussion-evidence'],
   ['flow', '科研制图', 'flow-review'],
+  ['agent', 'Agent 工作台', 'agent-workbench'],
 ];
 
 const shortcutsList = [
-  { keys: 'Ctrl + K', desc: '搜索' },
+  { keys: 'Ctrl + K', desc: '全局搜索与命令' },
   { keys: 'Ctrl + N', desc: '新建思辨' },
-  { keys: 'Ctrl + B', desc: '主导航' },
+  { keys: 'Ctrl + B', desc: '切换主导航' },
   { keys: 'Ctrl + /', desc: '思辨记录' },
-  { keys: 'Ctrl + \\', desc: '笔记栏' },
-  { keys: 'Ctrl + S', desc: '保存' },
+  { keys: 'Ctrl + \\', desc: '笔记分栏' },
+  { keys: 'Ctrl + S', desc: '保存当前内容' },
   { keys: '[ / ]', desc: 'Agent 侧栏' },
+  { keys: 'Esc', desc: '截停回复 / 关闭弹窗' },
   { keys: 'Ctrl + Shift + Space', desc: '快速记录' },
+  { keys: 'Ctrl + Shift + L', desc: '隐私锁' },
   { keys: 'Ctrl + Enter', desc: '发送或保存' },
-  { keys: '1–4', desc: '选项' },
+  { keys: '1–4', desc: '快速选择追问项' },
 ];
 
 const productFeatures = [
@@ -165,8 +170,8 @@ function ProductIntro({ onNavigate }) {
           <button type="button" className="quiet icon-label" onClick={() => go('studio')}>
             <Icon name="layers" />打开科研制图</button></>}
         </div>
-        <ul className="guide-product-facts" aria-label="模块">
-          <li>思辨</li><li>文献库</li><li>科研制图</li>
+        <ul className="guide-product-facts" aria-label="核心模块">
+          <li>思辨</li><li>18 源文献库</li><li>LaTeX 写作</li><li>科研制图</li><li>Agent 工作台</li>
         </ul>
       </div>
       <div className="guide-product-emblem" aria-hidden="true">
@@ -177,7 +182,7 @@ function ProductIntro({ onNavigate }) {
 
     <section className="guide-product-block" aria-labelledby="guide-shortcuts-title">
       <div className="guide-product-block-heading">
-        <div><p>快捷键</p><h3 id="guide-shortcuts-title">快捷键</h3></div>
+        <div><p>效率</p><h3 id="guide-shortcuts-title">快捷键</h3></div>
       </div>
       <div className="guide-shortcuts-grid">
         {shortcutsList.map(item => <div key={item.keys} className="guide-shortcut-item">
@@ -188,7 +193,7 @@ function ProductIntro({ onNavigate }) {
     </section>
 
     <section className="guide-product-block" aria-labelledby="guide-journey-title">
-      <div className="guide-product-block-heading"><h3 id="guide-journey-title">模块</h3></div>
+      <div className="guide-product-block-heading"><div><p>演示</p><h3 id="guide-journey-title">研究主流程</h3></div></div>
       <ol className="guide-product-journey" aria-label="研究流程">
         {researchJourney.map(([icon, title, id], idx) => <li key={id}>
           <button type="button" className="quiet" aria-pressed={journeyIndex === idx} aria-controls="guide-intro-demo" onClick={() => setJourneyIndex(idx)}>
@@ -205,15 +210,15 @@ function ProductIntro({ onNavigate }) {
           showDots
           showArrows
           className="guide-journey-carousel"
-          renderSlide={([, , id]) => (
-            <GuideDemo id={id} autoPlay={false} />
+          renderSlide={([, , id], idx) => (
+            <GuideDemo id={id} autoPlay={journeyIndex === idx} />
           )}
         />
       </div>
     </section>
 
     <section className="guide-product-block" aria-labelledby="guide-features-title">
-      <div className="guide-product-block-heading"><div><p>模块</p><h3 id="guide-features-title">工作区</h3></div></div>
+      <div className="guide-product-block-heading"><div><p>导航</p><h3 id="guide-features-title">工作区</h3></div></div>
       <div className="guide-feature-grid">
         {productFeatures.map(feature => <article className="guide-feature-card" key={feature.title}>
           <header><span><Icon name={feature.icon} /></span></header>
@@ -224,7 +229,7 @@ function ProductIntro({ onNavigate }) {
     </section>
 
     <section className="guide-product-block guide-product-drawing" aria-labelledby="guide-drawing-title">
-      <div className="guide-product-block-heading"><div><p>科研制图</p><h3 id="guide-drawing-title">科研制图</h3></div>
+      <div className="guide-product-block-heading"><div><p>规范</p><h3 id="guide-drawing-title">科研制图</h3></div>
         {onNavigate && <button type="button" className="quiet icon-label" onClick={() => go('studio')}><Icon name="layers" />打开科研制图</button>}</div>
       <div className="guide-drawing-layout">
         <ol className="guide-drawing-steps">
