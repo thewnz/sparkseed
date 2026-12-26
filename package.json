@@ -4,6 +4,7 @@
   "private": true,
   "description": "Sparkseed（火种）· Windows 研究想法记录器",
   "author": "Sparkseed",
+  "license": "MIT",
   "type": "module",
   "main": "desktop/entry.mjs",
   "engines": {
@@ -77,6 +78,7 @@
       "src/idea-map.mjs",
       "src/work-labels.mjs",
       "src/research-question.mjs",
+      "LICENSE",
       "THIRD_PARTY_NOTICES.md",
       "package.json",
       "!node_modules/pdfjs-dist/**",
