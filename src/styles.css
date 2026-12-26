@@ -6509,6 +6509,7 @@ button.score-step-btn[aria-pressed="true"] {
 }
 
 @media (max-width: 720px) {
+  .workspace-topbar .brand-name { display: none; }
   .workspace {
     --dock-width: 0px;
     grid-template-columns: minmax(0, 1fr);
@@ -6566,4 +6567,38 @@ button.score-step-btn[aria-pressed="true"] {
   .topbar-divider {
     display: none;
   }
+}
+
+/* Shared workspace controls */
+.workspace .app-dock button.dock-compose-cta {
+  background: var(--accent); color: var(--paper);
+  border-color: transparent; border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), var(--shadow-xs);
+}
+.workspace .app-dock button.dock-compose-cta svg { color: inherit; }
+.workspace .app-dock button.dock-compose-cta:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink)); color: var(--paper);
+}
+.app-dock button.dock-item[aria-current="page"] {
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  border-color: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: none;
+}
+.app-dock .dock-icon-frame svg { width: 19px; height: 19px; }
+.app-dock .dock-status-dot { outline: 2px solid var(--canvas); }
+.workspace-topbar .topbar-omni-search {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 9px;
+  box-shadow: var(--shadow-xs);
+}
+.command-palette-footer .command-count { color: var(--accent); margin-right: auto; font-weight: 600; }
+.command-palette-item[data-selected="true"] .command-item-icon {
+  color: var(--accent); background: var(--paper); box-shadow: var(--shadow-xs);
+}
+.command-palette-item[data-selected="true"] { box-shadow: inset 3px 0 var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-dock .dock-item .dock-icon-frame { transition: transform 160ms ease-out, color 140ms ease; }
+  .app-dock .dock-item:hover .dock-icon-frame { transform: scale(1.09); }
+  .app-dock .dock-item:active .dock-icon-frame { transform: scale(.95); }
+}
+@media (max-width: 600px) {
+  .command-palette-footer { flex-wrap: wrap; gap: 6px 12px; }
 }

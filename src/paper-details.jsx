@@ -1,3 +1,4 @@
+import { MotionSwitch } from './ui/motion-switch.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { extractPdfPageBlocks, PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
@@ -193,7 +194,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   });
   const [deckWidth, setDeckWidth] = useState(() => {
     const val = Number(safeGet('sparkseed:desk-deck-width'));
-    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : 440;
+    return Number.isFinite(val) && val >= 320 && val <= 560 ? val : null;
   });
   const deckDrag = useRef(null);
   const readerRef = useRef(null);
@@ -953,7 +954,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     data-paper-tone={paperTone}
     data-excerpt-open={excerptDraft ? 'true' : undefined}
     data-outline-pinned={!leftCollapsed && outlineOpen && outlinePinned ? 'true' : undefined}
-    style={{ '--desk-deck-width': deckWidth + 'px', '--desk-trans-font': translationFont + 'px' }}>
+    style={{ '--desk-deck-width': deckWidth ? deckWidth + 'px' : 'clamp(320px, 39%, 440px)', '--desk-trans-font': translationFont + 'px' }}>
     <header className="desk-bar">
       <button className="quiet desk-back icon-label" type="button" onClick={back}><Icon name="back" /><span>{backLabel}</span></button>
 
@@ -962,10 +963,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         <p>{[paper.venue, paper.year, (readStatusMeta[readStatus] || readStatusMeta.unread).label].filter(Boolean).join(' · ') || paper.author}</p>
       </div>
 
-      <div className="desk-reading-views segmented-pills" role="group" aria-label="阅读显示模式">
+      <MotionSwitch className="desk-reading-views segmented-pills" role="group" aria-label="阅读显示模式">
         {[['original', '原文'], ['parallel', '双语对照'], ['reflow', '逐段重排'], ['translated', '纯译文']].map(([id, label]) =>
           <button key={id} type="button" aria-pressed={readingView === id} onClick={() => switchReadingView(id)}>{label}</button>)}
-      </div>
+      </MotionSwitch>
 
       <div className="desk-metrics-group">
         {total > 0 && <span className="desk-page-pill" title="当前页码">P.{page}/{total}</span>}
@@ -1011,11 +1012,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             </div>
             <div className="desk-more-row">
               <span>护眼纸色</span>
-              <div className="segmented-pills" role="group" aria-label="PDF 纸色">
+              <MotionSwitch className="segmented-pills" role="group" aria-label="PDF 纸色">
                 {[['original', '原纸'], ['warm', '暖纸'], ['dark', '暗夜']].map(([id, label]) =>
                   <button key={id} type="button" aria-pressed={paperTone === id}
                     onClick={() => changePaperTone(id)}>{label}</button>)}
-              </div>
+              </MotionSwitch>
             </div>
             <button type="button" className="quiet icon-label" aria-pressed={favorite}
               onClick={() => void toggleFavorite()}>
@@ -1070,11 +1071,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
 
         {!leftCollapsed && outlineOpen && <aside className="desk-outline" data-pinned={outlinePinned || undefined} aria-label="文档导航">
           <div className="desk-outline-head">
-            <div className="desk-subtabs segmented-pills" role="group">
+            <MotionSwitch className="desk-subtabs segmented-pills" role="group">
               <button type="button" aria-pressed={outlineTab === 'outline'} onClick={() => setOutlineTab('outline')}>目录</button>
               <button type="button" aria-pressed={outlineTab === 'marks'} onClick={() => setOutlineTab('marks')}>标注</button>
               <button type="button" aria-pressed={outlineTab === 'search'} onClick={() => setOutlineTab('search')}>搜索</button>
-            </div>
+            </MotionSwitch>
             <div className="inline-actions">
               <button type="button" className="quiet icon-only-btn" aria-pressed={outlinePinned}
                 title={outlinePinned ? '取消固定侧栏' : '固定侧栏，按 Esc 时保持展开'} aria-label="固定侧栏"
@@ -1253,7 +1254,8 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         aria-label="调整右侧研读台宽度"
         onPointerDown={e => {
           if (e.button !== 0) return;
-          deckDrag.current = { id: e.pointerId, x: e.clientX, initial: deckWidth, value: deckWidth };
+          const width = deckWidth ?? e.currentTarget.nextElementSibling.offsetWidth;
+          deckDrag.current = { id: e.pointerId, x: e.clientX, initial: width, value: width };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={e => {
@@ -1273,14 +1275,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
 
       <section className="desk-deck" data-open={deckOpen}>
         <div className="desk-deck-tabs">
-          <div className="desk-deck-tablist" role="tablist" aria-label="研读台">
+          <MotionSwitch className="desk-deck-tablist" role="tablist" aria-label="研读台">
           {deckTabs.map(([id, label, icon]) => <button key={id} type="button" role="tab"
             aria-selected={deckTab === id} onClick={() => { setDeckTab(id); setDeckOpenPersisted(true); }}>
             <Icon name={icon} />
             <span>{label}</span>
             {id === 'annotations' && annotations.length > 0 && <small>{annotations.length}</small>}
           </button>)}
-          </div>
+          </MotionSwitch>
           <div className="desk-deck-controls">
             {deckOpen && <button type="button" className="quiet desk-layout-btn" title="切换右侧分栏 / 底部分栏"
               onClick={cycleDockPosition}>
@@ -1304,14 +1306,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onGo={go} glossaryVersion={glossaryVersion} focusGlossary={glossaryFocus} onClear={() => setResult(null)} />
           </div>
           <div className="desk-annotations" hidden={deckTab !== 'annotations'}>
-            <div className="desk-subtabs segmented-pills" role="group">
+            <MotionSwitch className="desk-subtabs segmented-pills" role="group">
               <button type="button" aria-pressed={annotationTab === 'annotations'} onClick={() => setAnnotationTab('annotations')}>
                 划线与批注 ({annotations.length})
               </button>
               <button type="button" aria-pressed={annotationTab === 'note'} onClick={() => setAnnotationTab('note')}>
                 整篇读书笔记
               </button>
-            </div>
+            </MotionSwitch>
             <div hidden={annotationTab !== 'annotations'}>
               <PaperAnnotations annotations={annotations} activeId={activeAnnotation}
                 editingId={editingAnnotation} setEditingId={setEditingAnnotation} onSave={saveAnnotation}

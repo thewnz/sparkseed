@@ -1,3 +1,6 @@
+import { SortMenu } from './ui/sort-menu.jsx';
+import { IdeaPrint } from './ui/idea-print.jsx';
+import { MotionSwitch } from './ui/motion-switch.jsx';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { IdeaInspector, IdeaStarMap, ScorePips } from './idea-star-map.jsx';
@@ -23,18 +26,19 @@ function inDateRange(value, range) {
   return ts <= toEnd;
 }
 
-const IdeaCard = React.memo(function IdeaCard({ idea, open, openDossier, openDiscussion, previewed }) {
+const IdeaCard = React.memo(function IdeaCard({ featured, idea, open, openDossier, openDiscussion, previewed }) {
   const intro = ideaLead(idea);
   const introNote = intro ? '' : ideaLeadNote(idea);
   const usability = ideaUsability(idea);
   const state = ideaDisplayStatus(idea);
 
-  return <article className="library-card bento-idea-card" data-idea-id={idea.id} data-previewed={previewed || undefined}>
+  return <article className="library-card bento-idea-card" data-featured={featured || undefined} data-idea-id={idea.id} data-previewed={previewed || undefined}>
     <button type="button" className="library-card-open" aria-label={ideaTitle(idea)} aria-expanded={previewed}
       aria-controls={previewed ? 'idea-card-inspector' : undefined} onClick={event => open(idea.id, event.currentTarget)}>
+      {featured && <IdeaPrint />}
       <span className="library-card-top">
         <span className="library-card-badges">
-          <span className="library-card-status status-pill" data-status={state.key}>{state.label}</span>
+          <span className="library-card-status status-pill" data-status={state.key}><Icon name={state.key === 'waiting' ? 'discussion' : state.key === 'progressed' ? 'layers' : 'spark'} />{state.label}</span>
           {idea.pinned_at && <span className="library-card-pin-mark" title="已置顶" aria-label="已置顶"><Icon name="pin" /></span>}
           {idea.analysis && <span className="mini-tag accent">已整理</span>}
         </span>
@@ -51,11 +55,11 @@ const IdeaCard = React.memo(function IdeaCard({ idea, open, openDossier, openDis
         <Icon name="book" /><span>{idea.paper}</span>
       </span>}
 
-      <span className="library-card-scores">
+      {[usability, idea.importance, idea.research_value].some(v => Number(v) > 0) && <span className="library-card-scores">
         <ScorePips label="可用" value={usability} />
         <ScorePips label="重要" value={idea.importance} />
         <ScorePips label="价值" value={idea.research_value} />
-      </span>
+      </span>}
     </button>
 
     <footer className="library-card-footer">
@@ -395,7 +399,7 @@ export function IdeaLibrary({
       </div>}
 
       <div className="inline-actions library-toolbar-actions">
-        <div className="library-views segmented-pills" role="group" aria-label="灵感库视图">
+        <MotionSwitch className="library-views segmented-pills" role="group" aria-label="灵感库视图">
           <button className="quiet icon-label" type="button"
             aria-pressed={view === 'cards' && layoutMode === 'grid'}
             onClick={async () => {
@@ -427,7 +431,7 @@ export function IdeaLibrary({
               setStarView(previous => ({ ...previous, selectedId: '' }));
               try { await changeView('stars'); } catch { setViewError('保存视图偏好失败，请重试。'); }
             }}><Icon name="constellation" />星图</button>
-        </div>
+        </MotionSwitch>
         {view === 'stars' && <button type="button" className="quiet icon-label star-settings-toggle"
           title="星图渲染偏好" aria-label="星图偏好" aria-haspopup="dialog"
           onClick={() => setStarSettingsOpen(true)}><Icon name="sliders" />星图设置</button>}
@@ -468,15 +472,12 @@ export function IdeaLibrary({
         </span>
         {isFiltered && <button type="button" className="quiet library-reset-btn"
           onClick={() => { setQuery(''); setQuickFilter('all'); setDateRange(undefined); }}>重置</button>}
-        <label className="library-sort">
-          <span className="visually-hidden">排列方式</span>
-          <select value={sort} onChange={event => setSort(event.target.value)}>
-            <option value="usability">按可用度</option>
-            <option value="researchValue">按研究价值</option>
-            <option value="importance">按重要性</option>
-            <option value="recent">按最新记录</option>
-          </select>
-        </label>
+        <SortMenu label="排列方式" value={sort} onChange={setSort} options={[
+          { value: 'usability', label: '按可用度' },
+          { value: 'researchValue', label: '按研究价值' },
+          { value: 'importance', label: '按重要性' },
+          { value: 'recent', label: '按最新记录' },
+        ]} />
       </div>
     </div>}
 
@@ -487,7 +488,7 @@ export function IdeaLibrary({
           <div className="library-main-stage">
             {cardIdeas.length ? (layoutMode === 'grid'
               ? <div className="library-grid">
-                  {cardIdeas.map(item => <IdeaCard key={item.id} idea={item}
+                  {cardIdeas.map((item, index) => <IdeaCard featured={index === 0 && cardIdeas.length !== 2} key={item.id} idea={item}
                     previewed={cardPreview === item.id}
                     openDossier={handleOpenDossier}
                     openDiscussion={openDiscussion}

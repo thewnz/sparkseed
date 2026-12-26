@@ -89,7 +89,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  max-width: 468px;
+  max-width: min(560px, 100vw - 24px);
   padding: 4px;
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);
@@ -425,4 +425,24 @@
   .desk-matches button, .annotation-quote
 ) {
   font-size: 12px;
+}
+
+.ss-selection-bar.pdf-selection-tools {
+  width: max-content;
+  padding: 6px;
+  gap: 4px;
+  background: var(--paper);
+}
+.pdf-selection-tools .pdf-color-swatches {
+  padding-inline: 4px 8px;
+  border-inline-end: 1px solid var(--line);
+}
+.pdf-selection-tools button.selection-excerpt {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 650;
+}
+.pdf-selection-tools button.selection-excerpt:hover {
+  background: var(--accent);
+  color: var(--paper);
 }

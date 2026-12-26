@@ -1,3 +1,5 @@
+import { Meter } from '@base-ui/react/meter';
+import { MotionSwitch } from './ui/motion-switch.jsx';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ideaDates, ideaTitle } from './idea-text.mjs';
 import { workKinds, workStages, workStates } from './research-work.jsx';
@@ -161,6 +163,13 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
   const isActive = kind => available?.some(row => row.kind === kind && groupOf(row) === 'active');
   const initialActive = isActive('initial');
   const deepActive = isActive('deep');
+  const finishedByKind = useMemo(() => {
+    const totals = new Map();
+    for (const row of available || []) {
+      if (groupOf(row) === 'ready') totals.set(row.kind, (totals.get(row.kind) || 0) + 1);
+    }
+    return totals;
+  }, [available]);
   const workers = [
     { id: 'router', icon: 'radar', title: '任务总览', count: counts.all,
       meta: counts.attention ? `${counts.attention} 项待确认` : '待命', active: counts.active > 0 || counts.attention > 0 },
@@ -197,13 +206,13 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
           {problems.length ? `队列异常 (${problems.length})` : '运行正常'}
         </span>
       </div>
-      <div className="library-views segmented-pills" role="group" aria-label="研究任务状态" ref={filters}>
+      <MotionSwitch className="library-views segmented-pills" role="group" aria-label="研究任务状态" ref={filters}>
         {groups.map(item => <button type="button" className="quiet" key={item.id} aria-pressed={filter === item.id}
           onClick={() => setFilter(item.id)}>
           {item.label}
           {available && <span className="task-count"><MetricNumber value={counts[item.id]} /></span>}
         </button>)}
-      </div>
+      </MotionSwitch>
     </header>
 
     <div className="dashboard-body">
@@ -221,6 +230,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
             <strong><MetricNumber value={worker.count} /></strong>
             <small>{worker.meta}</small>
           </span>
+          <TaskMeter done={worker.id === 'router' ? counts.ready : finishedByKind.get(worker.id) || 0} total={worker.count} />
         </button>)}
       </div>
 
@@ -233,14 +243,14 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
             onClick={event => { event.currentTarget.previousElementSibling.focus(); setQuery(''); }}><SharedIcon name="close" /></button>}
         </div>
         <DateRangeFilter range={dateRange} onChange={setDateRange} label="创建日期" />
-        <div className="segmented-pills dashboard-view-switch" role="group" aria-label="任务视图">
+        <MotionSwitch className="segmented-pills dashboard-view-switch" role="group" aria-label="任务视图">
           <button type="button" className="quiet icon-label" aria-pressed={viewMode === 'split'} onClick={() => setViewMode('split')}>
             <Icon name="list" />清单
           </button>
           <button type="button" className="quiet icon-label" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')}>
             <Icon name="table" />表格
           </button>
-        </div>
+        </MotionSwitch>
         <span className="library-result-count" role="status">
           显示 <MetricNumber value={visible?.length ?? 0} /> / <MetricNumber value={counts.all} /> 项
         </span>
@@ -439,4 +449,13 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
       )}
     </div>
   </section>;
+}
+
+function TaskMeter({ done, total }) {
+  return <Meter.Root render={<span />} className="task-meter" value={done} max={total || 1} aria-label="已完成任务">
+    <Meter.Track render={<span />} className="task-meter-track">
+      <Meter.Indicator render={<span />} className="task-meter-fill" />
+    </Meter.Track>
+    <span>{total ? '已完成 ' + done + '/' + total : '暂无任务'}</span>
+  </Meter.Root>;
 }

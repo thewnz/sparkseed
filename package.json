@@ -1,6 +1,6 @@
 {
   "name": "idea-recorder",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "private": true,
   "description": "Sparkseed（火种）· Windows 研究想法记录器",
   "author": "Sparkseed",
@@ -20,6 +20,7 @@
     "dist:all": "node scripts/ensure-win-canvas.mjs && node scripts/ensure-mac-canvas.mjs && npm run build:release && electron-builder --win nsis --x64 && electron-builder --mac dmg zip --arm64 --x64"
   },
   "dependencies": {
+    "@base-ui/react": "1.10.0",
     "@dagrejs/dagre": "3.1.3",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
@@ -32,6 +33,7 @@
     "@number-flow/react": "^0.6.2",
     "@tanstack/react-table": "^9.3.8",
     "@xmldom/xmldom": "0.9.12",
+    "animejs": "4.5.0",
     "cmdk": "^1.1.1",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.5.0",
@@ -39,13 +41,17 @@
     "katex": "^0.19.1",
     "lucide-react": "^1.96.0",
     "mathlive": "^0.111.4",
+    "motion": "12.43.0",
     "pdfjs-dist": "^6.5.438",
     "pptxgenjs": "4.0.1",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.3",
     "react-dom": "^19.3.1",
     "react-dropzone": "^20.2.3",
-    "sonner": "^2.0.8"
+    "react-medium-image-zoom": "5.4.9",
+    "shiki": "4.8.2",
+    "sonner": "^2.0.8",
+    "use-stick-to-bottom": "1.1.6"
   },
   "overrides": {
     "image-size": "2.1.0"
@@ -61,7 +67,7 @@
     "productName": "Sparkseed",
     "copyright": "Sparkseed",
     "directories": {
-      "output": "安装包/Sparkseed-0.7.3",
+      "output": "安装包/Sparkseed-0.7.4",
       "buildResources": "build"
     },
     "files": [
@@ -77,7 +83,7 @@
     ],
     "asar": true,
     "afterPack": "scripts/after-pack-canvas.mjs",
-    "buildVersion": "0.7.3",
+    "buildVersion": "0.7.4",
     "compression": "maximum",
     "npmRebuild": false,
     "publish": null,
@@ -120,7 +126,7 @@
       ],
       "icon": "build/icon.ico",
       "signExecutable": false,
-      "artifactName": "Sparkseed-0.7.3.${ext}"
+      "artifactName": "Sparkseed-0.7.4.${ext}"
     },
     "nsis": {
       "oneClick": false,

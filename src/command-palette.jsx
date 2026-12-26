@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Command } from 'cmdk';
+import { Command, useCommandState } from 'cmdk';
+import { MetricNumber } from './ui/metric-number.jsx';
 import { Icon } from './icons.jsx';
 import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { hasPrivacyPin } from './ui/privacy-lock.jsx';
@@ -597,7 +598,7 @@ export function CommandPalette({
                 <Command.Item
                   key={item.id}
                   value={item.id}
-                  keywords={item.keywords}
+                  keywords={item.keywords?.filter(value => value != null).map(String)}
                   className="command-palette-item"
                   onSelect={() => execute(item)}
                 >
@@ -648,6 +649,7 @@ export function CommandPalette({
       </div>
 
       <footer className="command-palette-footer">
+        <CommandCount />
         <span><kbd>↑</kbd><kbd>↓</kbd><em>选择</em></span>
         <span>{page ? <><kbd>Backspace</kbd><em>返回</em></> : <><kbd>Tab</kbd><em>切换范围</em></>}</span>
         <span><kbd>Enter</kbd><em>打开</em></span>
@@ -655,4 +657,9 @@ export function CommandPalette({
       </footer>
     </Command>
   </dialog>, document.body);
+}
+
+function CommandCount() {
+  const count = useCommandState(state => state.filtered.count);
+  return <span className="command-count"><MetricNumber value={count} suffix=" 项" /></span>;
 }

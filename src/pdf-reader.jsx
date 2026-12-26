@@ -1,3 +1,4 @@
+import { SelectionFloatingBar } from './ui/floating.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
@@ -418,12 +419,7 @@ export function PdfPage({
   function pick(event) {
     const payload = selectionPayload();
     if (payload) {
-      const bounds = surface.current.getBoundingClientRect();
-      const rawTop = payload.viewport.top - bounds.top - 46;
-      const top = rawTop < 8 ? Math.min(bounds.height - 50, payload.viewport.bottom - bounds.top + 8) : rawTop;
-      setAnchor({ ...payload,
-        left: Math.max(8, Math.min(payload.viewport.left - bounds.left, Math.max(8, bounds.width - 420))),
-        top: Math.max(6, top) });
+      setAnchor(payload);
       const { page: currentPage, quote, prefix, suffix, rects } = payload;
       onSelect?.({ page: currentPage, quote, prefix, suffix, rects });
       return;
@@ -464,9 +460,8 @@ export function PdfPage({
         />;
       })}
     </div>
-    {anchor && <div className="pdf-selection-tools" style={{
-      left: anchor.left + (surface.current?.scrollLeft || 0), top: anchor.top + (surface.current?.scrollTop || 0),
-    }}>
+    {anchor && <SelectionFloatingBar rect={anchor.viewport} open onClose={() => setAnchor(null)}
+      className="pdf-selection-tools" label="原文选区工具">
       <span className="pdf-color-swatches" role="group" aria-label="高亮颜色">
         {highlightSwatches.map(swatch => (
           <button key={swatch.color} type="button" className="pdf-swatch-btn" title={swatch.label} aria-label={swatch.label}
@@ -480,14 +475,14 @@ export function PdfPage({
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onCreate?.('question', anchor); }}>问题</button>
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onDefineTerm?.(anchor.quote, anchor.page); }}>术语</button>
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onTranslate?.(anchor.quote, anchor.page); }}>翻译</button>
-      {onExcerpt && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onExcerpt(anchor); }}>记入对照</button>}
+      {onExcerpt && <button className="selection-excerpt" type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onExcerpt(anchor); }}>记入对照</button>}
       {onAttach && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => { setAnchor(null); onAttach(anchor.quote, anchor.page); }}>引用</button>}
       {onBindEvidence && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => {
         const { page: p, quote, prefix, suffix, rects } = anchor;
         setAnchor(null);
         onBindEvidence({ page: p, quote, prefix, suffix, rects });
       }}>绑定证据</button>}
-    </div>}
+    </SelectionFloatingBar>}
     {pdf && !totalPages && <p className="muted pdf-loading" role="status">正在渲染原文…</p>}
     {evidenceLink?.page === page && !evidenceLocated && <p className="evidence-reader-hint" role="status">已打开证据页，未能定位原句。</p>}
   </div>;

@@ -246,7 +246,7 @@ export const Sidebar = memo(function Sidebar({
   quickCapture,
   openTasks,
   openStudio,
-  openAgent,
+  openConversation,
   openNotes,
   openGuide,
 }) {
@@ -259,25 +259,12 @@ export const Sidebar = memo(function Sidebar({
     {
       id: 'dialogue',
       prefetch: 'evidence',
-      active: mode === 'inbox' || mode === 'new',
+      active: ['inbox', 'new', 'agent'].includes(mode),
       icon: 'socratic',
-      label: '思辨',
-      title: '思辨',
+      label: '对话',
+      title: '对话 · 思辨、聊天与工作',
       dot: waitingCount > 0,
-      onClick: () => {
-        if (mode === 'inbox') return;
-        if (ideas.length) openDiscussion(active && ideas.some(row => row.id === active) ? active : ideas[0].id);
-        else openNew();
-      },
-    },
-    {
-      id: 'agent',
-      prefetch: 'agent',
-      active: mode === 'agent',
-      icon: 'agent',
-      label: 'Agent',
-      title: 'Agent',
-      onClick: openAgent,
+      onClick: openConversation,
     },
     {
       id: 'library',

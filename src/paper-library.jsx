@@ -1,3 +1,5 @@
+import { MotionSwitch } from './ui/motion-switch.jsx';
+import { paperMatcher } from './paper-query.mjs';
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { PaperSidebar } from './paper-sidebar.jsx';
@@ -30,12 +32,6 @@ function escapeBibtex(value) {
     .replaceAll('}', '\\}')
     .replaceAll('%', '\\%')
     .replaceAll('&', '\\&');
-}
-
-function matches(paper, query) {
-  const text = query.trim().toLowerCase();
-  return !text || [paper.title, paper.author, paper.venue, paper.filename, paper.doi, paper.abstract]
-    .some(value => String(value || '').toLowerCase().includes(text));
 }
 
 function inDateRange(paper, range) {
@@ -225,7 +221,8 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }), [papers]);
 
   const visible = useMemo(() => {
-    let rows = papers.filter(row => matches(row, deferredQuery) && inDateRange(row, dateRange));
+    const matches = paperMatcher(deferredQuery);
+    let rows = papers.filter(row => matches(row) && inDateRange(row, dateRange));
     if (filter === 'unread') rows = rows.filter(row => row.read_status === 'unread' || !row.read_status);
     else if (filter === 'reading') rows = rows.filter(row => row.read_status === 'reading');
     else if (filter === 'done') rows = rows.filter(row => row.read_status === 'done');
@@ -240,6 +237,14 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     else if (quickKind === 'high') rows = rows.filter(row => (row.rating || 0) >= 4);
     return sorted(rows, sort);
   }, [papers, categories, filter, quickKind, deferredQuery, dateRange, sort]);
+
+  const hasFilters = Boolean(query.trim() || dateRange?.from || dateRange?.to || filter !== 'all' || quickKind !== 'all');
+  function resetFilters() {
+    setQuery('');
+    setQuickKind('all');
+    setDateRange(undefined);
+    chooseFilter('all');
+  }
 
   function changeSort(key) {
     setSort(previous => previous.key === key
@@ -604,7 +609,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         </span>}
       </div>
 
-      <div className="library-tabs segmented-pills" role="tablist" aria-label="文献库视图">
+      <MotionSwitch className="library-tabs segmented-pills" role="tablist" aria-label="文献库视图">
         <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>
           <Icon name="library" /><span>本地文献</span>
         </button>
@@ -617,7 +622,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         <button type="button" role="tab" aria-selected={tab === 'write'} onClick={() => setTab('write')}>
           <Icon name="bibtex" /><span>LaTeX 写作</span>
         </button>
-      </div>
+      </MotionSwitch>
 
       <div className="inline-actions paper-command-actions">
         {tab === 'mine' && <>
@@ -671,7 +676,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     </div>}
     {tab === 'mine' && <PaperDndContext papers={papers} onDropPaperToCategory={(paperId, categoryId) => void handleDropPaperToCategory(paperId, categoryId)}>
       <div className="paper-library-body" data-detail={showDetail} data-filters={filtersOpen} data-side-collapsed={sidebarCollapsed || undefined}>
-          {!sidebarCollapsed && <PaperSidebar papers={papers} categories={categories} filter={filter} setFilter={chooseFilter}
+          {!sidebarCollapsed && <PaperSidebar onOpen={openReading} papers={papers} categories={categories} filter={filter} setFilter={chooseFilter}
             onSaveCategory={saveCategory} onRemoveCategory={removeCategory} onAssign={assign}
             ratingConfig={ratingConfig} onRatingConfig={saveRatingConfig} />}
 
@@ -680,7 +685,13 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
               <label className="paper-filter search-input-box">
                 <span className="visually-hidden">筛选文献</span><Icon name="search" />
                 <input value={query} onChange={event => setQuery(event.target.value)}
-                  placeholder="筛选文献" />
+                  placeholder="搜索题名、作者、年份或 DOI"
+                  onKeyDown={event => {
+                    if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) {
+                      event.stopPropagation();
+                      setQuery('');
+                    }
+                  }} />
                 {query && <button type="button" className="quiet search-clear-btn" aria-label="清除搜索"
                   onClick={() => setQuery('')}><Icon name="close" /></button>}
               </label>
@@ -715,7 +726,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                 </button>
               </div>
 
-              <span className="pill-counter">{visible.length} / {papers.length}</span>
+              <div className="paper-result-count">
+                <span role="status" aria-atomic="true">
+                  {visible.length}{hasFilters && ' / ' + papers.length} 篇
+                </span>
+                {hasFilters && <button type="button" className="quiet" onClick={resetFilters}>重置筛选</button>}
+              </div>
 
               {paper && detailCollapsed && <button type="button" className="quiet icon-label paper-detail-toggle"
                 aria-expanded="false" title="展开右侧文献详情 (])"
@@ -739,7 +755,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                       onSelect={selectPaper} onOpen={openReading} onToggleCompare={toggleCompare}
                       onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />)}
                   </div>}
-              {visible.length <= 4 && !query.trim() && !dateRange?.from && <div onDrop={event => event.stopPropagation()}>
+              {visible.length <= 4 && !hasFilters && <div onDrop={event => event.stopPropagation()}>
                 <SparkDropzone
                   accept={{ 'application/pdf': ['.pdf'] }}
                   onFiles={handleDropFiles}
@@ -771,7 +787,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                           <button type="button" className="quiet icon-label" onClick={() => setTab('search')}><Icon name="search" />在线检索</button>
                         </div>
                       </>
-                    : <button type="button" className="quiet" onClick={() => { setQuery(''); setFilter('all'); setQuickKind('all'); setDateRange(undefined); }}>清除筛选</button>)}
+                    : <button type="button" className="quiet" onClick={resetFilters}>清除筛选</button>)}
                 </div>}
           </section>
 

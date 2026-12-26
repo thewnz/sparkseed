@@ -1154,6 +1154,12 @@
 }
 
 .awb-stop-unified {
+  width: auto;
+  padding-inline: 10px;
+  grid-auto-flow: column;
+  gap: 5px;
+  border-radius: 7px;
+  font-size: 12px;
   border: 1px solid var(--ink);
   background: var(--ink);
   color: var(--paper);
@@ -2369,4 +2375,62 @@
   .awb-send-btn {
     transition: none;
   }
+}
+
+.awb-messages { flex-shrink: 0; }
+.awb-composer-wrap .awb-jump-latest {
+  position: absolute;
+  inset-block-end: calc(100% + 4px);
+  left: 50%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.awb-composer-wrap .awb-jump-latest:hover { background: var(--wash); }
+
+.awb-hub-center { container: conversation / inline-size; }
+.awb-center-bar-right { flex: none; white-space: nowrap; }
+.awb-breadcrumb-cwd { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.awb-hub[data-layout="overlay"] .awb-hub-body { position: relative; }
+.agent-wb.awb-hub[data-layout="overlay"] .awb-hub-body[data-left][data-inspector] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.awb-panel-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.awb-hub[data-layout="overlay"] :is(.awb-hub-left, .awb-hub-right) {
+  position: absolute;
+  inset-block: 0;
+  z-index: 5;
+  width: min(332px, 88%);
+  box-shadow: var(--shadow-md);
+  background: var(--paper);
+}
+.awb-hub[data-layout="overlay"] .awb-hub-left { left: 0; }
+.awb-hub[data-layout="overlay"] .awb-hub-right { right: 0; }
+@container conversation (max-width: 640px) {
+  .awb-center-bar { padding-inline: 10px; gap: 6px; }
+  .awb-center-bar-right { gap: 4px; }
+  .awb-breadcrumb-cwd, .awb-breadcrumb-sep { display: none; }
+  .awb-composer-wrap { padding: 10px 12px 12px; }
+  .awb-stream-scroll { padding-inline: 16px; }
+  .awb-composer-foot { flex-wrap: wrap; }
+  .awb-composer-right { margin-inline-start: auto; }
+}
+@container conversation (max-width: 480px) {
+  .awb-center-bar-right .awb-btn-sm span { display: none; }
 }

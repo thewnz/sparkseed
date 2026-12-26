@@ -1,3 +1,5 @@
+import { ConversationModes } from './ui/conversation-modes.jsx';
+import { OrbitPrint } from './ui/orbit-print.jsx';
 import { Question } from './question.jsx';
 import { Component, Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDictation } from './use-dictation.jsx';
@@ -30,6 +32,8 @@ import './visual-refinement.css';
 import { useWorkspaceMotion } from './workspace-motion.jsx';
 import './workspace-motion.css';
 import './design-system.css';
+import './workspace-finish.css';
+import './research-surfaces.css';
 import {
   prefetchRoute,
   ensureTypefaceLoaded,
@@ -241,25 +245,25 @@ const modeNames = {
 const starters = [
   {
     label: '假设界定',
-    desc: '',
+    desc: '梳理前提与验证条件',
     opening: '我想检验一个研究假设：\n- 核心问题：\n- 关键前提：\n- 待验证之处：',
     icon: 'compose',
   },
   {
     label: '方法迁移',
-    desc: '',
+    desc: '把已有方法用于新问题',
     opening: '我想把现有方法迁移到新场景，目前卡在：',
     icon: 'socratic',
   },
   {
     label: '对照设计',
-    desc: '',
+    desc: '确定变量与对照组',
     opening: '我在比较两个候选方案：\n方案 A：\n方案 B：\n核心取舍在于：',
     icon: 'split',
   },
   {
     label: '反例排查',
-    desc: '',
+    desc: '寻找结论失效的条件',
     opening: '针对目前的结论，最可能失效或被质疑的场景是：',
     icon: 'shield',
   },
@@ -652,7 +656,7 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, choices
   </form>;
 }
 
-function IdeaConversation({
+function IdeaConversation({ draftCache,
   visible,
   idea,
   ideas,
@@ -713,7 +717,11 @@ function IdeaConversation({
   const [error, setError] = useState('');
   const [selected, setSelected] = useState([]);
   const [custom, setCustom] = useState(false);
-  const [replyDraft, setReplyDraft] = useState('');
+  const [replyDraft, setReplyDraft] = useState(() => draftCache.current.get(idea.id) || '');
+  useLayoutEffect(() => {
+    if (replyDraft) draftCache.current.set(idea.id, replyDraft);
+    else draftCache.current.delete(idea.id);
+  }, [replyDraft, idea.id, draftCache]);
   const [autoFollowup, setAutoFollowup] = useState(true);
   const [copiedThread, setCopiedThread] = useState(false);
   const [selectionBar, setSelectionBar] = useState(null);
@@ -898,7 +906,7 @@ function IdeaConversation({
               <Icon name="export" />
             </button>
             {onHandoffAgent && (
-              <button type="button" className="quiet icon-label" aria-label="带入 Agent" title="带入 Agent"
+              <button type="button" className="quiet icon-label" aria-label="带入工作模式" title="将思辨记录带入工作草稿"
                 onClick={() => onHandoffAgent({
                   mode: 'work',
                   title: title(idea),
@@ -906,7 +914,7 @@ function IdeaConversation({
                   seq: Date.now(),
                 })}>
                 <Icon name="agent" />
-                <span>Agent</span>
+                <span>转工作</span>
               </button>
             )}
           </div>
@@ -1102,11 +1110,11 @@ function IdeaConversation({
 }
 
 function ResearchWorkspace({ appearance }) {
-  useWorkspaceMotion();
   const [ideas, setIdeas] = useState([]);
   const [active, setActive] = useState('');
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('inbox');
+  useWorkspaceMotion(mode);
   const [sessionRailOpen, setSessionRailOpen] = useState(() => {
     if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return false;
     return safeGet('sparkseed:session-rail') !== 'false';
@@ -1549,7 +1557,31 @@ function ResearchWorkspace({ appearance }) {
   const openNotes = useCallback(() => openWorkspacePage('notes'), [openWorkspacePage]);
   const openTasks = useCallback(() => openWorkspacePage('tasks'), [openWorkspacePage]);
   const openStudio = useCallback(() => openWorkspacePage('studio'), [openWorkspacePage]);
-  const openAgent = useCallback(() => openWorkspacePage('agent'), [openWorkspacePage]);
+  const [agentMode, setAgentMode] = useState('chat');
+  const [agentBusy, setAgentBusy] = useState(false);
+  const thinkDrafts = useRef(new Map());
+  const agentDrafts = useRef(new Map());
+  const agentSessions = useRef(new Map());
+  const lastConversation = useRef('think');
+  const lastThinkPage = useRef('inbox');
+  const inConversation = isDialogueMode || mode === 'agent';
+  useLayoutEffect(() => {
+    if (isDialogueMode) lastThinkPage.current = mode;
+    if (inConversation) lastConversation.current = isDialogueMode ? 'think' : agentMode;
+  }, [inConversation, isDialogueMode, mode, agentMode]);
+  function transferConversation(payload) {
+    setAgentMode(payload.mode === 'chat' ? 'chat' : 'work');
+    setAgentHandoff(payload);
+    openWorkspacePage('agent');
+  }
+  function changeConversation(next) {
+    if (mode === 'agent' && agentBusy) return;
+    if (next === 'think') openWorkspacePage(idea ? lastThinkPage.current : 'new');
+    else {
+      setAgentMode(next);
+      openWorkspacePage('agent');
+    }
+  }
   const openGuide = useCallback(() => openWorkspacePage('guide'), [openWorkspacePage]);
   const openSettingsAppearance = useCallback(() => openSettings('appearance'), [openSettings]);
   const handleSaveSidebarWidth = useCallback(width => {
@@ -1586,7 +1618,7 @@ function ResearchWorkspace({ appearance }) {
         <WorkspaceBrand />
         <span className="topbar-divider" aria-hidden="true" />
         <span className="topbar-context-pill">
-          {paperPicker ? '选择引用文献' : quickOpen ? '快速记录' : modeNames[mode] || '工作区'}
+          {paperPicker ? '选择引用文献' : quickOpen ? '快速记录' : inConversation ? '对话' : modeNames[mode] || '工作区'}
         </span>
         {isDialogueMode && !sessionRailOpen && !paperPicker && <Tooltip content="展开对话列表" shortcut="Ctrl+/" placement="bottom">
           <button type="button"
@@ -1597,7 +1629,9 @@ function ResearchWorkspace({ appearance }) {
         </Tooltip>}
       </div>
 
-      <button type="button" className="topbar-omni-search"
+      {inConversation && !paperPicker && !quickOpen ? <ConversationModes
+        value={isDialogueMode ? 'think' : agentMode} busy={mode === 'agent' && agentBusy}
+        onChange={changeConversation} /> : <button type="button" className="topbar-omni-search"
         onPointerEnter={() => prefetchRoute('command')}
         onFocus={() => prefetchRoute('command')}
         onClick={openCommandPalette}
@@ -1605,9 +1639,12 @@ function ResearchWorkspace({ appearance }) {
         <Icon name="search" />
         <span>搜索</span>
         <kbd>Ctrl+K</kbd>
-      </button>
+      </button>}
 
       <div className="topbar-right">
+        {inConversation && !paperPicker && !quickOpen && <button type="button"
+          className="quiet topbar-theme-btn" onClick={openCommandPalette}
+          title="全局检索 · Ctrl+K" aria-label="全局检索"><Icon name="search" /></button>}
         <Tooltip content="快速记录" shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'} placement="bottom">
           <button type="button" className="quiet topbar-pill icon-label"
             aria-label="快速记录"
@@ -1642,7 +1679,7 @@ function ResearchWorkspace({ appearance }) {
       openNotes={openNotes}
       openTasks={openTasks}
       openStudio={openStudio}
-      openAgent={openAgent}
+      openConversation={() => { if (!inConversation) changeConversation(lastConversation.current); }}
       openDiscussion={openDiscussion}
       openSettings={openSettingsAppearance}
       quickCapture={openQuickCapture}
@@ -1687,15 +1724,15 @@ function ResearchWorkspace({ appearance }) {
           : mode === 'tasks' ? <Suspense fallback={<RouteFallback />}><LazyResearchDashboard ideas={ideas} entries={settings?.entries || []} openJob={openResearchJob} /></Suspense>
           : mode === 'studio' ? <Suspense fallback={<RouteFallback />}><LazyStudio ideas={ideas} defaultIdea={idea?.id} entries={settings?.entries || []}
               insert={attachStudio} openAgents={() => openSettings('agents')} /></Suspense>
-          : mode === 'agent' ? <Suspense fallback={<RouteFallback />}><LazyAgentWorkbench entries={settings?.entries || []} provider={settings?.provider}
-              handoff={agentHandoff} onConsumeHandoff={() => setAgentHandoff(null)}
+          : mode === 'agent' ? <Suspense fallback={<RouteFallback />}><LazyAgentWorkbench key={agentMode} wbMode={agentMode} onBusy={setAgentBusy} sessionCache={agentSessions} draftCache={agentDrafts} entries={settings?.entries || []} provider={settings?.provider}
+              handoff={agentHandoff} onTransfer={transferConversation} onConsumeHandoff={() => setAgentHandoff(null)}
               onRefreshSettings={() => loadSettings().catch(() => {})}
               onOpenSettings={nextSection => openSettings(nextSection || 'agents')} /></Suspense>
 
-          : idea && mode !== 'new' ? <IdeaConversation key={idea.id} visible={!quickOpen && !paperPicker}
+          : idea && mode !== 'new' ? <IdeaConversation draftCache={thinkDrafts} key={idea.id} visible={!quickOpen && !paperPicker}
               idea={idea} ideas={ideas} openIdea={openDiscussion} openPaper={openEvidencePaper}
               onBindEvidence={bindDiscussionEvidence}
-              onHandoffAgent={payload => { setAgentHandoff(payload); openWorkspacePage('agent'); }}
+              onHandoffAgent={transferConversation}
               notebookOpen={Boolean(notebookMode)} onToggleNotebook={toggleNotebook} onCloseNotebook={closeNotebook}
               artifact={draftArtifacts[idea.id]} removeArtifact={() => removeStudio(idea.id)}
               targetJob={researchTarget?.ideaId === idea.id ? researchTarget.jobId : ''}
@@ -1708,11 +1745,12 @@ function ResearchWorkspace({ appearance }) {
           : <div className="launchpad-layout" data-notebook={notebookMode ? 'open' : undefined}>
               <div className="empty launchpad-stage">
                 <div className="launchpad-hero">
+                  <OrbitPrint />
                   <div className="launchpad-eyebrow">
                     <span className="launchpad-kicker">思辨</span>
                   </div>
                   <div className="launchpad-hero-quote-row">
-                    <h1>{activeOpening || '新建思辨'}</h1>
+                    <h1 key={safeOpeningIndex}>{activeOpening || '新建思辨'}</h1>
                     <div className="launchpad-quote-actions">
                       {openings.length > 1 && <Tooltip content="换一条语录" placement="bottom">
                         <button type="button" className="quiet icon-only-btn launchpad-quote-btn" aria-label="换一条语录"
@@ -1756,14 +1794,14 @@ function ResearchWorkspace({ appearance }) {
                   onPickPaper={() => setPaperPicker({ type: 'new' })} />
 
                 <div className="launchpad-starters-grid ant-grid-24" aria-label="思辨模板">
-                  {starters.map(({ label, opening: promptSeed, icon }) => <button key={label}
+                  {starters.map(({ label, desc, opening: promptSeed, icon }) => <button key={label}
                     className="starter-bento-card col-span-6" type="button" onClick={() => {
                       setDraft(previous => ({ ...previous, body: previous.body ? previous.body + '\n' + promptSeed : promptSeed }));
                       document.getElementById('draft')?.focus();
                     }}>
                     <span className="starter-card-icon"><Icon name={icon} /></span>
                     <span className="starter-card-copy">
-                      <strong>{label}</strong>
+                      <strong>{label}</strong><small>{desc}</small>
                     </span>
                     <Icon name="forward" className="starter-card-arrow" />
                   </button>)}

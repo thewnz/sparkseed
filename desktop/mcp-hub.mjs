@@ -98,7 +98,7 @@ export function createMcpHub({ listServers, unsealToken }) {
           });
         } catch {}
       }
-      const client = new Client({ name: 'sparkseed-work', version: '0.7.3' }, { capabilities: {} });
+      const client = new Client({ name: 'sparkseed-work', version: '0.7.4' }, { capabilities: {} });
       let timer;
       const connectAndList = (async () => {
         await client.connect(transport);

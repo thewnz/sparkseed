@@ -1,3 +1,4 @@
+import { MotionSwitch } from './ui/motion-switch.jsx';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
@@ -282,7 +283,9 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, notesByTitle, 
 
 export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const shellRef = useRef(null);
-  const [compact, setCompact] = useState(false);
+  const [shellWidth, setShellWidth] = useState(0);
+  const compact = shellWidth < 820;
+  const floatingInspector = shellWidth < 1130;
   const [panel, setPanel] = useState('');
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState([]);
@@ -326,13 +329,13 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const pending = usePendingSave(260, selectedId);
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 820));
+    const observer = new ResizeObserver(([entry]) => setShellWidth(Math.round(entry.contentRect.width)));
     observer.observe(shellRef.current);
     return () => observer.disconnect();
   }, []);
 
   const showList = !focusMode && (compact ? panel === 'list' : !listCollapsed);
-  const showInspector = !focusMode && (compact ? panel === 'inspector' : !inspectorCollapsed);
+  const showInspector = !focusMode && (floatingInspector ? panel === 'inspector' : !inspectorCollapsed);
 
   function revealList() {
     setFocusMode(false);
@@ -368,7 +371,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   function toggleInspectorCollapsed() {
-    if (compact) return togglePanel('inspector');
+    if (floatingInspector) return togglePanel('inspector');
     setInspectorCollapsed(prev => {
       const next = !prev;
       safeSet('sparkseed:notes-inspector-collapsed', String(next));
@@ -380,7 +383,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     function dismiss(event) {
       const menu = templateMenuRef.current;
       if (menu?.open && !menu.contains(event.target)) menu.open = false;
-      if (compact && panel && !event.target.closest('.notes-rail, .vault-inspector, .vault-tabbar-controls, .vault-tabbar-right')) setPanel('');
+      if (floatingInspector && panel && !event.target.closest('.notes-rail, .vault-inspector, .vault-tabbar-controls, .vault-tabbar-right')) setPanel('');
     }
 
     function onKeyDown(event) {
@@ -405,7 +408,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           setWikiSuggest(null);
           setSlashMenu(null);
         } else if (confirmDelete) setConfirmDelete(false);
-        else if (compact && panel) setPanel('');
+        else if (floatingInspector && panel) setPanel('');
         else setFocusMode(false);
       }
     }
@@ -415,7 +418,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', dismiss);
     };
-  }, [compact, panel, confirmDelete, focusMode, viewMode, wikiSuggest, slashMenu]);
+  }, [compact, floatingInspector, panel, confirmDelete, focusMode, viewMode, wikiSuggest, slashMenu]);
 
   function openNote(id) {
     if (!id) return;
@@ -888,7 +891,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   }
 
   return <section ref={shellRef} className="notes-library-shell vault-shell" data-compact={compact || undefined} aria-label="笔记库"
-    data-focus={focusMode || undefined}
+    data-floating-inspector={floatingInspector || undefined} data-focus={focusMode || undefined}
     data-panel={compact && !focusMode ? panel : undefined}>
 
     {showList && <aside className="notes-rail" aria-label="笔记索引">
@@ -996,12 +999,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           disabled={creating} onClick={() => void createNote()}><Icon name="plus" /><span>新建笔记</span></button>
 
         <div className="vault-tabbar-right">
-          <div className="segmented-pills vault-view-switch" role="group" aria-label="编辑与阅读视图">
+          <MotionSwitch className="segmented-pills vault-view-switch" role="group" aria-label="编辑与阅读视图">
             {[['edit', '编辑'], ['split', '分屏'], ['preview', '阅读']].map(([id, label]) => (
               <button key={id} type="button" className="quiet" aria-pressed={viewMode === id} disabled={!selected}
                 title="切换视图 (Ctrl+E)" onClick={() => setViewModePersisted(id)}>{label}</button>
             ))}
-          </div>
+          </MotionSwitch>
           <button type="button" className="quiet icon-only-btn" aria-pressed={focusMode}
             title={focusMode ? '退出专注写作' : '专注写作'}
             onClick={() => setFocusMode(v => !v)}><Icon name="focus" /></button>
@@ -1027,12 +1030,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 queueSave(event.target.value, tags, markdown);
               }} />
             <div className="inline-actions">
-              <div className="segmented-pills vault-format-switch" role="group" aria-label="笔记格式">
+              <MotionSwitch className="segmented-pills vault-format-switch" role="group" aria-label="笔记格式">
                 {NOTE_FORMATS.map(([id, label, hint]) => (
                   <button key={id} type="button" className="quiet" aria-pressed={noteFormat === id} title={hint}
                     onClick={() => switchNoteFormat(id)}>{label}</button>
                 ))}
-              </div>
+              </MotionSwitch>
               <button type="button" className="quiet icon-only-btn" title={copied ? '已复制' : `复制 ${noteFormat.toUpperCase()}`}
                 aria-label={copied ? '已复制' : '复制笔记内容'} onClick={() => void copyMarkdown()}>
                 <Icon name={copied ? 'check' : 'copy'} />
@@ -1260,12 +1263,12 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     {/* Document inspector */}
     {showInspector && selected && <aside className="vault-inspector" aria-label="大纲与双向链接面板">
       <header className="vault-inspector-head">
-        <div className="segmented-pills vault-inspector-tabs" role="group" aria-label="笔记信息">
+        <MotionSwitch className="segmented-pills vault-inspector-tabs" role="group" aria-label="笔记信息">
           {[['outline', '大纲', headings.length], ['links', '双链', backlinks.length + outlinks.length], ['info', '属性', 0]].map(([id, label, count]) =>
             <button key={id} type="button" aria-pressed={inspectorTab === id} onClick={() => setInspectorTab(id)}>
               {label}{count > 0 && <small>{count}</small>}
             </button>)}
-        </div>
+        </MotionSwitch>
       </header>
 
       <div className="vault-inspector-body">

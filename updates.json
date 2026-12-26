@@ -1,5 +1,5 @@
 {
-  "version": "0.7.3",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.3",
-  "notes": "Sparkseed 0.7.3：Agent 工作台新增发送/截停与分支回退，LaTeX 写作台集成 MathLive 公式编辑器，全新互动指南与性能精修。"
+  "version": "0.7.4",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.4",
+  "notes": "统一思辨、聊天和工作入口，支持草稿转交与快捷命令，优化代码高亮、文献研读和界面动效。"
 }

@@ -749,7 +749,17 @@ window.recorder = {
   translatePaper: async input => {
     const key = `${input?.id || 'p'}:${input?.page || 1}`;
     if (input?.lookup) return translatedPages.get(key) || null;
-    if (input?.selection) return '所选片段译文：我们对比了分层抽样与简单随机抽样在小样本条件下的方差表现。';
+    if (input?.selection) {
+      const sample = [
+        ['We study small sample estimation for time series.', '我们研究时间序列的小样本估计问题。'],
+        ['The estimator is consistent under mild assumptions.', '在温和的假设下，该估计量具有一致性。'],
+        ['We compare stratified and simple random sampling.', '我们比较了分层抽样与简单随机抽样。'],
+        ['Koopman operators provide a linear representation.', 'Koopman 算子提供了一种线性表示。'],
+      ];
+      const quote = input.selection.trim().replace(/\s+/g, ' ');
+      const match = sample.find(([source]) => source.includes(quote));
+      return match ? '示例整句译文：' + match[1] : '预览中暂无此片段的示例译文';
+    }
     const text = '我们研究时间序列的小样本估计问题。在温和的正则性假设下，所提出的估计量具有一致性与渐近无偏性。\n\n进一步地，我们对比了分层抽样与简单随机抽样在类别不平衡场景下的估计方差；实验表明 Koopman 算子能够为非线性动力学提供稳定的线性表示。';
     translatedPages.set(key, text);
     return text;
@@ -1383,6 +1393,7 @@ if (!('workHealth' in window.recorder)) {
 
   let previewComputerEnabled = false;
   const approvals = new Map();
+  const pendingRuns = new Map();
   const pickSummary = s => ({ id: s.id, mode: s.mode, title: s.title, cwd: s.cwd, created: s.created, updated: s.updated });
   const buildMockScreenshot = () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e8ecf8"/><stop offset="100%" stop-color="#f6f1e6"/></linearGradient></defs><rect width="960" height="540" fill="url(#bg)"/><rect x="64" y="54" width="540" height="360" rx="14" fill="#ffffff" stroke="#d4d9ea" stroke-width="2"/><rect x="64" y="54" width="540" height="38" rx="14" fill="#f3f5fc"/><text x="90" y="79" font-family="sans-serif" font-size="15" fill="#3f4659">Sparkseed · 桌面预览画面（Mock）</text><rect x="92" y="122" width="484" height="24" rx="6" fill="#eef2ff"/><rect x="92" y="162" width="380" height="16" rx="5" fill="#e6eaf5"/><rect x="92" y="192" width="420" height="16" rx="5" fill="#e6eaf5"/><rect x="640" y="110" width="256" height="300" rx="14" fill="#1e2433"/><text x="664" y="148" font-family="monospace" font-size="14" fill="#9bd6a4">&gt; desktop_screenshot()</text><text x="664" y="180" font-family="monospace" font-size="13" fill="#c7d0e6">1920 x 1080 · win32</text><text x="664" y="210" font-family="monospace" font-size="13" fill="#c7d0e6">approval: required</text><rect x="0" y="492" width="960" height="48" fill="#dfe5f5" opacity="0.9"/></svg>`;
@@ -1445,14 +1456,18 @@ if (!('workHealth' in window.recorder)) {
       fn(Boolean(approved));
       return true;
     },
-    stopAgentRun: async () => {
-      for (const [id, fn] of approvals.entries()) {
-        approvals.delete(id);
-        fn(false);
+    stopAgentRun: async runId => {
+      const cancel = pendingRuns.get(runId);
+      if (cancel) cancel();
+      const key = runId + ':demo';
+      const decide = approvals.get(key);
+      if (decide) {
+        approvals.delete(key);
+        decide(null);
       }
-      return true;
+      return Boolean(cancel || decide);
     },
-    sendAgentMessage: async ({ sessionId, mode = 'chat', message, cwd = '' }) => {
+    sendAgentMessage: async ({ sessionId, runId = nextPreviewId('run'), mode = 'chat', message, cwd = '' }) => {
       let s = previewAgentSessions.find(item => item.id === sessionId);
       if (!s) {
         s = await window.recorder.createAgentSession({ mode, title: message.slice(0, 28), cwd });
@@ -1460,8 +1475,20 @@ if (!('workHealth' in window.recorder)) {
       }
       const userMsg = { id: nextPreviewId('u'), sessionId: s.id, role: 'user', content: message, steps: [], status: 'done', created: new Date().toISOString() };
       s.messages.push(userMsg);
-      const runId = nextPreviewId('run');
       emitAgent({ type: 'run_start', runId, sessionId: s.id, mode: s.mode, userMessage: userMsg });
+      const finishStopped = () => {
+        emitAgent({ type: 'run_end', runId, sessionId: s.id, stopped: true });
+        return { runId, session: structuredClone(s), stopped: true };
+      };
+      for (const stage of ['预览 · 正在读取上下文', '预览 · 正在整理回复']) {
+        emitAgent({ type: 'stage', runId, sessionId: s.id, stage });
+        const cancelled = await new Promise(resolve => {
+          const timer = setTimeout(() => resolve(false), 1100);
+          pendingRuns.set(runId, () => { clearTimeout(timer); resolve(true); });
+        });
+        pendingRuns.delete(runId);
+        if (cancelled) return finishStopped();
+      }
       let approved = null;
       const isWork = s.mode === 'work';
       const wantScreenshot = isWork && /截屏|截图|桌面|窗口/.test(message);
@@ -1493,6 +1520,7 @@ if (!('workHealth' in window.recorder)) {
             : { summary: '修改外观与排版设置', before: beforePatch, after: effectivePatch },
         });
         approved = await new Promise(resolve => approvals.set(approvalId, resolve));
+        if (approved === null) return finishStopped();
         if (approved && !isWork) {
           await window.recorder.saveAppearance(effectivePatch);
         }

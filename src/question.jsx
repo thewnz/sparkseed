@@ -1,3 +1,4 @@
+import { Checkbox } from '@base-ui/react/checkbox';
 import { Icon } from './icons.jsx';
 
 export function Question({ round, roundIndex, selected, onSelect, custom, onCustom, hint, children }) {
@@ -14,15 +15,14 @@ export function Question({ round, roundIndex, selected, onSelect, custom, onCust
       <legend className="visually-hidden">回答项</legend>
       {(round.options || []).map((option, index) => {
         const active = selected.includes(index);
-        return <label className="choice" key={option + ':' + index} data-checked={active || undefined}>
-          <input type="checkbox" className="visually-hidden" checked={active} onChange={event => {
-            onSelect(event.target.checked ? [...selected, index] : selected.filter(item => item !== index));
-          }} />
-          <span className="choice-key" aria-hidden="true">
-            {active ? <Icon name="check" /> : index + 1}
-          </span>
+        return <Checkbox.Root className="choice" key={option + ':' + index} checked={active} aria-label={option}
+          onCheckedChange={checked => onSelect(checked ? [...selected, index] : selected.filter(item => item !== index))}>
+          <span className="choice-key" aria-hidden="true">{index + 1}</span>
           <span className="choice-label">{option}</span>
-        </label>;
+          <span className="choice-mark" aria-hidden="true">
+            <Checkbox.Indicator><Icon name="check" /></Checkbox.Indicator>
+          </span>
+        </Checkbox.Root>;
       })}
       <label className="choice choice-custom-toggle" data-checked={custom || undefined}>
         <input type="checkbox" className="visually-hidden" checked={custom}

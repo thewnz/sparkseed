@@ -1,3 +1,6 @@
+import { AnimatedShinyText } from './ui/animated-shiny-text.jsx';
+import { FigureZoom } from './ui/figure-zoom.jsx';
+import { MotionSwitch } from './ui/motion-switch.jsx';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { createStudioDrafts } from './studio-drafts.mjs';
@@ -54,7 +57,10 @@ export function ArtifactPreview({ artifact, filmstrip = false, allowZoom = false
       <img src={artifact.data} alt={artifact.title} />
     </div>
   </div>;
-  if (artifact.type === 'image') return <img className="studio-image" src={artifact.data} alt={artifact.title} />;
+  if (artifact.type === 'image') {
+    const image = <img className="studio-image" src={artifact.data} alt={artifact.title} />;
+    return allowZoom ? <FigureZoom>{image}</FigureZoom> : image;
+  }
   const slides = artifact.slides || [];
   const safeIndex = Math.min(index, Math.max(0, slides.length - 1));
   const multiple = slides.length > 1;
@@ -982,7 +988,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
           </div>
         </div>}
 
-        <div className="studio-surface-switch segmented-pills" role="group" aria-label="制图方式">
+        <MotionSwitch className="studio-surface-switch segmented-pills" role="group" aria-label="制图方式">
           <button type="button" className="quiet" aria-pressed={studioSurface === 'ai'} onClick={() => {
             setStudioSurface('ai');
             safeSet('sparkseed.studio.surface', 'ai');
@@ -991,7 +997,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
             setStudioSurface('drawio');
             safeSet('sparkseed.studio.surface', 'drawio');
           }}>Draw</button>
-        </div>
+        </MotionSwitch>
 
         {studioSurface === 'ai' && <ProjectPicker projects={shelf?.projects || []} activeId={activeId} choose={choose}
           generating={generating} loading={!shelf} create={() => setDialog('create')}
@@ -1039,13 +1045,13 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       </div>
 
       {studioSurface === 'ai' && current && !current.archived && !expanded && (
-        <div className="studio-mode-tabs segmented-pills" role="group" aria-label="作品类型">
+        <MotionSwitch className="studio-mode-tabs segmented-pills" role="group" aria-label="作品类型">
           {Object.entries(creationTypes).map(([id, label]) => <button type="button" className="quiet icon-label" key={id}
             aria-pressed={activeCreationType === id} disabled={generationLocked}
             onClick={() => { if (activeCreationType !== id) choosePicture(id); }}>
             <Icon name={creationIcons[id]} />{label}
           </button>)}
-        </div>
+        </MotionSwitch>
       )}
 
       <div className="inline-actions studio-heading-actions">
@@ -1331,7 +1337,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
               };
               return <section className="studio-canvas studio-glass" data-filled={Boolean(displayArtifact)} ref={canvas} aria-label="作品预览">
               <header className="studio-canvas-heading">
-                <div className="studio-canvas-tabs segmented-pills" role="tablist" aria-label="画布视图">
+                <MotionSwitch className="studio-canvas-tabs segmented-pills" role="tablist" aria-label="画布视图">
                   <button type="button" role="tab" aria-selected={canvasTab === 'preview'} onClick={() => setCanvasTab('preview')}>
                     {viewingHistory ? '已保存版本' : isLiveOnly ? '实时预览' : !selectedArtifact && draftPreview ? draftPreview.title : copy.preview}
                   </button>
@@ -1345,7 +1351,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                       版本迭代
                     </button>
                   )}
-                </div>
+                </MotionSwitch>
                 <div className="studio-canvas-tools">
                   {canvasTab === 'preview' && displayArtifact && <div className="studio-zoom-bar" role="group" aria-label="画布缩放">
                     <Tooltip content="缩小画布" placement="bottom">
@@ -1416,7 +1422,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     : <div className="studio-stage-empty">
                           {!versionId && !generatingHere ? <PreviewPlaceholder mode={mode} pictureType={illustration ? 'illustration' : pictureType} /> :
                             <span className="studio-stage-symbol"><Icon name={generatingHere ? 'layers' : modeIcon[mode]} /></span>}
-                          <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载…' : generatingHere ? '正在绘制…' : '画布'}</p>
+                          <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载…' : generatingHere ? <AnimatedShinyText>正在绘制…</AnimatedShinyText> : '画布'}</p>
                           {failedRead === 'artifact' && <button type="button" onClick={() => {
                             setFailedRead(''); setArtifactRetry(value => value + 1);
                           }}>重试加载</button>}

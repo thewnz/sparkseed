@@ -1042,9 +1042,12 @@
   text-wrap: pretty;
 }
 
+.reader-para-hover-tools[hidden] { display: none; }
+
 .reader-para-hover-tools {
   position: absolute;
-  top: 4px;
+  z-index: 1;
+  bottom: 100%;
   right: 6px;
   display: inline-flex;
   gap: 2px;

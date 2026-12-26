@@ -1,4 +1,11 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { matchingCommands, selectedSession } from './ui/agent-commands.mjs';
+import { useStickToBottom } from 'use-stick-to-bottom';
+import { useReducedMotion } from 'motion/react';
+import { OrbitPrint } from './ui/orbit-print.jsx';
+import { AnimatedShinyText } from './ui/animated-shiny-text.jsx';
+import { FigureZoom } from './ui/figure-zoom.jsx';
+import { MotionSwitch } from './ui/motion-switch.jsx';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { FloatingPopover } from './ui/floating.jsx';
@@ -155,6 +162,18 @@ function renderInline(text, keyPrefix = 'i') {
 }
 
 const CodeBlock = memo(function CodeBlock({ lang, code }) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!lang || code.length > 24000) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      import('./ui/code-tokens.mjs').then(m => m.tokenize(code, lang))
+        .then(lines => { if (active && lines) setResult({ code, lang, lines }); })
+        .catch(() => { /* Plain text stays visible if a grammar fails. */ });
+    }, 120);
+    return () => { active = false; clearTimeout(timer); };
+  }, [code, lang]);
+  const lines = result?.code === code && result.lang === lang ? result.lines : null;
   const [copied, setCopied] = useState('');
   const timerRef = useRef(null);
   useEffect(() => () => clearTimeout(timerRef.current), []);
@@ -178,7 +197,9 @@ const CodeBlock = memo(function CodeBlock({ lang, code }) {
           <span>{copied === 'ok' ? '已复制' : copied === 'fail' ? '复制失败' : '复制'}</span>
         </button>
       </div>
-      <pre className="awb-md-pre"><code>{code}</code></pre>
+      <pre className="awb-md-pre"><code>{lines ? lines.map((line, i) =>
+        <Fragment key={i}>{i > 0 && '\n'}{line.map((token, j) =>
+          <span key={j} style={{ color: token.color }}>{token.content}</span>)}</Fragment>) : code}</code></pre>
     </div>
   );
 });
@@ -521,14 +542,13 @@ function extractLatestPlan(session) {
   return latest;
 }
 
-export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, onRefreshSettings, handoff = null, onConsumeHandoff }) {
-  const [wbMode, setWbMode] = useState(handoff?.mode === 'work' ? 'work' : 'chat');
+export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCache, draftCache, entries = [], provider = '', onOpenSettings, onRefreshSettings, handoff = null, onConsumeHandoff }) {
   const [rightTab, setRightTab] = useState('overview'); // 'overview' | 'trace' | 'tools' | 'env'
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [activeSession, setActiveSession] = useState(null);
-  const [leftOpen, setLeftOpen] = useState(() => safeGet('sparkseed:awb-left-open') !== 'false');
-  const [inspectorOpen, setInspectorOpen] = useState(() => safeGet('sparkseed:awb-inspector-open') !== 'false');
+  const [wideLeft, setLeftOpen] = useState(() => safeGet('sparkseed:awb-left-open') !== 'false');
+  const [wideRight, setInspectorOpen] = useState(() => safeGet('sparkseed:awb-inspector-open') !== 'false');
   const [sessionListOpen, setSessionListOpen] = useState(true);
   const [sessionQuery, setSessionQuery] = useState('');
   const [collapsedMsgs, setCollapsedMsgs] = useState(() => new Set());
@@ -539,7 +559,27 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
   const skipRenameBlurRef = useRef(false);
   const modeSeqRef = useRef(0);
 
+  // Narrow layouts have temporary panel choices. Preserve the desktop preferences.
+  const hubRef = useRef(null);
+  const [layout, setLayout] = useState('wide');
+  const [panel, setPanel] = useState(null);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      setLayout(width < 800 ? 'overlay' : width < 1100 ? 'compact' : 'wide');
+    });
+    observer.observe(hubRef.current);
+    return () => observer.disconnect();
+  }, []);
+  const currentPanel = panel ?? (layout === 'compact' && wideLeft ? 'left' : '');
+  const leftOpen = layout === 'wide' ? wideLeft : currentPanel === 'left';
+  const inspectorOpen = layout === 'wide' ? wideRight : currentPanel === 'right';
+
   function toggleLeftOpen(nextVal) {
+    if (layout !== 'wide') {
+      setPanel((nextVal ?? !leftOpen) ? 'left' : '');
+      return;
+    }
     setLeftOpen(prev => {
       const next = typeof nextVal === 'boolean' ? nextVal : !prev;
       safeSet('sparkseed:awb-left-open', String(next));
@@ -548,6 +588,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
   }
 
   function toggleInspectorOpen(nextVal) {
+    if (layout !== 'wide') {
+      setPanel((nextVal ?? !inspectorOpen) ? 'right' : '');
+      return;
+    }
     setInspectorOpen(prev => {
       const next = typeof nextVal === 'boolean' ? nextVal : !prev;
       safeSet('sparkseed:awb-inspector-open', String(next));
@@ -563,9 +607,17 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
       return next;
     });
   }
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => draftCache?.current.get(wbMode) || '');
+  useLayoutEffect(() => {
+    if (draft) draftCache?.current.set(wbMode, draft);
+    else draftCache?.current.delete(wbMode);
+  }, [draft, wbMode, draftCache]);
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
+  useLayoutEffect(() => {
+    onBusy?.(running);
+    return () => onBusy?.(false);
+  }, [running, onBusy]);
   const [activeRunId, setActiveRunId] = useState('');
   const [liveStage, setLiveStage] = useState('');
   const [liveSteps, setLiveSteps] = useState([]);
@@ -589,10 +641,17 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
   const [computer, setComputer] = useState({ enabled: false, supported: true });
   const [computerBusy, setComputerBusy] = useState(false);
   const [planTasks, setPlanTasks] = useState([]);
-  const scrollRef = useRef(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollRef, contentRef: messagesRef, scrollToBottom, isAtBottom } = useStickToBottom({
+    initial: 'instant', resize: reduceMotion ? 'instant' : 'smooth',
+  });
+  const showLatest = !isAtBottom;
   const composerRef = useRef(null);
   const activeSessionRef = useRef('');
   activeSessionRef.current = activeSessionId;
+  useLayoutEffect(() => {
+    if (activeSessionId) sessionCache?.current.set(wbMode, activeSessionId);
+  }, [activeSessionId, wbMode, sessionCache]);
 
   const activeEntry = useMemo(
     () => entries.find(e => e.id === provider) || null,
@@ -634,7 +693,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
     setSessions(list || []);
     const desired = pickId !== undefined
       ? pickId
-      : (list?.some(s => s.id === activeSessionRef.current) ? activeSessionRef.current : (list?.[0]?.id || ''));
+      : selectedSession(list || [], activeSessionRef.current || sessionCache?.current.get(wbMode));
     setActiveSessionId(desired);
     if (desired) {
       const full = await api.getAgentSession(desired);
@@ -681,24 +740,28 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
         setConfirmMcpId('');
         return;
       }
+      if (e.key === 'Escape' && layout === 'overlay' && (leftOpen || inspectorOpen) && !e.defaultPrevented) {
+        e.preventDefault();
+        setPanel('');
+        return;
+      }
       if (e.key === '[') { e.preventDefault(); toggleLeftOpen(); }
-      else if (e.key === ']' && wbMode === 'work') { e.preventDefault(); toggleInspectorOpen(); }
+      else if (e.key === ']') { e.preventDefault(); toggleInspectorOpen(); }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [wbMode, confirmDeleteId, confirmMcpId]);
+  }, [layout, leftOpen, inspectorOpen, confirmDeleteId, confirmMcpId]);
 
   useEffect(() => {
     void refreshExtras();
   }, []);
 
-  // Consume one-click handoff from 思辨-灵感 without mixing history
+  const consumed = useRef(null);
   useEffect(() => {
-    if (!handoff?.prompt) return;
-    const targetMode = handoff.mode === 'chat' ? 'chat' : 'work';
-    setWbMode(targetMode);
-    setDraft(handoff.prompt);
-    setHandoffNotice(handoff.title ? `已从思辨带入：${handoff.title}` : '已从思辨带入');
+    if (!handoff?.prompt || consumed.current === handoff) return;
+    consumed.current = handoff;
+    setDraft(previous => previous ? previous + '\n\n' + handoff.prompt : handoff.prompt);
+    setHandoffNotice('已从' + (handoff.source || '思辨') + '带入草稿 · ' + (handoff.title || '请核对后发送'));
     requestAnimationFrame(() => composerRef.current?.focus());
     onConsumeHandoff?.();
   }, [handoff?.seq]);
@@ -780,10 +843,13 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
     ? selectedCall
     : (allCalls.length ? allCalls[allCalls.length - 1] : null);
 
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [activeSession?.messages?.length, liveSteps.length, pendingApprovals.length, running]);
+  const hasThread = Boolean(activeSession?.messages?.length || running);
+  function jumpToLatest() {
+    void scrollToBottom(reduceMotion ? 'instant' : 'smooth');
+  }
+  useLayoutEffect(() => {
+    if (hasThread) void scrollToBottom('instant');
+  }, [activeSessionId, hasThread, scrollToBottom]);
 
   // Smooth auto-growing composer textarea up to 180px
   useEffect(() => {
@@ -938,8 +1004,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
         setActiveSession(prev => prev ? { ...prev, cwd: picked } : prev);
         setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, cwd: picked } : s));
       } else {
-        const created = await api.createAgentSession({ mode: 'work', title: '', cwd: picked });
-        await refreshSessions('work', created.id);
+        const created = await api.createAgentSession({ mode: wbMode, title: '', cwd: picked });
+        await refreshSessions(wbMode, created.id);
       }
     } catch (err) {
       setError(err?.message || String(err));
@@ -1120,7 +1186,8 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
         durationMs: 0,
         result: snap,
       });
-      setInspectorOpen(true);
+      if (layout === 'wide') setInspectorOpen(true);
+      else setPanel('right');
     } catch (err) {
       setError(err?.message || String(err));
     } finally {
@@ -1178,19 +1245,37 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
     else setCollapsedMsgs(new Set(messages.map(m => m.id)));
   }
 
+  const [commandIndex, setCommandIndex] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const commands = running || dismissed ? [] : matchingCommands(draft);
+  const highlighted = commandIndex % (commands.length || 1);
+  function chooseCommand([id, , , panel]) {
+    setDraft('');
+    setCommandIndex(0);
+    if (panel) openRightPanel(panel);
+    else if (id === 'new') void createNewSession();
+    else if (id === 'folder') void handlePickCwd();
+  }
+
   function openRightPanel(tab) {
     setRightTab(tab);
     toggleInspectorOpen(true);
   }
 
   return (
-    <section className="agent-wb awb-hub" data-wb-mode={wbMode} aria-label="Agent">
+    <section ref={hubRef} data-layout={layout} className="agent-wb awb-hub" data-wb-mode={wbMode} aria-label="Agent">
       <div className="awb-body awb-hub-body" data-left={leftOpen ? 'open' : 'closed'} data-inspector={inspectorOpen ? 'open' : 'closed'}>
         {/* 1. LEFT NAVIGATION & PROJECT-GROUPED CONVERSATION RAIL */}
+        {layout === 'overlay' && currentPanel && (
+          <button type="button" className="awb-panel-scrim" aria-label="关闭侧栏" onClick={() => setPanel('')} />
+        )}
         {leftOpen && (
           <aside className="awb-left-rail awb-hub-left" aria-label="项目与对话导航">
             <div className="awb-hub-nav-top">
-              <button type="button" className="awb-hub-nav-btn is-primary" disabled={running} onClick={createNewSession}>
+              <button type="button" className="awb-hub-nav-btn is-primary" disabled={running} onClick={() => {
+                if (layout === 'overlay') setPanel('');
+                void createNewSession();
+              }}>
                 <Icon name="plus" />
                 <span>新建对话</span>
               </button>
@@ -1237,7 +1322,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                       {group.items.map(s => (
                         <div key={s.id} role="button" tabIndex={0}
                           className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
-                          onClick={() => selectSession(s.id)}
+                          onClick={() => {
+                            selectSession(s.id);
+                            if (layout === 'overlay') setPanel('');
+                          }}
                           onDoubleClick={() => { setRenamingId(s.id); setRenameDraft(s.title); }}
                           onKeyDown={e => {
                             if (e.target !== e.currentTarget || renamingId === s.id) return;
@@ -1292,7 +1380,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
         )}
 
         {/* 2. CENTER CONVERSATION & EXECUTION STREAM */}
-        <main className="awb-stream-pane awb-hub-center">
+        <main className="awb-stream-pane awb-hub-center" inert={layout === 'overlay' && Boolean(currentPanel)}>
           <header className="awb-center-bar">
             <div className="awb-center-bar-left">
               <button type="button" className="quiet awb-icon-xs"
@@ -1310,18 +1398,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
             </div>
 
             <div className="awb-center-bar-right">
-              <div className="awb-mode-switch" role="tablist" aria-label="执行模式">
-                <button type="button" role="tab" aria-selected={wbMode === 'chat'}
-                  className={wbMode === 'chat' ? 'is-active' : ''}
-                  onClick={() => { if (!running) setWbMode('chat'); }}>
-                  对话
-                </button>
-                <button type="button" role="tab" aria-selected={wbMode === 'work'}
-                  className={wbMode === 'work' ? 'is-active' : ''}
-                  onClick={() => { if (!running) setWbMode('work'); }}>
-                  工作
-                </button>
-              </div>
+
               {messages.length > 0 && (
                 <button type="button" className="quiet awb-btn-sm" onClick={toggleCollapseAll}
                   title={allMsgsCollapsed ? '展开全部对话' : '收起全部对话'}>
@@ -1352,7 +1429,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
 
             {!messages.length && !running ? (
               <div className="awb-empty">
-                <div className="awb-empty-icon"><Icon name={wbMode === 'work' ? 'layers' : 'agent'} /></div>
+                <div className="agent-print"><OrbitPrint /></div>
                 <h2>{wbMode === 'work' ? '工作模式' : '随时提问，开启协同研究'}</h2>
                 {wbMode === 'work' && (
                   <div className="awb-cap-grid" aria-label="已内置能力">
@@ -1367,14 +1444,17 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                       <span className="awb-starter-badge" aria-hidden="true">
                         <Icon name={wbMode === 'work' ? ['layers', 'terminal', 'eye'][idx % 3] : ['appearance', 'sliders', 'skill'][idx % 3]} />
                       </span>
-                      <span className="awb-starter-text">{text}</span>
+                      <span className="awb-starter-text">
+                        <strong>{(wbMode === 'work' ? ['工作区规划', '工具检查', '画面分析'] : ['环境概览', '外观调整', '技能与服务'])[idx]}</strong>
+                        <span>{text}</span>
+                      </span>
                       <Icon name="forward" className="awb-starter-arrow" />
                     </button>
                   ))}
                 </div>
               </div>
             ) : (
-              <div className="awb-messages">
+              <div className="awb-messages" ref={messagesRef}>
                 {messages.map((msg, msgIndex) => {
                   const isCollapsed = collapsedMsgs.has(msg.id);
                   const isLast = msgIndex === messages.length - 1;
@@ -1391,6 +1471,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                       </button>
                     ) : (
                       <>
+                        {msg.role === 'assistant' && <div className="agent-byline"><Icon name="agent" />Sparkseed Agent</div>}
                         {msg.role === 'assistant' && Array.isArray(msg.steps) && msg.steps.length > 0 && (
                           <MessageSteps
                             steps={msg.steps}
@@ -1410,6 +1491,18 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                           onClick={() => handleCopyMessage(msg)}>
                           <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
                         </button>
+                        {!isTemp && msg.content && onTransfer && (
+                          <button type="button" className="quiet awb-action-icon" disabled={running}
+                            title={wbMode === 'chat' ? '带入工作草稿' : '带入聊天草稿'}
+                            aria-label={wbMode === 'chat' ? '带入工作草稿' : '带入聊天草稿'}
+                            onClick={() => onTransfer({
+                              mode: wbMode === 'chat' ? 'work' : 'chat',
+                              source: wbMode === 'chat' ? '聊天' : '工作',
+                              prompt: msg.content, title: activeSession?.title, seq: Date.now(),
+                            })}>
+                            <Icon name={wbMode === 'chat' ? 'agent' : 'discussion'} />
+                          </button>
+                        )}
                         {!isTemp && (
                           <button type="button" className="quiet awb-action-icon" title="从此节点创建分支对话" aria-label="从此节点创建分支对话"
                             disabled={running} onClick={() => void handleBranchMessage(msg)}>
@@ -1486,9 +1579,9 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
 
                 {running && (
                   <article className="awb-msg awb-msg-assistant is-live" aria-live="polite">
-                    <div className="awb-live-status">
+                    <div className="awb-live-status" role="status">
                       <span className="awb-pulse" aria-hidden="true" />
-                      <span>{liveStage || '正在思考…'}</span>
+                      <AnimatedShinyText>{liveStage || '正在思考…'}</AnimatedShinyText>
                     </div>
                     {liveSteps.map((step, i) => step && (
                       <div key={i} className="awb-step-row">
@@ -1512,24 +1605,49 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
           </div>
 
           <div className="awb-composer-wrap">
+            {showLatest && hasThread && <button className="awb-jump-latest" type="button" onClick={jumpToLatest}>
+              <span aria-hidden="true">↓</span> {pendingApprovals.length ? '查看待确认操作' : '回到最新消息'}
+            </button>}
             {messages.length > 0 && !running && !draft.trim() && <div className="awb-followups" aria-label="继续追问">
               {followups.map(text => <button key={text} type="button" className="quiet" onClick={() => void handleSend(text)}>{text}</button>)}
             </div>}
             {error && <p className="awb-inline-error" role="alert">{error}</p>}
-            <form className="awb-composer" onSubmit={e => { e.preventDefault(); void handleSend(); }}>
+            {commands.length > 0 && <div className="agent-commands" id="agent-commands" role="listbox" aria-label="快捷操作">
+              {commands.map(([id, label, icon], index) => <button type="button" role="option"
+                id={'agent-command-' + index} tabIndex={-1} key={id} aria-selected={highlighted === index}
+                onPointerDown={e => e.preventDefault()} onClick={() => chooseCommand(commands[index])}>
+                <Icon name={icon} /><span>{label}</span><kbd>/{id}</kbd>
+              </button>)}
+            </div>}
+            <form className="awb-composer" onSubmit={e => { e.preventDefault(); if (commands.length) chooseCommand(commands[highlighted]); else void handleSend(); }}>
               <textarea
                 ref={composerRef}
                 rows={2}
                 value={draft}
-                onChange={e => setDraft(e.target.value)}
+                aria-label={wbMode === 'work' ? '工作任务' : '聊天消息'}
+                aria-controls={commands.length ? 'agent-commands' : undefined}
+                aria-activedescendant={commands.length ? 'agent-command-' + highlighted : undefined}
+                onChange={e => { setDismissed(false); setCommandIndex(0); setDraft(e.target.value); }}
                 onKeyDown={e => {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (commands.length && !e.shiftKey && ['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(e.key)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.key === 'Escape') setDismissed(true);
+                    else if (e.key === 'Enter') chooseCommand(commands[highlighted]);
+                    else {
+                      const index = (highlighted + (e.key === 'ArrowDown' ? 1 : -1) + commands.length) % commands.length;
+                      setCommandIndex(index);
+                      document.getElementById('agent-command-' + index)?.scrollIntoView({ block: 'nearest' });
+                    }
+                    return;
+                  }
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     void handleSend();
                   }
                 }}
-                placeholder="随时提问，输入任务目标或研究问题…"
+                placeholder={wbMode === 'work' ? '描述目标和预期成果，输入 / 查看操作…' : '输入问题，或输入 / 查看操作…'}
                 disabled={running}
               />
               <div className="awb-composer-foot">
@@ -1555,12 +1673,10 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
 
                 <div className="awb-composer-right">
                   <ReasoningEffortPill disabled={running} />
-                  <button type="button" className="quiet awb-mode-pill-mini" disabled={running}
-                    title="切换对话/工作执行模式"
-                    onClick={() => setWbMode(m => (m === 'work' ? 'chat' : 'work'))}>
+                  <span className="awb-mode-pill-mini" title={wbMode === 'work' ? '工作模式 · 可调用工具' : '聊天模式'}>
                     <Icon name={wbMode === 'work' ? 'terminal' : 'shield'} />
-                    <span>{wbMode === 'work' ? '工作自主' : '对话确认'}</span>
-                  </button>
+                    <span>{wbMode === 'work' ? '工作' : '聊天'}</span>
+                  </span>
                   <button
                     type={running ? 'button' : 'submit'}
                     className={`awb-send-round ${running ? 'awb-stop-unified' : 'primary'}`}
@@ -1570,6 +1686,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                     onClick={running ? event => { event.preventDefault(); void handleStop(); } : undefined}
                   >
                     <Icon name={running ? 'stop' : 'send'} />
+                    {running && <span>停止</span>}
                   </button>
                 </div>
               </div>
@@ -1593,7 +1710,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
               </button>
             </div>
 
-            <div className="awb-hub-right-tabs" role="tablist" aria-label="右侧面板标签">
+            <MotionSwitch className="awb-hub-right-tabs" role="tablist" aria-label="右侧面板标签">
               {[
                 ['overview', '概览', planTasks.length],
                 ['trace', '轨迹', callStats.total],
@@ -1607,7 +1724,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                   {count > 0 && <small>{count}</small>}
                 </button>
               ))}
-            </div>
+            </MotionSwitch>
 
             <div className="awb-hub-right-body">
               {rightTab === 'overview' && (
@@ -1668,7 +1785,7 @@ export function AgentWorkbench({ entries = [], provider = '', onOpenSettings, on
                       {effectiveCall.result?.dataUrl && (
                         <div className="awb-detail-block">
                           <span>屏幕画面（{effectiveCall.result.width}×{effectiveCall.result.height}）</span>
-                          <img className="awb-screenshot-img" src={effectiveCall.result.dataUrl} alt="桌面截图预览" />
+                          <FigureZoom><img className="awb-screenshot-img" src={effectiveCall.result.dataUrl} alt="桌面截图预览" /></FigureZoom>
                         </div>
                       )}
                       <div className="awb-detail-block">

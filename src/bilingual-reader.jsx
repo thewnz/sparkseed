@@ -481,7 +481,7 @@ export function BilingualReader({
                           )}
 
                           {/* Paragraph Hover Micro-Toolbar (Retranslate single paragraph / Copy / Save Note) */}
-                          <div className="reader-para-hover-tools">
+                          <div className="reader-para-hover-tools" hidden={Boolean(selectionBubble)}>
                             <button type="button" className="quiet" title="重新翻译此段" disabled={isTranslatingThis || Boolean(progress) || !canTranslate}
                               onClick={() => onRetranslateBlock(pNum, block, true)}>
                               {isTranslatingThis ? '重译中…' : '重译'}
@@ -540,6 +540,7 @@ export function BilingualReader({
 
       {/* Floating Selection Annotation Bubble (Floating UI portal with flip + shift) */}
       <SelectionFloatingBar
+        label="译文选区工具"
         rect={selectionBubble?.rect}
         open={Boolean(selectionBubble)}
         onClose={() => setSelectionBubble(null)}
@@ -584,7 +585,7 @@ export function BilingualReader({
               window.getSelection()?.removeAllRanges();
               void onDefineTerm(text, p);
             }}>术语</button>
-            <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
+            <button className="selection-excerpt" type="button" onPointerDown={e => e.preventDefault()} onClick={() => {
               const { quote, page: p } = selectionBubble;
               setSelectionBubble(null);
               window.getSelection()?.removeAllRanges();

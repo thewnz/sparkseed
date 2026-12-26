@@ -313,7 +313,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
                     const sample = figureExample(key);
                     change({ ...draft, kind: key, data: sample.data, title: (!draft.title || draft.title === exampleTitle) ? sample.title : draft.title });
                   } else update({ kind: key });
-                }}>{label}</button>)}
+                }}><ChartSample kind={key} /><span>{label}</span></button>)}
           </div>
         </section>
 
@@ -540,4 +540,21 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
       </section>
     </div>
   </form>;
+}
+
+function ChartSample({ kind }) {
+  return <svg className="chart-sample" viewBox="0 0 76 38" aria-hidden="true" fill="currentColor">
+    {kind === 'line' && <g fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinejoin="round">
+      <path d="M4 31 L18 18 L32 23 L49 8 L60 14 L72 4" />
+      <path opacity=".4" d="M4 22 L18 29 L32 14 L49 22 L60 18 L72 26" />
+    </g>}
+    {kind === 'bar' && [16, 24, 12, 30].map((h,i) => <g key={i}>
+      <rect x={5+i*18} y={34-h} width="6" height={h} rx="2"/>
+      <rect x={12+i*18} y={10+h/3} width="6" height={24-h/3} rx="2" opacity=".42"/>
+    </g>)}
+    {kind === 'scatter' && [28,20,31,23,25,14,18,9,16,6,12,8].map((y,i) =>
+      <circle key={i} cx={6+i*5.8} cy={y} r="2.6" opacity={i%3 ? 1 : .48}/>)}
+    {kind === 'heatmap' && Array.from({length: 32}, (_,i) =>
+      <rect key={i} x={3+i%8*9} y={2+Math.floor(i/8)*9} width="7.5" height="7.5" rx="1.5" opacity={.15+(i*7%13)/15}/>)}
+  </svg>;
 }

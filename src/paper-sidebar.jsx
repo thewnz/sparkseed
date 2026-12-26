@@ -1,3 +1,6 @@
+import { SparkCarousel } from './ui/carousel.jsx';
+import { MetricNumber } from './ui/metric-number.jsx';
+import { Tooltip } from './ui/floating.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { DroppableCategoryTarget } from './ui/sortable-dnd.jsx';
@@ -29,7 +32,33 @@ function descendantIds(categories, rootId) {
 
 const presetColors = ['#4a558c', '#2f5f91', '#236954', '#8c5623', '#a64b4b', '#6c568c'];
 
+function ReadingShelf({ papers, onOpen, done }) {
+  const [index, setIndex] = useState(0);
+  const queue = useMemo(() => papers.filter(p => p.read_status === 'reading' && p.status === 'ready').slice(0, 8), [papers]);
+  if (!papers.length) return null;
+  const percent = Math.round(done * 100 / papers.length);
+  const active = Math.min(index, queue.length - 1);
+  return <section className="reading-shelf" aria-label="阅读概况">
+    <div className="reading-shelf-heading">
+      <span>已读进度</span>
+      <Tooltip content={'已读 ' + done + ' / ' + papers.length + ' 篇'} placement="right">
+        <span tabIndex={0}><MetricNumber value={percent} suffix="%" /></span>
+      </Tooltip>
+    </div>
+    <progress max={papers.length} value={done} aria-label="已读文献" />
+    {queue.length > 0 && <SparkCarousel items={queue} activeIndex={active}
+      onIndexChange={setIndex} showDots={false} className="reading-slider"
+      renderSlide={(paper, i) => <button type="button" className="reading-slide"
+        tabIndex={i === active ? 0 : -1} title={paper.title} onClick={() => onOpen(paper.id)}>
+        <span><Icon name="book" />在读文献 {queue.length > 1 && (i + 1) + '/' + queue.length}</span>
+        <strong>{paper.title || paper.filename}</strong>
+        <small>{[paper.venue, paper.year].filter(Boolean).join(' · ') || paper.author}</small>
+      </button>} />}
+  </section>;
+}
+
 export function PaperSidebar({
+  onOpen,
   papers,
   categories,
   filter,
@@ -57,11 +86,12 @@ export function PaperSidebar({
     return map;
   }, [categories, papers]);
 
+  const done = papers.filter(paper => paper.read_status === 'done').length;
   const smart = [
     ['all', '全部', 'library', papers.length],
     ['unread', '未读', 'document', papers.filter(paper => paper.read_status === 'unread' || !paper.read_status).length],
     ['reading', '在读', 'book', papers.filter(paper => paper.read_status === 'reading').length],
-    ['done', '已读', 'check', papers.filter(paper => paper.read_status === 'done').length],
+    ['done', '已读', 'check', done],
     ['starred', '星标', 'star', papers.filter(paper => paper.favorite).length],
     ['uncat', '未分类', 'tag', papers.filter(paper => !paper.categoryIds?.length).length],
   ];
@@ -206,6 +236,7 @@ export function PaperSidebar({
   }
 
   return <aside className="paper-library-side" aria-label="论文库导航">
+    <ReadingShelf papers={papers} done={done} onOpen={onOpen} />
     <nav className="paper-nav" aria-label="论文筛选">
       <div className="paper-side-section-label">筛选</div>
       {smart.map(([id, label, icon, count]) => <button key={id} type="button" className="paper-nav-item"

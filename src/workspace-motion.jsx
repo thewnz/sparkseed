@@ -1,4 +1,43 @@
-// Lightweight no-op hook kept for API compatibility.
-// Card hover styling is handled purely in CSS without layout-reading pointer listeners.
-export function useWorkspaceMotion() {}
+import { useLayoutEffect } from 'react';
+import { animate, stagger } from 'animejs';
 
+// Wait for lazy routes, then animate only the first few visible elements once.
+const targets = [
+  '.recent-spark-card',
+  '.socratic-card .choice', '.bento-idea-card', '.note-list-item',
+  '.superagent-worker-card', '.studio-stage-empty', '.preference-group',
+  '.awb-starter-btn', '.awb-session-item', '.reading-shelf',
+].join(',');
+
+export function useWorkspaceMotion(mode) {
+  useLayoutEffect(() => {
+    const stage = document.querySelector('.workspace-stage');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!stage || reduced.matches) return;
+    let animation;
+    const observer = new MutationObserver(reveal);
+    function reveal() {
+      const nodes = Array.from(stage.querySelectorAll(targets)).slice(0, 6);
+      if (!nodes.length || animation) return;
+      observer.disconnect();
+      animation = animate(nodes, {
+        opacity: [0.55, 1], translateY: [5, 0],
+        duration: 190, delay: stagger(16), ease: 'outCubic',
+        onComplete: self => self.revert(),
+      });
+    }
+    function stop() {
+      observer.disconnect();
+      animation?.revert();
+    }
+    observer.observe(stage, { childList: true, subtree: true });
+    reveal();
+    const timeout = setTimeout(() => observer.disconnect(), 1600);
+    reduced.addEventListener('change', stop);
+    return () => {
+      clearTimeout(timeout);
+      reduced.removeEventListener('change', stop);
+      stop();
+    };
+  }, [mode]);
+}

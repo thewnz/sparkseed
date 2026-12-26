@@ -200,6 +200,7 @@ export function FloatingPopover({
 }
 
 export function SelectionFloatingBar({
+  label = '选区工具',
   rect,
   open,
   onClose,
@@ -245,7 +246,7 @@ export function SelectionFloatingBar({
         ref={refs.setFloating}
         style={floatingStyles}
         className={['ss-selection-bar', className].filter(Boolean).join(' ')}
-        role="toolbar"
+        role="toolbar" aria-label={label}
         {...getFloatingProps()}
       >
         {children}

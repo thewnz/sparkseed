@@ -1,3 +1,4 @@
+import { Progress } from '@base-ui/react/progress';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
@@ -121,7 +122,10 @@ export function DeskTriage({ paperId, onDecision }) {
       <div>
         <div className="triage-title-line">
           <h3>速读</h3>
-          <span className="mini-tag tabular-val">{filledCount} / 5</span>
+          <Progress.Root className="triage-completion" value={filledCount} max={fields.length} aria-label="速读记录完成度">
+            <Progress.Track className="completion-track"><Progress.Indicator className="completion-fill" /></Progress.Track>
+            <span>{filledCount} / {fields.length}</span>
+          </Progress.Root>
         </div>
       </div>
       <div className="desk-timer">
@@ -155,8 +159,8 @@ export function DeskTriage({ paperId, onDecision }) {
     </div>
 
     <div className="desk-triage-grid">
-      {fields.map(([key, label, hint]) => <label key={key} className="triage-field-card">
-        <span>{label}</span>
+      {fields.map(([key, label, hint], index) => <label key={key} className="triage-field-card">
+        <span><b aria-hidden="true" data-filled={Boolean(value[key]?.trim())}>{String(index + 1).padStart(2, '0')}</b>{label}</span>
         <textarea rows={2} value={value[key]} placeholder={hint}
           onChange={event => setValue({ ...value, [key]: event.target.value })} />
       </label>)}
