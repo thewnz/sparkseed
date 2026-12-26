@@ -272,6 +272,9 @@ npm.cmd run dist:win
 npm run dist:mac
 ```
 
-Built with Electron 45, React 19, Vite 8, PDF.js, and local SQLite. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and attributions.
+Built with Electron 45, React 19, Vite 8, PDF.js, and local SQLite. Sparkseed's original project code is available under the [MIT License](LICENSE). Third-party components and assets retain their respective licenses and attributions; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 </details>
+
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
