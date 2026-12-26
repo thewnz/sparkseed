@@ -23,4 +23,4 @@ assignees: ""
 ### Evidence / 脱敏证据
 Use synthetic or redacted examples. Do not upload personal research documents, credentials, tokens or private local data.
 
-Security issues: follow [SECURITY.md](../../SECURITY.md), not this public template.
+Security issues: follow [SECURITY.md](https://github.com/thewnz/sparkseed/security/policy), not this public template.
