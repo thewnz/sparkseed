@@ -276,6 +276,9 @@ npm.cmd run dist:win
 npm run dist:mac
 ```
 
-应用基于 Electron 45、React 19、Vite 8、PDF.js 与本地 SQLite 构建。完整开源许可与第三方致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，详细操作指引见 [使用说明.md](使用说明.md)。
+应用基于 Electron 45、React 19、Vite 8、PDF.js 与本地 SQLite 构建。Sparkseed 自有代码采用 [MIT License](LICENSE)；第三方组件、资源及其原有许可与致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，不因本项目采用 MIT 而变更，详细操作指引见 [使用说明.md](使用说明.md)。
 
 </details>
+ 
+
+欢迎贡献：请参阅 [贡献指南](CONTRIBUTING.md) 与 [安全报告政策](SECURITY.md)。
