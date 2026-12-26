@@ -8,10 +8,10 @@ const api = window.recorder;
 export const CLI_PROVIDER_IDS = new Set(['codex', 'claude', 'kimi', 'agy']);
 
 const CLI_DEFAULT_MODEL_NAMES = {
-  codex: 'gpt-5.4',
-  claude: 'claude-sonnet-4-6',
-  kimi: 'kimi-k2.5',
-  agy: 'gemini-2.5-pro',
+  codex: 'CLI 默认',
+  claude: 'CLI 默认',
+  kimi: 'CLI 默认',
+  agy: 'CLI 默认',
 };
 
 export function resolveDisplayModel(entry, provider) {
@@ -39,7 +39,8 @@ export function estimateTokens(text) {
 export function contextLimitFor(provider, model) {
   const probe = `${provider || ''} ${model || ''}`.toLowerCase();
   if (/gemini/.test(probe)) return 1_000_000;
-  if (/claude|sonnet|opus|haiku|codex|gpt-5|o3|o4/.test(probe)) return 200_000;
+  if (/gpt-[6-9]|gpt-5|codex|claude|sonnet|opus|haiku|o3|o4/.test(probe)) return 200_000;
+  if (/k3|glm-[5-9]|deepseek-v[4-9]|qwen3\.[5-9]|qwen[4-9]/.test(probe)) return 200_000;
   if (/gpt-4|deepseek|kimi|qwen|glm|minimax/.test(probe)) return 128_000;
   return 128_000;
 }
@@ -149,13 +150,13 @@ export function ModelPickerPill({
   const displayModel = resolveDisplayModel(activeEntry, provider);
   const isReady = Boolean(activeEntry?.ready || activeEntry?.installed);
 
-  async function fetchModels(targetId = provider) {
+  async function fetchModels(targetId = provider, forceRefresh = false) {
     if (!targetId) return;
     setLoading(true);
     try {
       const isCli = CLI_PROVIDER_IDS.has(targetId);
       const res = isCli
-        ? await api.listCliModels?.(targetId)
+        ? await api.listCliModels?.(targetId, forceRefresh ? { forceRefresh: true } : undefined)
         : await api.listApiModels?.(targetId);
       const list = Array.isArray(res) ? res : (Array.isArray(res?.models) ? res.models : []);
       setModelList([...new Set(list)].filter(Boolean));
@@ -193,7 +194,7 @@ export function ModelPickerPill({
       if (CLI_PROVIDER_IDS.has(provider)) {
         await api.configureCliModel?.(provider, nextModel);
       } else {
-        await api.configureApi?.(provider, { model: nextModel });
+        await api.configureApi?.(provider, { base: activeEntry?.base || '', model: nextModel, key: '', clearKey: false });
       }
       await onRefreshSettings?.();
       setOpen(false);
@@ -287,7 +288,7 @@ export function ModelPickerPill({
                 type="button"
                 className="quiet icon-label"
                 disabled={loading}
-                onClick={() => void fetchModels(provider)}
+                onClick={() => void fetchModels(provider, true)}
               >
                 <Icon name="refresh" />{loading ? '读取中…' : '读取模型'}
               </button>

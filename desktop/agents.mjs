@@ -50,8 +50,15 @@ export async function listApiModels(name, config) {
     throw new Error('模型列表返回了非 JSON 响应（可能被校园网认证页或网关拦截）。');
   }
   const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
-  const ids = rows.map(item => item?.id || item?.name).slice(0, 400);
-  return rankTextModels(name, ids);
+  const ids = rows
+    .slice(0, 2000)
+    .map(item => {
+      const raw = typeof item === 'string' ? item : (item?.id || item?.name || '');
+      return typeof raw === 'string' ? raw.replace(/^models\//, '').trim() : '';
+    })
+    .filter(Boolean);
+  const ranked = rankTextModels(name, ids);
+  return { ...ranked, models: ranked.models.slice(0, 200) };
 }
 
 export async function listImageModels(name, config) {
@@ -77,11 +84,23 @@ export async function listImageModels(name, config) {
 }
 
 const CLI_FALLBACK_MODELS = {
-  codex: ['gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2-codex', 'gpt-5.1-codex', 'o3', 'o4-mini'],
-  claude: ['claude-sonnet-4-6', 'claude-opus-4-6', 'sonnet', 'opus', 'haiku'],
-  kimi: ['kimi-k2.5', 'kimi-k2-thinking', 'kimi-latest'],
-  agy: ['gemini-2.5-pro', 'gemini-2.5-flash', 'claude-sonnet-4-6'],
+  codex: ['gpt-6.3-astra', 'gpt-6.1-sol', 'gpt-5.4', 'o3', 'o4-mini'],
+  claude: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-4-6', 'claude-opus-4-6', 'sonnet', 'opus', 'haiku'],
+  kimi: ['kimi-code/k3.1-pro', 'kimi-code/k3', 'kimi-code/kimi-for-coding', 'kimi-k2.5'],
+  agy: ['gemini-4-neon-high', 'claude-opus-5-5-high', 'claude-sonnet-5-5-high', 'gemini-4-carbon-high', 'gemini-2.5-pro'],
 };
+
+const cliModelsCache = new Map();
+const CLI_MODELS_CACHE_TTL_MS = 5 * 60_000;
+
+export function parseAgyModelsOutput(output) {
+  return String(output || '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line && !/^(fetching|available|models?:|---|error|please sign in|usage:|warning:)/i.test(line))
+    .map(line => line.replace(/^[-*•]\s*/, '').split(/[\t\s]+/)[0])
+    .filter(id => /^[a-z0-9][a-z0-9._:/-]{1,120}$/i.test(id));
+}
 
 async function readLocalCliConfigModels(name) {
   const home = homedir();
@@ -95,41 +114,53 @@ async function readLocalCliConfigModels(name) {
       const toml = await readFile(join(home, '.codex', 'config.toml'), 'utf8');
       for (const m of toml.matchAll(/^\s*model\s*=\s*["']([^"'\r\n]+)["']/gm)) push(m[1]);
     } else if (name === 'claude') {
-      const jsonText = await readFile(join(home, '.claude', 'settings.json'), 'utf8');
-      const parsed = JSON.parse(jsonText);
-      if (parsed?.model) push(parsed.model);
+      for (const file of [join(home, '.claude', 'settings.json'), join(home, '.claude.json')]) {
+        try {
+          const parsed = JSON.parse(await readFile(file, 'utf8'));
+          if (parsed?.model) push(parsed.model);
+          if (parsed?.defaultModel) push(parsed.defaultModel);
+        } catch { /* ignore individual missing file */ }
+      }
     } else if (name === 'kimi') {
       const toml = await readFile(join(home, '.kimi', 'config.toml'), 'utf8');
       for (const m of toml.matchAll(/^\s*(?:default_model|model)\s*=\s*["']([^"'\r\n]+)["']/gm)) push(m[1]);
     }
   } catch { /* ignore missing or unreadable local config */ }
-  return found;
+  return [...new Set(found)];
 }
 
-export async function listCliModels(name) {
+export async function listCliModels(name, options = {}) {
   if (!['codex', 'claude', 'kimi', 'agy'].includes(name)) throw new Error('未知 CLI。');
+  const forceRefresh = options?.forceRefresh === true;
+  if (!forceRefresh) {
+    const cached = cliModelsCache.get(name);
+    if (cached && Date.now() - cached.at < CLI_MODELS_CACHE_TTL_MS && cached.models.length > 0) {
+      return cached.models;
+    }
+  }
   const localModels = await readLocalCliConfigModels(name);
   const fallbacks = CLI_FALLBACK_MODELS[name] || [];
-  if (name === 'claude') return [...new Set([...localModels, ...fallbacks])];
+  if (name === 'claude') {
+    const combined = [...new Set([...localModels, ...rankTextModels('claude', fallbacks).models])].slice(0, 60);
+    cliModelsCache.set(name, { models: combined, at: Date.now() });
+    return combined;
+  }
   const cwd = await mkdtemp(join(tmpdir(), 'sparkseed-models-'));
-  const signal = AbortSignal.timeout(8000);
+  const timeoutMs = name === 'agy' ? 22_000 : 12_000;
+  const signal = AbortSignal.timeout(timeoutMs);
   let liveModels = [];
   try {
     if (name === 'agy') {
       try {
         const output = await runTextCli('agy', ['models'], cwd, '', signal);
-        liveModels = output.split(/\r?\n/)
-          .map(line => line.trim())
-          .filter(line => line && !/^(fetching|available|models?:|---|error|please sign in)/i.test(line))
-          .map(line => line.replace(/^[-*•]\s*/, '').split(/\s+/)[0])
-          .filter(id => /^[a-z0-9][a-z0-9._:/-]{1,120}$/i.test(id));
+        liveModels = parseAgyModelsOutput(output);
       } catch { liveModels = []; }
     } else if (name === 'codex') {
       try {
         liveModels = await withCliRpc(openCli(name, codexArgs([]), cwd), signal, { failure: detail => agentError(name, detail) }, async rpc => {
           await rpc.call('initialize', { clientInfo: cliClient });
           rpc.notify('initialized', {});
-          const result = await rpc.call('model/list', { includeHidden: false, limit: 50 });
+          const result = await rpc.call('model/list', { includeHidden: false, limit: 100 });
           return (result?.data || []).map(item => item.model || item.id).filter(Boolean);
         });
       } catch { liveModels = []; }
@@ -147,7 +178,13 @@ export async function listCliModels(name) {
           });
       } catch { liveModels = []; }
     }
-    return [...new Set([...liveModels, ...localModels, ...fallbacks])].slice(0, 60);
+    const combinedLive = liveModels.length > 0 ? rankTextModels(name, [...localModels, ...liveModels]).models : [];
+    // 实时 CLI 返回模型时不再混入过期兜底模型，仅在未读取到实时列表时回退到最新兜底表。
+    const merged = combinedLive.length > 0
+      ? combinedLive.slice(0, 80)
+      : [...new Set([...localModels, ...rankTextModels(name, fallbacks).models])].slice(0, 60);
+    if (combinedLive.length > 0) cliModelsCache.set(name, { models: merged, at: Date.now() });
+    return merged;
   } finally { await rm(cwd, { recursive: true, force: true, maxRetries: 2 }).catch(() => {}); }
 }
 
@@ -170,6 +207,9 @@ export function findCli(name) {
     ...(process.env.PATH || '').split(delimiter),
     npm,
     join(localAppData, 'agy', 'bin'),
+    join(localAppData, 'Programs', 'claude'),
+    join(localAppData, 'AnthropicClaude'),
+    join(home, '.claude', 'local'),
     join(home, '.local', 'bin'),
     join(home, '.kimi-code', 'bin'),
   ];
@@ -180,10 +220,15 @@ export function findCli(name) {
       return direct;
     }
     if (name === 'claude') {
-      const bundled = join(root, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
-      if (existsSync(bundled)) {
-        cliPathCache.set(name, { path: bundled, at: Date.now() });
-        return bundled;
+      const bundledExe = join(root, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+      if (existsSync(bundledExe)) {
+        cliPathCache.set(name, { path: bundledExe, at: Date.now() });
+        return bundledExe;
+      }
+      const bundledJs = join(root, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
+      if (existsSync(bundledJs)) {
+        cliPathCache.set(name, { path: bundledJs, at: Date.now() });
+        return bundledJs;
       }
     }
     if (name === 'codex' && process.platform === 'win32') {
@@ -210,6 +255,14 @@ export function findCli(name) {
 function openCli(name, args, cwd) {
   const executable = findCli(name);
   if (!executable) throw new Error('找不到 ' + providers[name] + '。安装后请重新检测。');
+  if (/\.(?:m?js|cjs)$/i.test(executable)) {
+    return spawn(process.execPath, [executable, ...args], {
+      cwd,
+      windowsHide: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  }
   return spawn(executable, args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
 }
 
@@ -344,7 +397,12 @@ async function runTextCli(name, args, cwd, prompt, signal, onStart, includeStder
     let output = '';
     let errors = '';
     let overflow = false;
-    const abort = () => child.kill();
+    const abort = () => {
+      try { child.kill(); } catch {}
+      if (process.platform === 'win32' && child.pid) {
+        try { execFile('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }, () => {}); } catch {}
+      }
+    };
     signal.addEventListener('abort', abort, { once: true });
     child.stdout.setEncoding('utf8').on('data', chunk => {
       output += chunk;

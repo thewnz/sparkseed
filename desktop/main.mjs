@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray } from 'electron';
+import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -22,7 +23,7 @@ import { downloadGitHubSkill, enabledSkills, findGitHubSkills, listSkills, remov
 import { fitMainWindow, isWindowBounds, normalizeSidebarWidth } from './window-layout.mjs';
 import { packagedPaths } from './runtime-paths.mjs';
 import { compileTex, printHtmlToPdf } from './latex-pdf.mjs';
-import { checkRelease, updateUrl } from './release-check.mjs';
+import { checkRelease, DEFAULT_UPDATE_SOURCE, downloadReleaseInstaller, updateUrl, verifyLocalInstallerPath } from './release-check.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
 import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, searchOpenAlexFlagship, SOURCE_IDS, validateDownloadUrl } from './paper-search.mjs';
@@ -141,6 +142,24 @@ const activeAgentRuns = new Map();
 const activeAgentRunProviders = new Map();
 const activeAgentSessionRuns = new Map();
 const pendingApprovals = new Map();
+let updateDownloadController = null;
+let updateAutoCheckTimer = null;
+let updateState = {
+  state: 'idle',
+  version: '',
+  receivedBytes: 0,
+  totalBytes: 0,
+  percent: 0,
+  filePath: '',
+  fileName: '',
+  verified: false,
+  error: '',
+  release: null,
+};
+
+function broadcastUpdateState() {
+  sendToMain('updates:progress', { ...updateState });
+}
 
 function sendToMain(channel, ...args) {
   if (!quitting && main && !main.isDestroyed() && !main.webContents.isDestroyed()) {
@@ -2833,7 +2852,10 @@ function installHandlers() {
     researchNotifications: store.setting('researchNotifications') !== false,
     dataFolder: app.getPath('userData'),
     appVersion: app.getVersion(),
-    updateSource: store.setting('updateSource') || '',
+    updateSource: store.setting('updateSource') || DEFAULT_UPDATE_SOURCE,
+    defaultUpdateSource: DEFAULT_UPDATE_SOURCE,
+    autoCheckUpdates: store.setting('autoCheckUpdates') !== false,
+    updateState: { ...updateState },
     sidebarWidth: normalizeSidebarWidth(store.setting('sidebarWidth')),
     libraryView: store.setting('libraryView') === 'stars' ? 'stars' : 'cards',
     shortcut: shortcuts[registered] || '',
@@ -2887,12 +2909,167 @@ function installHandlers() {
   handle('settings:get', workspace, buildSettingsSnapshot);
   handle('notifications:research', workspace, enabled => store.set('researchNotifications', enabled === true));
   handle('updates:check', workspace, async source => {
-    const url = updateUrl(source);
+    const raw = typeof source === 'string' && source.trim() ? source.trim() : (store.setting('updateSource') || DEFAULT_UPDATE_SOURCE);
+    const url = updateUrl(raw);
     const result = await checkRelease(url, app.getVersion());
-    store.set('updateSource', url);
-    return result;
+    store.set('updateSource', url === DEFAULT_UPDATE_SOURCE ? '' : url);
+    if (result.available) {
+      if (updateState.state !== 'downloading' && updateState.version !== result.latest) {
+        updateState = {
+          state: 'available',
+          version: result.latest,
+          receivedBytes: 0,
+          totalBytes: result.installer?.size || 0,
+          percent: 0,
+          filePath: '',
+          fileName: result.installer?.name || '',
+          verified: false,
+          error: '',
+          release: result,
+        };
+      } else {
+        updateState = { ...updateState, release: result };
+      }
+      broadcastUpdateState();
+    } else if (updateState.state !== 'downloading') {
+      updateState = {
+        state: 'idle',
+        version: '',
+        receivedBytes: 0,
+        totalBytes: 0,
+        percent: 0,
+        filePath: '',
+        fileName: '',
+        verified: false,
+        error: '',
+        release: result,
+      };
+      broadcastUpdateState();
+    }
+    return { ...result, source: url };
   });
-  handle('updates:clear', workspace, () => store.set('updateSource', ''));
+  handle('updates:clear', workspace, () => {
+    store.set('updateSource', '');
+    if (updateState.state !== 'downloading') {
+      updateState = {
+        state: 'idle',
+        version: '',
+        receivedBytes: 0,
+        totalBytes: 0,
+        percent: 0,
+        filePath: '',
+        fileName: '',
+        verified: false,
+        error: '',
+        release: null,
+      };
+      broadcastUpdateState();
+    }
+    return DEFAULT_UPDATE_SOURCE;
+  });
+  handle('updates:auto', workspace, enabled => {
+    const next = enabled === true;
+    store.set('autoCheckUpdates', next);
+    return next;
+  });
+  handle('updates:status', workspace, () => ({ ...updateState }));
+  handle('updates:download', workspace, async () => {
+    if (updateDownloadController) throw new Error('正在下载更新安装包，请稍候。');
+    let release = updateState.release;
+    if (!release?.available) {
+      const url = updateUrl(store.setting('updateSource') || DEFAULT_UPDATE_SOURCE);
+      release = await checkRelease(url, app.getVersion());
+    }
+    if (!release?.available) throw new Error('当前已是最新版本，无需下载。');
+    if (!release.installer?.url) throw new Error('当前版本暂未提供当前系统的直连安装包，请点击「打开发布页」查看。');
+    const updatesDir = join(app.getPath('userData'), 'updates');
+    if (updateState.state === 'downloaded' && updateState.version === release.latest && updateState.filePath) {
+      try {
+        const verifiedPath = verifyLocalInstallerPath(updateState.filePath, updatesDir);
+        await stat(verifiedPath);
+        return { ...updateState };
+      } catch { /* re-download if missing */ }
+    }
+    const controller = new AbortController();
+    updateDownloadController = controller;
+    updateState = {
+      state: 'downloading',
+      version: release.latest,
+      receivedBytes: 0,
+      totalBytes: release.installer.size || 0,
+      percent: 0,
+      filePath: '',
+      fileName: release.installer.name,
+      verified: false,
+      error: '',
+      release,
+    };
+    broadcastUpdateState();
+    try {
+      const downloaded = await downloadReleaseInstaller(release.installer, updatesDir, {
+        signal: appSignal(0, controller.signal),
+        onProgress: ({ receivedBytes, totalBytes, percent }) => {
+          updateState = { ...updateState, receivedBytes, totalBytes, percent };
+          broadcastUpdateState();
+        },
+      });
+      updateState = {
+        ...updateState,
+        state: 'downloaded',
+        receivedBytes: downloaded.bytes,
+        totalBytes: downloaded.bytes,
+        percent: 100,
+        filePath: downloaded.filePath,
+        fileName: downloaded.fileName,
+        verified: downloaded.verified,
+        error: '',
+      };
+      broadcastUpdateState();
+      return { ...updateState };
+    } catch (error) {
+      const cancelled = controller.signal.aborted;
+      const message = cancelled ? '已取消下载。' : (error?.message || '安装包下载失败。');
+      updateState = {
+        ...updateState,
+        state: cancelled ? 'available' : 'error',
+        error: cancelled ? '' : message,
+        receivedBytes: 0,
+        percent: 0,
+        filePath: '',
+      };
+      broadcastUpdateState();
+      if (!cancelled) throw new Error(message);
+      return { ...updateState };
+    } finally {
+      updateDownloadController = null;
+    }
+  });
+  handle('updates:cancel', workspace, () => {
+    if (!updateDownloadController) return false;
+    updateDownloadController.abort();
+    return true;
+  });
+  handle('updates:install', workspace, async () => {
+    if (updateState.state !== 'downloaded' || !updateState.filePath) {
+      throw new Error('请先下载新版本安装包。');
+    }
+    const updatesDir = join(app.getPath('userData'), 'updates');
+    const installerPath = verifyLocalInstallerPath(updateState.filePath, updatesDir);
+    await stat(installerPath).catch(() => { throw new Error('已下载的安装包不存在，请重新下载。'); });
+    if (process.platform === 'win32') {
+      const child = spawn(installerPath, [], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      child.unref();
+      setTimeout(() => app.quit(), 450);
+      return { launched: true, restarting: true };
+    }
+    const openError = await shell.openPath(installerPath);
+    if (openError) throw new Error('无法打开安装包：' + openError);
+    return { launched: true, restarting: false };
+  });
   handle('settings:open-data-folder', workspace, async () => {
     const failure = await shell.openPath(app.getPath('userData'));
     if (failure) throw new Error('无法打开本地数据文件夹。');
@@ -3297,8 +3474,10 @@ function installHandlers() {
   handle('settings:configure', workspace, (provider, input) => {
     if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择 API 协议。');
     if (connectionTests.has(provider)) throw new Error('此连接正在测试，请等待测试结束。');
+    const previous = store.setting(provider);
     let url;
-    try { url = new URL(clean(input?.base, 1200)); } catch { throw new Error('请填写完整的 API 地址。'); }
+    const rawBase = clean(input?.base, 1200) || (typeof previous?.base === 'string' ? previous.base : '');
+    try { url = new URL(rawBase); } catch { throw new Error('请填写完整的 API 地址。'); }
     const meta = apiPresetMeta(provider);
     const customMeta = customApiEntry(provider);
     const allowCampusLan = Boolean(meta?.campus || provider === 'custom' || provider === 'custom-anthropic' || customMeta);
@@ -3309,7 +3488,6 @@ function installHandlers() {
     }
     const model = clean(input?.model, 240);
     if (!model) throw new Error('请填写模型名称。');
-    const previous = store.setting(provider);
     const endpointChanged = Boolean(previous?.base && previous.base !== url.href);
     if (endpointChanged && (active?.provider === provider || researchUsesProvider(provider))) throw new Error('此连接正在处理讨论或研究任务，请等它完成或停止后再更换地址。');
     const key = clean(input?.key, 4000);
@@ -3390,7 +3568,7 @@ function installHandlers() {
     store.set(key, model);
     connectionResults.delete(provider);
   });
-  handle('settings:cli-models', workspace, provider => listCliModels(provider));
+  handle('settings:cli-models', workspace, (provider, options) => listCliModels(provider, options));
   handle('settings:api-models', workspace, provider => {
     if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择兼容 API。');
     const config = configFor(provider);
@@ -3780,6 +3958,8 @@ else {
       academicBrowser = null;
     }
     automationController?.abort();
+    if (updateAutoCheckTimer) { clearTimeout(updateAutoCheckTimer); updateAutoCheckTimer = null; }
+    updateDownloadController?.abort();
     for (const controller of activeAgentRuns.values()) controller.abort();
     activeAgentRuns.clear();
     activeAgentRunProviders.clear();
@@ -3857,6 +4037,30 @@ else {
       if (quitting || !main || main.isDestroyed()) return;
       if (savedWindow?.maximized === true) main.maximize();
       showMain();
+      if (store?.setting('autoCheckUpdates') !== false) {
+        updateAutoCheckTimer = setTimeout(() => {
+          updateAutoCheckTimer = null;
+          if (quitting || !store || updateDownloadController) return;
+          const url = store.setting('updateSource') || DEFAULT_UPDATE_SOURCE;
+          void checkRelease(url, app.getVersion()).then(result => {
+            if (quitting || !result?.available) return;
+            updateState = {
+              state: 'available',
+              version: result.latest,
+              receivedBytes: 0,
+              totalBytes: result.installer?.size || 0,
+              percent: 0,
+              filePath: '',
+              fileName: result.installer?.name || '',
+              verified: false,
+              error: '',
+              release: result,
+            };
+            broadcastUpdateState();
+            sendToMain('updates:available', result);
+          }).catch(() => {});
+        }, 8000);
+      }
     });
     void processQueue().catch(err => logRuntimeError('processQueue', err));
     processResearch();

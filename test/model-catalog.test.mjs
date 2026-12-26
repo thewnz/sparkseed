@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rankImageModels, rankTextModels } from '../desktop/model-catalog.mjs';
+import { parseAgyModelsOutput } from '../desktop/agents.mjs';
 
 test('文本模型排序：过滤非对话模型并优先官方主推', () => {
   const openai = rankTextModels('openai', [
@@ -44,4 +45,26 @@ test('图像模型排序：识别图像模型并给出官方主推回退', () =>
   const listed = rankImageModels('minimax', ['image-01', 'MiniMax-H3', 'hailuo-2']);
   assert.equal(listed.recommended, 'MiniMax-H3');
   assert.ok(listed.models.indexOf('hailuo-2') < listed.models.indexOf('image-01'));
+});
+
+test('最新世代模型排序与 Antigravity CLI 模型列表解析', () => {
+  const codex = rankTextModels('codex', ['gpt-5.4', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.3-astra', 'gpt-5.5']);
+  assert.equal(codex.recommended, 'gpt-6.3-astra');
+  assert.ok(codex.models.indexOf('gpt-6.1-sol') < codex.models.indexOf('gpt-5.4'));
+
+  const claude = rankTextModels('anthropic', ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-sonnet-5-5', 'claude-opus-5-5']);
+  assert.equal(claude.recommended, 'claude-opus-5-5');
+  assert.ok(claude.models.indexOf('claude-sonnet-5-5') < claude.models.indexOf('claude-opus-4-6'));
+
+  const kimi = rankTextModels('kimi', ['kimi-k2.5', 'kimi-code/kimi-for-coding', 'kimi-code/k3', 'kimi-code/k3.1-pro', 'AAU/GLM-5.3']);
+  assert.equal(kimi.recommended, 'kimi-code/k3.1-pro');
+
+  const agy = rankTextModels('agy', ['gemini-2.5-pro', 'gemini-4-neon-low', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
+  assert.equal(agy.recommended, 'gemini-4-neon-high');
+  assert.ok(agy.models.indexOf('gemini-4-neon-high') < agy.models.indexOf('gemini-4-neon-low'));
+
+  const parsed = parseAgyModelsOutput(
+    'Fetching available models...\nAvailable models:\ngemini-4-neon-high\tGemini Neon (High)\nclaude-opus-5-5-high\tClaude Opus 5.5\n---\n',
+  );
+  assert.deepEqual(parsed, ['gemini-4-neon-high', 'claude-opus-5-5-high']);
 });

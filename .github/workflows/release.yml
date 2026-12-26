@@ -1,0 +1,188 @@
+name: Build & Push Sparkseed Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Target release tag (e.g. v0.7.5)'
+        required: true
+        default: 'v0.7.5'
+      release_notes:
+        description: 'Short Chinese release notes shown in-app for auto-update'
+        required: false
+        default: ''
+      push_updates_manifest:
+        description: 'Commit updated updates.json to main so existing clients receive direct push'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows NSIS (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Build Windows NSIS installer
+        run: npm run dist:win
+
+      - name: Collect Windows installer & SHA-256
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $outDir = "安装包/Sparkseed-$version"
+          New-Item -ItemType Directory -Force -Path win-release | Out-Null
+          Copy-Item "$outDir/Sparkseed-$version.exe" win-release/
+          Get-ChildItem win-release/*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Set-Content -Encoding utf8 win-release/SHA256SUMS-win.txt
+          Get-Content win-release/SHA256SUMS-win.txt
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparkseed-win-installers
+          path: win-release/*
+
+  build-macos:
+    name: Build macOS (arm64 + x64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Build macOS arm64 & x64 installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:mac
+
+      - name: Collect macOS installers & SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          OUT_DIR="安装包/Sparkseed-${VERSION}"
+          mkdir -p mac-release
+          cp "${OUT_DIR}"/*.dmg mac-release/
+          cp "${OUT_DIR}"/*.zip mac-release/
+          (cd mac-release && shasum -a 256 *.dmg *.zip > SHA256SUMS-mac.txt)
+          cat mac-release/SHA256SUMS-mac.txt
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparkseed-mac-installers
+          path: mac-release/*
+
+  publish-release:
+    name: Publish GitHub Release & Push updates.json
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download Windows installers
+        uses: actions/download-artifact@v4
+        with:
+          name: sparkseed-win-installers
+          path: release-assets/win
+
+      - name: Download macOS installers
+        uses: actions/download-artifact@v4
+        with:
+          name: sparkseed-mac-installers
+          path: release-assets/mac
+
+      - name: Generate verified updates.json manifest
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ inputs.release_tag }}"
+          fi
+          VERSION="${TAG#v}"
+          NOTES="${{ inputs.release_notes }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          if [ -n "${NOTES}" ]; then
+            node scripts/generate-updates-manifest.mjs --version "${VERSION}" --repo "${GITHUB_REPOSITORY}" --notes "${NOTES}" --artifacts-dir release-assets/win --artifacts-dir release-assets/mac --output updates.json
+          else
+            node scripts/generate-updates-manifest.mjs --version "${VERSION}" --repo "${GITHUB_REPOSITORY}" --artifacts-dir release-assets/win --artifacts-dir release-assets/mac --output updates.json
+          fi
+          cat updates.json
+
+      - name: Create or update GitHub Release with direct installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.manifest.outputs.tag }}"
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --title "Sparkseed ${TAG}" --generate-notes
+          fi
+          gh release upload "${TAG}" \
+            release-assets/win/*.exe \
+            release-assets/win/SHA256SUMS-win.txt \
+            release-assets/mac/*.dmg \
+            release-assets/mac/*.zip \
+            release-assets/mac/SHA256SUMS-mac.txt \
+            updates.json \
+            --clobber
+
+      - name: Push updates.json to main for direct in-app update delivery
+        if: ${{ github.event_name == 'push' || inputs.push_updates_manifest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): publish updates.json for ${{ steps.manifest.outputs.tag }}"
+            git push origin HEAD:main
+          fi

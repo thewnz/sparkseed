@@ -1933,6 +1933,104 @@ class WorkspaceErrorBoundary extends Component {
   }
 }
 
+function UpdatePushBanner() {
+  const [update, setUpdate] = useState(null);
+  const [dismissedVersion, setDismissedVersion] = useState('');
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const offAvail = api.onUpdateAvailable?.(release => {
+      if (!active || !release?.available) return;
+      setUpdate(prev => ({ ...(prev || {}), state: prev?.state === 'downloading' ? 'downloading' : 'available', version: release.latest, release }));
+    });
+    const offProg = api.onUpdateProgress?.(next => {
+      if (!active || !next) return;
+      if (['available', 'downloading', 'downloaded', 'error'].includes(next.state) && next.release?.available) {
+        setUpdate(next);
+      } else if (next.state === 'idle') {
+        setUpdate(null);
+      }
+    });
+    return () => { active = false; offAvail?.(); offProg?.(); };
+  }, []);
+
+  if (!update?.release?.available || dismissedVersion === update.version) return null;
+  const downloading = update.state === 'downloading';
+  const downloaded = update.state === 'downloaded';
+  const hasDirect = Boolean(update.release?.installer?.url);
+
+  async function onDownload() {
+    try {
+      const next = await api.downloadReleaseUpdate?.();
+      if (next?.state === 'downloaded') notify.success(`Sparkseed v${next.version} 已下载，点击即可安装`);
+    } catch (err) {
+      notify.error(errorText(err));
+    }
+  }
+
+  async function onInstall() {
+    setInstalling(true);
+    try {
+      await api.installReleaseUpdate?.();
+    } catch (err) {
+      notify.error(errorText(err));
+    } finally {
+      setInstalling(false);
+    }
+  }
+
+  return (
+    <aside className="update-push-banner" role="status" aria-live="polite">
+      <div className="update-push-head">
+        <span className="update-push-title">
+          <Icon name={downloaded ? 'shield' : 'import'} />
+          <strong>Sparkseed v{update.version}</strong>
+        </span>
+        {!downloading && (
+          <button type="button" className="quiet icon-only-btn" aria-label="稍后提醒"
+            onClick={() => setDismissedVersion(update.version)}>
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
+      {update.release.notes && !downloading && <p className="update-push-notes">{update.release.notes}</p>}
+      {downloading && (
+        <div className="release-progress-wrap">
+          <div className="release-progress-head">
+            <span>正在下载安装包…</span>
+            <span>{update.percent || 0}%</span>
+          </div>
+          <div className="release-progress-bar" aria-hidden="true">
+            <div className="release-progress-fill" style={{ width: `${Math.max(4, update.percent || 0)}%` }} />
+          </div>
+        </div>
+      )}
+      {update.error && <p className="error">{update.error}</p>}
+      <div className="inline-actions update-push-actions">
+        {hasDirect && !downloading && !downloaded && (
+          <button type="button" className="primary icon-label" onClick={() => void onDownload()}>
+            <Icon name="import" />立即下载更新
+          </button>
+        )}
+        {downloading && (
+          <button type="button" className="quiet" onClick={() => void api.cancelReleaseDownload?.()}>取消</button>
+        )}
+        {downloaded && (
+          <button type="button" className="primary icon-label" disabled={installing} onClick={() => void onInstall()}>
+            <Icon name="bolt" />{installing ? '正在启动…' : '立即安装并重启'}
+          </button>
+        )}
+        {!hasDirect && update.release.downloadUrl && (
+          <button type="button" className="primary icon-label" onClick={() => void api.openSourceLink(update.release.downloadUrl)}>
+            <Icon name="external" />查看更新
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+}
+
 function App() {
   const [appearance, setAppearance] = useState(null);
   const [startup, setStartup] = useState(false);
@@ -1970,6 +2068,7 @@ function App() {
   if (!appearance) return null;
   return <>
     <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>
+    <UpdatePushBanner />
     <SparkToaster palette={appearance.palette} />
     {startup && <StartupSplash finish={finishStartup} />}
   </>;

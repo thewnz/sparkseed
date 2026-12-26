@@ -457,7 +457,7 @@ function CliModelForm({ entry, save, close }) {
     setLoading(true);
     setError('');
     setHint('');
-    void api.listCliModels(entry.id).then(result => {
+    void api.listCliModels(entry.id, reloadKey > 0 ? { forceRefresh: true } : undefined).then(result => {
       if (!active) return;
       const list = [...new Set(Array.isArray(result) ? result : [])];
       setModels(list);
@@ -730,43 +730,161 @@ function AgentSettings({ data, reload }) {
   </>;
 }
 
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  if (n >= 1024) return Math.round(n / 1024) + ' KB';
+  return n + ' B';
+}
+
 function ReleaseSettings({ data }) {
-  const [source, setSource] = useState(data.updateSource || '');
-  const [savedSource, setSavedSource] = useState(data.updateSource || '');
+  const officialSource = data.defaultUpdateSource || '';
+  const [source, setSource] = useState(data.updateSource || officialSource);
+  const [autoCheck, setAutoCheck] = useState(data.autoCheckUpdates !== false);
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState(null);
+  const [installing, setInstalling] = useState(false);
+  const [result, setResult] = useState(() => data.updateState?.release || null);
+  const [progress, setProgress] = useState(() => data.updateState || { state: 'idle' });
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void api.getUpdateStatus?.().then(status => {
+      if (!active || !status) return;
+      setProgress(status);
+      if (status.release) setResult(status.release);
+    }).catch(() => {});
+    const off = api.onUpdateProgress?.(next => {
+      if (!active || !next) return;
+      setProgress(next);
+      if (next.release) setResult(next.release);
+      if (next.error) setError(next.error);
+    });
+    return () => { active = false; off?.(); };
+  }, []);
+
+  const isCustomSource = Boolean(officialSource && source.trim() && source.trim() !== officialSource);
+  const downloading = progress?.state === 'downloading';
+  const downloaded = progress?.state === 'downloaded' && progress?.version === result?.latest;
+  const hasDirectInstaller = Boolean(result?.available && result?.installer?.url);
+
+  async function startDownload() {
+    setError('');
+    try {
+      const next = await api.downloadReleaseUpdate?.();
+      if (next?.state === 'downloaded') notify.success(`Sparkseed v${next.version} 安装包已就绪`);
+    } catch (failure) {
+      const msg = errorText(failure);
+      setError(msg);
+      notify.error(msg);
+    }
+  }
+
+  async function triggerInstall() {
+    setInstalling(true);
+    setError('');
+    try {
+      await api.installReleaseUpdate?.();
+      notify.info('正在启动安装程序…');
+    } catch (failure) {
+      const msg = errorText(failure);
+      setError(msg);
+      notify.error(msg);
+    } finally {
+      setInstalling(false);
+    }
+  }
 
   return <form className="preference-group" onSubmit={async event => {
     event.preventDefault();
     setChecking(true);
-    setResult(null);
     setError('');
     try {
-      setResult(await api.checkRelease(source));
-      setSavedSource(source.trim());
+      const next = await api.checkRelease(source);
+      setResult(next);
+      if (next?.source) setSource(next.source);
+      if (next?.available) notify.info(`发现新版本 v${next.latest}`);
+      else if (next?.status === 'current') notify.success('当前已是最新版本');
     } catch (failure) { setError(errorText(failure)); }
     finally { setChecking(false); }
   }}>
-    <h3>版本检查与更新源</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.4'}</p>
+    <h3>版本检查与直连推送</h3>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.5'} · 支持应用内直接下载并安装更新</p>
+    <label className="general-row">启动时自动检查新版本
+      <input type="checkbox" checked={autoCheck} disabled={checking || downloading} onChange={async event => {
+        const checked = event.target.checked;
+        setAutoCheck(checked);
+        try {
+          await api.setAutoCheckUpdates?.(checked);
+          notify.success(checked ? '已开启启动自动检查更新' : '已关闭启动自动检查更新');
+        } catch (failure) {
+          setAutoCheck(!checked);
+          setError(errorText(failure));
+        }
+      }} />
+    </label>
     <label>更新清单地址 (updates.json)
-      <input type="url" maxLength={2048} required disabled={checking} value={source}
-        placeholder="https://…/updates.json" onChange={event => { setSource(event.target.value); setResult(null); setError(''); }} />
+      <input type="url" maxLength={2048} required disabled={checking || downloading} value={source}
+        placeholder={officialSource || 'https://…/updates.json'}
+        onChange={event => { setSource(event.target.value); setResult(null); setError(''); }} />
     </label>
     <div className="inline-actions">
-      <button className="quiet" type="submit" disabled={checking || !source.trim()}>{checking ? '正在检查…' : '检查更新'}</button>
-      {savedSource && <button className="quiet" type="button" disabled={checking} onClick={async () => {
+      <button className="quiet" type="submit" disabled={checking || downloading || !source.trim()}>
+        <Icon name="refresh" />{checking ? '正在检查…' : '检查更新'}
+      </button>
+      {isCustomSource && <button className="quiet" type="button" disabled={checking || downloading} onClick={async () => {
         setChecking(true);
         setError('');
-        try { await api.clearReleaseSource(); setSource(''); setSavedSource(''); setResult(null); }
-        catch (failure) { setError(errorText(failure)); }
+        try {
+          const restored = await api.clearReleaseSource();
+          setSource(restored || officialSource);
+          setResult(null);
+          notify.success('已恢复官方更新源');
+        } catch (failure) { setError(errorText(failure)); }
         finally { setChecking(false); }
-      }}>清除更新源</button>}
-      {result?.available && <button type="button" className="primary" onClick={() => void api.openSourceLink(result.downloadUrl).catch(failure => setError(errorText(failure)))}>打开下载页</button>}
+      }}>恢复官方源</button>}
+      {hasDirectInstaller && !downloading && !downloaded && (
+        <button type="button" className="primary icon-label" onClick={() => void startDownload()}>
+          <Icon name="import" />
+          直接下载 v{result.latest}{result.installer.size ? `（${formatBytes(result.installer.size)}）` : ''}
+        </button>
+      )}
+      {downloading && (
+        <button type="button" className="quiet" onClick={() => void api.cancelReleaseDownload?.()}>取消下载</button>
+      )}
+      {downloaded && (
+        <button type="button" className="primary icon-label" disabled={installing} onClick={() => void triggerInstall()}>
+          <Icon name="bolt" />{installing ? '正在启动安装程序…' : '立即安装并重启'}
+        </button>
+      )}
+      {result?.available && result?.downloadUrl && (
+        <button type="button" className={hasDirectInstaller ? 'quiet icon-label' : 'primary icon-label'}
+          onClick={() => void api.openSourceLink(result.downloadUrl).catch(failure => setError(errorText(failure)))}>
+          <Icon name="external" />打开发布页
+        </button>
+      )}
     </div>
-    {result && <p role="status">{result.available ? '发现新版本 ' + result.latest : result.status === 'older'
-      ? '更新源版本 ' + result.latest + ' 低于当前版本。' : '当前已是更新源中的最新版本。'}</p>}
+    {downloading && (
+      <div className="release-progress-wrap" role="status" aria-live="polite">
+        <div className="release-progress-head">
+          <span>正在下载 {progress.fileName || `v${progress.version}`}</span>
+          <span>{formatBytes(progress.receivedBytes)}{progress.totalBytes ? ` / ${formatBytes(progress.totalBytes)} · ${progress.percent}%` : ''}</span>
+        </div>
+        <div className="release-progress-bar" aria-hidden="true">
+          <div className="release-progress-fill" style={{ width: `${Math.max(4, progress.percent || 0)}%` }} />
+        </div>
+      </div>
+    )}
+    {downloaded && (
+      <p className="release-verified-note" role="status">
+        <Icon name="shield" />安装包 {progress.fileName} 已下载就绪{progress.verified ? '，并通过 SHA-256 完整性校验' : ''}。
+      </p>
+    )}
+    {result && !downloading && !downloaded && <p role="status">{result.available
+      ? `发现新版本 v${result.latest}${hasDirectInstaller ? '，可直接一键下载安装' : ''}`
+      : result.status === 'older'
+        ? `更新源版本 v${result.latest} 低于当前版本。`
+        : '当前已是更新源中的最新版本。'}</p>}
     {result?.notes && <p className="muted">{result.notes}</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </form>;
@@ -929,7 +1047,7 @@ export function Preferences({
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="appearance" /></span>
         <h1>偏好设置</h1>
-        <span className="preferences-engine-pill">v{data.appVersion || '0.7.4'} · {activeAgentLabel}</span>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.7.5'} · {activeAgentLabel}</span>
       </div>
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>
