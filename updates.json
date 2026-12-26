@@ -1,14 +1,26 @@
 {
   "version": "0.7.5",
-  "publishedAt": "2026-12-26T07:51:44.041Z",
+  "publishedAt": "2026-12-26T08:12:58.017Z",
   "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.5",
   "notes": "新增应用内直连推送与一键下载安装更新（支持 SHA-256 校验与自动重启）；修复 CLI（Codex / Kimi / Antigravity / Claude）最新模型检测与底部模型切换；全面升级最新世代旗舰模型排序。",
   "assets": {
     "win32-x64": {
       "name": "Sparkseed-0.7.5.exe",
       "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5.exe",
-      "sha256": "0d5c787df412aceabe7d8d92898e47b1c6de2b8c8873a20cebfeeb8fcc2a877d",
-      "size": 170958600
+      "sha256": "b710917c3c68419f368a77c233efe04a5f2709fe2a32fb6870779ecd578fa729",
+      "size": 170957767
+    },
+    "darwin-arm64": {
+      "name": "Sparkseed-0.7.5-mac-arm64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5-mac-arm64.dmg",
+      "sha256": "b7185fffa6cb95d9f4a15e30ce28f16ca2d5dd37e0c987677fb2b664ce3790ad",
+      "size": 173478282
+    },
+    "darwin-x64": {
+      "name": "Sparkseed-0.7.5-mac-x64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5-mac-x64.dmg",
+      "sha256": "c465c653fb5afb097fb1a9f25ceaac227cfe35d02c7d74ce6fa452864cf0f66b",
+      "size": 177226748
     }
   }
 }
