@@ -2632,6 +2632,11 @@ function installHandlers() {
       blocks: store.papers.blockTranslations.list(paper.id),
     };
   });
+  const glossaryForPaper = (paperId, paperRow, autoLimit = 12) => {
+    const savedTerms = typeof store.papers.glossary?.list === 'function' ? store.papers.glossary.list(paperId) : [];
+    const seedText = `${paperRow?.title || ''}\n${paperRow?.abstract || ''}\n${(store.papers.page(paperId, 1)?.text || '').slice(0, 2400)}`;
+    return [...(Array.isArray(savedTerms) ? savedTerms : []), ...extractAutoTerminology(seedText, autoLimit)];
+  };
   handle('papers:translate-block', workspace, async input => {
     const id = clean(input?.id, 80);
     const blockId = clean(input?.blockId, 80);
@@ -2653,16 +2658,13 @@ function installHandlers() {
     const entry = { controller, paperId: id };
     translations.set(request, entry);
     try {
-      const savedTerms = typeof store.papers.glossary?.list === 'function' ? store.papers.glossary.list(id) : [];
-      const seedText = `${paper?.title || ''}\n${paper?.abstract || ''}\n${(store.papers.page(id, 1)?.text || '').slice(0, 2400)}`;
-      const glossary = [...(Array.isArray(savedTerms) ? savedTerms : []), ...extractAutoTerminology(seedText, 12)];
       const text = await translatePaperText(
         provider,
         configFor(provider),
         source,
         appSignal(0, controller.signal),
         skillGuidanceFor(store, 'reading', 900),
-        { glossary, kind: clean(input?.kind, 24) }
+        { glossary: glossaryForPaper(id, paper, 12), kind: clean(input?.kind, 24) }
       );
       if (quitting) return null;
       controller.signal.throwIfAborted();
@@ -2703,9 +2705,6 @@ function installHandlers() {
     const entry = { controller, paperId: id };
     translations.set(request, entry);
     try {
-      const savedTerms = typeof store.papers.glossary?.list === 'function' ? store.papers.glossary.list(id) : [];
-      const seedText = `${paper?.title || ''}\n${paper?.abstract || ''}\n${(store.papers.page(id, 1)?.text || '').slice(0, 2400)}`;
-      const glossary = [...(Array.isArray(savedTerms) ? savedTerms : []), ...extractAutoTerminology(seedText, 12)];
       const prevPageTrans = !isSelection && page > 1 ? (store.papers.translationsAll(id)?.translations?.[page - 1] || '') : '';
       const text = await translatePaperText(
         provider,
@@ -2713,7 +2712,7 @@ function installHandlers() {
         source,
         appSignal(0, controller.signal),
         skillGuidanceFor(store, 'reading', 900),
-        { glossary, contextTail: buildContextTail(prevPageTrans) }
+        { glossary: glossaryForPaper(id, paper, 12), contextTail: buildContextTail(prevPageTrans) }
       );
       if (quitting) return null;
       controller.signal.throwIfAborted();
@@ -2751,9 +2750,7 @@ function installHandlers() {
     let skipped = 0;
     const failedPages = [];
     const readingSkill = skillGuidanceFor(store, 'reading', 900);
-    const savedGlossary = typeof store.papers.glossary?.list === 'function' ? store.papers.glossary.list(id) : [];
-    const seedText = `${paper?.title || ''}\n${paper?.abstract || ''}\n${(store.papers.page(id, 1)?.text || '').slice(0, 2400)}`;
-    const fullGlossary = [...(Array.isArray(savedGlossary) ? savedGlossary : []), ...extractAutoTerminology(seedText, 14)];
+    const fullGlossary = glossaryForPaper(id, paper, 14);
     let rollingPageContext = '';
     const emitProgress = (page, status, message = '') => {
       sendToMain('papers:full-translation-progress', {

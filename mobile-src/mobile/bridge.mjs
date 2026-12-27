@@ -1029,10 +1029,21 @@ export function createMobileBridge(options = {}) {
         if (!/^\d{6}$/.test(pin)) throw new Error('请输入 6 位数字配对码（PIN）。');
         return { origin, pin };
       })();
-      const res = await fetchImpl(`${parsed.origin}/api/lan-sync/ping`, {
-        method: 'GET',
-        headers: { 'X-Sparkseed-Pin': parsed.pin, Accept: 'application/json' },
-      });
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 6_000) : null;
+      let res;
+      try {
+        res = await fetchImpl(`${parsed.origin}/api/lan-sync/ping`, {
+          method: 'GET',
+          headers: { 'X-Sparkseed-Pin': parsed.pin, Accept: 'application/json' },
+          signal: ctrl?.signal,
+        });
+      } catch (err) {
+        if (err?.name === 'AbortError') throw new Error('连接桌面端超时，请确认手机与电脑在同一 Wi-Fi 下且电脑端已开启局域网同步。');
+        throw new Error('无法连接桌面端，请核对局域网地址或检查防火墙设置。');
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) throw new Error(json.error || `连接桌面端失败（HTTP ${res.status}）`);
       return { ...json, url: parsed.origin, pin: parsed.pin };
@@ -1274,15 +1285,27 @@ export function createMobileBridge(options = {}) {
     runLanSync: async (pairInput, pinInput = '') => {
       const ping = await bridge.pingLanSync(pairInput, pinInput);
       const headers = { 'X-Sparkseed-Pin': ping.pin, 'Content-Type': 'application/json', Accept: 'application/json' };
+      const fetchWithTimeout = async (url, init, ms = 25_000) => {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+        try {
+          return await fetchImpl(url, { ...init, signal: ctrl?.signal });
+        } catch (err) {
+          if (err?.name === 'AbortError') throw new Error('局域网同步传输超时，请确认 Wi-Fi 连接稳定后重试。');
+          throw err;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
       // 1. Pull desktop snapshot (ideas, notes, papers, translations, block translations, annotations) into Mobile IDB
-      const pullRes = await fetchImpl(`${ping.url}/api/lan-sync/export`, { method: 'GET', headers });
+      const pullRes = await fetchWithTimeout(`${ping.url}/api/lan-sync/export`, { method: 'GET', headers });
       const pullJson = await pullRes.json().catch(() => ({}));
       if (!pullRes.ok || !pullJson.ok) throw new Error(pullJson.error || '拉取电脑端数据失败。');
       const pulled = await bridge.importPeerSyncBundle(pullJson.data || {});
 
       // 2. Push mobile snapshot (including mobile-translated papers & notes) back to Desktop SQLite
       const bundle = await bridge.exportPeerSyncBundle();
-      const pushRes = await fetchImpl(`${ping.url}/api/lan-sync/import`, {
+      const pushRes = await fetchWithTimeout(`${ping.url}/api/lan-sync/import`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ data: bundle.data }),

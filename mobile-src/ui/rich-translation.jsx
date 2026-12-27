@@ -5,15 +5,30 @@ import 'katex/dist/katex.min.css';
 // inline code (`...`), bold (**...**), italic (*...*), and numeric citations ([12]).
 const RICH_TOKEN_RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![\s\d.,]+(?:\s|$))[^$\n]{1,220}?(?<!\s)\$|`[^`\n]{1,120}`|\*\*[^*\n]{1,180}\*\*|\*[^*\n]{1,120}\*|\[\d{1,3}\])/g;
 
+const KATEX_CACHE = new Map();
+const KATEX_CACHE_LIMIT = 256;
+
 function renderKatexHtml(rawExpr, displayMode) {
+  const expr = rawExpr.trim();
+  if (!expr) return '';
+  const cacheKey = `${displayMode ? 'D' : 'I'}:${expr}`;
+  const cached = KATEX_CACHE.get(cacheKey);
+  if (cached !== undefined) return cached;
   try {
-    return katex.renderToString(rawExpr.trim(), {
+    const html = katex.renderToString(expr, {
       displayMode,
       throwOnError: false,
       strict: 'ignore',
       trust: false,
+      maxSize: 20,
+      maxExpand: 300,
       output: 'htmlAndMathml',
     });
+    if (KATEX_CACHE.size >= KATEX_CACHE_LIMIT) {
+      KATEX_CACHE.delete(KATEX_CACHE.keys().next().value);
+    }
+    KATEX_CACHE.set(cacheKey, html);
+    return html;
   } catch {
     return '';
   }

@@ -154,8 +154,8 @@ function renderMobilePairHtml({ deviceName, pairCode, pin, counts }) {
     <div class="status" id="st"></div>
   </div>
   <script>
-    const PIN = ${JSON.stringify(pin)};
-    const PAIR = ${JSON.stringify(pairCode)};
+    const PIN = ${JSON.stringify(pin).replace(/</g, '\\u003c')};
+    const PAIR = ${JSON.stringify(pairCode).replace(/</g, '\\u003c')};
     const st = document.getElementById('st');
     document.getElementById('copyBtn').onclick = async () => {
       try { await navigator.clipboard.writeText(PAIR); st.textContent = '已复制配对码！切回 Sparkseed 点击「粘贴并一键同步」即可。'; }
@@ -168,10 +168,12 @@ function renderMobilePairHtml({ deviceName, pairCode, pin, counts }) {
         const json = await res.json();
         if (!res.ok || !json.ok) throw new Error(json.error || '下载失败');
         const blob = new Blob([JSON.stringify({ format: 'sparkseed-sync-v1', exportedAt: json.exportedAt, data: json.data })], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
+        a.href = url;
         a.download = 'sparkseed-desktop-' + new Date().toISOString().slice(0,10) + '.sparkseed-sync.json';
         a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
         st.textContent = '已下载同步包，在手机/平板端导入即可免重译合并！';
       } catch (e) { st.textContent = '下载失败：' + (e.message || e); }
     };
@@ -302,6 +304,8 @@ export function createLanSyncServer({ getExportSnapshot, applyImportSnapshot, de
       }
     });
 
+    server.requestTimeout = 30_000;
+    server.headersTimeout = 10_000;
     const bindPort = targetPort => new Promise((resolve, reject) => {
       const onErr = err => { server?.removeListener('listening', onListen); reject(err); };
       const onListen = () => { server?.removeListener('error', onErr); port = server.address()?.port || targetPort; resolve(); };
