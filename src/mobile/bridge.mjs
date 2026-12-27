@@ -32,8 +32,8 @@ import {
   buildSingleTranslationPrompt,
   createTranslationStats,
   estimateTokensRough,
-  estimateTranslationMaxTokens,
   isReferenceHeavyPage,
+  isRetryableTranslationError,
   MAX_FAILURE_RECORDS_PER_DOC,
   packTranslationBatches,
   parseBatchTranslationArray,
@@ -179,6 +179,48 @@ export function createMobileBridge(options = {}) {
       }
     }
     await store.set('translationCache', cache);
+  }
+
+  async function saveBlockTranslationsBatch(paperId, page, entries) {
+    if (!entries?.length) return;
+    const all = await readStructuredTranslations();
+    if (!all[paperId]) all[paperId] = { pages: {}, blocks: {} };
+    if (!all[paperId].blocks) all[paperId].blocks = {};
+    if (!all[paperId].blocks[page]) all[paperId].blocks[page] = {};
+    const now = nowIso();
+    for (const { blockId, hash, text } of entries) {
+      all[paperId].blocks[page][blockId] = { text, source_hash: hash, updated: now };
+    }
+    await store.set('translationsV2', all);
+    const stitched = stitchPageBlockTranslations(all[paperId].blocks[page]);
+    if (stitched) {
+      const pageMap = await store.get('paperPages', {});
+      const src = (pageMap[paperId] || []).find(p => p.page === Number(page))?.text || '';
+      await upsertQaChunk(paperId, page, src, stitched);
+    }
+  }
+
+  async function upsertQaChunksBatch(paperId, rows) {
+    if (!paperId || !rows?.length) return;
+    const map = await readQaChunksMap();
+    if (!map[paperId]) map[paperId] = {};
+    const now = nowIso();
+    let changed = false;
+    for (const { page, sourceText, translatedText } of rows) {
+      const pageNum = Number(page);
+      if (!Number.isInteger(pageNum) || pageNum < 1) continue;
+      const prev = map[paperId][pageNum] || {};
+      const nextSource = typeof sourceText === 'string' && sourceText.trim()
+        ? sourceText.trim()
+        : (prev.sourceText || '');
+      const nextTranslated = typeof translatedText === 'string' && translatedText.trim()
+        ? translatedText.trim()
+        : (prev.translatedText || '');
+      if (!nextSource && !nextTranslated) continue;
+      map[paperId][pageNum] = { sourceText: nextSource, translatedText: nextTranslated, updated: now };
+      changed = true;
+    }
+    if (changed) await store.set('paperQaChunks', map);
   }
 
   async function readStructuredTranslations() {
@@ -921,7 +963,7 @@ export function createMobileBridge(options = {}) {
         '整理以下研究想法与讨论，返回 JSON：{"title":"简短标题","abstract":"一句话概述","hypothesis":"核心假设","open":["待验证问题"],"next":"下一步建议"}。',
         { body: idea.body, discussion: (idea.discussion || []).slice(-8) },
         undefined,
-        1024,
+        null,
         fetchImpl,
       );
       idea.analysis = {
@@ -986,17 +1028,30 @@ export function createMobileBridge(options = {}) {
     changeEvidence: async (ideaId, input = {}) => {
       const all = await store.get('evidence', {});
       const list = Array.isArray(all[ideaId]) ? all[ideaId] : [];
-      if (input.action === 'add-claim') {
-        list.unshift({ id: uid('claim'), text: String(input.text || '').trim(), links: [] });
-      } else if (input.action === 'remove-claim') {
+      const act = input.action;
+      if (act === 'create' || act === 'add-claim') {
+        const text = String(input.text || '').trim();
+        if (text) list.unshift({ id: uid('claim'), text, links: [] });
+      } else if (act === 'rename') {
+        const claim = list.find(c => c.id === input.claimId);
+        const text = String(input.text || '').trim();
+        if (claim && text) claim.text = text;
+      } else if (act === 'delete' || act === 'remove-claim') {
         const idx = list.findIndex(c => c.id === input.claimId);
         if (idx >= 0) list.splice(idx, 1);
-      } else if (input.action === 'add-link') {
+      } else if (act === 'add-link') {
         const claim = list.find(c => c.id === input.claimId);
         if (claim) {
-          claim.links = [...(claim.links || []), { id: uid('link'), ...input.link, available: true }];
+          claim.links = [...(claim.links || []), { id: uid('link'), ...(input.link || {}), available: true }];
         }
-      } else if (input.action === 'remove-link') {
+      } else if (act === 'edit') {
+        const claim = list.find(c => c.id === input.claimId);
+        const link = claim?.links?.find(l => l.id === input.linkId);
+        if (link) {
+          if (input.relation !== undefined) link.relation = input.relation;
+          if (input.note !== undefined) link.note = String(input.note || '');
+        }
+      } else if (act === 'unlink' || act === 'remove-link') {
         const claim = list.find(c => c.id === input.claimId);
         if (claim) claim.links = (claim.links || []).filter(l => l.id !== input.linkId);
       }
@@ -1014,6 +1069,13 @@ export function createMobileBridge(options = {}) {
     },
     listNotes: async (filter = {}) => {
       let rows = await listNotesRaw();
+      if (filter?.sourceType) {
+        rows = rows.filter(n => n.sourceType === filter.sourceType);
+      }
+      if (filter?.tag) {
+        const targetTag = String(filter.tag).toLowerCase();
+        rows = rows.filter(n => Array.isArray(n.tags) && n.tags.some(t => String(t).toLowerCase() === targetTag));
+      }
       if (filter?.query) {
         const q = String(filter.query).toLowerCase();
         rows = rows.filter(n => `${n.title} ${n.text} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q));
@@ -1146,13 +1208,40 @@ export function createMobileBridge(options = {}) {
     },
     removePaper: async id => {
       await store.removePdf(id);
-      const pageMap = await store.get('paperPages', {});
-      delete pageMap[id];
-      await store.set('paperPages', pageMap);
-      const qaMap = await readQaChunksMap();
-      if (qaMap[id]) {
-        delete qaMap[id];
-        await store.set('paperQaChunks', qaMap);
+      const dropByPaperKey = async (kvKey, prefixMatch = false) => {
+        const map = await store.get(kvKey, {});
+        if (!map || typeof map !== 'object') return;
+        let dirty = false;
+        if (prefixMatch) {
+          for (const k of Object.keys(map)) {
+            if (k.startsWith(`${id}:`)) { delete map[k]; dirty = true; }
+          }
+        } else if (Object.hasOwn(map, id)) {
+          delete map[id];
+          dirty = true;
+        }
+        if (dirty) await store.set(kvKey, map);
+      };
+      await Promise.all([
+        dropByPaperKey('paperPages'),
+        dropByPaperKey('paperQaChunks'),
+        dropByPaperKey('translationsV2'),
+        dropByPaperKey('translationFailures'),
+        dropByPaperKey('annotations'),
+        dropByPaperKey('paperNotes'),
+        dropByPaperKey('triage'),
+        dropByPaperKey('glossary'),
+        dropByPaperKey('quizzes'),
+        dropByPaperKey('plains', true),
+        dropByPaperKey('insights', true),
+      ]);
+      const comps = await store.get('paperComparisons', {});
+      if (comps && typeof comps === 'object') {
+        let dirty = false;
+        for (const k of Object.keys(comps)) {
+          if (k.split('|').includes(id)) { delete comps[k]; dirty = true; }
+        }
+        if (dirty) await store.set('paperComparisons', comps);
       }
       const papers = await listPapersRaw();
       await savePapersRaw(papers.filter(p => p.id !== id));
@@ -1237,13 +1326,15 @@ export function createMobileBridge(options = {}) {
     getPaperRatingConfig: async () => clone(await store.get('paperRatingConfig', { custom: [] })),
     savePaperRatingConfig: async input => { await store.set('paperRatingConfig', clone(input || {})); },
     getJournalRating: async () => null,
-    classifyPaper: async () => null,
+    classifyPaper: async () => ({ categories: [] }),
     getPaperCitations: async () => ({ references: [], citations: [] }),
     comparePapers: async (ids = [], options = {}) => {
       const paperIds = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean))];
-      const papers = (await listPapersRaw()).filter(p => paperIds.includes(p.id));
+      const allPapers = await listPapersRaw();
+      const byId = new Map(allPapers.map(p => [p.id, p]));
+      const papers = paperIds.map(id => byId.get(id)).filter(Boolean);
       if (papers.length < 2) throw new Error('请选择至少 2 篇论文进行对比。');
-      const cacheKey = [...paperIds].sort().join('|');
+      const cacheKey = paperIds.join('|');
       const cache = await store.get('paperComparisons', {});
       const metadata = [
         { label: '年份', values: papers.map(p => p.year ? String(p.year) : '—') },
@@ -1281,7 +1372,8 @@ export function createMobileBridge(options = {}) {
       const ctrl = new AbortController();
       activeSearchControllers.set(requestId, ctrl);
       try {
-        const res = await runMobilePaperSearch(input, { fetchImpl, signal: ctrl.signal });
+        const savedKeys = await store.get('paperSearchConfig', {});
+        const res = await runMobilePaperSearch(input, { fetchImpl, signal: ctrl.signal, keys: savedKeys || {} });
         const sourceArray = Object.entries(res.sources || {}).map(([id, info]) => ({
           id,
           label: MOBILE_SEARCH_SOURCES.find(s => s.id === id)?.label || id,
@@ -1314,7 +1406,7 @@ export function createMobileBridge(options = {}) {
         '分析用户检索课题并推荐检索词，返回 JSON：{"preset":"all","keywords":["..."],"note":"..."}。',
         input,
         undefined,
-        512,
+        null,
         fetchImpl,
       );
     },
@@ -1473,7 +1565,10 @@ export function createMobileBridge(options = {}) {
     onPaperNotesChanged: cb => on('paper-notes:changed', cb),
     getReaderLayout: async () => clone(await store.get('readerLayout', { left: 215, right: 300, leftOpen: false, rightOpen: false })),
     saveReaderLayout: async value => { await store.set('readerLayout', clone(value || {})); },
-    getTriage: async paperId => clone((await store.get('triage', {}))[paperId] || null),
+    getTriage: async paperId => {
+      const saved = (await store.get('triage', {}))[paperId];
+      return clone(saved || { type: '', context: '', correctness: '', contributions: '', clarity: '', decision: '', seconds: 0, updated: null });
+    },
     saveTriage: async (paperId, value) => {
       const map = await store.get('triage', {});
       map[paperId] = { ...value, updated: nowIso() };
@@ -1497,7 +1592,7 @@ export function createMobileBridge(options = {}) {
         pid,
         config,
         `用通俗准确的简体中文概括第 ${page} 页的核心内容与论据（勿编造数字）：\n${cleaned}`,
-        { maxTokens: 768, fetchImpl },
+        { maxTokens: null, fetchImpl },
       );
       const record = { paper_id: paperId, page, kind: 'plain', supported: 1, text: text.trim(), citations: [], created: nowIso() };
       map[key] = record;
@@ -1522,7 +1617,7 @@ export function createMobileBridge(options = {}) {
         pid,
         config,
         `请简洁准确解释论文术语「${input.term}」，如有上下文请结合解释：\n${String(input.quote || '').slice(0, 600)}`,
-        { maxTokens: 512, fetchImpl },
+        { maxTokens: null, fetchImpl },
       );
       const map = await store.get('glossary', {});
       const list = map[input.paperId] || [];
@@ -1578,7 +1673,22 @@ export function createMobileBridge(options = {}) {
         const card = list.find(c => c.id === id);
         if (card) {
           card.reviews = (card.reviews || 0) + 1;
-          card.interval = rating >= 3 ? Math.max(1, (card.interval || 1) * 2) : 0;
+          const prevInterval = Number(card.interval) || 0;
+          const prevEase = Number(card.ease) || 2.5;
+          if (rating === 'again' || rating === 1 || rating === 2) {
+            card.interval = 0;
+            card.ease = Math.max(1.3, prevEase - 0.2);
+          } else if (rating === 'hard') {
+            card.interval = Math.max(1, Math.round(Math.max(1, prevInterval) * 1.2));
+            card.ease = Math.max(1.3, prevEase - 0.15);
+          } else if (rating === 'easy' || rating === 4) {
+            card.interval = prevInterval ? Math.max(4, Math.round(prevInterval * prevEase * 1.3)) : 4;
+            card.ease = Math.min(3.2, prevEase + 0.15);
+          } else if (rating === 'good' || (typeof rating === 'number' && rating >= 3)) {
+            card.interval = prevInterval ? Math.max(2, Math.round(prevInterval * prevEase)) : 1;
+          } else {
+            card.interval = 0;
+          }
           card.due = new Date(Date.now() + card.interval * 86400_000).toISOString();
           await store.set('quizzes', map);
           return clone(card);
@@ -1720,6 +1830,7 @@ export function createMobileBridge(options = {}) {
         let cached = 0;
         let calls = 0;
 
+        const preSaveEntries = [];
         for (const blk of blocks) {
           const blockId = String(blk?.id || '').trim();
           const rawText = String(blk?.text ?? blk?.source ?? '').trim().slice(0, 8000);
@@ -1742,7 +1853,7 @@ export function createMobileBridge(options = {}) {
             skipped += 1;
             translationStats.skippedItems += 1;
             translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
-            await saveBlockTranslationRecord(paperId, page, blockId, hash, cleaned);
+            preSaveEntries.push({ blockId, hash, text: cleaned });
             await clearTranslationFailureItem(paperId, page, blockId);
             continue;
           }
@@ -1753,7 +1864,7 @@ export function createMobileBridge(options = {}) {
             cached += 1;
             translationStats.cacheHits += 1;
             translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
-            await saveBlockTranslationRecord(paperId, page, blockId, hash, text);
+            preSaveEntries.push({ blockId, hash, text });
             await clearTranslationFailureItem(paperId, page, blockId);
             continue;
           }
@@ -1769,6 +1880,9 @@ export function createMobileBridge(options = {}) {
           seenInBatch.set(hash, [{ blockId, hash }]);
           pending.push({ id: blockId, hash, kind, text: cleaned });
         }
+        if (preSaveEntries.length) {
+          await saveBlockTranslationsBatch(paperId, page, preSaveEntries);
+        }
 
         if (Object.keys(results).length) {
           emit('translation:batch', { paperId, page, request: reqId, blocks: clone(results) });
@@ -1781,6 +1895,7 @@ export function createMobileBridge(options = {}) {
           for (const batch of batches) {
             if (ctrl.signal.aborted) break;
             const batchUpdates = {};
+            const batchSaveEntries = [];
             const batchCacheEntries = [];
 
             if (batch.length === 1) {
@@ -1794,7 +1909,7 @@ export function createMobileBridge(options = {}) {
                 for (const dup of seenInBatch.get(item.hash) || []) {
                   results[dup.blockId] = text;
                   batchUpdates[dup.blockId] = text;
-                  await saveBlockTranslationRecord(paperId, page, dup.blockId, dup.hash, text);
+                  batchSaveEntries.push({ blockId: dup.blockId, hash: dup.hash, text });
                   await clearTranslationFailureItem(paperId, page, dup.blockId);
                 }
               } catch (err) {
@@ -1821,6 +1936,7 @@ export function createMobileBridge(options = {}) {
               translationStats.estSavedTokens += Math.max(0, (batch.length - 1) * LEGACY_SINGLE_PROMPT_OVERHEAD);
 
               let parsed = null;
+              let terminalError = null;
               try {
                 const callBatch = async attempt => {
                   if (attempt > 0) translationStats.retries += 1;
@@ -1835,32 +1951,57 @@ export function createMobileBridge(options = {}) {
                   ? await retryWithBackoff(callBatch, { retries: 2, baseDelayMs: 350, signal: ctrl.signal })
                   : await callBatch(0);
                 parsed = parseBatchTranslationArray(rawReply, batch.length);
-              } catch {
+              } catch (err) {
                 if (ctrl.signal.aborted) break;
+                if (!isRetryableTranslationError(err, ctrl.signal)) {
+                  terminalError = err;
+                }
                 parsed = null;
               }
 
-              if (parsed) {
+              if (terminalError) {
+                for (const item of batch) {
+                  failed.push({ blockId: item.id, page, reason: terminalError?.message || '翻译失败' });
+                  translationStats.failedItems += 1;
+                  await recordTranslationFailure({ paperId, page, blockId: item.id, reason: terminalError?.message || '翻译失败', attempts: 1 });
+                }
+                throw terminalError;
+              } else if (parsed) {
                 translationStats.batchedItems += batch.length;
                 for (let i = 0; i < protectedItems.length; i++) {
                   const item = protectedItems[i];
-                  const restored = restoreInlineTokens(parsed[i] || item.text, item.tokens);
+                  const candidate = typeof parsed[i] === 'string' ? parsed[i].trim() : '';
+                  if (!candidate) {
+                    failed.push({ blockId: item.id, page, reason: '模型返回空译文' });
+                    translationStats.failedItems += 1;
+                    await recordTranslationFailure({ paperId, page, blockId: item.id, reason: '模型返回空译文', attempts: 1 });
+                    continue;
+                  }
+                  const restored = restoreInlineTokens(candidate, item.tokens);
                   let trText = restored.text;
+                  let validRestore = restored.ok;
                   if (!restored.ok && item.tokens.length) {
                     try {
                       trText = await translateSingleOptimized(item.text, {
                         signal: ctrl.signal, force: true, skipReferences, kind: item.kind, paperId, autoRetry,
                       });
                       calls += 1;
+                      validRestore = true;
                     } catch {
-                      trText = restored.text;
+                      validRestore = false;
                     }
+                  }
+                  if (!validRestore) {
+                    failed.push({ blockId: item.id, page, reason: '公式占位符未完整恢复' });
+                    translationStats.failedItems += 1;
+                    await recordTranslationFailure({ paperId, page, blockId: item.id, reason: '公式占位符未完整恢复', attempts: 1 });
+                    continue;
                   }
                   batchCacheEntries.push([item.hash, trText]);
                   for (const dup of seenInBatch.get(item.hash) || []) {
                     results[dup.blockId] = trText;
                     batchUpdates[dup.blockId] = trText;
-                    await saveBlockTranslationRecord(paperId, page, dup.blockId, dup.hash, trText);
+                    batchSaveEntries.push({ blockId: dup.blockId, hash: dup.hash, text: trText });
                     await clearTranslationFailureItem(paperId, page, dup.blockId);
                   }
                 }
@@ -1877,7 +2018,7 @@ export function createMobileBridge(options = {}) {
                     for (const dup of seenInBatch.get(item.hash) || []) {
                       results[dup.blockId] = trText;
                       batchUpdates[dup.blockId] = trText;
-                      await saveBlockTranslationRecord(paperId, page, dup.blockId, dup.hash, trText);
+                      batchSaveEntries.push({ blockId: dup.blockId, hash: dup.hash, text: trText });
                       await clearTranslationFailureItem(paperId, page, dup.blockId);
                     }
                   } catch (err) {
@@ -1890,6 +2031,7 @@ export function createMobileBridge(options = {}) {
               }
             }
 
+            if (batchSaveEntries.length) await saveBlockTranslationsBatch(paperId, page, batchSaveEntries);
             if (batchCacheEntries.length) await putTranslationCache(batchCacheEntries);
             if (Object.keys(batchUpdates).length) {
               emit('translation:batch', { paperId, page, request: reqId, blocks: clone(batchUpdates) });
@@ -2066,10 +2208,12 @@ export function createMobileBridge(options = {}) {
         const list = Array.isArray(pageMap[paperId]) ? pageMap[paperId] : [];
         const trPages = trAll[paperId]?.pages || {};
         const trBlocks = trAll[paperId]?.blocks || {};
+        const rowsToUpsert = [];
         for (const row of list) {
           const zh = trPages[row.page]?.text || stitchPageBlockTranslations(trBlocks[row.page] || {});
-          if (row.text || zh) await upsertQaChunk(paperId, row.page, row.text || '', zh);
+          if (row.text || zh) rowsToUpsert.push({ page: row.page, sourceText: row.text || '', translatedText: zh });
         }
+        await upsertQaChunksBatch(paperId, rowsToUpsert);
         chunks = await buildQaChunkList(paperId);
       }
       const snippets = retrievePaperQaSnippets({ chunks, query: question, activePaperId: paperId, maxChunks: 6, maxChars: 5400 });
@@ -2133,7 +2277,7 @@ export function createMobileBridge(options = {}) {
       list.unshift(proj);
       await store.set('studioProjects', list);
       emit('studio:changed');
-      return clone(proj);
+      return proj.id;
     },
     renameStudioProject: async (id, title) => {
       const list = await store.get('studioProjects', []);
@@ -2193,16 +2337,27 @@ export function createMobileBridge(options = {}) {
       await store.set('memoryEntries', entries);
       emit('memory:changed');
     },
-    listLearnedResearch: async () => clone(await store.get('memoryEntries', [])),
+    listLearnedResearch: async () => [],
     changeMemoryEntry: async (id, action, text) => {
       let entries = await store.get('memoryEntries', []);
-      if (action === 'remove') entries = entries.filter(e => e.id !== id);
-      else {
+      if (action === 'add') {
+        const value = String(text || '').trim();
+        if (value) entries.unshift({ id: uid('mem'), text: value, reason: '手动添加', idea_id: '', status: 'active', created: nowIso(), kind: 'fact', strength: 1, hits: 1, pinned: 0 });
+      } else if (action === 'remove') {
+        entries = entries.filter(e => e.id !== id);
+      } else if (action === 'withdrawn' || action === 'active') {
+        const row = entries.find(e => e.id === id);
+        if (row) row.status = action;
+      } else if (action === 'edit') {
+        const row = entries.find(e => e.id === id);
+        if (row && text !== undefined) row.text = String(text);
+      } else {
         const row = entries.find(e => e.id === id);
         if (row && text !== undefined) row.text = String(text);
       }
       await store.set('memoryEntries', entries);
       emit('memory:changed');
+      return clone(entries);
     },
     listMemorySummaries: async () => clone(await store.get('memorySuggestions', [])),
     summarizeMemory: async ideaId => {
@@ -2231,11 +2386,11 @@ export function createMobileBridge(options = {}) {
       const list = await store.get('memorySuggestions', []);
       const row = list.find(s => s.id === id);
       if (row) {
-        row.status = action === 'accept' ? 'accepted' : 'dismissed';
+        row.status = action === 'accept' ? 'accepted' : 'ignored';
         row.updated = nowIso();
         await store.set('memorySuggestions', list);
         if (action === 'accept') await bridge.approveObservation(row.idea_id, row.text);
-        emit('memory:changed');
+        else emit('memory:changed');
       }
     },
     getMemoryAuto: async () => Boolean(await store.get('memoryAuto', false)),
@@ -2244,14 +2399,19 @@ export function createMobileBridge(options = {}) {
       const entries = await store.get('memoryEntries', []);
       const row = entries.find(e => e.id === id);
       if (row) { row.pinned = pinned ? 1 : 0; await store.set('memoryEntries', entries); emit('memory:changed'); }
+      return clone(entries);
     },
-    previewMemoryConsolidation: async () => ({ groups: [] }),
-    applyMemoryConsolidation: async () => {},
+    previewMemoryConsolidation: async () => {
+      const count = (await store.get('memoryEntries', [])).length;
+      return { groups: [], before: count, after: count };
+    },
+    applyMemoryConsolidation: async () => clone(await store.get('memoryEntries', [])),
     onMemoryChanged: cb => on('memory:changed', cb),
 
     getAutomation: async () => clone(await store.get('automation', defaultAutomation())),
     saveAutomation: async input => {
-      const next = { ...defaultAutomation(), ...(input || {}) };
+      const current = await store.get('automation', defaultAutomation());
+      const next = { ...defaultAutomation(), ...(current || {}), ...(input || {}) };
       await store.set('automation', next);
       emit('automation:changed', next);
       return clone(next);
@@ -2304,7 +2464,23 @@ export function createMobileBridge(options = {}) {
 
     listSources: async () => clone(MOBILE_SEARCH_SOURCES),
     saveSource: async () => {},
-    runSource: async (_id, query) => runMobilePaperSearch({ query }, { fetchImpl }),
+    runSource: async (id, query, options = {}) => {
+      const mode = typeof options === 'string' ? options : options?.mode;
+      if (mode === 'mcp') {
+        throw new Error('手机端请在「Agent 工作台 → MCP 服务」中配置远程 HTTP MCP。');
+      }
+      const res = await runMobilePaperSearch({ query, sources: id && MOBILE_SEARCH_SOURCES.some(s => s.id === id) ? [id] : undefined }, { fetchImpl });
+      return {
+        source: id || 'openalex',
+        entries: (res.results || []).map(r => ({
+          title: r.title || '未命名论文',
+          url: r.url || r.pdfUrl || '',
+          description: [r.venue, r.year, r.abstract].filter(Boolean).join(' · ').slice(0, 320),
+        })),
+        text: '',
+        tool: 'HTTP API',
+      };
+    },
     openSourceSearch: async (_id, query) => { openExternal(`https://scholar.google.com/scholar?q=${encodeURIComponent(query || '')}`); },
     openScholar: async query => { openExternal(`https://scholar.google.com/scholar?q=${encodeURIComponent(query || '')}`); },
     openSourceLink: async url => { openExternal(normalizeUrlForOpen(url)); },
@@ -2331,7 +2507,7 @@ export function createMobileBridge(options = {}) {
         error: null,
         created: nowIso(),
         stage: 'organize',
-        question: question || confirmResearchQuestion(question || '') || '',
+        question: typeof question === 'string' ? question.trim() : '',
         progress: { stage: 'organize', result: { assessment: '手机端已记录研究任务；如需在线检索文献，请前往「文献库 → 在线检索」。', cards: [], papers: [] } },
       };
       rows.unshift(job);
@@ -2486,7 +2662,7 @@ export function createMobileBridge(options = {}) {
       return Boolean(ctrl);
     },
     onAgentEvent: cb => on('agent:event', cb),
-    sendAgentMessage: async ({ sessionId, runId = uid('run'), mode = 'chat', message = '' }) => {
+    sendAgentMessage: async ({ sessionId, runId = uid('run'), mode = 'chat', message = '', provider = '' }) => {
       const text = String(message || '').trim();
       if (!text) throw new Error('消息不能为空。');
       const rows = await listSessionsRaw();
@@ -2510,7 +2686,7 @@ export function createMobileBridge(options = {}) {
 
       try {
         emit('agent:event', { type: 'stage', runId, sessionId: s.id, stage: '正在通过 API Key 请求模型…' });
-        const { id: pid, config } = await resolveActiveApi();
+        const { id: pid, config } = await resolveActiveApi(provider);
         const [ideas, papers, notes, profile, qaChunks] = await Promise.all([
           listIdeasRaw(),
           listPapersRaw(),
@@ -2573,7 +2749,7 @@ export function createMobileBridge(options = {}) {
     },
 
     /* ---------------- MCP (HTTP Only on Mobile) ---------------- */
-    listMcpServers: async () => clone(await store.get('mcpServers', [])),
+    listMcpServers: async () => clone((await store.get('mcpServers', [])).map(s => ({ ...s, token: undefined }))),
     saveMcpServer: async input => {
       if (input?.transport !== 'http') {
         throw new Error('手机端与平板端仅支持远程 HTTP MCP 服务，不支持本地 Stdio 子进程。');
@@ -2618,14 +2794,18 @@ export function createMobileBridge(options = {}) {
       const s = list.find(item => item.id === id);
       if (!s) throw new Error('未找到 MCP 服务。');
       const start = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(new DOMException('连接超时', 'TimeoutError')), 10_000);
       try {
+        const safeUrl = validateMobileApiUrl(s.url);
         const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
         if (s.token) headers.Authorization = `Bearer ${s.token}`;
-        const res = await fetchImpl(s.url, {
+        const res = await fetchImpl(safeUrl, {
           method: 'POST',
           headers,
+          redirect: 'error',
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
-          signal: AbortSignal.timeout(10_000),
+          signal: ctrl.signal,
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -2637,6 +2817,8 @@ export function createMobileBridge(options = {}) {
         s.status = { connected: false, toolCount: 0, updatedAt: nowIso() };
         await store.set('mcpServers', list);
         return { id, name: s.name, transport: 'http', ok: false, latencyMs: Date.now() - start, toolCount: 0, tools: [], error: err?.message || '连接失败' };
+      } finally {
+        clearTimeout(timer);
       }
     },
     listMcpServerTools: async id => bridge.diagnoseMcpServer(id),

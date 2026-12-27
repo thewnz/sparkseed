@@ -30,17 +30,22 @@ const vaultCache = {
   notes: null,
   papersPending: null,
   notesPending: null,
+  papersSeq: 0,
+  notesSeq: 0,
 };
 
 async function fetchPapersCached(force = false) {
   if (!force && Array.isArray(vaultCache.papers)) return vaultCache.papers;
   if (!force && vaultCache.papersPending) return vaultCache.papersPending;
+  const seq = ++vaultCache.papersSeq;
   const req = Promise.resolve(api.listPapers?.()).then(rows => {
-    vaultCache.papersPending = null;
-    if (Array.isArray(rows)) vaultCache.papers = rows;
+    if (seq === vaultCache.papersSeq) {
+      vaultCache.papersPending = null;
+      if (Array.isArray(rows)) vaultCache.papers = rows;
+    }
     return vaultCache.papers || [];
   }, () => {
-    vaultCache.papersPending = null;
+    if (seq === vaultCache.papersSeq) vaultCache.papersPending = null;
     return vaultCache.papers || [];
   });
   vaultCache.papersPending = req;
@@ -50,19 +55,27 @@ async function fetchPapersCached(force = false) {
 async function fetchNotesCached(force = false) {
   if (!force && Array.isArray(vaultCache.notes)) return vaultCache.notes;
   if (!force && vaultCache.notesPending) return vaultCache.notesPending;
+  const seq = ++vaultCache.notesSeq;
   const req = Promise.resolve(api.listNotes?.()).then(rows => {
-    vaultCache.notesPending = null;
-    if (Array.isArray(rows)) vaultCache.notes = rows;
+    if (seq === vaultCache.notesSeq) {
+      vaultCache.notesPending = null;
+      if (Array.isArray(rows)) vaultCache.notes = rows;
+    }
     return vaultCache.notes || [];
   }, () => {
-    vaultCache.notesPending = null;
+    if (seq === vaultCache.notesSeq) vaultCache.notesPending = null;
     return vaultCache.notes || [];
   });
   vaultCache.notesPending = req;
   return req;
 }
 
-export function CommandPalette({
+export function CommandPalette(props) {
+  if (!props.open) return null;
+  return <CommandPaletteContent {...props} />;
+}
+
+function CommandPaletteContent({
   open,
   onClose,
   ideas = [],
@@ -101,8 +114,11 @@ export function CommandPalette({
     setScope('all');
     setPages([]);
     setActiveValue('');
-    requestAnimationFrame(() => input.current?.focus());
-    return () => { if (element?.open) element.close(); };
+    const raf = requestAnimationFrame(() => input.current?.focus());
+    return () => {
+      cancelAnimationFrame(raf);
+      if (element?.open) element.close();
+    };
   }, [open]);
 
   // Initial lazy hydrate + live subscription to IPC change events (no per-open re-fetch)
@@ -438,7 +454,7 @@ export function CommandPalette({
         title: paper.title,
         subtitle: sub,
         badge: paper.status === 'linked' ? '题录' : 'PDF',
-        keywords: [paper.title, sub, '文献库', ...meta].filter(Boolean),
+        keywords: [paper.title, sub, (paper.abstract || '').slice(0, 240), '文献库', ...meta].filter(Boolean),
         previewTitle: paper.title,
         previewMeta: meta,
         previewBody: paper.abstract || '暂无摘要',
@@ -449,6 +465,7 @@ export function CommandPalette({
     const noteItems = notes.map(note => {
       const t = note.title || '未命名笔记';
       const sub = (note.text || '').slice(0, 72) || '空白笔记';
+      const searchText = (note.text || '').slice(0, 480);
       const meta = (note.tags || []).map(tag => `#${tag}`);
       return {
         id: 'note:' + note.id,
@@ -458,7 +475,7 @@ export function CommandPalette({
         title: t,
         subtitle: sub,
         badge: note.sourceType === 'idea' ? '讨论归档' : '笔记',
-        keywords: [t, sub, '笔记库', ...meta].filter(Boolean),
+        keywords: [t, searchText, '笔记库', ...meta].filter(Boolean),
         previewTitle: t,
         previewMeta: meta,
         previewBody: (note.text || '').slice(0, 420) || '空白笔记',

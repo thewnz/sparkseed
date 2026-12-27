@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { EXCERPT_ROLES, excerptRole, formatExcerptLog } from './desk-excerpt.mjs';
 
@@ -73,6 +73,8 @@ export function DeskExcerptIndex({ excerpts, paper, onOpen, onPin, onEdit, onRem
   const [role, setRole] = useState('all');
   const [confirmId, setConfirmId] = useState('');
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
   const visible = role === 'all' ? excerpts : excerpts.filter(item => item.role === role);
 
   async function copyLog() {
@@ -81,7 +83,8 @@ export function DeskExcerptIndex({ excerpts, paper, onOpen, onPin, onEdit, onRem
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1400);
     } catch { /* ignore */ }
   }
 

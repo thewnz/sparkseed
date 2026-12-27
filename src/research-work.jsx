@@ -171,7 +171,7 @@ function Findings({ report, job, openPaper, useRevision, run }) {
           ? openPaper(paper.paperId, 1) : void run(() => api.openSourceLink(paper.url))}>打开</button>}
         {paper.arxiv && !paper.paperId && <button className="quiet" onClick={() => savePaper(paper, 1)}>收入论文库</button>}
         {(paper.related || []).filter((row, index, all) => all.findIndex(item => item.doi === row.doi) === index)
-          .map(row => <button className="quiet" key={row.doi} onClick={() => void run(() => api.openSourceLink('https://doi.org/' + encodeURI(row.doi)))}>
+          .map(row => <button className="quiet" key={row.doi} onClick={() => void run(() => api.openSourceLink('https://doi.org/' + String(row.doi || '').split('/').map(encodeURIComponent).join('/')))}>
             {row.kind === 'is-preprint-of' ? '关联发表版本' : '关联预印本'}
           </button>)}
       </li>)}</ul>

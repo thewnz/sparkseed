@@ -1,4 +1,4 @@
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
+import { getDocument, PDFWorker } from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
 
 const MAX_EXTRACTED_PAGES = 120;
@@ -9,21 +9,41 @@ async function withPdfDocument(bytes, fn) {
     : bytes instanceof ArrayBuffer
       ? new Uint8Array(bytes.slice(0))
       : new Uint8Array(bytes || 0);
-  const worker = new PdfWorker();
-  GlobalWorkerOptions.workerPort = worker;
+  const port = new PdfWorker();
+  const pdfWorker = PDFWorker.fromPort({ port });
   let task;
   try {
-    task = getDocument({ data, useWorkerFetch: false, isEvalSupported: false });
-  } finally {
-    GlobalWorkerOptions.workerPort = null;
-  }
-  try {
+    task = getDocument({ data, worker: pdfWorker, useWorkerFetch: false, isEvalSupported: false });
     const doc = await task.promise;
     return await fn(doc);
   } finally {
     if (task) await task.destroy().catch(() => {});
-    worker.terminate();
+    try { pdfWorker.destroy(); } catch {}
+    port.terminate();
   }
+}
+
+function itemsToLines(items) {
+  const lines = [];
+  let buf = '';
+  let lastY = null;
+  for (const item of items || []) {
+    const str = typeof item?.str === 'string' ? item.str : '';
+    const y = Array.isArray(item?.transform) ? Number(item.transform[5]) : null;
+    if (lastY !== null && y !== null && Math.abs(lastY - y) > 18 && buf.trim()) {
+      lines.push(buf.trim());
+      lines.push('');
+      buf = '';
+    }
+    if (str) buf += buf && !buf.endsWith(' ') && !str.startsWith(' ') ? ` ${str}` : str;
+    if (item?.hasEOL) {
+      if (buf.trim()) lines.push(buf.trim());
+      buf = '';
+    }
+    if (y !== null) lastY = y;
+  }
+  if (buf.trim()) lines.push(buf.trim());
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export async function parseMobilePdfBytes(bytes, filename = 'document.pdf') {
@@ -40,17 +60,15 @@ export async function parseMobilePdfBytes(bytes, filename = 'document.pdf') {
     const pages = [];
     const limit = Math.min(pageCount, MAX_EXTRACTED_PAGES);
     for (let i = 1; i <= limit; i++) {
+      let page = null;
       try {
-        const page = await doc.getPage(i);
+        page = await doc.getPage(i);
         const tc = await page.getTextContent();
-        const text = tc.items
-          .map(item => (typeof item?.str === 'string' ? item.str : ''))
-          .join(' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        pages.push({ page: i, text });
+        pages.push({ page: i, text: itemsToLines(tc.items) });
       } catch {
         pages.push({ page: i, text: '' });
+      } finally {
+        try { page?.cleanup?.(); } catch {}
       }
     }
 
@@ -60,6 +78,7 @@ export async function parseMobilePdfBytes(bytes, filename = 'document.pdf') {
       title: title || fallbackTitle || '未命名文献',
       author,
       pageCount,
+      truncated: pageCount > MAX_EXTRACTED_PAGES,
       pages,
       status: hasText ? 'ready' : 'empty',
     };

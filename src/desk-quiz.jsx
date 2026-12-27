@@ -81,6 +81,10 @@ export function DeskQuiz({ paperId, onGo }) {
     try {
       const updated = await api.reviewQuiz(card.id, rating);
       if (paperIdRef.current !== reqPaperId) return;
+      if (!updated) {
+        setError('该测验卡片已移除或不可用。');
+        return;
+      }
       setCards(previous => previous.map(item => item.id === updated.id ? updated : item));
       setQueue(previous => {
         const next = previous.map((item, position) => position === index ? updated : item);
@@ -109,7 +113,19 @@ export function DeskQuiz({ paperId, onGo }) {
       await api.removeQuiz(targetCard.id);
       if (paperIdRef.current !== reqPaperId) return;
       setCards(previous => previous.filter(item => item.id !== targetCard.id));
-      setQueue(previous => previous.filter(item => item.id !== targetCard.id));
+      setQueue(previous => {
+        const next = [];
+        let removedBefore = 0;
+        previous.forEach((item, pos) => {
+          if (item.id === targetCard.id) {
+            if (pos < index) removedBefore += 1;
+          } else {
+            next.push(item);
+          }
+        });
+        if (removedBefore) setIndex(curr => Math.max(0, curr - removedBefore));
+        return next;
+      });
       setRevealed(false);
     } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
     finally { if (paperIdRef.current === reqPaperId) setBusy(''); }

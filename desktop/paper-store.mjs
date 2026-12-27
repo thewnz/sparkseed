@@ -91,6 +91,9 @@ export function createPaperStore(db) {
       PRIMARY KEY (paper_id, direction, work_key)
     );
     CREATE INDEX IF NOT EXISTS idx_citation_edges_key ON citation_edges(work_key, direction);
+    CREATE INDEX IF NOT EXISTS idx_review_cards_paper_due ON review_cards(paper_id, due);
+    CREATE INDEX IF NOT EXISTS idx_review_cards_due ON review_cards(due);
+    CREATE INDEX IF NOT EXISTS idx_glossary_terms_paper ON glossary_terms(paper_id);
     CREATE TABLE IF NOT EXISTS citation_meta (
       paper_id TEXT PRIMARY KEY, reference_at TEXT, citation_at TEXT,
       reference_source TEXT NOT NULL DEFAULT '', citation_source TEXT NOT NULL DEFAULT '',
@@ -118,6 +121,10 @@ export function createPaperStore(db) {
   for (const [name, definition] of columns) {
     if (!existing.has(name)) db.exec(`ALTER TABLE papers ADD COLUMN ${name} ${definition}`);
   }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_papers_doi_lower ON papers(lower(doi));
+    CREATE INDEX IF NOT EXISTS idx_papers_arxiv_lower ON papers(lower(arxiv_id));
+  `);
   const selectList = `SELECT id, filename, title, author, page_count, status, error, imported,
     doi, arxiv_id, year, venue, abstract, source_url, pdf_url,
     favorite, rating, read_status, journal_rating, journal_rating_at, citation_count FROM papers`;
@@ -142,7 +149,20 @@ export function createPaperStore(db) {
       throw error;
     }
   }
+  const singleLinkQuery = db.prepare('SELECT category_id FROM paper_category_links WHERE paper_id = ?');
+  const stmtGetPaper = db.prepare('SELECT * FROM papers WHERE id = ?');
+  const stmtListPapers = db.prepare(selectList + ' ORDER BY imported DESC, rowid DESC');
+  const stmtByHash = db.prepare('SELECT id FROM papers WHERE sha256 = ?');
+  const stmtByDoi = db.prepare('SELECT * FROM papers WHERE lower(doi) = lower(?)');
+  const stmtByArxiv = db.prepare('SELECT * FROM papers WHERE lower(arxiv_id) = lower(?)');
+  const stmtNextQueued = db.prepare("SELECT id FROM papers WHERE status = 'queued' ORDER BY imported, rowid LIMIT 1");
+  const stmtListAnnotations = db.prepare('SELECT * FROM paper_annotations WHERE paper_id = ? AND deleted_at IS NULL ORDER BY page, created');
   function withCategories(rows) {
+    if (!rows.length) return rows;
+    if (rows.length === 1) {
+      const row = rows[0];
+      return [{ ...row, categoryIds: singleLinkQuery.all(row.id).map(l => l.category_id) }];
+    }
     const links = linkQuery.all();
     const byPaper = new Map();
     for (const link of links) {
@@ -153,16 +173,14 @@ export function createPaperStore(db) {
   }
   return {
     get(id) {
-      const row = db.prepare('SELECT * FROM papers WHERE id = ?').get(id);
+      const row = stmtGetPaper.get(id);
       return row ? { ...row, categoryIds: withCategories([row])[0].categoryIds } : row;
     },
-    byHash: hash => db.prepare('SELECT id FROM papers WHERE sha256 = ?').get(hash),
-    byDoi: doi => /^10\.\d{4,9}\/\S+$/.test(doi || '')
-      ? db.prepare('SELECT * FROM papers WHERE lower(doi) = lower(?)').get(doi) : undefined,
-    byArxiv: arxiv => arxiv
-      ? db.prepare('SELECT * FROM papers WHERE lower(arxiv_id) = lower(?)').get(arxiv) : undefined,
-    list: () => withCategories(db.prepare(selectList + ' ORDER BY imported DESC, rowid DESC').all()),
-    next: () => db.prepare("SELECT id FROM papers WHERE status = 'queued' ORDER BY imported, rowid LIMIT 1").get(),
+    byHash: hash => stmtByHash.get(hash),
+    byDoi: doi => /^10\.\d{4,9}\/\S+$/.test(doi || '') ? stmtByDoi.get(doi) : undefined,
+    byArxiv: arxiv => arxiv ? stmtByArxiv.get(arxiv) : undefined,
+    list: () => withCategories(stmtListPapers.all()),
+    next: () => stmtNextQueued.get(),
     create({ id, hash, filename, title }) {
       db.prepare('INSERT INTO papers (id, sha256, filename, title, imported) VALUES (?, ?, ?, ?, ?)')
         .run(id, hash, filename, title, new Date().toISOString());
@@ -306,8 +324,7 @@ export function createPaperStore(db) {
     },
     annotations: {
       list(paperId) {
-        return db.prepare(`SELECT * FROM paper_annotations
-          WHERE paper_id = ? AND deleted_at IS NULL ORDER BY page, created`).all(paperId).map(row => ({
+        return stmtListAnnotations.all(paperId).map(row => ({
             id: row.id, paperId: row.paper_id, kind: row.kind, page: row.page, color: row.color,
             quote: row.quote, prefix: row.prefix, suffix: row.suffix,
             rects: safeJson(row.rects, []), note: row.note, tags: safeJson(row.tags, []),
@@ -695,6 +712,31 @@ export function createPaperStore(db) {
           LEFT JOIN papers p ON p.id = q.paper_id
           ORDER BY p.imported DESC, q.page ASC
         `).all();
+      },
+      searchCandidates(query, limit = 60) {
+        const tokens = [...new Set(
+          String(query || '')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+            .split(/\s+/)
+            .filter(t => t.length >= 2)
+        )].slice(0, 8);
+        if (!tokens.length) return [];
+        const clauses = tokens.map(() => '(lower(q.source_text) LIKE ? OR lower(q.translated_text) LIKE ? OR lower(COALESCE(p.title, \'\')) LIKE ?)');
+        const params = [];
+        for (const t of tokens) {
+          const pat = `%${t}%`;
+          params.push(pat, pat, pat);
+        }
+        params.push(Math.max(10, Math.min(200, Number(limit) || 60)));
+        return db.prepare(`
+          SELECT q.paper_id AS paperId, COALESCE(p.title, '') AS title, q.page, q.source_text AS sourceText, q.translated_text AS translatedText, q.updated
+          FROM paper_qa_chunks q
+          LEFT JOIN papers p ON p.id = q.paper_id
+          WHERE ${clauses.join(' OR ')}
+          ORDER BY p.imported DESC, q.page ASC
+          LIMIT ?
+        `).all(...params);
       },
       status(id) {
         const paper = db.prepare('SELECT page_count FROM papers WHERE id = ?').get(id);

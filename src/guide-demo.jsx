@@ -507,17 +507,20 @@ export function GuideDemo({ id, autoPlay = true }) {
   const last = index === steps.length - 1;
   const actionAt = useRef(0);
 
+  const lastAutoPlayRef = useRef(false);
   useEffect(() => {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (autoPlay && !reduced && !last) {
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (autoPlay && !lastAutoPlayRef.current && !reduced && !last) {
       setStarted(true);
       setPlaying(true);
     } else if (!autoPlay) {
       setPlaying(false);
     }
+    lastAutoPlayRef.current = Boolean(autoPlay);
   }, [autoPlay, last]);
 
   useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const stop = () => { if (motion.matches) setPlaying(false); };
     motion.addEventListener('change', stop);
@@ -534,6 +537,11 @@ export function GuideDemo({ id, autoPlay = true }) {
     let previous;
     const total = duration[action.kind];
     const tick = now => {
+      if (document.hidden) {
+        previous = now;
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       if (previous !== undefined) actionAt.current += now - previous;
       previous = now;
       const stepPct = Math.max(0, Math.min(1, actionAt.current / total));

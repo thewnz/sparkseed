@@ -1684,7 +1684,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
 
               {selectedArtifact && <footer className="studio-output-actions">
                 <div className="studio-output-meta">
-                  {versionDate && <time className="studio-version-date" dateTime={versionDate}>{ideaDates.format(new Date(versionDate))}</time>}
+                  {versionDate && Number.isFinite(Date.parse(versionDate)) && <time className="studio-version-date" dateTime={versionDate}>{ideaDates.format(new Date(versionDate))}</time>}
                   {selectedArtifact.concept && <span className="mini-tag accent">AI 示意草案</span>}
                 </div>
                 <div className="studio-export">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { FloatingPopover } from './floating.jsx';
 import { notify } from './toast.jsx';
@@ -155,20 +155,23 @@ export function ModelPickerPill({
   const displayModel = resolveDisplayModel(activeEntry, provider);
   const isReady = Boolean(activeEntry?.ready || (!mobile && activeEntry?.installed));
 
+  const fetchSeqRef = useRef(0);
   async function fetchModels(targetId = provider, forceRefresh = false) {
     if (!targetId) return;
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const isCli = !mobile && CLI_PROVIDER_IDS.has(targetId);
       const res = isCli
         ? await api.listCliModels?.(targetId, forceRefresh ? { forceRefresh: true } : undefined)
         : await api.listApiModels?.(targetId);
+      if (seq !== fetchSeqRef.current) return;
       const list = Array.isArray(res) ? res : (Array.isArray(res?.models) ? res.models : []);
       setModelList([...new Set(list)].filter(Boolean));
     } catch {
-      setModelList([]);
+      if (seq === fetchSeqRef.current) setModelList([]);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }
 
@@ -179,7 +182,7 @@ export function ModelPickerPill({
     } else {
       void fetchModels(provider);
     }
-  }, [open, provider, activeEntry?.id]);
+  }, [open, provider, activeEntry?.id, activeEntry?.model, activeEntry?.models]);
 
   async function handleSelectProvider(nextId) {
     if (!nextId || nextId === provider || switching) return;
@@ -187,7 +190,6 @@ export function ModelPickerPill({
     try {
       await api.setDefaultAgent?.(nextId);
       await onRefreshSettings?.();
-      void fetchModels(nextId);
       const target = entries.find(e => e.id === nextId);
       notify.success(`已切换至 ${resolveDisplayModel(target, nextId)}`);
     } catch (err) {
@@ -204,7 +206,16 @@ export function ModelPickerPill({
       if (!mobile && CLI_PROVIDER_IDS.has(provider)) {
         await api.configureCliModel?.(provider, nextModel);
       } else {
-        await api.configureApi?.(provider, { base: activeEntry?.base || '', model: nextModel, key: '', clearKey: false });
+        await api.configureApi?.(provider, {
+          label: activeEntry?.label,
+          protocol: activeEntry?.protocol,
+          base: activeEntry?.base || '',
+          model: nextModel,
+          models: activeEntry?.models,
+          enabled: activeEntry?.enabled,
+          key: '',
+          clearKey: false,
+        });
       }
       await onRefreshSettings?.();
       setOpen(false);

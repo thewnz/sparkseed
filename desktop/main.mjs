@@ -1243,8 +1243,14 @@ function installHandlers() {
       } catch { return null; }
     },
   });
-  handle('studio:flow-assembly', workspace, (id, input) => {
-    if (input?.operation !== 'read' && studioRequest) throw new Error('已有图文任务正在生成。');
+  let flowSaveBusy = false;
+  handle('studio:flow-assembly', workspace, async (id, input) => {
+    if (input?.operation !== 'read' && (studioRequest || flowSaveBusy)) throw new Error('已有图文任务正在生成。');
+    if (input?.operation === 'save') {
+      flowSaveBusy = true;
+      try { return await flowAssembly.action(clean(id, 80), input); }
+      finally { flowSaveBusy = false; }
+    }
     return flowAssembly.action(clean(id, 80), input);
   });
   handle('studio:flow-steps', workspace, async input => {
@@ -1863,7 +1869,7 @@ function installHandlers() {
     if (!provider || !agentAvailable(provider)) throw new Error('请先在设置中连接可用的模型，再打开 AI 指导。');
     const result = await requestResearchJson(provider, configFor(provider), latexAssistInstructions(task), {
       task, instruction, selection, source,
-    }, undefined, 1800);
+    }, appSignal(45_000), 1800);
     return normalizeLatexAssist(result, providers[provider] || provider);
   });
   handle('notes:pin', workspace, (id, pinned) => {
@@ -1965,6 +1971,7 @@ function installHandlers() {
     if (!upgradedV2 && Array.isArray(saved)) {
       const addedV2 = ['pubmed', 'dblp', 'doaj', 'openaire'];
       sources = [...new Set([...sources, ...addedV2])].filter(id => SOURCE_IDS.includes(id));
+      store.set('paperSearchSources', sources);
       store.set('paperSearchSourcesV2', true);
     }
     if (!upgradedV3 && Array.isArray(saved)) {
@@ -2277,7 +2284,16 @@ function installHandlers() {
         } catch { /* reject unsafe schemes */ }
         return { action: 'deny' };
       });
+      academicBrowser.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+      academicBrowser.webContents.on('will-attach-webview', event => event.preventDefault());
       academicBrowser.webContents.on('will-navigate', (event, url) => {
+        try {
+          validateDownloadUrl(url);
+        } catch {
+          event.preventDefault();
+        }
+      });
+      academicBrowser.webContents.on('will-redirect', (event, url) => {
         try {
           validateDownloadUrl(url);
         } catch {
@@ -2309,10 +2325,35 @@ function installHandlers() {
   });
   handle('academic-browser:capture', workspace, async () => {
     if (!academicBrowser || academicBrowser.isDestroyed()) throw new Error('请先打开学术浏览器并浏览到具体论文页面。');
+    const pageUrl = academicBrowser.webContents.getURL();
     const raw = await academicBrowser.webContents.executeJavaScript(EXTRACT_BIBLIO_META_SCRIPT, true);
     if (raw?.isSearchPage) throw new Error('当前是检索列表页，请先点击进入某篇论文的详情页后再采集题录。');
-    if (!raw || !clean(raw.title, 400)) throw new Error('当前页面没有检测到可用的标准题录信息（citation_* / title）。');
-    const { isSearchPage: _ignored, ...cleanItem } = raw;
+    const title = clean(raw?.title, 400);
+    if (!title) throw new Error('当前页面没有检测到可用的标准题录信息（citation_* / title）。');
+    const pageHost = (() => { try { return new URL(pageUrl).hostname.toLowerCase(); } catch { return ''; } })();
+    const oaHosts = ['arxiv.org', 'europepmc.org', 'pmc.ncbi.nlm.nih.gov', 'doaj.org', 'biorxiv.org', 'medrxiv.org', 'openreview.net', 'aclanthology.org', 'proceedings.mlr.press', 'openaccess.thecvf.com'];
+    const trustedOa = oaHosts.some(h => pageHost === h || pageHost.endsWith('.' + h));
+    const safePdfUrl = trustedOa && raw?.pdfUrl && /^https?:\/\//i.test(String(raw.pdfUrl)) ? (() => {
+      try { return validateDownloadUrl(String(raw.pdfUrl)); } catch { return ''; }
+    })() : '';
+    const doi = typeof raw?.doi === 'string' && /^10\.\d{4,9}\/\S+$/.test(raw.doi) ? raw.doi.toLowerCase().slice(0, 120) : '';
+    const arxiv = typeof raw?.arxiv === 'string' ? raw.arxiv.trim().slice(0, 64) : '';
+    const authors = Array.isArray(raw?.authors)
+      ? raw.authors.slice(0, 20).map(a => clean(a, 120)).filter(Boolean)
+      : [];
+    const cleanItem = {
+      title,
+      authors,
+      year: Number.isInteger(raw?.year) && raw.year >= 1900 && raw.year <= 2100 ? raw.year : null,
+      venue: clean(raw?.venue, 200),
+      doi,
+      arxiv,
+      abstract: trustedOa ? clean(raw?.abstract, 2000) : '',
+      url: pageUrl,
+      pdfUrl: safePdfUrl,
+      openAccess: Boolean(trustedOa && safePdfUrl),
+      source: '学术浏览器采集',
+    };
     const tier = classifyVenueTier(cleanItem.venue);
     return {
       ...cleanItem,
@@ -3192,6 +3233,9 @@ function installHandlers() {
     if (updateState.state !== 'downloaded' || !updateState.filePath) {
       throw new Error('请先下载新版本安装包。');
     }
+    if (updateState.verified !== true) {
+      throw new Error('安装包尚未通过 SHA-256 完整性校验，已阻止自动安装。');
+    }
     const updatesDir = join(app.getPath('userData'), 'updates');
     const installerPath = verifyLocalInstallerPath(updateState.filePath, updatesDir);
     await stat(installerPath).catch(() => { throw new Error('已下载的安装包不存在，请重新下载。'); });
@@ -3462,6 +3506,7 @@ function installHandlers() {
         '用户已点击生成组合草稿。根据两个原始想法及讨论，说明各自贡献、组合思路和待查证缺口。只做文献研究构想，不执行实验。返回 {"draft":"可编辑的中文草稿"}，最多 2400 字。',
         { first: { body: first.body, discussion: first.discussion.slice(-8) }, second: { body: second.body, discussion: second.discussion.slice(-8) }, relation: relation.reason }, controller.signal);
       controller.signal.throwIfAborted();
+      if (quitting || !store) return '';
       const draft = clean(output?.draft, 2400);
       if (!draft) throw new Error('模型没有返回组合草稿，请重试。');
       const latest = store.work.get(job.id);
@@ -3616,7 +3661,8 @@ function installHandlers() {
     const previous = store.setting(provider);
     let url;
     const rawBase = clean(input?.base, 1200) || (typeof previous?.base === 'string' ? previous.base : '');
-    try { url = new URL(rawBase); } catch { throw new Error('请填写完整的 API 地址。'); }
+    const rawOverride = rawBase.endsWith('#');
+    try { url = new URL(rawOverride ? rawBase.slice(0, -1).trim() : rawBase); } catch { throw new Error('请填写完整的 API 地址。'); }
     const meta = apiPresetMeta(provider);
     const customMeta = customApiEntry(provider);
     const allowCampusLan = Boolean(meta?.campus || provider === 'custom' || provider === 'custom-anthropic' || customMeta);
@@ -3625,12 +3671,24 @@ function installHandlers() {
     if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search || url.hash) {
       throw new Error(allowCampusLan ? '请使用 HTTPS 地址，或本机 / 校园内网 HTTP 地址。' : '请使用 HTTPS API 地址。本机服务可用 HTTP。');
     }
+    const storedBase = rawOverride ? url.href.replace(/#$/, '') + '#' : url.href;
+    const prevBaseNormalized = (() => {
+      if (typeof previous?.base !== 'string' || !previous.base.trim()) return '';
+      const pRaw = previous.base.trim();
+      const pOverride = pRaw.endsWith('#');
+      try {
+        const u = new URL(pOverride ? pRaw.slice(0, -1).trim() : pRaw);
+        return pOverride ? u.href.replace(/#$/, '') + '#' : u.href;
+      } catch {
+        return pRaw;
+      }
+    })();
     const model = clean(input?.model, 240);
     if (!model) throw new Error('请填写模型名称。');
-    const endpointChanged = Boolean(previous?.base && previous.base !== url.href);
+    const endpointChanged = Boolean(prevBaseNormalized && prevBaseNormalized !== storedBase);
     if (endpointChanged && (active?.provider === provider || researchUsesProvider(provider))) throw new Error('此连接正在处理讨论或研究任务，请等它完成或停止后再更换地址。');
     const key = clean(input?.key, 4000);
-    const keepKey = previous?.base === url.href && !input?.clearKey;
+    const keepKey = prevBaseNormalized === storedBase && !input?.clearKey;
     const secret = key ? seal(key) : (keepKey ? previous.secret : '') || '';
     const protocol = input?.protocol === 'anthropic' ? 'anthropic' : input?.protocol === 'openai' ? 'openai' : (customMeta?.protocol || meta?.protocol || 'openai');
     if (customMeta) {
@@ -3643,7 +3701,7 @@ function installHandlers() {
       ? [...new Set(input.models.map(m => clean(m, 240)).filter(Boolean))].slice(0, 60)
       : (Array.isArray(previous?.models) ? previous.models : []);
     if (model && !incomingModels.includes(model)) incomingModels.unshift(model);
-    store.saveConnection(provider, { base: url.href, model, secret, protocol, enabled, models: incomingModels }, endpointChanged);
+    store.saveConnection(provider, { base: storedBase, model, secret, protocol, enabled, models: incomingModels }, endpointChanged);
     connectionResults.delete(provider);
     if (endpointChanged || previous?.enabled !== enabled) {
       publish();
@@ -3655,12 +3713,15 @@ function installHandlers() {
     const label = clean(input?.label, 60);
     if (!label) throw new Error('请填写自定义服务名称。');
     const protocol = input?.protocol === 'anthropic' ? 'anthropic' : 'openai';
+    const rawBase = clean(input?.base, 1200);
+    const rawOverride = rawBase.endsWith('#');
     let url;
-    try { url = new URL(clean(input?.base, 1200)); } catch { throw new Error('请填写完整的 API 地址。'); }
+    try { url = new URL(rawOverride ? rawBase.slice(0, -1).trim() : rawBase); } catch { throw new Error('请填写完整的 API 地址。'); }
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || isCampusOrLanHost(url.hostname);
     if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search || url.hash) {
       throw new Error('请使用 HTTPS 地址，或本机 / 校园内网 HTTP 地址。');
     }
+    const storedBase = rawOverride ? url.href.replace(/#$/, '') + '#' : url.href;
     const model = clean(input?.model, 240);
     if (!model) throw new Error('请填写默认模型 ID。');
     const list = customApiList();
@@ -3673,7 +3734,7 @@ function installHandlers() {
       : [];
     if (!initModels.includes(model)) initModels.unshift(model);
     store.set('customApiProviders', [...list, { id, label, protocol }]);
-    store.saveConnection(id, { base: url.href, model, secret, protocol, enabled: input?.enabled !== false, models: initModels }, false);
+    store.saveConnection(id, { base: storedBase, model, secret, protocol, enabled: input?.enabled !== false, models: initModels }, false);
     schedulePaperAutomation();
     return id;
   });
@@ -3720,13 +3781,35 @@ function installHandlers() {
   handle('settings:api-models', workspace, (provider, draft) => {
     if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择兼容 API。');
     const saved = configFor(provider) || {};
-    const config = draft && typeof draft === 'object'
-      ? {
-          base: clean(draft.base, 1200) || saved.base || '',
-          key: clean(draft.key, 4000) || (draft.clearKey ? '' : saved.key || ''),
-          protocol: draft.protocol === 'anthropic' || draft.protocol === 'openai' ? draft.protocol : (saved.protocol || apiPresetMeta(provider)?.protocol || 'openai'),
-        }
-      : configFor(provider);
+    let config;
+    if (draft && typeof draft === 'object') {
+      const rawBase = clean(draft.base, 1200) || saved.base || '';
+      if (!rawBase) throw new Error('请先填写或保存 API 地址。');
+      const rawOverride = rawBase.endsWith('#');
+      const candidate = rawOverride ? rawBase.slice(0, -1).trim() : rawBase;
+      let parsedDraft;
+      try { parsedDraft = new URL(candidate); } catch { throw new Error('请填写完整的 API 地址。'); }
+      const meta = apiPresetMeta(provider);
+      const customMeta = customApiEntry(provider);
+      const allowCampusLan = Boolean(meta?.campus || provider === 'custom' || provider === 'custom-anthropic' || customMeta);
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsedDraft.hostname)
+        || (allowCampusLan && isCampusOrLanHost(parsedDraft.hostname));
+      if ((parsedDraft.protocol !== 'https:' && !(local && parsedDraft.protocol === 'http:')) || parsedDraft.username || parsedDraft.password || parsedDraft.search) {
+        throw new Error(allowCampusLan ? '请使用 HTTPS 地址，或本机 / 校园内网 HTTP 地址。' : '请使用 HTTPS API 地址。本机服务可用 HTTP。');
+      }
+      const sameOrigin = (() => {
+        if (!saved.base) return false;
+        try { return new URL(String(saved.base).replace(/#$/, '')).origin === parsedDraft.origin; } catch { return false; }
+      })();
+      const draftKey = clean(draft.key, 4000);
+      config = {
+        base: rawOverride ? parsedDraft.href.replace(/#$/, '') + '#' : parsedDraft.href,
+        key: draftKey || (!draft.clearKey && sameOrigin ? saved.key || '' : ''),
+        protocol: draft.protocol === 'anthropic' || draft.protocol === 'openai' ? draft.protocol : (saved.protocol || apiPresetMeta(provider)?.protocol || 'openai'),
+      };
+    } else {
+      config = saved;
+    }
     if (!config?.base) throw new Error('请先填写或保存 API 地址。');
     return listApiModels(provider, config);
   });
@@ -3851,10 +3934,19 @@ function installHandlers() {
   });
   handle('agent:stop', workspace, runId => {
     const id = clean(runId, 80);
+    if (!id) {
+      let stopped = false;
+      for (const ctrl of activeAgentRuns.values()) { ctrl.abort(); stopped = true; }
+      for (const [approvalId, pending] of pendingApprovals.entries()) {
+        pendingApprovals.delete(approvalId);
+        pending.resolve(false);
+      }
+      return stopped;
+    }
     const controller = activeAgentRuns.get(id);
     if (controller) controller.abort();
     for (const [approvalId, pending] of pendingApprovals.entries()) {
-      if (!id || pending.runId === id) {
+      if (pending.runId === id) {
         pendingApprovals.delete(approvalId);
         pending.resolve(false);
       }
@@ -3871,7 +3963,7 @@ function installHandlers() {
   });
   handle('agent:send', workspace, async input => {
     const sessionId = clean(input?.sessionId, 80);
-    const message = String(input?.message ?? '').trim();
+    const message = String(input?.message ?? '').trim().slice(0, 100_000);
     if (!message) throw new Error('请输入要发送的内容。');
     const provider = clean(input?.provider, 80) || store.setting('provider') || '';
     if (!provider || !knownProvider(provider)) throw new Error('请先在偏好设置中选择并连接一个可用的 Agent。');
@@ -3937,7 +4029,9 @@ function installHandlers() {
     const computerNote = isWork && computerEnabled()
       ? '「电脑操控」已开启：可读取分辨率/窗口/截屏，执行点击、滚轮、输入、快捷键与前置窗口前必须提交确认。'
       : '「电脑操控」当前关闭；如需操作桌面请提示用户在左侧工作栏开启。';
-    const qaChunks = store.papers.qaIndex.listAll();
+    const qaChunks = typeof store.papers.qaIndex.searchCandidates === 'function'
+      ? store.papers.qaIndex.searchCandidates(message, 60)
+      : store.papers.qaIndex.listAll();
     const qaSnippets = qaChunks.length
       ? retrievePaperQaSnippets({ chunks: qaChunks, query: message, maxChunks: 4, maxChars: 2800 })
       : [];
@@ -3991,7 +4085,7 @@ function installHandlers() {
           }),
         },
       });
-      if (!store.agentWorkbench.getSession(session.id)) {
+      if (quitting || !store || !store.agentWorkbench.getSession(session.id)) {
         return { runId, session: null, stopped: true };
       }
       const assistantMsg = store.agentWorkbench.appendMessage(session.id, {
@@ -4004,7 +4098,7 @@ function installHandlers() {
       return { runId, session: store.agentWorkbench.getSession(session.id), stopped: outcome.stopped };
     } catch (error) {
       const text = controller.signal.aborted ? '已停止执行。' : (error?.message || String(error));
-      if (!store.agentWorkbench.getSession(session.id)) {
+      if (quitting || !store || !store.agentWorkbench.getSession(session.id)) {
         return { runId, session: null, stopped: true };
       }
       const assistantMsg = store.agentWorkbench.appendMessage(session.id, {

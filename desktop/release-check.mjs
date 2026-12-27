@@ -23,13 +23,13 @@ function versionParts(value) {
 export function isPrivateOrLocalHost(hostname) {
   const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
   if (!host) return true;
-  if (['localhost', '127.0.0.1', '::1', '::', '0.0.0.0'].includes(host)) return true;
-  if (host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.internal')) return true;
+  if (['localhost', 'localhost.', '127.0.0.1', '::1', '::', '0.0.0.0'].includes(host)) return true;
+  if (host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.localhost.') || host.endsWith('.internal')) return true;
   if (/^::ffff:/i.test(host)) {
     const mapped = host.slice(7);
     return isPrivateOrLocalHost(mapped);
   }
-  if (/^(?:fc|fd)[0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host)) return true;
+  if (/^(?:fc|fd)[0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host) || /^64:ff9b:/i.test(host)) return true;
   const parts = host.split('.').map(Number);
   if (parts.length === 4 && parts.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
     return parts[0] === 0
@@ -84,8 +84,8 @@ function parseInstallerAsset(assets, platformKey, allowPrivate = false) {
   const url = assertPublicHttpsUrl(raw.url, allowPrivate);
   const name = sanitizeInstallerName(raw.name, url);
   const sha256Raw = typeof raw.sha256 === 'string' ? raw.sha256.trim().toLowerCase() : '';
-  if (sha256Raw && !/^[a-f0-9]{64}$/.test(sha256Raw)) {
-    throw new Error('更新清单中的 SHA-256 校验值格式无效。');
+  if (!/^[a-f0-9]{64}$/.test(sha256Raw)) {
+    throw new Error('更新清单中的安装包缺少有效的 SHA-256 校验值。');
   }
   const size = Number.isFinite(Number(raw.size)) && Number(raw.size) > 0 ? Math.floor(Number(raw.size)) : 0;
   return { name, url, sha256: sha256Raw, size, platform: platformKey };
@@ -144,8 +144,8 @@ export async function downloadReleaseInstaller(installer, destDir, options = {})
   let currentUrl = assertPublicHttpsUrl(installer.url, allowPrivate);
   const fileName = sanitizeInstallerName(installer.name, currentUrl);
   const expectedSha = typeof installer.sha256 === 'string' ? installer.sha256.trim().toLowerCase() : '';
-  if (expectedSha && !/^[a-f0-9]{64}$/.test(expectedSha)) {
-    throw new Error('安装包 SHA-256 校验值格式无效。');
+  if (!/^[a-f0-9]{64}$/.test(expectedSha)) {
+    throw new Error('安装包缺少有效的 SHA-256 校验值，已拒绝下载。');
   }
 
   let response = null;

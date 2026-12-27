@@ -440,9 +440,15 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
     }
   }
 
+  const reloadSeq = useRef(0);
+  const aliveRef = useRef(true);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+
   async function reload(selectNext) {
+    const seq = ++reloadSeq.current;
     try {
       const rows = await api.listNotes();
+      if (!aliveRef.current || seq !== reloadSeq.current) return;
       setNotes(rows);
       setError('');
       setSelectedId(current => {
@@ -453,8 +459,11 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
         return rows[0]?.id || null;
       });
       setOpenTabs(prev => prev.filter(id => rows.some(row => row.id === id)));
-    } catch (err) { setError(errorText(err)); }
-    finally { setLoading(false); }
+    } catch (err) {
+      if (aliveRef.current && seq === reloadSeq.current) setError(errorText(err));
+    } finally {
+      if (aliveRef.current && seq === reloadSeq.current) setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -1074,6 +1083,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
                 aria-label="添加笔记标签"
                 onChange={event => setTagDraft(event.target.value)}
                 onKeyDown={event => {
+                  if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
                   if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
                     event.preventDefault();
                     addNoteTag(tagDraft);

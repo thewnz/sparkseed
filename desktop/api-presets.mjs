@@ -101,6 +101,7 @@ export function resolveApiEndpoint(id, rawBase, protocolOverride) {
 
   if (parsed.protocol === 'http:' && !isCampusOrLanHost(parsed.hostname)) {
     warnings.push('公网地址请使用 HTTPS；HTTP 仅限本机、校园网或局域网');
+    return { valid: false, base: candidate, endpoint: '', modelsEndpoint: '', protocol, rawOverride, warnings };
   }
 
   if (parsed.username || parsed.password) {

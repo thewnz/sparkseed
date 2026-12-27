@@ -5,7 +5,7 @@ import { OrbitPrint } from './ui/orbit-print.jsx';
 import { AnimatedShinyText } from './ui/animated-shiny-text.jsx';
 import { FigureZoom } from './ui/figure-zoom.jsx';
 import { MotionSwitch } from './ui/motion-switch.jsx';
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { FloatingPopover } from './ui/floating.jsx';
@@ -544,6 +544,133 @@ function extractLatestPlan(session) {
   return latest;
 }
 
+const AgentMessageItem = memo(function AgentMessageItem({
+  msg,
+  isCollapsed,
+  isLast,
+  canRewindAfter,
+  wbMode,
+  running,
+  copiedId,
+  fb,
+  effectiveCallId,
+  activeSessionTitle,
+  hasTransfer,
+  onSelectCall,
+  onToggleCollapse,
+  onCopy,
+  onTransfer,
+  onBranch,
+  onRewind,
+  onFeedback,
+}) {
+  const isTemp = String(msg.id).startsWith('tmp-');
+  const relTime = formatRelativeTime(msg.created);
+  const previewLine = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 72);
+  return (
+    <article className={`awb-msg awb-msg-${msg.role}${isCollapsed ? ' is-collapsed' : ''}${isLast ? ' is-latest' : ''}`}>
+      {isCollapsed ? (
+        <button type="button" className="awb-msg-collapsed-preview" onClick={() => onToggleCollapse(msg.id)}>
+          <span>{previewLine || '（已收起）'}{(msg.content || '').length > 72 ? '…' : ''}</span>
+          <small>{(msg.content || '').length} 字 · 展开</small>
+        </button>
+      ) : (
+        <>
+          {msg.role === 'assistant' && <div className="agent-byline"><Icon name="agent" />Sparkseed Agent</div>}
+          {msg.role === 'assistant' && Array.isArray(msg.steps) && msg.steps.length > 0 && (
+            <MessageSteps
+              steps={msg.steps}
+              defaultOpen={wbMode === 'work'}
+              selectedId={effectiveCallId}
+              onSelectCall={onSelectCall}
+            />
+          )}
+          <div className="awb-msg-content">
+            {msg.role === 'assistant' ? <MarkdownText text={msg.content} /> : msg.content}
+          </div>
+        </>
+      )}
+      <div className="awb-msg-foot">
+        <div className="awb-msg-actionbar" role="group" aria-label="消息操作">
+          <button type="button" className="quiet awb-action-icon" title="复制内容" aria-label="复制内容"
+            onClick={() => onCopy(msg)}>
+            <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
+          </button>
+          {!isTemp && msg.content && hasTransfer && (
+            <button type="button" className="quiet awb-action-icon" disabled={running}
+              title={wbMode === 'chat' ? '带入工作草稿' : '带入聊天草稿'}
+              aria-label={wbMode === 'chat' ? '带入工作草稿' : '带入聊天草稿'}
+              onClick={() => onTransfer({
+                mode: wbMode === 'chat' ? 'work' : 'chat',
+                source: wbMode === 'chat' ? '聊天' : '工作',
+                prompt: msg.content, title: activeSessionTitle, seq: Date.now(),
+              })}>
+              <Icon name={wbMode === 'chat' ? 'agent' : 'discussion'} />
+            </button>
+          )}
+          {!isTemp && (
+            <button type="button" className="quiet awb-action-icon" title="从此节点创建分支对话" aria-label="从此节点创建分支对话"
+              disabled={running} onClick={() => void onBranch(msg)}>
+              <Icon name="branch" />
+            </button>
+          )}
+          {msg.role === 'user' && !isTemp && (
+            <button type="button" className="quiet awb-action-icon" title="回退并重新编辑此条消息" aria-label="回退并重新编辑此条消息"
+              onClick={() => void onRewind(msg, true)}>
+              <Icon name="rewind" />
+            </button>
+          )}
+          {msg.role === 'assistant' && (
+            <>
+              <button type="button" className={`quiet awb-action-icon${fb === 'up' ? ' is-selected' : ''}`}
+                title="有帮助" aria-label="赞同" aria-pressed={fb === 'up'}
+                onClick={() => onFeedback(msg.id, 'up')}>
+                <Icon name="thumbsUp" />
+              </button>
+              <button type="button" className={`quiet awb-action-icon${fb === 'down' ? ' is-selected' : ''}`}
+                title="需改进" aria-label="不赞同" aria-pressed={fb === 'down'}
+                onClick={() => onFeedback(msg.id, 'down')}>
+                <Icon name="thumbsDown" />
+              </button>
+              <FloatingPopover
+                placement="bottom-start"
+                className="awb-msg-more-popover"
+                trigger={
+                  <button type="button" className="quiet awb-action-icon" title="更多操作" aria-label="更多操作">
+                    <Icon name="more" />
+                  </button>
+                }
+              >
+                {({ close }) => (
+                  <div className="awb-msg-more-menu">
+                    {!isTemp && canRewindAfter && (
+                      <button type="button" className="quiet" onClick={() => { close(); void onRewind(msg, false); }}>
+                        <Icon name="rewind" />
+                        <span>回退到此回复之后</span>
+                      </button>
+                    )}
+                    {!isTemp && (
+                      <button type="button" className="quiet" disabled={running} onClick={() => { close(); void onBranch(msg); }}>
+                        <Icon name="branch" />
+                        <span>创建新分支对话</span>
+                      </button>
+                    )}
+                    <button type="button" className="quiet" onClick={() => { close(); onToggleCollapse(msg.id); }}>
+                      <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
+                      <span>{isCollapsed ? '展开此条消息' : '收起此条消息'}</span>
+                    </button>
+                  </div>
+                )}
+              </FloatingPopover>
+            </>
+          )}
+          {relTime && <span className="awb-msg-time" title={formatTime(msg.created)}>{relTime}</span>}
+        </div>
+      </div>
+    </article>
+  );
+});
+
 export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCache, draftCache, entries = [], provider = '', onOpenSettings, onRefreshSettings, handoff = null, onConsumeHandoff }) {
   const [rightTab, setRightTab] = useState('overview'); // 'overview' | 'trace' | 'tools' | 'env'
   const [sessions, setSessions] = useState([]);
@@ -558,7 +685,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
   const [confirmMcpId, setConfirmMcpId] = useState('');
   const deletingSessionRef = useRef(false);
   const deletingMcpRef = useRef(false);
-  const skipRenameBlurRef = useRef(false);
+  const renamingIdRef = useRef('');
   const modeSeqRef = useRef(0);
 
   // Narrow layouts have temporary panel choices. Preserve the desktop preferences.
@@ -601,14 +728,14 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     });
   }
 
-  function toggleMsgCollapse(id) {
+  const toggleMsgCollapse = useCallback(id => {
     setCollapsedMsgs(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  }
+  }, []);
   const [draft, setDraft] = useState(() => draftCache?.current.get(wbMode) || '');
   useLayoutEffect(() => {
     if (draft) draftCache?.current.set(wbMode, draft);
@@ -695,7 +822,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     setSessions(list || []);
     const desired = pickId !== undefined
       ? pickId
-      : selectedSession(list || [], activeSessionRef.current || sessionCache?.current.get(wbMode));
+      : selectedSession(list || [], activeSessionRef.current || sessionCache?.current.get(targetMode));
     setActiveSessionId(desired);
     if (desired) {
       const full = await api.getAgentSession(desired);
@@ -728,13 +855,14 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     setCollapsedMsgs(new Set());
     setConfirmDeleteId('');
     setSessionQuery('');
-    void refreshSessions(wbMode, undefined);
+    void refreshSessions(wbMode, undefined).catch(err => setError(err?.message || String(err)));
   }, [wbMode]);
 
   useEffect(() => {
     function onKeyDown(e) {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      if (e.target?.closest?.('dialog[open], [aria-modal="true"]')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape' && (confirmDeleteId || confirmMcpId)) {
         e.preventDefault();
@@ -772,7 +900,10 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     if (!api.onAgentEvent) return undefined;
     return api.onAgentEvent(event => {
       if (!event) return;
-      if (event.sessionId && activeSessionRef.current && event.sessionId !== activeSessionRef.current && event.type !== 'run_start') {
+      if (event.runId && runIdRef.current && event.runId !== runIdRef.current) {
+        return;
+      }
+      if (event.sessionId && event.sessionId !== activeSessionRef.current && (!event.runId || event.runId !== runIdRef.current)) {
         return;
       }
       if (event.type === 'run_start') {
@@ -793,11 +924,11 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
       } else if (event.type === 'tool_start') {
         setLiveSteps(prev => {
           const next = [...prev];
-          const step = next[event.stepIndex] || { index: event.stepIndex, thought: '', calls: [] };
-          if (!step.calls.some(c => c.id === event.id)) {
-            step.calls = [...step.calls, { id: event.id, name: event.name, args: event.args, status: 'running' }];
-          }
-          next[event.stepIndex] = step;
+          const existing = next[event.stepIndex] || { index: event.stepIndex, thought: '', calls: [] };
+          const calls = existing.calls.some(c => c.id === event.id)
+            ? existing.calls
+            : [...existing.calls, { id: event.id, name: event.name, args: event.args, status: 'running' }];
+          next[event.stepIndex] = { ...existing, calls };
           return next;
         });
       } else if (event.type === 'approval_request') {
@@ -810,11 +941,12 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
         if (event.call) setSelectedCall(event.call);
         setLiveSteps(prev => {
           const next = [...prev];
-          const step = next[event.stepIndex] || { index: event.stepIndex, thought: '', calls: [] };
-          const idx = step.calls.findIndex(c => c.id === event.call?.id);
-          if (idx >= 0) step.calls[idx] = event.call;
-          else step.calls = [...step.calls, event.call];
-          next[event.stepIndex] = step;
+          const existing = next[event.stepIndex] || { index: event.stepIndex, thought: '', calls: [] };
+          const idx = existing.calls.findIndex(c => c.id === event.call?.id);
+          const calls = idx >= 0
+            ? existing.calls.map((c, i) => (i === idx ? event.call : c))
+            : [...existing.calls, event.call];
+          next[event.stepIndex] = { ...existing, calls };
           return next;
         });
       } else if (event.type === 'run_end' || event.type === 'run_error') {
@@ -853,16 +985,25 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     if (hasThread) void scrollToBottom('instant');
   }, [activeSessionId, hasThread, scrollToBottom]);
 
-  // Smooth auto-growing composer textarea up to 180px
+  // Smooth rAF-coalesced auto-growing composer textarea up to 180px (avoids per-keystroke forced reflow)
   useEffect(() => {
     const el = composerRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(180, Math.max(46, el.scrollHeight))}px`;
+    if (!el) return undefined;
+    if (!draft) {
+      el.style.height = '46px';
+      return undefined;
+    }
+    const raf = requestAnimationFrame(() => {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(180, Math.max(46, el.scrollHeight))}px`;
+    });
+    return () => cancelAnimationFrame(raf);
   }, [draft, wbMode]);
 
+  const selectSeqRef = useRef(0);
   async function selectSession(id) {
     if (running || renamingId === id) return;
+    const seq = ++selectSeqRef.current;
     setError('');
     setSelectedCall(null);
     setCollapsedMsgs(new Set());
@@ -870,10 +1011,11 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     setActiveSessionId(id);
     try {
       const full = await api.getAgentSession(id);
+      if (seq !== selectSeqRef.current) return;
       setActiveSession(full);
       setPlanTasks(extractLatestPlan(full));
     } catch (err) {
-      setError(err?.message || String(err));
+      if (seq === selectSeqRef.current) setError(err?.message || String(err));
     }
   }
 
@@ -893,10 +1035,8 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
   }
 
   async function commitRename(id) {
-    if (skipRenameBlurRef.current) {
-      skipRenameBlurRef.current = false;
-      return;
-    }
+    if (renamingIdRef.current !== id) return;
+    renamingIdRef.current = '';
     const nextTitle = renameDraft.trim();
     setRenamingId('');
     if (!nextTitle) return;
@@ -929,7 +1069,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     }
   }
 
-  async function handleCopyMessage(msg) {
+  const handleCopyMessage = useCallback(async msg => {
     clearTimeout(copyTimerRef.current);
     try {
       await navigator.clipboard.writeText(msg.content || '');
@@ -940,9 +1080,9 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
       setCopiedId('fail:' + msg.id);
       copyTimerRef.current = setTimeout(() => setCopiedId(curr => curr === 'fail:' + msg.id ? '' : curr), 1800);
     }
-  }
+  }, []);
 
-  function handleFeedback(msgId, value) {
+  const handleFeedback = useCallback((msgId, value) => {
     setFeedbackMap(prev => {
       const next = { ...prev };
       if (next[msgId] === value) delete next[msgId];
@@ -950,7 +1090,12 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
       safeSet('sparkseed:awb-feedback', JSON.stringify(next));
       return next;
     });
-  }
+  }, []);
+
+  const handleSelectTraceCall = useCallback(call => {
+    setSelectedCall(call);
+    openRightPanel('trace');
+  }, [layout]);
 
   async function handleBranchMessage(msg) {
     if (!activeSession || running || String(msg.id).startsWith('tmp-')) return;
@@ -971,7 +1116,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
   }
 
   async function handleRewindMessage(msg, inclusive = false) {
-    if (!activeSession || String(msg.id).startsWith('tmp-')) return;
+    if (!activeSession || running || String(msg.id).startsWith('tmp-')) return;
     setError('');
     try {
       const res = await api.rewindAgentSession(activeSession.id, msg.id, { inclusive });
@@ -998,13 +1143,14 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
   }
 
   async function handlePickCwd() {
+    const targetId = activeSession?.id || '';
     try {
       const picked = await api.pickAgentCwd();
       if (!picked) return;
-      if (activeSession) {
-        await api.updateAgentSession(activeSession.id, { cwd: picked });
-        setActiveSession(prev => prev ? { ...prev, cwd: picked } : prev);
-        setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, cwd: picked } : s));
+      if (targetId) {
+        await api.updateAgentSession(targetId, { cwd: picked });
+        setActiveSession(prev => prev?.id === targetId ? { ...prev, cwd: picked } : prev);
+        setSessions(prev => prev.map(s => s.id === targetId ? { ...s, cwd: picked } : s));
       } else {
         const created = await api.createAgentSession({ mode: wbMode, title: '', cwd: picked });
         await refreshSessions(wbMode, created.id);
@@ -1031,6 +1177,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
       let targetSession = activeSession;
       if (!targetSession) {
         targetSession = await api.createAgentSession({ mode: wbMode, title: text.slice(0, 28), cwd: '' });
+        activeSessionRef.current = targetSession.id;
         setActiveSessionId(targetSession.id);
         setActiveSession(targetSession);
       }
@@ -1083,7 +1230,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     if (!running) return undefined;
     const onKey = event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (mcpDialog) return;
+      if (mcpDialog || document.querySelector('dialog[open], .floating-popover, .command-palette-backdrop')) return;
       event.preventDefault();
       void handleStop();
     };
@@ -1216,9 +1363,10 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     const groups = new Map();
     for (const s of filteredSessions) {
       const rawCwd = String(s.cwd || '').trim();
+      const key = rawCwd ? rawCwd.replace(/[\\/]+$/, '').toLowerCase() : '__none__';
       const folder = rawCwd ? rawCwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || rawCwd : '未归属对话';
-      if (!groups.has(folder)) groups.set(folder, { name: folder, cwd: rawCwd, items: [] });
-      groups.get(folder).items.push(s);
+      if (!groups.has(key)) groups.set(key, { key, name: folder, cwd: rawCwd, items: [] });
+      groups.get(key).items.push(s);
     }
     return [...groups.values()];
   }, [filteredSessions]);
@@ -1256,7 +1404,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
     setCommandIndex(0);
     if (panel) openRightPanel(panel);
     else if (id === 'new') void createNewSession();
-    else if (id === 'folder') void handlePickCwd();
+    else if (id === 'folder') { if (!isMobileRuntime()) void handlePickCwd(); else notify.info('手机端与平板端无需绑定本地磁盘目录'); }
   }
 
   function openRightPanel(tab) {
@@ -1315,7 +1463,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
                 {!projectGroups.length ? (
                   <p className="awb-rail-empty">{sessions.length ? '没有匹配的对话' : '暂无对话'}</p>
                 ) : projectGroups.map(group => (
-                  <div key={group.name} className="awb-project-group">
+                  <div key={group.key} className="awb-project-group">
                     <div className="awb-project-group-head" title={group.cwd || '未绑定本地目录'}>
                       <Icon name="layers" />
                       <span>{group.name}</span>
@@ -1325,10 +1473,14 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
                         <div key={s.id} role="button" tabIndex={0}
                           className={`awb-session-item${s.id === activeSessionId ? ' is-active' : ''}`}
                           onClick={() => {
+                            if (running && s.id !== activeSessionId) {
+                              notify.info('请先停止当前运行，再切换会话');
+                              return;
+                            }
                             selectSession(s.id);
                             if (layout === 'overlay') setPanel('');
                           }}
-                          onDoubleClick={() => { setRenamingId(s.id); setRenameDraft(s.title); }}
+                          onDoubleClick={() => { renamingIdRef.current = s.id; setRenamingId(s.id); setRenameDraft(s.title); }}
                           onKeyDown={e => {
                             if (e.target !== e.currentTarget || renamingId === s.id) return;
                             if (e.key === 'Enter' || e.key === ' ') {
@@ -1348,7 +1500,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
                               onKeyDown={e => {
                                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 if (e.key === 'Enter') { e.preventDefault(); void commitRename(s.id); }
-                                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); skipRenameBlurRef.current = true; setRenamingId(''); }
+                                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); renamingIdRef.current = ''; setRenamingId(''); }
                               }}
                             />
                           ) : (
@@ -1391,11 +1543,11 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
                 title={leftOpen ? '收起左侧栏 ([)' : '展开左侧栏 ([)'}>
                 <Icon name="sidebar" />
               </button>
-              <button type="button" className="quiet awb-breadcrumb-cwd" disabled={running} onClick={handlePickCwd}
+              {!isMobileRuntime() && <button type="button" className="quiet awb-breadcrumb-cwd" disabled={running} onClick={handlePickCwd}
                 title={activeSession?.cwd || '点击绑定工作目录'}>
                 {activeFolderLabel}
-              </button>
-              <span className="awb-breadcrumb-sep">/</span>
+              </button>}
+              {!isMobileRuntime() && <span className="awb-breadcrumb-sep">/</span>}
               <strong className="awb-breadcrumb-title">{activeSession?.title || '新对话'}</strong>
             </div>
 
@@ -1457,116 +1609,29 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
               </div>
             ) : (
               <div className="awb-messages" ref={messagesRef}>
-                {messages.map((msg, msgIndex) => {
-                  const isCollapsed = collapsedMsgs.has(msg.id);
-                  const isLast = msgIndex === messages.length - 1;
-                  const isTemp = String(msg.id).startsWith('tmp-');
-                  const relTime = formatRelativeTime(msg.created);
-                  const fb = feedbackMap[msg.id] || '';
-                  const previewLine = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 72);
-                  return (
-                  <article key={msg.id} className={`awb-msg awb-msg-${msg.role}${isCollapsed ? ' is-collapsed' : ''}${isLast ? ' is-latest' : ''}`}>
-                    {isCollapsed ? (
-                      <button type="button" className="awb-msg-collapsed-preview" onClick={() => toggleMsgCollapse(msg.id)}>
-                        <span>{previewLine || '（已收起）'}{(msg.content || '').length > 72 ? '…' : ''}</span>
-                        <small>{(msg.content || '').length} 字 · 展开</small>
-                      </button>
-                    ) : (
-                      <>
-                        {msg.role === 'assistant' && <div className="agent-byline"><Icon name="agent" />Sparkseed Agent</div>}
-                        {msg.role === 'assistant' && Array.isArray(msg.steps) && msg.steps.length > 0 && (
-                          <MessageSteps
-                            steps={msg.steps}
-                            defaultOpen={wbMode === 'work'}
-                            selectedId={effectiveCall?.id}
-                            onSelectCall={call => { setSelectedCall(call); openRightPanel('trace'); }}
-                          />
-                        )}
-                        <div className="awb-msg-content">
-                          {msg.role === 'assistant' ? <MarkdownText text={msg.content} /> : msg.content}
-                        </div>
-                      </>
-                    )}
-                    <div className="awb-msg-foot">
-                      <div className="awb-msg-actionbar" role="group" aria-label="消息操作">
-                        <button type="button" className="quiet awb-action-icon" title="复制内容" aria-label="复制内容"
-                          onClick={() => handleCopyMessage(msg)}>
-                          <Icon name={copiedId === msg.id ? 'check' : 'copy'} />
-                        </button>
-                        {!isTemp && msg.content && onTransfer && (
-                          <button type="button" className="quiet awb-action-icon" disabled={running}
-                            title={wbMode === 'chat' ? '带入工作草稿' : '带入聊天草稿'}
-                            aria-label={wbMode === 'chat' ? '带入工作草稿' : '带入聊天草稿'}
-                            onClick={() => onTransfer({
-                              mode: wbMode === 'chat' ? 'work' : 'chat',
-                              source: wbMode === 'chat' ? '聊天' : '工作',
-                              prompt: msg.content, title: activeSession?.title, seq: Date.now(),
-                            })}>
-                            <Icon name={wbMode === 'chat' ? 'agent' : 'discussion'} />
-                          </button>
-                        )}
-                        {!isTemp && (
-                          <button type="button" className="quiet awb-action-icon" title="从此节点创建分支对话" aria-label="从此节点创建分支对话"
-                            disabled={running} onClick={() => void handleBranchMessage(msg)}>
-                            <Icon name="branch" />
-                          </button>
-                        )}
-                        {msg.role === 'user' && !isTemp && (
-                          <button type="button" className="quiet awb-action-icon" title="回退并重新编辑此条消息" aria-label="回退并重新编辑此条消息"
-                            onClick={() => void handleRewindMessage(msg, true)}>
-                            <Icon name="rewind" />
-                          </button>
-                        )}
-                        {msg.role === 'assistant' && (
-                          <>
-                            <button type="button" className={`quiet awb-action-icon${fb === 'up' ? ' is-selected' : ''}`}
-                              title="有帮助" aria-label="赞同" aria-pressed={fb === 'up'}
-                              onClick={() => handleFeedback(msg.id, 'up')}>
-                              <Icon name="thumbsUp" />
-                            </button>
-                            <button type="button" className={`quiet awb-action-icon${fb === 'down' ? ' is-selected' : ''}`}
-                              title="需改进" aria-label="不赞同" aria-pressed={fb === 'down'}
-                              onClick={() => handleFeedback(msg.id, 'down')}>
-                              <Icon name="thumbsDown" />
-                            </button>
-                            <FloatingPopover
-                              placement="bottom-start"
-                              className="awb-msg-more-popover"
-                              trigger={
-                                <button type="button" className="quiet awb-action-icon" title="更多操作" aria-label="更多操作">
-                                  <Icon name="more" />
-                                </button>
-                              }
-                            >
-                              {({ close }) => (
-                                <div className="awb-msg-more-menu">
-                                  {!isTemp && msgIndex < messages.length - 1 && (
-                                    <button type="button" className="quiet" onClick={() => { close(); void handleRewindMessage(msg, false); }}>
-                                      <Icon name="rewind" />
-                                      <span>回退到此回复之后</span>
-                                    </button>
-                                  )}
-                                  {!isTemp && (
-                                    <button type="button" className="quiet" disabled={running} onClick={() => { close(); void handleBranchMessage(msg); }}>
-                                      <Icon name="branch" />
-                                      <span>创建新分支对话</span>
-                                    </button>
-                                  )}
-                                  <button type="button" className="quiet" onClick={() => { close(); toggleMsgCollapse(msg.id); }}>
-                                    <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
-                                    <span>{isCollapsed ? '展开此条消息' : '收起此条消息'}</span>
-                                  </button>
-                                </div>
-                              )}
-                            </FloatingPopover>
-                          </>
-                        )}
-                        {relTime && <span className="awb-msg-time" title={formatTime(msg.created)}>{relTime}</span>}
-                      </div>
-                    </div>
-                  </article>
-                  );
-                })}
+                {messages.map((msg, msgIndex) => (
+                  <AgentMessageItem
+                    key={msg.id}
+                    msg={msg}
+                    isCollapsed={collapsedMsgs.has(msg.id)}
+                    isLast={msgIndex === messages.length - 1}
+                    canRewindAfter={msgIndex < messages.length - 1}
+                    wbMode={wbMode}
+                    running={running}
+                    copiedId={copiedId === msg.id ? copiedId : ''}
+                    fb={feedbackMap[msg.id] || ''}
+                    effectiveCallId={effectiveCall?.id}
+                    activeSessionTitle={activeSession?.title}
+                    hasTransfer={Boolean(onTransfer)}
+                    onSelectCall={handleSelectTraceCall}
+                    onToggleCollapse={toggleMsgCollapse}
+                    onCopy={handleCopyMessage}
+                    onTransfer={onTransfer}
+                    onBranch={handleBranchMessage}
+                    onRewind={handleRewindMessage}
+                    onFeedback={handleFeedback}
+                  />
+                ))}
 
                 {planTasks.length > 0 && (
                   <div className="awb-inline-checklist" role="region" aria-label="任务进度清单">
@@ -1654,9 +1719,9 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
               />
               <div className="awb-composer-foot">
                 <div className="awb-composer-meta">
-                  <button type="button" className="quiet awb-icon-xs" title="绑定/切换工作目录" disabled={running} onClick={handlePickCwd}>
+                  {!isMobileRuntime() && <button type="button" className="quiet awb-icon-xs" title="绑定/切换工作目录" disabled={running} onClick={handlePickCwd}>
                     <Icon name="plus" />
-                  </button>
+                  </button>}
 
                   <ModelPickerPill
                     entries={entries}
@@ -1784,7 +1849,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
                       {typeof effectiveCall.durationMs === 'number' && (
                         <div className="awb-inspector-meta">耗时 {effectiveCall.durationMs} ms</div>
                       )}
-                      {effectiveCall.result?.dataUrl && (
+                      {typeof effectiveCall.result?.dataUrl === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/i.test(effectiveCall.result.dataUrl) && (
                         <div className="awb-detail-block">
                           <span>屏幕画面（{effectiveCall.result.width}×{effectiveCall.result.height}）</span>
                           <FigureZoom><img className="awb-screenshot-img" src={effectiveCall.result.dataUrl} alt="桌面截图预览" /></FigureZoom>

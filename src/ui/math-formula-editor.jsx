@@ -146,12 +146,20 @@ const FORMAT_TABS = [
 
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+const katexCache = new Map();
 function renderKatexHtml(tex, displayMode = false) {
+  const key = (displayMode ? 'D:' : 'I:') + (tex || '');
+  const cached = katexCache.get(key);
+  if (cached !== undefined) return cached;
+  let html = '';
   try {
-    return katex.renderToString(tex || '', { throwOnError: false, displayMode, strict: 'ignore' });
+    html = katex.renderToString(tex || '', { throwOnError: false, displayMode, strict: 'ignore' });
   } catch {
-    return '';
+    html = '';
   }
+  if (katexCache.size > 300) katexCache.delete(katexCache.keys().next().value);
+  katexCache.set(key, html);
+  return html;
 }
 
 export function MathFormulaEditor({ open, initialLatex = '', targetLabel = '', onInsert, onClose }) {
@@ -233,7 +241,14 @@ export function MathFormulaEditor({ open, initialLatex = '', targetLabel = '', o
     };
   }, [open]);
 
-  // Keep <math-field> value in sync when changed from raw textarea or history click
+  useEffect(() => {
+    if (!open) return;
+    const el = mathfieldRef.current;
+    const next = String(initialLatex || '');
+    if (el && el.value !== next) {
+      try { el.setValue(next, { silenceNotifications: true }); } catch { /* ignore */ }
+    }
+  }, [open, initialLatex]);
   function syncLatexValue(next) {
     setLatex(next);
     const el = mathfieldRef.current;

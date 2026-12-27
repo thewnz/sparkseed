@@ -1,5 +1,5 @@
 import { MotionSwitch } from './ui/motion-switch.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { extractPdfPageBlocks, PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
 import { alignLegacyTranslationToBlocks } from './pdf-layout.mjs';
@@ -474,12 +474,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     setError('');
     setProgress({ scope: 'page', done: 0, total: failedBlocks.length });
     let retried = 0;
+    let skipped = 0;
     try {
       for (const item of [...failedBlocks]) {
         if (job.stopped || !mounted.current) break;
         const blk = (blocksByPageRef.current[item.page] || []).find(b => b.id === item.blockId);
         if (!blk?.text) {
-          retried += 1;
+          skipped += 1;
+          setProgress({ scope: 'page', done: retried + skipped, total: failedBlocks.length });
           continue;
         }
         setBusyBlockId(blk.id);
@@ -502,10 +504,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
           }));
         }
         retried += 1;
-        setProgress({ scope: 'page', done: retried, total: failedBlocks.length });
+        setProgress({ scope: 'page', done: retried + skipped, total: failedBlocks.length });
       }
       await refreshTranslationMeta();
-      notify.success(`已完成 ${retried} 个失败段落重试`);
+      notify.success(skipped ? `已重试 ${retried} 个段落，跳过 ${skipped} 个未打开页段落` : `已完成 ${retried} 个失败段落重试`);
     } catch (err) {
       if (mounted.current && !job.stopped) setError(errorText(err));
       await refreshTranslationMeta();
@@ -549,7 +551,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       }
     }, err => { if (current) setError(errorText(err)); });
     return () => { current = false; };
-  }, [paper.id, page, ready, Boolean(progress)]);
+  }, [paper.id, page, ready]);
 
   function handleScrollPageChange(nextPage) {
     if (!nextPage || nextPage === currentPageNumber.current) return;
@@ -562,7 +564,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     if (recordReturn && Math.abs(target - currentPageNumber.current) >= 2) {
       setJumpBackPage(currentPageNumber.current);
     }
-    if (active.current && active.current.scope !== 'paper' && target !== currentPageNumber.current) {
+    if (active.current && !['paper', 'full-index', 'retry-failed'].includes(active.current.scope) && target !== currentPageNumber.current) {
       active.current.stopped = true;
       if (active.current.request) void api.stopPaperTranslation(active.current.request).catch(() => {});
     }
@@ -1182,12 +1184,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   const progressPct = total > 0 ? Math.round((page / total) * 100) : 0;
-  const pageBookmarked = annotations.some(a => a.page === page && a.kind === 'bookmark');
-  const sortedMarks = [...annotations].sort((a, b) => a.page - b.page);
-  const translatedParagraphs = (pickedTranslation?.text || (!pickedTranslation && pageTranslation) || '')
-    .split(/\n{2,}/)
-    .map(p => p.trim())
-    .filter(Boolean);
+  const pageBookmarked = useMemo(() => annotations.some(a => a.page === page && a.kind === 'bookmark'), [annotations, page]);
+  const sortedMarks = useMemo(() => [...annotations].sort((a, b) => a.page - b.page), [annotations]);
+  const clearPickedTranslation = useCallback(() => setResult(null), []);
+  const handleJumpPage = useCallback(targetPage => go(targetPage, '', true), [total]);
 
   return <article className="paper-reader reader-workspace desk-reader" ref={readerRef}
     data-dock={deckOpen ? dockMode : 'closed'}
@@ -1433,6 +1433,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
                 if (!width) return;
                 const rawPct = ((e.clientX - left) / width) * 100;
                 const pct = Math.max(28, Math.min(72, Math.round(translationFirst ? 100 - rawPct : rawPct)));
+                if (pct === splitDrag.current.value) return;
                 splitDrag.current.value = pct;
                 setSplitRatio(pct);
               }}
@@ -1464,7 +1465,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               blockTranslations={blockTranslations}
               translationsMap={translationsMap}
               pickedTranslation={pickedTranslation}
-              clearPickedTranslation={() => setResult(null)}
+              clearPickedTranslation={clearPickedTranslation}
               progress={progress}
               busyBlockId={busyBlockId}
               activeBlock={activeBlock}
@@ -1474,7 +1475,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onTranslatePaper={limit => void translate('paper', undefined, undefined, limit)}
               onTranslateFullIndex={limit => void translateFullAndIndex(limit)}
               onAskPaper={askPaperQa}
-              onJumpPage={targetPage => go(targetPage, '', true)}
+              onJumpPage={handleJumpPage}
               qaStatus={qaStatus}
               onRetryFailed={() => void retryFailedBlocks()}
               onExportDiagnostics={api.exportTranslationDiagnostics ? () => void exportDiagnostics() : undefined}
@@ -1512,6 +1513,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         onPointerMove={e => {
           if (deckDrag.current?.id !== e.pointerId) return;
           const next = Math.max(320, Math.min(560, deckDrag.current.initial + (deckDrag.current.x - e.clientX)));
+          if (next === deckDrag.current.value) return;
           deckDrag.current.value = next;
           setDeckWidth(next);
         }}

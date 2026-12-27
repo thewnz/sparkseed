@@ -210,10 +210,12 @@ function katexCss() {
 
 function run(command, args, cwd, timeout) {
   return new Promise((resolve, reject) => {
+    const texEnv = { ...process.env, openout_any: 'p', openin_any: 'p', shell_escape: 'f' };
+    for (const key of ['TEXINPUTS', 'BIBINPUTS', 'LUAINPUTS', 'MFINPUTS', 'TEXMFHOME']) delete texEnv[key];
     const child = spawn(command, args, {
       cwd,
       windowsHide: true,
-      env: { ...process.env, openout_any: 'p', shell_escape: 'f' },
+      env: texEnv,
     });
     let log = '';
     const appendLog = chunk => {
@@ -223,7 +225,15 @@ function run(command, args, cwd, timeout) {
       }
     };
     const timer = setTimeout(() => {
-      child.kill();
+      try {
+        if (process.platform === 'win32' && child.pid) {
+          spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        } else {
+          child.kill('SIGKILL');
+        }
+      } catch {
+        try { child.kill(); } catch {}
+      }
       reject(new Error('编译超时。'));
     }, timeout);
     child.stdout?.on('data', appendLog);

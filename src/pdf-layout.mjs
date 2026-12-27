@@ -261,7 +261,10 @@ export function attachCroppedFigures(blocks, canvas) {
           off.width = Math.max(1, Math.round(sw * scale));
           off.height = Math.max(1, Math.round(sh * scale));
           const ctx = off.getContext('2d');
-          if (!ctx) continue;
+          if (!ctx) {
+            result.push(block);
+            continue;
+          }
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, off.width, off.height);
           ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, off.width, off.height);

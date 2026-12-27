@@ -221,13 +221,24 @@ function pushParagraphs(blocks, text, references, bibliography) {
 function serializeBlocks(blocks, references, bibliography) {
   return blocks.map(block => {
     if (block.type === 'equation') return `\\begin{equation}\n  ${String(block.text || '').trim()}\n\\end{equation}\n`;
-    if (block.type === 'figure') return `\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{${escapeText(block.text || '插图')}}\n\\end{figure}\n`;
+    if (block.type === 'figure') {
+      const targetPath = String(block.path || 'figure').trim() || 'figure';
+      const targetOpts = String(block.options || 'width=0.8\\linewidth').trim() || 'width=0.8\\linewidth';
+      return `\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[${targetOpts}]{${targetPath}}\n  \\caption{${escapeText(block.text || '插图')}}\n\\end{figure}\n`;
+    }
     if (block.type === 'list') {
       const items = (block.items || []).map(item => `  \\item ${plainToLatex(item, references, bibliography)}`).join('\n');
       return `\\begin{itemize}\n${items}\n\\end{itemize}\n`;
     }
     return `${plainToLatex(block.text || '', references, bibliography)}\n`;
   }).join('\n');
+}
+
+function unescapeLatexText(value) {
+  return String(value ?? '')
+    .replace(/\\textbackslash\{\}/g, '\uE000BS\uE001')
+    .replace(/\\([{}%&#_])/g, '$1')
+    .replaceAll('\uE000BS\uE001', '\\');
 }
 
 function latexToPlain(text, references, bibliography) {
@@ -238,6 +249,9 @@ function latexToPlain(text, references, bibliography) {
     .replace(/\\emph\{([^{}]*)\}/g, '$1')
     .replace(/\\label\{[^{}]*\}/g, '')
     .replace(/\\\\/g, '\n')
+    .split(/(\$[^$]+\$)/)
+    .map(part => (part.startsWith('$') && part.endsWith('$') ? part : unescapeLatexText(part)))
+    .join('')
     .trim();
 }
 

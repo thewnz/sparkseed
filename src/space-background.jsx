@@ -59,11 +59,10 @@ export function SpaceBackground({ camera, preferences, mapActive, selectedId, id
   }, [camera, preferences, mapActive, selectedId, ideas]);
 
   useEffect(() => {
-    drawStars(fallback.current);
     const element = canvas.current;
     const surface = element.parentElement;
     const workspace = surface.closest('.workspace');
-    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const media = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false, addEventListener() {}, removeEventListener() {} };
     const lights = new Float32Array(12 * 4);
     let renderer;
     let observer;
@@ -107,6 +106,11 @@ export function SpaceBackground({ camera, preferences, mapActive, selectedId, id
       renderer?.dispose();
       renderer = null;
       observer?.disconnect();
+      document.removeEventListener('visibilitychange', visibility);
+      element.removeEventListener('webglcontextlost', contextLost);
+      workspace.removeEventListener('pointermove', pointer);
+      media.removeEventListener('change', motionChanged);
+      drawStars(fallback.current);
       setGpu(false);
       report();
     }
@@ -244,7 +248,7 @@ export function SpaceBackground({ camera, preferences, mapActive, selectedId, id
         catch { /* Keep the procedural nebula if the texture cannot load. */ }
         request();
       };
-      image.src = './star-nebula.png';
+      image.src = import.meta.env.BASE_URL + 'star-nebula.png';
       setGpu(true);
       request();
     } catch { fail(); }

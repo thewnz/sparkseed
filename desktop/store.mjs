@@ -24,6 +24,8 @@ export function openStore(path) {
     PRAGMA busy_timeout = 5000;
     PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA cache_size = -16000;
     CREATE TABLE IF NOT EXISTS ideas (
       id TEXT PRIMARY KEY, body TEXT NOT NULL, excerpt TEXT NOT NULL,
       paper TEXT NOT NULL, page TEXT NOT NULL, created TEXT NOT NULL,
@@ -167,11 +169,8 @@ export function openStore(path) {
     },
     removeIdea(id) {
       runTx(() => {
-        const jobs = db.prepare('SELECT id FROM research_work WHERE idea_id = ?').all(id);
-        for (const job of jobs) {
-          db.prepare('DELETE FROM work_effect WHERE key = ?').run(job.id);
-        }
-        db.prepare('DELETE FROM work_effect WHERE key = ?').run(id);
+        db.prepare('DELETE FROM work_effect WHERE key = ? OR key IN (SELECT id FROM research_work WHERE idea_id = ?)').run(id, id);
+        db.prepare("DELETE FROM work_effect WHERE kind = 'notify' AND key LIKE ?").run('notification:' + id + ':%');
         db.prepare("DELETE FROM notes WHERE source_type = 'idea' AND source_id = ?").run(id);
         db.prepare('DELETE FROM settings WHERE key = ?').run('memorySummary:' + id);
         db.prepare('DELETE FROM idea_ratings WHERE idea_id = ?').run(id);
@@ -192,10 +191,7 @@ export function openStore(path) {
         if (endpointChanged) {
           db.prepare("UPDATE ideas SET status = 'failed', error = ? WHERE status = 'queued' AND provider = ?")
             .run('API 地址已更换，确认新地址后可重试。', provider);
-          const pausedJobs = db.prepare("SELECT id FROM research_work WHERE provider = ? AND status = 'queued'").all(provider);
-          for (const job of pausedJobs) {
-            db.prepare("DELETE FROM work_effect WHERE kind = 'launch' AND key = ?").run(job.id);
-          }
+          db.prepare("DELETE FROM work_effect WHERE kind = 'launch' AND key IN (SELECT id FROM research_work WHERE provider = ? AND status = 'queued')").run(provider);
           this.work.pauseProvider(provider);
         }
       });

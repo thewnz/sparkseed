@@ -26,6 +26,36 @@ export function normalizeCliModel(value) {
   return model;
 }
 
+const MAX_API_RESPONSE_BYTES = 16 * 1024 * 1024;
+async function readResponseJsonCapped(response, maxBytes = MAX_API_RESPONSE_BYTES) {
+  const cl = Number(response.headers?.get?.('content-length') || 0);
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error('接口响应体积超出安全上限（16 MB）。');
+  }
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    return response.json();
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error('接口响应体积超出安全上限（16 MB）。');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
 export async function listApiModels(name, config) {
   if (!isApiProvider(name)) throw new Error('请选择兼容 API。');
   if (!config?.base) throw new Error('请先保存 API 地址。');
@@ -45,8 +75,9 @@ export async function listApiModels(name, config) {
   }
   let data;
   try {
-    data = await response.json();
-  } catch {
+    data = await readResponseJsonCapped(response, 4 * 1024 * 1024);
+  } catch (err) {
+    if (err?.message?.includes('安全上限')) throw err;
     throw new Error('模型列表返回了非 JSON 响应（可能被校园网认证页或网关拦截）。');
   }
   const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
@@ -678,8 +709,9 @@ async function runApi(name, config, prompt, signal, maxTokens, onStart, images =
   }
   let data;
   try {
-    data = await response.json();
-  } catch {
+    data = await readResponseJsonCapped(response);
+  } catch (err) {
+    if (err?.message?.includes('安全上限')) throw err;
     throw new Error(providerLabel(name, config) + ' 返回了非 JSON 响应（可能被校园网认证页、代理或网关拦截）。');
   }
   if (data?.stop_reason === 'max_tokens' || data?.choices?.[0]?.finish_reason === 'length') {

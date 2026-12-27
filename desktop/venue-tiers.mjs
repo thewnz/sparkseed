@@ -262,7 +262,9 @@ export const EXTRACT_BIBLIO_META_SCRIPT = `(() => {
   const doi = first(['citation_doi', 'dc.identifier', 'prism.doi', 'doi']).replace(/^doi:\\s*/i, '').replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i, '');
   const pdfMeta = first(['citation_pdf_url']);
   const arxivMatch = /arxiv\\.org\\/(?:abs|pdf)\\/([^?#]+?)(?:\\.pdf)?$/i.exec(rawUrl);
-  const isPublicOaHost = /arxiv\\.org|europepmc\\.org|pmc\\.ncbi\\.nlm\\.nih\\.gov|doaj\\.org|biorxiv\\.org|medrxiv\\.org|openreview\\.net|aclanthology\\.org|proceedings\\.mlr\\.press|openaccess\\.thecvf\\.com/i.test(rawUrl);
+  const pageHost = (() => { try { return new URL(location.href).hostname.toLowerCase(); } catch { return ''; } })();
+  const isOaHostname = h => ['arxiv.org', 'europepmc.org', 'pmc.ncbi.nlm.nih.gov', 'doaj.org', 'biorxiv.org', 'medrxiv.org', 'openreview.net', 'aclanthology.org', 'proceedings.mlr.press', 'openaccess.thecvf.com'].some(d => h === d || h.endsWith('.' + d));
+  const isPublicOaHost = isOaHostname(pageHost);
   const abstract = isPublicOaHost ? first(['citation_abstract', 'dc.description', 'description', 'og:description']).slice(0, 2000) : '';
   return {
     isSearchPage,

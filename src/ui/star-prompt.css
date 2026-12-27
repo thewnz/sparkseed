@@ -12,6 +12,20 @@
   background: rgb(10 12 18 / 0.54);
 }
 
+.star-prompt-dialog {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+}
+
+.star-prompt-dialog::backdrop {
+  background: transparent;
+}
+
 .star-prompt-card {
   width: min(420px, 100%);
   display: flex;

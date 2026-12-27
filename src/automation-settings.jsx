@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { workStageLabel } from '../desktop/work-stage.mjs';
 import { mandateLabel, policyNoticeText } from './work-labels.mjs';
@@ -18,10 +18,14 @@ export function AutomationSettings() {
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const reqSeq = useRef(0);
   useEffect(() => {
     let live = true;
-    const load = () => void api.getAutomation().then(value => { if (live) setData(value); },
-      error => { if (live) setError(errorText(error)); });
+    const load = () => {
+      const seq = ++reqSeq.current;
+      void api.getAutomation().then(value => { if (live && seq === reqSeq.current) setData(value); },
+        error => { if (live && seq === reqSeq.current) setError(errorText(error)); });
+    };
     load();
     const stop = api.onAutomationChanged(load);
     return () => { live = false; stop(); };
@@ -29,7 +33,11 @@ export function AutomationSettings() {
   async function save(patch) {
     setBusy('save');
     setError('');
-    try { setData(await api.saveAutomation(patch)); }
+    try {
+      const seq = ++reqSeq.current;
+      const next = await api.saveAutomation(patch);
+      if (seq === reqSeq.current) setData(next);
+    }
     catch (error) { setError(errorText(error)); }
     finally { setBusy(''); }
   }
@@ -42,14 +50,20 @@ export function AutomationSettings() {
       if (action === 'approve') { await api.approveAutomation(id); setNotice('已批准该任务，等待执行。'); }
       else if (action === 'retry') { await api.retryAutomation(id); setNotice('已重新加入执行队列。'); }
       else { await api.dismissAutomation(id); setNotice('已忽略该任务。'); }
-      setData(await api.getAutomation());
+      const seq = ++reqSeq.current;
+      const next = await api.getAutomation();
+      if (seq === reqSeq.current) setData(next);
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(''); }
   }
   async function scan() {
     setBusy('scan');
     setError('');
-    try { setData(await api.scanAutomation()); }
+    try {
+      const seq = ++reqSeq.current;
+      const next = await api.scanAutomation();
+      if (seq === reqSeq.current) setData(next);
+    }
     catch (error) { setError(errorText(error)); }
     finally { setBusy(''); }
   }

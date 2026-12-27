@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OTPInput, REGEXP_ONLY_DIGITS } from 'input-otp';
 import { Icon } from '../icons.jsx';
@@ -89,12 +89,19 @@ export function PrivacyLockGate({ locked, onUnlock }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!locked) {
       setPin('');
       setError('');
       setChecking(false);
+      if (dialogRef.current?.open) dialogRef.current.close();
+      return;
+    }
+    const el = dialogRef.current;
+    if (el && typeof el.showModal === 'function' && !el.open) {
+      el.showModal();
     }
   }, [locked]);
 
@@ -131,11 +138,17 @@ export function PrivacyLockGate({ locked, onUnlock }) {
   if (!locked || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
-      className="ss-otp-overlay"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="ss-otp-overlay ss-otp-dialog"
       aria-label="工作区隐私锁"
+      onCancel={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
     >
       <div className="ss-otp-card">
         <div className="ss-otp-badge" aria-hidden="true">
@@ -157,7 +170,7 @@ export function PrivacyLockGate({ locked, onUnlock }) {
           </p>
         )}
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }
@@ -169,6 +182,7 @@ export function PrivacyLockSettings({ onLockNow }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [checking, setChecking] = useState(false);
 
   function resetFlow() {
     setMode('idle');
@@ -205,17 +219,23 @@ export function PrivacyLockSettings({ onLockNow }) {
     }
 
     if (mode === 'disable') {
-      const stored = safeGet(PIN_HASH_KEY, '');
-      const computed = await hashPin(next);
-      if (stored && computed !== stored) {
-        setError('当前密码不正确');
-        setPin('');
-        return;
+      if (checking) return;
+      setChecking(true);
+      try {
+        const stored = safeGet(PIN_HASH_KEY, '');
+        const computed = await hashPin(next);
+        if (stored && computed !== stored) {
+          setError('当前密码不正确');
+          setPin('');
+          return;
+        }
+        safeRemove(PIN_HASH_KEY);
+        setEnabled(false);
+        resetFlow();
+        setMessage('已关闭工作区隐私锁。');
+      } finally {
+        setChecking(false);
       }
-      safeRemove(PIN_HASH_KEY);
-      setEnabled(false);
-      resetFlow();
-      setMessage('已关闭工作区隐私锁。');
     }
   }
 
@@ -289,6 +309,7 @@ export function PrivacyLockSettings({ onLockNow }) {
             value={pin}
             onChange={value => void handleStepInput(value)}
             autoFocus
+            disabled={checking}
             masked
             ariaLabel="隐私密码输入"
           />

@@ -5,7 +5,7 @@ import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMe
 import { Icon } from './icons.jsx';
 import { IdeaInspector, IdeaStarMap, ScorePips } from './idea-star-map.jsx';
 import { StarPreferences } from './star-preferences.jsx';
-import { buildIdeaMap, ideaUsability, sortIdeasByUsability } from './idea-map.mjs';
+import { ideaUsability, nearestIdeas, sortIdeasByUsability } from './idea-map.mjs';
 import { formatIdeaMarkdown, ideaDates, ideaDisplayStatus, ideaLead, ideaLeadNote, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { ResearchPanel, useIdeaRelations } from './research-work.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
@@ -78,17 +78,17 @@ const IdeaCard = React.memo(function IdeaCard({ featured, idea, open, openDossie
 });
 
 function CardInspector({ idea, ideas, choose, close, open, openDiscussion }) {
-  const graph = useMemo(() => buildIdeaMap(ideas), [ideas]);
+  const related = useMemo(() => nearestIdeas(idea, ideas, 4), [idea, ideas]);
   const rows = useMemo(() => new Map(ideas.map(row => [row.id, row])), [ideas]);
   const relations = useIdeaRelations();
-  const confirmed = relations.flatMap(row => {
+  const confirmed = useMemo(() => relations.flatMap(row => {
     if (row.status !== 'confirmed') return [];
     const other = rows.get(row.first_id === idea.id ? row.second_id : row.second_id === idea.id ? row.first_id : '');
     return other ? [{ ...row, idea: other }] : [];
-  });
+  }), [relations, rows, idea.id]);
   return <IdeaInspector id="idea-card-inspector" variant="docked" idea={idea}
     headerActions={<IdeaRecordActions idea={idea} />}
-    related={(graph.neighbors.get(idea.id) || []).map(item => rows.get(item.id)).filter(Boolean)}
+    related={related}
     confirmed={confirmed} choose={choose} close={close} open={open} openDiscussion={openDiscussion} />;
 }
 

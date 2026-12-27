@@ -44,8 +44,9 @@ function decorateResult(item) {
   };
 }
 
-async function searchOpenAlex(query, limit, signal, fetchImpl) {
-  const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}`;
+async function searchOpenAlex(query, limit, signal, fetchImpl, keys = {}) {
+  const apiKey = keys.openalexKey ? `&api_key=${encodeURIComponent(keys.openalexKey)}` : '';
+  const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}${apiKey}`;
   const res = await fetchImpl(url, { signal });
   if (!res.ok) throw new Error(`OpenAlex HTTP ${res.status}`);
   const data = await res.json();
@@ -128,14 +129,15 @@ async function searchEuropePmc(query, limit, signal, fetchImpl) {
   });
 }
 
-async function searchPubMed(query, limit, signal, fetchImpl) {
-  const sUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=${limit}&term=${encodeURIComponent(query)}`;
+async function searchPubMed(query, limit, signal, fetchImpl, keys = {}) {
+  const keyParam = keys.pubmedKey ? `&api_key=${encodeURIComponent(keys.pubmedKey)}` : '';
+  const sUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=${limit}&term=${encodeURIComponent(query)}${keyParam}`;
   const sRes = await fetchImpl(sUrl, { signal });
   if (!sRes.ok) throw new Error(`PubMed HTTP ${sRes.status}`);
   const sData = await sRes.json();
   const ids = sData?.esearchresult?.idlist || [];
   if (!ids.length) return [];
-  const dUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=${ids.join(',')}`;
+  const dUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=${ids.join(',')}${keyParam}`;
   const dRes = await fetchImpl(dUrl, { signal });
   if (!dRes.ok) throw new Error(`PubMed summary HTTP ${dRes.status}`);
   const dData = await dRes.json();
@@ -163,10 +165,11 @@ async function searchPubMed(query, limit, signal, fetchImpl) {
   }).filter(Boolean);
 }
 
-async function searchSemantic(query, limit, signal, fetchImpl) {
+async function searchSemantic(query, limit, signal, fetchImpl, keys = {}) {
   const fields = 'title,authors,year,venue,abstract,citationCount,externalIds,openAccessPdf,url';
   const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query)}&limit=${limit}&fields=${fields}`;
-  const res = await fetchImpl(url, { signal });
+  const headers = keys.semanticKey ? { 'x-api-key': keys.semanticKey } : undefined;
+  const res = await fetchImpl(url, { signal, ...(headers ? { headers } : {}) });
   if (!res.ok) throw new Error(`Semantic Scholar HTTP ${res.status}`);
   const data = await res.json();
   return (data?.data || []).map(item => {
@@ -214,8 +217,15 @@ export async function runMobilePaperSearch(input = {}, options = {}) {
   const warnings = [];
 
   await Promise.all(active.map(async id => {
+    const sourceCtrl = new AbortController();
+    const timer = setTimeout(() => sourceCtrl.abort(new DOMException('timeout', 'TimeoutError')), 12_000);
+    const onParentAbort = () => sourceCtrl.abort(signal?.reason);
+    if (signal) {
+      if (signal.aborted) sourceCtrl.abort(signal.reason);
+      else signal.addEventListener('abort', onParentAbort, { once: true });
+    }
     try {
-      const items = await SOURCE_RUNNERS[id](query, limit, signal, fetchImpl);
+      const items = await SOURCE_RUNNERS[id](query, limit, sourceCtrl.signal, fetchImpl, options.keys || {});
       sources[id] = { ok: true, count: items.length };
       for (const item of items) {
         const key = item.doi
@@ -237,8 +247,12 @@ export async function runMobilePaperSearch(input = {}, options = {}) {
       }
     } catch (err) {
       if (signal?.aborted) return;
-      sources[id] = { ok: false, count: 0, error: err?.message || '检索失败' };
-      warnings.push(`${id}: ${err?.message || '请求受限'}`);
+      const msg = sourceCtrl.signal.aborted ? '检索超时' : (err?.message || '检索失败');
+      sources[id] = { ok: false, count: 0, error: msg };
+      warnings.push(`${id}: ${msg}`);
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onParentAbort);
     }
   }));
 

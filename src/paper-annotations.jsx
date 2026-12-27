@@ -51,7 +51,7 @@ export function PaperAnnotations({
 
   useEffect(() => {
     if (editing) setDraft(editing.note || '');
-  }, [editingId, editing?.note]);
+  }, [editingId]);
 
   const counts = useMemo(() => ({
     all: annotations.length,

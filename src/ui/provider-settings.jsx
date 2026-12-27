@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { notify } from './toast.jsx';
 import { filterMobileAgentEntries, isMobileRuntime } from '../platform.mjs';
-import { classifyApiError, resolveApiEndpoint } from '../../desktop/api-presets.mjs';
+import { classifyApiError, isCampusOrLanHost, resolveApiEndpoint } from '../../desktop/api-presets.mjs';
 import './provider-settings.css';
 
 const api = window.recorder;
@@ -198,24 +198,29 @@ function CliDetailPanel({ entry, isDefault, testing, onTest, onStop, onSetDefaul
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const cliModelSeq = useRef(0);
   const meta = statusMeta(entry, testing);
 
   useEffect(() => {
+    cliModelSeq.current += 1;
     setModel(entry.model || '');
     setError('');
     setModels([]);
   }, [entry.id, entry.model]);
 
   async function fetchCliModels(forceRefresh = false) {
+    const seq = ++cliModelSeq.current;
     setLoading(true);
     setError('');
     try {
       const res = await api.listCliModels?.(entry.id, forceRefresh ? { forceRefresh: true } : undefined);
+      if (seq !== cliModelSeq.current) return;
       setModels([...new Set(Array.isArray(res) ? res : [])]);
     } catch (err) {
+      if (seq !== cliModelSeq.current) return;
       setError(errorText(err) || '无法读取 CLI 模型列表，可手动输入模型名。');
     } finally {
-      setLoading(false);
+      if (seq === cliModelSeq.current) setLoading(false);
     }
   }
 
@@ -434,7 +439,7 @@ function ApiDetailPanel({
 
   function togglePinnedModel(modelId) {
     setForm(prev => {
-      const current = new Set(prev.models || []);
+      const current = new Set(pinnedModels);
       if (current.has(modelId)) {
         if (current.size === 1 && prev.model === modelId) return prev;
         current.delete(modelId);
@@ -457,11 +462,13 @@ function ApiDetailPanel({
     setManualModel('');
   }
 
+  const apiReqSeq = useRef(0);
   async function fetchModels() {
     if (!form.base.trim()) {
       setFetchError('请先填写 API Base URL 后再获取模型列表。');
       return;
     }
+    const seq = ++apiReqSeq.current;
     setFetchingModels(true);
     setFetchError('');
     setPickerOpen(true);
@@ -473,6 +480,7 @@ function ApiDetailPanel({
         clearKey: form.clearKey,
         protocol: form.protocol,
       });
+      if (seq !== apiReqSeq.current) return;
       const list = Array.isArray(result) ? result : (Array.isArray(result?.models) ? result.models : []);
       const top = Array.isArray(result) ? '' : (result?.recommended || '');
       const unique = [...new Set(list)].filter(Boolean);
@@ -492,10 +500,11 @@ function ApiDetailPanel({
         setFetchError('接口未返回模型列表，可直接手动输入模型 ID 添加。');
       }
     } catch (err) {
+      if (seq !== apiReqSeq.current) return;
       const info = classifyApiError(errorText(err));
       setFetchError(`${info.summary}${info.hint ? `（${info.hint}）` : ''}`);
     } finally {
-      setFetchingModels(false);
+      if (seq === apiReqSeq.current) setFetchingModels(false);
     }
   }
 
@@ -537,7 +546,13 @@ function ApiDetailPanel({
             || res.entries.filter(e => e.custom).at(-1);
           if (match) targetId = match.id;
         }
-        if (autoDefault && targetId && form.enabled) {
+        const canAutoDefault = Boolean(form.key.trim()) || (() => {
+          try {
+            const h = new URL(payload.base.replace(/#$/, '')).hostname;
+            return isCampusOrLanHost(h);
+          } catch { return false; }
+        })();
+        if (autoDefault && targetId && form.enabled && canAutoDefault) {
           await api.setDefaultAgent(targetId);
         }
         notify.success(`已添加 ${payload.label}`);
@@ -564,17 +579,19 @@ function ApiDetailPanel({
 
   async function toggleEnabled(checked) {
     setForm(prev => ({ ...prev, enabled: checked }));
-    if (isNewCustom || !entry?.base || !entry?.model) return;
+    const nextBase = form.base.trim() || entry?.base || '';
+    const nextModel = form.model.trim() || pinnedModels[0] || entry?.model || '';
+    if (isNewCustom || !nextBase || !nextModel) return;
     try {
       await api.configureApi(entry.id, {
-        label: entry.label,
-        protocol: form.protocol,
-        base: entry.base,
-        model: form.model || entry.model,
-        models: pinnedModels,
+        label: form.label.trim() || entry.label,
+        protocol: form.protocol || entry.protocol || 'openai',
+        base: nextBase,
+        model: nextModel,
+        models: pinnedModels.length ? pinnedModels : (Array.isArray(entry.models) ? entry.models : []),
         enabled: checked,
-        key: '',
-        clearKey: false,
+        key: form.key.trim(),
+        clearKey: form.clearKey,
       });
       await onSaved(entry.id);
       notify.info(checked ? `已启用 ${entry.label}` : `已停用 ${entry.label}`);
@@ -855,7 +872,7 @@ function ApiDetailPanel({
       <footer className="ps-sticky-footer">
         {!isNewCustom && (
           testing
-            ? <button type="button" className="quiet" onClick={onStop}>停止检测</button>
+            ? <button type="button" className="quiet" onClick={() => onStop?.()}>停止检测</button>
             : (
               <button type="button" className="quiet icon-label" disabled={busy || !form.base.trim()} onClick={() => void persist(true)}>
                 <Icon name="shield" />保存并检测
@@ -890,9 +907,16 @@ export function ProviderSettingsWorkbench({ data, reload }) {
   const [switching, setSwitching] = useState(false);
   const [globalError, setGlobalError] = useState('');
 
-  useEffect(() => api.onAgentDiagnostic(() => {
-    void reload().catch(err => setGlobalError(errorText(err)));
-  }), [reload]);
+  useEffect(() => {
+    let diagTimer = null;
+    const off = api.onAgentDiagnostic(() => {
+      clearTimeout(diagTimer);
+      diagTimer = setTimeout(() => {
+        void reload().catch(err => setGlobalError(errorText(err)));
+      }, 150);
+    });
+    return () => { clearTimeout(diagTimer); off?.(); };
+  }, [reload]);
 
   useEffect(() => {
     if (phone || addingCustom) return;
@@ -1047,7 +1071,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
                         </span>
                         <span className="ps-row-meta" data-tone={meta.tone}>
                           <i aria-hidden="true" />
-                          <span>{item.model && item.ready ? item.model : meta.text}</span>
+                          <span>{item.model && item.ready && item.enabled !== false && (meta.tone === 'ready' || meta.tone === 'configured') ? item.model : meta.text}</span>
                         </span>
                       </span>
                       <Icon name="chevronRight" className="ps-row-chevron" />
@@ -1078,6 +1102,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
         <div className="ps-detail-pane">
           {addingCustom ? (
             <ApiDetailPanel
+              key="__new_custom__"
               isNewCustom
               autoDefault={mobile && !data.provider}
               phone={phone}
@@ -1088,11 +1113,12 @@ export function ProviderSettingsWorkbench({ data, reload }) {
                 if (nextId) setSelectedId(nextId);
               }}
               onTest={runTest}
-              onStop={id => void api.stopConnectionTest(id).catch(() => {})}
+              onStop={() => {}}
             />
           ) : selectedEntry ? (
             selectedEntry.api ? (
               <ApiDetailPanel
+                key={selectedEntry.id}
                 entry={selectedEntry}
                 isDefault={data.provider === selectedEntry.id}
                 autoDefault={mobile && !data.provider}
@@ -1107,6 +1133,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
               />
             ) : (
               <CliDetailPanel
+                key={selectedEntry.id}
                 entry={selectedEntry}
                 isDefault={data.provider === selectedEntry.id}
                 testing={Boolean(pending[selectedEntry.id] || selectedEntry.test?.status === 'running')}

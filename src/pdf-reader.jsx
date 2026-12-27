@@ -1,5 +1,5 @@
 import { SelectionFloatingBar } from './ui/floating.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
 import { attachCroppedFigures, extractPageBlocks } from './pdf-layout.mjs';
@@ -19,18 +19,25 @@ class LocalPdfResources {
 
 export async function extractPdfPageBlocks(pdf, pageNumber) {
   if (!pdf || !Number.isInteger(pageNumber) || pageNumber < 1) return [];
-  const sheet = await pdf.getPage(pageNumber);
-  const viewport = sheet.getViewport({ scale: 1.25 });
-  const textContent = await sheet.getTextContent();
-  const blocks = extractPageBlocks(textContent, viewport, pageNumber);
+  let sheet = null;
+  let canvas = null;
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(viewport.width));
-    canvas.height = Math.max(1, Math.ceil(viewport.height));
-    await sheet.render({ canvas, viewport }).promise;
-    return attachCroppedFigures(blocks, canvas);
-  } catch {
-    return blocks;
+    sheet = await pdf.getPage(pageNumber);
+    const viewport = sheet.getViewport({ scale: 1.25 });
+    const textContent = await sheet.getTextContent();
+    const blocks = extractPageBlocks(textContent, viewport, pageNumber);
+    try {
+      canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.ceil(viewport.width));
+      canvas.height = Math.max(1, Math.ceil(viewport.height));
+      await sheet.render({ canvas, viewport }).promise;
+      return attachCroppedFigures(blocks, canvas);
+    } catch {
+      return blocks;
+    }
+  } finally {
+    if (canvas) { canvas.width = 0; canvas.height = 0; }
+    try { sheet?.cleanup?.(); } catch {}
   }
 }
 
@@ -98,7 +105,7 @@ export function PdfOutline({ pdf, items, onPage }) {
   </nav>;
 }
 
-function PdfSheetCanvas({ pdf, pageNumber, renderWidth, zoom, annotations, activeAnnotation, evidenceLink, active, syncBlock, onPageBlocks }) {
+const PdfSheetCanvas = memo(function PdfSheetCanvas({ pdf, pageNumber, renderWidth, zoom, annotations, activeAnnotation, evidenceLink, active, syncBlock, onPageBlocks }) {
   const hostRef = useRef(null);
   const layerRef = useRef(null);
   const syncLayerRef = useRef(null);
@@ -197,6 +204,16 @@ function PdfSheetCanvas({ pdf, pageNumber, renderWidth, zoom, annotations, activ
       syncLayerRef.current = syncOverlayEl;
       setReady(true);
       syncOverlay();
+      if (syncOverlayEl && syncBlock && syncBlock.page === pageNumber && syncBlock.bbox) {
+        syncOverlayEl.replaceChildren();
+        const frame = document.createElement('span');
+        frame.className = 'pdf-sync-box';
+        frame.style.left = syncBlock.bbox.x * 100 + '%';
+        frame.style.top = syncBlock.bbox.y * 100 + '%';
+        frame.style.width = syncBlock.bbox.w * 100 + '%';
+        frame.style.height = syncBlock.bbox.h * 100 + '%';
+        syncOverlayEl.append(frame);
+      }
 
       const textContent = await sheet.getTextContent();
       if (!alive) return;
@@ -218,6 +235,16 @@ function PdfSheetCanvas({ pdf, pageNumber, renderWidth, zoom, annotations, activ
       alive = false;
       renderTask?.cancel();
       textLayer?.cancel();
+      if (container) {
+        for (const c of container.querySelectorAll('canvas')) {
+          c.width = 0;
+          c.height = 0;
+        }
+        container.replaceChildren();
+      }
+      layerRef.current = null;
+      syncLayerRef.current = null;
+      setReady(false);
     };
   }, [pdf, pageNumber, renderWidth, zoom, active]);
 
@@ -233,7 +260,7 @@ function PdfSheetCanvas({ pdf, pageNumber, renderWidth, zoom, annotations, activ
       )}
     </div>
   );
-}
+});
 
 export function PdfPage({
   pdf, page, jumpSeq = 0, zoom, onZoomChange, annotations = [], activeAnnotation = '',

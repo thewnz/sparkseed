@@ -113,8 +113,12 @@ function MemoryEntries({ openIdea }) {
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    const reload = () => api.listMemoryEntries().then(rows => { if (live) setEntries(rows); },
-      error => { if (live) setError(errorText(error)); });
+    let seq = 0;
+    const reload = () => {
+      const current = ++seq;
+      return api.listMemoryEntries().then(rows => { if (live && current === seq) setEntries(rows); },
+        error => { if (live && current === seq) setError(errorText(error)); });
+    };
     void reload();
     const stop = api.onResearchWorkChanged(reload);
     const stopMemory = api.onMemoryChanged(reload);
@@ -228,10 +232,12 @@ function AgentSummaries({ openIdea }) {
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
+    let seq = 0;
     const load = () => {
-      void api.listMemorySummaries().then(items => { if (live) setRows(items); },
-        error => { if (live) setError(errorText(error)); });
-      void api.getMemoryAuto().then(value => { if (live) setAuto(value); }, () => {});
+      const current = ++seq;
+      void api.listMemorySummaries().then(items => { if (live && current === seq) setRows(items); },
+        error => { if (live && current === seq) setError(errorText(error)); });
+      void api.getMemoryAuto().then(value => { if (live && current === seq) setAuto(value); }, () => {});
     };
     load();
     const stop = api.onMemoryChanged(load);
@@ -281,7 +287,12 @@ function LearnedProfile({ openIdea }) {
   const [rows, setRows] = useState([]);
   useEffect(() => {
     let live = true;
-    const load = () => void api.listLearnedResearch().then(items => { if (live) setRows(items); }, () => {});
+    let seq = 0;
+    const load = () => {
+      const current = ++seq;
+      void api.listLearnedResearch().then(items => { if (live && current === seq) setRows(items); },
+        err => { if (live && current === seq) setError(errorText(err)); });
+    };
     const stop = api.onResearchWorkChanged(load);
     load();
     return () => { live = false; stop(); };

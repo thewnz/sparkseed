@@ -1099,6 +1099,20 @@
   overscroll-behavior: contain;
 }
 
+.ss-otp-dialog {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+}
+
+.ss-otp-dialog::backdrop {
+  background: transparent;
+}
+
 .ss-otp-card {
   width: min(392px, calc(100vw - 32px));
   padding: var(--space-600) var(--space-600);

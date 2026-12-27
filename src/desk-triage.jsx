@@ -38,11 +38,12 @@ export function DeskTriage({ paperId, onDecision }) {
     setRunning(false);
     void api.getTriage(paperId).then(row => {
       if (!live) return;
+      const data = row || {};
       setValue({
-        type: row.type, context: row.context, correctness: row.correctness,
-        contributions: row.contributions, clarity: row.clarity, decision: row.decision,
+        type: data.type || '', context: data.context || '', correctness: data.correctness || '',
+        contributions: data.contributions || '', clarity: data.clarity || '', decision: data.decision || '',
       });
-      setSeconds(row.seconds || 0);
+      setSeconds(Number(data.seconds) || 0);
       loadedPaperRef.current = paperId;
       setLoaded(true);
     }, err => { if (live) setError(errorText(err)); });
@@ -51,15 +52,13 @@ export function DeskTriage({ paperId, onDecision }) {
 
   useEffect(() => {
     if (!running) return;
-    timer.current = setInterval(() => setSeconds(previous => {
-      if (previous + 1 >= 300) {
-        setRunning(false);
-        return 300;
-      }
-      return previous + 1;
-    }), 1000);
+    timer.current = setInterval(() => setSeconds(previous => (previous + 1 >= 300 ? 300 : previous + 1)), 1000);
     return () => clearInterval(timer.current);
   }, [running]);
+
+  useEffect(() => {
+    if (running && seconds >= 300) setRunning(false);
+  }, [running, seconds]);
 
   useEffect(() => {
     if (!loaded) return;

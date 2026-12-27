@@ -27,6 +27,7 @@ export function createAgentWorkbenchStore(db) {
       created TEXT NOT NULL,
       FOREIGN KEY (session_id) REFERENCES agent_sessions(id) ON DELETE CASCADE
     );
+    CREATE INDEX IF NOT EXISTS idx_agent_messages_session ON agent_messages(session_id, created);
     CREATE TABLE IF NOT EXISTS mcp_servers (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -136,17 +137,32 @@ export function createAgentWorkbenchStore(db) {
       const newTitle = `${baseTitle}（分支）`.slice(0, 80);
       const insertSession = db.prepare('INSERT INTO agent_sessions (id, mode, title, cwd, created, updated) VALUES (?, ?, ?, ?, ?, ?)');
       const insertMsg = db.prepare('INSERT INTO agent_messages (id, session_id, role, content, steps_json, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)');
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      const runTx = fn => {
+        const nested = db.isTransaction;
+        const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+        db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+        try {
+          const val = fn();
+          db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
+          return val;
+        } catch (err) {
+          try {
+            if (nested) {
+              db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+              db.exec(`RELEASE SAVEPOINT ${sp}`);
+            } else if (db.isTransaction) {
+              db.exec('ROLLBACK');
+            }
+          } catch {}
+          throw err;
+        }
+      };
+      runTx(() => {
         insertSession.run(newId, source.mode, newTitle, source.cwd || '', now, now);
         for (const r of slice) {
           insertMsg.run(randomUUID(), newId, r.role, r.content, r.steps_json, r.status, r.created);
         }
-        db.exec('COMMIT');
-      } catch (err) {
-        try { db.exec('ROLLBACK'); } catch {}
-        throw err;
-      }
+      });
       return this.getSession(newId);
     },
     rewindSession(sessionId, messageId, { inclusive = false } = {}) {
@@ -160,15 +176,30 @@ export function createAgentWorkbenchStore(db) {
       const removedPrompt = inclusive && rows[targetIndex]?.role === 'user' ? rows[targetIndex].content : '';
       const now = new Date().toISOString();
       const delStmt = db.prepare('DELETE FROM agent_messages WHERE id = ? AND session_id = ?');
-      db.exec('BEGIN IMMEDIATE');
-      try {
+      const runTx = fn => {
+        const nested = db.isTransaction;
+        const sp = nested ? 'sp_' + randomUUID().replaceAll('-', '') : '';
+        db.exec(nested ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+        try {
+          const val = fn();
+          db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : 'COMMIT');
+          return val;
+        } catch (err) {
+          try {
+            if (nested) {
+              db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+              db.exec(`RELEASE SAVEPOINT ${sp}`);
+            } else if (db.isTransaction) {
+              db.exec('ROLLBACK');
+            }
+          } catch {}
+          throw err;
+        }
+      };
+      runTx(() => {
         for (const r of toRemove) delStmt.run(r.id, sessionId);
         db.prepare('UPDATE agent_sessions SET updated = ? WHERE id = ?').run(now, sessionId);
-        db.exec('COMMIT');
-      } catch (err) {
-        try { db.exec('ROLLBACK'); } catch {}
-        throw err;
-      }
+      });
       return { session: this.getSession(sessionId), removedCount: toRemove.length, removedPrompt };
     },
     listMcpServers({ includeSecrets = false } = {}) {

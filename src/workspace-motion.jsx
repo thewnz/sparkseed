@@ -17,7 +17,14 @@ export function useWorkspaceMotion(mode) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!stage || reduced.matches) return;
     let animation;
-    const observer = new MutationObserver(reveal);
+    let rafId = 0;
+    const observer = new MutationObserver(() => {
+      if (rafId || animation) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        reveal();
+      });
+    });
     function reveal() {
       const nodes = Array.from(stage.querySelectorAll(targets)).slice(0, 6);
       if (!nodes.length || animation) return;
@@ -29,6 +36,7 @@ export function useWorkspaceMotion(mode) {
       });
     }
     function stop() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       observer.disconnect();
       animation?.revert();
     }

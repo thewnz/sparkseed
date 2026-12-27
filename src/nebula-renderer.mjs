@@ -165,6 +165,7 @@ export class NebulaRenderer {
   }
 
   resize(cssWidth, cssHeight, quality) {
+    if (cssWidth <= 0 || cssHeight <= 0) return;
     const profile = qualityProfiles[quality];
     const ratio = Math.min(quality === 'cinematic' ? Math.max(devicePixelRatio, 1.5) : devicePixelRatio,
       profile.ratio, profile.maxSide / Math.max(cssWidth, cssHeight));

@@ -10,7 +10,7 @@ function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
-function openIndexedDb() {
+function openIndexedDb(onReset) {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined' || !indexedDB) {
       reject(new Error('IndexedDB unavailable'));
@@ -22,7 +22,15 @@ function openIndexedDb() {
       if (!db.objectStoreNames.contains(STORE_KV)) db.createObjectStore(STORE_KV);
       if (!db.objectStoreNames.contains(STORE_PDFS)) db.createObjectStore(STORE_PDFS);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        try { db.close(); } catch {}
+        if (onReset) onReset();
+      };
+      resolve(db);
+    };
+    req.onblocked = () => reject(new Error('IndexedDB 被其他标签页占用，请关闭多余标签后重试'));
     req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
   });
 }
@@ -54,7 +62,10 @@ export function createMobileStorage(options = {}) {
   async function db() {
     if (useMemoryOnly) return null;
     if (!dbPromise) {
-      dbPromise = openIndexedDb().catch(() => null);
+      dbPromise = openIndexedDb(() => { dbPromise = null; }).catch(() => {
+        dbPromise = null;
+        return null;
+      });
     }
     return dbPromise;
   }
@@ -66,23 +77,29 @@ export function createMobileStorage(options = {}) {
     }
     try {
       const value = await idbRun(handle, STORE_KV, 'readonly', store => store.get(key));
-      return value === undefined ? clone(fallback) : clone(value);
+      return value === undefined ? clone(fallback) : value;
     } catch {
       return memoryKv.has(key) ? clone(memoryKv.get(key)) : clone(fallback);
     }
   }
 
   async function set(key, value) {
-    const snapshot = clone(value);
-    memoryKv.set(key, snapshot);
     const handle = await db();
-    if (!handle) return snapshot;
-    try {
-      await idbRun(handle, STORE_KV, 'readwrite', store => store.put(snapshot, key));
-    } catch {
-      // Keep memory mirror so UI stays consistent if storage quota is full
+    if (!handle) {
+      const snapshot = clone(value);
+      memoryKv.set(key, snapshot);
+      return snapshot;
     }
-    return snapshot;
+    try {
+      await idbRun(handle, STORE_KV, 'readwrite', store => store.put(value, key));
+      memoryKv.delete(key);
+      return value;
+    } catch (err) {
+      if (err?.name === 'QuotaExceededError') throw err;
+      const snapshot = clone(value);
+      memoryKv.set(key, snapshot);
+      return snapshot;
+    }
   }
 
   async function remove(key) {
@@ -112,12 +129,18 @@ export function createMobileStorage(options = {}) {
         ? new Uint8Array(bytes)
         : new Uint8Array(bytes || 0);
     const copy = arr.slice();
-    memoryPdfs.set(paperId, copy);
     const handle = await db();
-    if (!handle) return copy.byteLength;
+    if (!handle) {
+      memoryPdfs.set(paperId, copy);
+      return copy.byteLength;
+    }
     try {
       await idbRun(handle, STORE_PDFS, 'readwrite', store => store.put(copy, paperId));
-    } catch { /* fallback kept in memory */ }
+      memoryPdfs.delete(paperId);
+    } catch (err) {
+      if (err?.name === 'QuotaExceededError') throw err;
+      memoryPdfs.set(paperId, copy);
+    }
     return copy.byteLength;
   }
 
@@ -129,8 +152,8 @@ export function createMobileStorage(options = {}) {
     }
     try {
       const raw = await idbRun(handle, STORE_PDFS, 'readonly', store => store.get(paperId));
-      if (raw instanceof Uint8Array) return raw.slice();
-      if (raw instanceof ArrayBuffer) return new Uint8Array(raw.slice(0));
+      if (raw instanceof Uint8Array) return raw;
+      if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
       const fallback = memoryPdfs.get(paperId);
       return fallback ? fallback.slice() : null;
     } catch {
@@ -158,6 +181,16 @@ export function createMobileStorage(options = {}) {
         data[key] = Object.fromEntries(
           Object.entries(raw || {}).map(([id, cfg]) => [id, { ...cfg, key: '' }]),
         );
+      } else if (!includeKeys && key === 'mcpServers') {
+        const raw = await get(key, []);
+        data[key] = (Array.isArray(raw) ? raw : []).map(s => ({ ...s, token: '' }));
+      } else if (!includeKeys && key === 'paperSearchConfig') {
+        const raw = await get(key, {});
+        const cleaned = { ...(raw || {}) };
+        for (const k of Object.keys(cleaned)) {
+          if (/key$/i.test(k)) cleaned[k] = '';
+        }
+        data[key] = cleaned;
       } else {
         data[key] = await get(key, null);
       }
@@ -172,16 +205,29 @@ export function createMobileStorage(options = {}) {
   }
 
   async function importSnapshot(snapshot) {
-    if (!snapshot || snapshot.format !== 'sparkseed-mobile-backup' || typeof snapshot.data !== 'object') {
+    if (!snapshot || snapshot.format !== 'sparkseed-mobile-backup' || !snapshot.data || typeof snapshot.data !== 'object' || Array.isArray(snapshot.data)) {
       throw new Error('备份文件格式无效，请选择 Sparkseed 手机版导出的 JSON 备份。');
     }
     let count = 0;
     for (const [key, value] of Object.entries(snapshot.data)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
       if (key === 'apiConfigs' && !snapshot.includesApiKeys) {
         const existing = await get('apiConfigs', {});
         const merged = { ...(existing || {}) };
         for (const [id, cfg] of Object.entries(value || {})) {
           merged[id] = { ...(merged[id] || {}), ...cfg, key: merged[id]?.key || cfg?.key || '' };
+        }
+        await set(key, merged);
+      } else if (key === 'mcpServers' && !snapshot.includesApiKeys) {
+        const existing = await get('mcpServers', []);
+        const byId = new Map((Array.isArray(existing) ? existing : []).map(s => [s.id, s]));
+        const next = (Array.isArray(value) ? value : []).map(s => ({ ...s, token: s.token || byId.get(s.id)?.token || '' }));
+        await set(key, next);
+      } else if (key === 'paperSearchConfig' && !snapshot.includesApiKeys) {
+        const existing = await get('paperSearchConfig', {});
+        const merged = { ...(existing || {}), ...(value || {}) };
+        for (const k of Object.keys(existing || {})) {
+          if (/key$/i.test(k) && !merged[k]) merged[k] = existing[k];
         }
         await set(key, merged);
       } else {

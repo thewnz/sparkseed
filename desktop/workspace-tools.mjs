@@ -205,7 +205,7 @@ export function createWorkspaceTools(getCwd) {
         };
       },
       async execute(args, { signal } = {}) {
-        const cwd = getCwd();
+        const cwd = await resolveRealSafePath(getCwd(), '.');
         if (!cwd) throw new Error('请先选择工作目录。');
         const command = String(args?.command ?? '').trim();
         if (!command) throw new Error('命令不能为空。');

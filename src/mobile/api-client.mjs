@@ -383,25 +383,27 @@ export async function listMobileApiModels(id, config, fetchImpl = globalThis.fet
   const headers = buildApiHeaders(id, config, { Accept: 'application/json' });
   const { signal, cleanup } = combineAbortSignals(null, 15_000);
   let response;
-  const fetchRedirect = isNativeMobileContainer() ? 'follow' : 'error';
+  let data;
   try {
     response = await fetchImpl(url, {
       headers,
       signal,
-      redirect: fetchRedirect,
+      redirect: 'error',
     });
+    if (response?.url && response.url !== url) {
+      validateMobileApiUrl(response.url);
+    }
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
+      throw new Error(`无法读取模型列表（HTTP ${response.status}）。`);
+    }
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('模型列表返回了非 JSON 响应（可能被网关或校园网认证页拦截）。');
+    }
   } finally {
     cleanup();
-  }
-  if (!response.ok) {
-    await response.body?.cancel?.().catch(() => {});
-    throw new Error(`无法读取模型列表（HTTP ${response.status}）。`);
-  }
-  let data;
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error('模型列表返回了非 JSON 响应（可能被网关或校园网认证页拦截）。');
   }
   const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
   const ids = rows
@@ -461,14 +463,13 @@ export async function requestMobileApi(id, config, prompt, options = {}) {
     throw mergedSignal.reason || new DOMException('已取消', 'AbortError');
   }
   let response;
-  const fetchRedirect = isNativeMobileContainer() ? 'follow' : 'error';
   try {
     response = await fetchImpl(req.url, {
       method: 'POST',
       headers: req.headers,
       body: JSON.stringify(req.body),
       signal: mergedSignal,
-      redirect: fetchRedirect,
+      redirect: 'error',
     });
     if (response?.url && response.url !== req.url) {
       validateMobileApiUrl(response.url);
@@ -515,7 +516,7 @@ export async function diagnoseMobileApi(id, config, signal, update, fetchImpl = 
   try {
     const answer = await requestMobileApi(id, config, prompt, {
       signal,
-      maxTokens: 2048,
+      maxTokens: null,
       timeoutMs: 45_000,
       fetchImpl,
     });
@@ -543,7 +544,7 @@ export async function diagnoseMobileApi(id, config, signal, update, fetchImpl = 
   try {
     await requestMobileApi(id, config, prompt, {
       signal: stop.signal,
-      maxTokens: 1024,
+      maxTokens: null,
       timeoutMs: 12_000,
       onStart: () => stop.abort(),
       fetchImpl,
@@ -579,7 +580,7 @@ export async function generateMobileQuestion(id, config, idea, signal, research 
     '仅返回合法 JSON，格式为 {"question":"问题","options":["选项一","选项二"]}。',
     JSON.stringify(context),
   ].join('\n\n');
-  return parseQuestion(await requestMobileApi(id, config, prompt, { signal, maxTokens: 1024, fetchImpl }));
+  return parseQuestion(await requestMobileApi(id, config, prompt, { signal, maxTokens: null, fetchImpl }));
 }
 
 export async function requestMobileJson(id, config, instructions, data, signal, maxTokens = 2048, fetchImpl = globalThis.fetch) {

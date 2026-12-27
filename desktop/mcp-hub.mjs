@@ -83,7 +83,11 @@ export function createMcpHub({ listServers, unsealToken }) {
       let stderrTail = '';
       if (server.transport === 'http') {
         const token = server.secret ? unsealToken(server.secret) : '';
-        const opts = token ? { requestInit: { headers: { Authorization: 'Bearer ' + token } } } : undefined;
+        const noRedirectFetch = (url, init) => fetch(url, { ...(init || {}), redirect: 'error' });
+        const opts = {
+          fetch: noRedirectFetch,
+          ...(token ? { requestInit: { headers: { Authorization: 'Bearer ' + token } } } : {}),
+        };
         transport = new StreamableHTTPClientTransport(new URL(server.url), opts);
       } else {
         transport = new StdioClientTransport({

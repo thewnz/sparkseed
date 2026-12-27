@@ -50,7 +50,10 @@ function LocalBoard({ shapes, edges, shapeById, editingId, editingText, setEditi
           value={editingText} autoFocus aria-label="节点文字"
           onChange={event => setEditingText(event.target.value)}
           onBlur={() => onRename(shape.id)}
-          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+          onKeyDown={event => {
+            if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }} />
         : <button key={shape.id} type="button" className="studio-drawio-shape"
           style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
           onClick={() => { setEditingId(shape.id); setEditingText(shape.value || ''); }}>{shape.value || '未命名节点'}</button>)}
@@ -230,7 +233,7 @@ export function StudioDrawio() {
         setDiagramReady(true);
         setOnline(true);
       }
-      if ((message.event === 'autosave' || message.event === 'save') && typeof message.xml === 'string' && activeId) {
+      if ((message.event === 'autosave' || message.event === 'save') && typeof message.xml === 'string' && activeId && diagramReadyRef.current) {
         persist({ id: activeId, title: active?.title || '未命名图稿', xml: message.xml });
         notify.success('图稿已保存到本机', { id: 'drawio-autosave', duration: 1800 });
       }
@@ -243,7 +246,7 @@ export function StudioDrawio() {
         }
         const format = message.format === 'png' ? 'png' : message.format === 'xmlsvg' || message.format === 'svg' ? 'svg' : 'drawio';
         const name = `${fileStem(active?.title)}.${format}`;
-        if (String(payload).startsWith('data:')) {
+        if (/^data:(?:image\/(?:png|svg\+xml)|application\/(?:xml|octet-stream))/i.test(String(payload))) {
           const link = document.createElement('a');
           link.href = payload;
           link.download = name;
@@ -284,7 +287,14 @@ export function StudioDrawio() {
       if (!readyRef.current) setOnline(false);
     }, 8000);
     return () => clearTimeout(timer);
-  }, [active?.id, editorEpoch]);
+  }, [active?.id, editorEpoch, isDarkTheme]);
+
+  useEffect(() => {
+    readyRef.current = false;
+    diagramReadyRef.current = false;
+    setReady(false);
+    setDiagramReady(false);
+  }, [isDarkTheme]);
 
   useEffect(() => () => {
     if (exportTimer.current) clearTimeout(exportTimer.current);
@@ -415,7 +425,6 @@ export function StudioDrawio() {
                 lastTitleRef.current = active.title;
                 notify.success('图稿标题已更新', { id: 'drawio-rename', duration: 1600 });
               }
-              if (diagramReadyRef.current && active) loadEditor(active.xml);
             }} />
         </label>
         <span className="studio-drawio-status" data-online={diagramReady}>{status}</span>

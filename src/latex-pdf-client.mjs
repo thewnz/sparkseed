@@ -20,25 +20,30 @@ export async function renderPdfPages(bytes) {
   const worker = new PdfWorker();
   GlobalWorkerOptions.workerPort = worker;
   let task;
-  try {
-    task = getDocument({ data: bytes.slice(), useWorkerFetch: false, isEvalSupported: false });
-  } finally {
-    GlobalWorkerOptions.workerPort = null;
-  }
-  const pdf = await task.promise;
   const pages = [];
   try {
+    task = getDocument({ data: bytes.slice(), useWorkerFetch: false, isEvalSupported: false });
+    GlobalWorkerOptions.workerPort = null;
+    const pdf = await task.promise;
     for (let number = 1; number <= pdf.numPages; number++) {
-      const page = await pdf.getPage(number);
-      const viewport = page.getViewport({ scale: 1.35 });
+      let page = null;
       const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.ceil(viewport.width));
-      canvas.height = Math.max(1, Math.ceil(viewport.height));
-      await page.render({ canvas, viewport }).promise;
-      pages.push(canvas.toDataURL('image/jpeg', 0.86));
+      try {
+        page = await pdf.getPage(number);
+        const viewport = page.getViewport({ scale: 1.35 });
+        canvas.width = Math.max(1, Math.ceil(viewport.width));
+        canvas.height = Math.max(1, Math.ceil(viewport.height));
+        await page.render({ canvas, viewport }).promise;
+        pages.push(canvas.toDataURL('image/jpeg', 0.86));
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        try { page?.cleanup?.(); } catch {}
+      }
     }
   } finally {
-    await task.destroy().catch(() => {});
+    GlobalWorkerOptions.workerPort = null;
+    if (task) await task.destroy().catch(() => {});
     worker.terminate();
   }
   return pages;

@@ -28,7 +28,21 @@ function normalizeRect(rect) {
 
 export function Tooltip({ content, shortcut, placement = 'top', children, ...restProps }) {
   const [open, setOpen] = useState(false);
-  const phoneViewport = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 719px)').matches);
+  const [phoneViewport, setPhoneViewport] = useState(() => (
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 719px)').matches)
+  ));
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(max-width: 719px)');
+    const sync = () => {
+      setPhoneViewport(mq.matches);
+      if (mq.matches) setOpen(false);
+    };
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   const { refs, floatingStyles, context } = useFloating({
     open: phoneViewport ? false : open,
@@ -94,7 +108,7 @@ export function Tooltip({ content, shortcut, placement = 'top', children, ...res
   return (
     <>
       {triggerNode}
-      {open && (
+      {!phoneViewport && open && (
         <FloatingPortal>
           <div
             ref={refs.setFloating}
@@ -141,7 +155,10 @@ export function FloatingPopover({
   });
 
   const click = useClick(context);
-  const dismiss = useDismiss(context);
+  const dismiss = useDismiss(context, {
+    escapeKey: true,
+    outsidePressEvent: 'mousedown',
+  });
   const role = useRole(context, { role: 'dialog' });
 
   const { getReferenceProps, getFloatingProps } = useInteractions([
@@ -188,7 +205,11 @@ export function FloatingPopover({
             ref={refs.setFloating}
             style={floatingStyles}
             className={['ss-popover', className].filter(Boolean).join(' ')}
-            {...getFloatingProps()}
+            {...getFloatingProps({
+              onKeyDown: event => {
+                if (event.key === 'Escape') event.stopPropagation();
+              },
+            })}
           >
             {typeof children === 'function'
               ? children({ close: () => setOpen(false) })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
 import './paper-search.css';
@@ -98,16 +98,30 @@ const ENGINE_LINKS = ENGINE_GROUPS.flatMap(g => g.items);
 
 const HISTORY_KEY = 'sparkseed:paper-search-history';
 
-function matchExistingPaper(item, existingPapers) {
-  if (!existingPapers?.length) return null;
+function buildExistingPaperIndex(existingPapers) {
+  const byDoi = new Map();
+  const byArxiv = new Map();
+  const byTitle = new Map();
+  for (const p of existingPapers || []) {
+    const doi = (p.doi || '').trim().toLowerCase();
+    const arxiv = (p.arxiv_id || '').trim().toLowerCase();
+    const title = (p.title || '').trim().toLowerCase();
+    if (doi && !byDoi.has(doi)) byDoi.set(doi, p);
+    if (arxiv && !byArxiv.has(arxiv)) byArxiv.set(arxiv, p);
+    if (title && !byTitle.has(title)) byTitle.set(title, p);
+  }
+  return { byDoi, byArxiv, byTitle };
+}
+
+function matchExistingPaper(item, index) {
+  if (!index) return null;
   const doi = (item.doi || '').trim().toLowerCase();
+  if (doi && index.byDoi.has(doi)) return index.byDoi.get(doi);
   const arxiv = (item.arxiv || '').trim().toLowerCase();
+  if (arxiv && index.byArxiv.has(arxiv)) return index.byArxiv.get(arxiv);
   const title = (item.title || '').trim().toLowerCase();
-  return existingPapers.find(p =>
-    (doi && (p.doi || '').trim().toLowerCase() === doi)
-    || (arxiv && (p.arxiv_id || '').trim().toLowerCase() === arxiv)
-    || (title && (p.title || '').trim().toLowerCase() === title)
-  ) || null;
+  if (title && index.byTitle.has(title)) return index.byTitle.get(title);
+  return null;
 }
 
 function compareNullableDesc(a, b, fallback) {
@@ -140,7 +154,7 @@ function normalizeBrowserUrl(raw) {
   return trimmed;
 }
 
-function Result({
+const Result = memo(function Result({
   item, existing, open, highlighted, importing, aiInfo, aiRankPosition,
   toggle, collect, openExisting, openInBrowser, openLink, onCopy,
 }) {
@@ -274,7 +288,7 @@ function Result({
       </div>
     </div>}
   </article>;
-}
+});
 
 export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [query, setQuery] = useState('');
@@ -462,7 +476,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       }));
       const res = await api.synthesizeSearch({ query: queryText, papers: payload });
       if (epoch !== searchEpoch.current) return;
-      setSynthesis({ ...res, snapshotKey: `${rows.length}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}` });
+      setSynthesis({ ...res, snapshotKey: `${rows.length}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}:${sourceFilter}` });
     } catch (err) {
       if (epoch === searchEpoch.current) setError(errorText(err));
     } finally {
@@ -495,6 +509,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       setOnlyTopVenue(false);
       setOnlyOa(false);
       setYearMin(0);
+      setSourceFilter('');
       setNotice('已自动重置筛选条件以定位被引文献 [' + indexNum + ']。');
     }
     setExpanded(targetId);
@@ -660,18 +675,20 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     if (!text || loadingMore || busy || !hasMore) return;
     const nextPage = currentPage + 1;
     const epoch = searchEpoch.current;
+    const reqId = crypto.randomUUID();
+    request.current = reqId;
     setLoadingMore(true);
     setError('');
     try {
       const value = await api.searchPapers({
         query: text,
         sources: selected.filter(id => id !== 'web'),
-        requestId: crypto.randomUUID(),
+        requestId: reqId,
         depth: searchDepth,
         page: nextPage,
         ...(domainPlan ? { domainPlan } : {}),
       });
-      if (epoch !== searchEpoch.current) return;
+      if (epoch !== searchEpoch.current || request.current !== reqId) return;
       const incoming = value?.results || [];
       // Compute deduplicated additions synchronously (fixes React 18 batching bug where updater-side counter stays 0).
       const seen = new Set(results.map(r => (r.doi ? 'doi:' + r.doi.toLowerCase() : r.id)));
@@ -697,6 +714,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     } catch (err) {
       if (epoch === searchEpoch.current) setError(errorText(err));
     } finally {
+      if (request.current === reqId) request.current = '';
       if (epoch === searchEpoch.current) setLoadingMore(false);
     }
   }
@@ -857,7 +875,8 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     });
   }, [results, onlyOa, onlyTopVenue, yearMin, sourceFilter, resultSort, aiRankState]);
 
-  const currentSnapshotKey = `${(displayedResults.length || results.length)}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}`;
+  const existingIndex = useMemo(() => buildExistingPaperIndex(existingPapers), [existingPapers]);
+  const currentSnapshotKey = `${(displayedResults.length || results.length)}:${resultSort}:${onlyTopVenue}:${onlyOa}:${yearMin}:${sourceFilter}`;
   const synthesisStale = Boolean(synthesis?.snapshotKey && synthesis.snapshotKey !== currentSnapshotKey);
   const statusMap = useMemo(() => new Map(statuses.map(item => [item.id, item])), [statuses]);
   const topVenueCount = useMemo(
@@ -935,7 +954,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           {sources.map(([id, label, hint]) => {
             const st = statusMap.get(id);
             return <button className="source-toggle" type="button" key={id}
-              aria-pressed={selected.includes(id)} title={st?.message || hint} onClick={() => toggleSource(id)}>
+              aria-pressed={selected.includes(id)} title={st?.message || st?.error || hint} onClick={() => toggleSource(id)}>
               {selected.includes(id) && <Icon name="check" />}
               <span>{label}</span>
               {st && <em className="source-live-tag" data-status={st.status}>{statusText(st)}</em>}
@@ -943,7 +962,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
           })}
         </div>
         {statuses.some(row => row.status === 'error') && <p className="search-source-alert" role="status">
-          {statuses.filter(row => row.status === 'error').map(row => `${sources.find(([id]) => id === row.id)?.[1] || row.label || row.id}：${row.message || '暂时无法返回结果'}`).join('；')}
+          {statuses.filter(row => row.status === 'error').map(row => `${sources.find(([id]) => id === row.id)?.[1] || row.label || row.id}：${row.message || row.error || '暂时无法返回结果'}`).join('；')}
         </p>}
 
         <details className="search-advanced">
@@ -1324,7 +1343,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             </thead>
             <tbody>
               {displayedResults.map((item, idx) => {
-                const localHit = matchExistingPaper(item, existingPapers) || collectedIds.get(item.id) || null;
+                const localHit = matchExistingPaper(item, existingIndex) || collectedIds.get(item.id) || null;
                 const isOa = item.openAccess === true;
                 const accessUrl = item.url || (item.doi ? 'https://doi.org/' + item.doi : '');
                 const aiInfo = resultSort === 'ai' ? aiRankState?.map?.get(item.id) : null;
@@ -1374,7 +1393,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       ) : (
       <div className="search-results">
       {displayedResults.map((item, idx) => {
-        const localHit = matchExistingPaper(item, existingPapers) || collectedIds.get(item.id) || null;
+        const localHit = matchExistingPaper(item, existingIndex) || collectedIds.get(item.id) || null;
         const aiActive = resultSort === 'ai' && aiRankState?.map?.has(item.id);
         return <Result key={item.id} item={item}
           existing={localHit}

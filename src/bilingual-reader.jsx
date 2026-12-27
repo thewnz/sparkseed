@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { alignLegacyTranslationToBlocks, extractReferenceMap } from './pdf-layout.mjs';
@@ -36,7 +36,10 @@ function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMar
   spans.sort((a, b) => a.start - b.start);
 
   function renderCitations(chunk, keyPrefix) {
-    if (!Object.keys(refMap).length || !/\[\d{1,3}\]/.test(chunk)) return chunk;
+    if (!/\[\d{1,3}\]/.test(chunk)) return chunk;
+    let hasRef = false;
+    for (const _k in refMap) { hasRef = true; break; }
+    if (!hasRef) return chunk;
     const parts = chunk.split(/(\[\d{1,3}\])/g);
     return parts.map((part, idx) => {
       const m = part.match(/^\[(\d{1,3})\]$/);
@@ -79,7 +82,7 @@ function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMar
   return out;
 }
 
-export function BilingualReader({
+export const BilingualReader = memo(function BilingualReader({
   paneRef,
   page,
   total,
@@ -192,6 +195,28 @@ export function BilingualReader({
   const isReflow = readingView === 'reflow';
   const pageNumbers = useMemo(() => Array.from({ length: Math.max(1, total || 1) }, (_, idx) => idx + 1), [total]);
   const refMap = useMemo(() => extractReferenceMap(blocksByPage), [blocksByPage]);
+
+  const marksByPage = useMemo(() => {
+    const map = new Map();
+    for (const a of annotations) {
+      if (a.target !== 'translation') continue;
+      if (!map.has(a.page)) map.set(a.page, []);
+      map.get(a.page).push(a);
+    }
+    return map;
+  }, [annotations]);
+
+  const legacyAlignedByPage = useMemo(() => {
+    const map = new Map();
+    for (const pNum of pageNumbers) {
+      const legacyText = translationsMap?.[pNum] || '';
+      if (!legacyText) continue;
+      const blocks = blocksByPage?.[pNum] || [];
+      if (!blocks.length) continue;
+      map.set(pNum, alignLegacyTranslationToBlocks(legacyText, blocks));
+    }
+    return map;
+  }, [pageNumbers, translationsMap, blocksByPage]);
 
   const translatedPageCount = useMemo(() => {
     let count = 0;
@@ -596,8 +621,8 @@ export function BilingualReader({
             const blocks = blocksByPage?.[pNum] || [];
             const savedBlockMap = blockTranslations?.[pNum] || {};
             const legacyText = translationsMap?.[pNum] || '';
-            const legacyAligned = alignLegacyTranslationToBlocks(legacyText, blocks);
-            const pageMarks = annotations.filter(a => a.page === pNum && a.target === 'translation');
+            const legacyAligned = legacyAlignedByPage.get(pNum) || {};
+            const pageMarks = marksByPage.get(pNum) || [];
             const hasAnyTrans = Object.keys(savedBlockMap).length > 0 || Boolean(legacyText);
             const normTransQ = transQuery.trim().toLowerCase();
 
@@ -884,4 +909,4 @@ export function BilingualReader({
       )}
     </section>
   );
-}
+});

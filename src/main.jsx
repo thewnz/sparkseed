@@ -60,7 +60,7 @@ import { isMobileRuntime } from './platform.mjs';
 
 const LazyStudioAttachment = lazy(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
 
-const initialStarView = { camera: { x: 0, y: 0, scale: 1 }, selectedId: '' };
+import { initialStarView } from './idea-star-map.jsx';
 const starPrefKey = 'sparkseed.star.preferences';
 const starPrefQualities = { performance: true, balanced: true, cinematic: true };
 const starPrefDefaults = { quality: 'cinematic', brightness: 1, motion: true, links: true };
@@ -224,14 +224,6 @@ function recentIdeaDate(row) {
 const blank = { body: '', excerpt: '', paper: '', page: '' };
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 
-const agentNames = {
-  codex: 'Codex', claude: 'Claude Code', kimi: 'Kimi Code', agy: 'Antigravity CLI',
-  'ahau-tokenshark': '安农 Token鲨',
-  openai: 'OpenAI API', anthropic: 'Anthropic API', gemini: 'Gemini',
-  deepseek: 'DeepSeek', qwen: 'Qwen', zhipu: '智谱 GLM',
-  'custom-anthropic': 'Anthropic 兼容', custom: '自定义 API',
-};
-
 const modeNames = {
   inbox: '思辨',
   new: '新建思辨',
@@ -380,12 +372,12 @@ function IdeaComposer({
           <Icon name="location" />
           <span>{[draft.paper, draft.page && '第 ' + draft.page + ' 页'].filter(Boolean).join(' · ')}</span>
           <button type="button" className="quiet" onClick={() => setShowSources(true)}>修改</button>
-          <button type="button" className="quiet" onClick={() => setDraft({ ...draft, paper: '', page: '' })}>移除</button>
+          <button type="button" className="quiet" onClick={() => setDraft(prev => ({ ...prev, paper: '', page: '' }))}>移除</button>
         </div>}
         {draft.excerpt && <div className="excerpt attachment-excerpt-card">
           <Icon name="quote" />
           <span>{draft.excerpt}</span>
-          <button type="button" className="quiet" onClick={() => setDraft({ ...draft, excerpt: '' })}>移除</button>
+          <button type="button" className="quiet" onClick={() => setDraft(prev => ({ ...prev, excerpt: '' }))}>移除</button>
         </div>}
         {artifact && <Suspense fallback={null}><LazyStudioAttachment key={artifact.id} attachment={artifact} remove={removeArtifact} /></Suspense>}
       </div>}
@@ -802,12 +794,15 @@ function IdeaConversation({ draftCache,
     };
   }, [selectionBar]);
 
+  const copiedThreadTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copiedThreadTimer.current), []);
   async function copyThreadMarkdown() {
     try {
       await navigator.clipboard.writeText(formatIdeaMarkdown(idea));
       setCopiedThread(true);
       notify.copied('已复制思辨记录 Markdown');
-      setTimeout(() => setCopiedThread(false), 1600);
+      clearTimeout(copiedThreadTimer.current);
+      copiedThreadTimer.current = setTimeout(() => setCopiedThread(false), 1600);
     } catch { /* ignore */ }
   }
 
@@ -1127,6 +1122,8 @@ function ResearchWorkspace({ appearance }) {
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandMounted, setCommandMounted] = useState(false);
   const [locked, setLocked] = useState(false);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
   const [voiceRequest, setVoiceRequest] = useState(0);
   const [counts, setCounts] = useState({ papers: 0, notes: 0, tasks: 0, attention: 0 });
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
@@ -1193,9 +1190,10 @@ function ResearchWorkspace({ appearance }) {
   const [starView, setStarView] = useState(initialStarView);
   const [starOptions, setStarOptions] = useState(loadStarPreferences);
   const [starRenderInfo, setStarRenderInfo] = useState();
-  const [reducedStarMotion, setReducedStarMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [reducedStarMotion, setReducedStarMotion] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
     const query = matchMedia('(prefers-reduced-motion: reduce)');
     const change = () => setReducedStarMotion(query.matches);
     query.addEventListener('change', change);
@@ -1235,30 +1233,61 @@ function ResearchWorkspace({ appearance }) {
   const scrollPositions = useRef({});
   const restoringScroll = useRef(false);
 
-  // Refresh global telemetry counts for Dock & Topbar badges
-  const refreshCounts = useCallback(() => {
+  // Refresh global telemetry counts for Dock & Topbar badges (per-resource, versioned)
+  const countSeq = useRef({ papers: 0, notes: 0, tasks: 0 });
+  const refreshPapersCount = useCallback(() => {
+    const seq = ++countSeq.current.papers;
     void api.listPapers?.().then(rows => {
-      if (Array.isArray(rows)) setCounts(prev => ({ ...prev, papers: rows.length }));
+      if (seq === countSeq.current.papers && Array.isArray(rows)) {
+        setCounts(prev => prev.papers === rows.length ? prev : { ...prev, papers: rows.length });
+      }
     }, () => {});
+  }, []);
+  const refreshNotesCount = useCallback(() => {
+    const seq = ++countSeq.current.notes;
     void api.listNotes?.().then(rows => {
-      if (Array.isArray(rows)) setCounts(prev => ({ ...prev, notes: rows.length }));
+      if (seq === countSeq.current.notes && Array.isArray(rows)) {
+        setCounts(prev => prev.notes === rows.length ? prev : { ...prev, notes: rows.length });
+      }
     }, () => {});
+  }, []);
+  const refreshTasksCount = useCallback(() => {
+    const seq = ++countSeq.current.tasks;
     void api.researchDashboard?.().then(jobs => {
-      if (Array.isArray(jobs)) {
+      if (seq === countSeq.current.tasks && Array.isArray(jobs)) {
         const attention = jobs.filter(row => workStageGroup(row.workStage) === 'attention').length;
         const activeJobs = jobs.filter(row => ['attention', 'active'].includes(workStageGroup(row.workStage))).length;
-        setCounts(prev => ({ ...prev, tasks: activeJobs, attention }));
+        setCounts(prev => (prev.tasks === activeJobs && prev.attention === attention) ? prev : { ...prev, tasks: activeJobs, attention });
       }
     }, () => {});
   }, []);
 
   useEffect(() => {
-    refreshCounts();
-    const offPapers = api.onPapersChanged?.(refreshCounts);
-    const offNotes = api.onNotesChanged?.(refreshCounts);
-    const offWork = api.onResearchWorkChanged?.(refreshCounts);
-    return () => { offPapers?.(); offNotes?.(); offWork?.(); };
-  }, [refreshCounts]);
+    refreshPapersCount();
+    refreshNotesCount();
+    refreshTasksCount();
+    let workTimer = null;
+    const scheduleTasks = () => {
+      clearTimeout(workTimer);
+      workTimer = setTimeout(refreshTasksCount, 200);
+    };
+    const offPapers = api.onPapersChanged?.(refreshPapersCount);
+    const offNotes = api.onNotesChanged?.(refreshNotesCount);
+    const offWork = api.onResearchWorkChanged?.(scheduleTasks);
+    return () => {
+      clearTimeout(workTimer);
+      offPapers?.();
+      offNotes?.();
+      offWork?.();
+    };
+  }, [refreshPapersCount, refreshNotesCount, refreshTasksCount]);
+
+  useEffect(() => {
+    if (!locked) return;
+    setCommandOpen(false);
+    setQuickOpen(false);
+    setPaperPicker(null);
+  }, [locked]);
 
   // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+N (New Spark), Ctrl+/ (Toggle Session Rail), Ctrl+Shift+L (Privacy Lock)
   const shortcutState = useRef({ openNew: null, isDialogueMode: true });
@@ -1271,6 +1300,7 @@ function ResearchWorkspace({ appearance }) {
         setLocked(true);
         return;
       }
+      if (lockedRef.current) return;
       if (mod && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         toggleCommandPalette();
@@ -1297,14 +1327,31 @@ function ResearchWorkspace({ appearance }) {
     if (!element) return;
     const target = scrollPositions.current[mode] || 0;
     restoringScroll.current = true;
-    const stop = () => { restoringScroll.current = false; observer.disconnect(); };
+    let settled = false;
+    let settleTimer = null;
+    const stop = () => {
+      if (settled) return;
+      settled = true;
+      restoringScroll.current = false;
+      clearTimeout(settleTimer);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
     const restore = () => {
       element.scrollTop = target;
+      if (Math.abs(element.scrollTop - target) < 1 && target === 0) return;
       if (Math.abs(element.scrollTop - target) < 1) stop();
     };
-    const observer = new ResizeObserver(restore);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
-    restore();
+    const observeChild = () => {
+      resizeObserver.disconnect();
+      if (element.firstElementChild) resizeObserver.observe(element.firstElementChild);
+      restore();
+    };
+    const resizeObserver = new ResizeObserver(restore);
+    const mutationObserver = new MutationObserver(observeChild);
+    observeChild();
+    mutationObserver.observe(element, { childList: true });
+    settleTimer = setTimeout(stop, 1200);
     element.addEventListener('wheel', stop, { passive: true });
     element.addEventListener('pointerdown', stop);
     element.addEventListener('keydown', stop);
@@ -1447,7 +1494,7 @@ function ResearchWorkspace({ appearance }) {
     let mounted = true;
     async function checkRequest() {
       const request = await api.takeCaptureRequest();
-      if (request && mounted) openQuickCapture(request === 'voice');
+      if (request && mounted && !lockedRef.current) openQuickCapture(request === 'voice');
     }
     const unsubscribe = api.onCaptureRequest(() => void checkRequest());
     void checkRequest();
@@ -1467,12 +1514,14 @@ function ResearchWorkspace({ appearance }) {
   }, []);
 
   function openResearchJob(target) {
+    if (lockedRef.current) return;
     openDiscussion(target.ideaId);
     setResearchTarget(target);
   }
 
   useEffect(() => api.onOpenResearchWork(openResearchJob), []);
   useEffect(() => api.onAppNavigate?.(target => {
+    if (lockedRef.current) return;
     if (target === 'settings') openSettings('appearance');
     else if (target === 'new') openNew();
     else if (target) openWorkspacePage(target);
@@ -1586,6 +1635,22 @@ function ResearchWorkspace({ appearance }) {
       openWorkspacePage('agent');
     }
   }
+  const inConversationRef = useRef(inConversation);
+  inConversationRef.current = inConversation;
+  const changeConversationRef = useRef(changeConversation);
+  changeConversationRef.current = changeConversation;
+  const handleOpenConversation = useCallback(() => {
+    if (!inConversationRef.current) changeConversationRef.current(lastConversation.current);
+  }, []);
+  const handleCloseCommand = useCallback(() => setCommandOpen(false), []);
+  const handleOpenLibraryIdea = useCallback(id => {
+    setLibraryId(id);
+    openWorkspacePage('library');
+  }, [openWorkspacePage]);
+  const handleVoiceCapture = useCallback(() => openQuickCapture(true), [openQuickCapture]);
+  const handleCycleTheme = useCallback(() => { void cycleTheme(); }, [cycleTheme]);
+  const handleSelectTheme = useCallback(nextMode => { void selectTheme(nextMode); }, [selectTheme]);
+  const handleToggleGlass = useCallback(() => { void toggleGlass(); }, [toggleGlass]);
   const openGuide = useCallback(() => openWorkspacePage('guide'), [openWorkspacePage]);
   const openSettingsAppearance = useCallback(() => openSettings('appearance'), [openSettings]);
   const handleSaveSidebarWidth = useCallback(width => {
@@ -1602,6 +1667,7 @@ function ResearchWorkspace({ appearance }) {
   }
 
   return <div className="workspace"
+    inert={locked || undefined}
     data-surface={starSurface ? 'stars' : paperPicker || mode === 'papers' ? 'papers' : mode}
     data-nav-collapsed={navCollapsed ? 'true' : undefined}
     data-star-motion={starSurface && (!starOptions.motion || reducedStarMotion) ? 'paused' : undefined}>
@@ -1675,7 +1741,7 @@ function ResearchWorkspace({ appearance }) {
       </div>
     </header>
 
-    <Sidebar ideas={ideas} active={idea?.id} counts={counts}
+    <Sidebar ideas={ideas} counts={counts}
       mode={paperPicker ? 'papers' : quickOpen ? 'capture' : mode}
       openNew={openNew}
       openLibrary={openLibrary}
@@ -1683,8 +1749,7 @@ function ResearchWorkspace({ appearance }) {
       openNotes={openNotes}
       openTasks={openTasks}
       openStudio={openStudio}
-      openConversation={() => { if (!inConversation) changeConversation(lastConversation.current); }}
-      openDiscussion={openDiscussion}
+      openConversation={handleOpenConversation}
       openSettings={openSettingsAppearance}
       quickCapture={openQuickCapture}
       openGuide={openGuide} />
@@ -1884,18 +1949,18 @@ function ResearchWorkspace({ appearance }) {
     {(commandMounted || commandOpen) && <Suspense fallback={null}>
       <LazyCommandPalette
         open={commandOpen}
-        onClose={() => setCommandOpen(false)}
+        onClose={handleCloseCommand}
         ideas={ideas}
         shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'}
         onOpenIdea={openDiscussion}
-        onOpenLibraryIdea={id => { setLibraryId(id); openWorkspacePage('library'); }}
+        onOpenLibraryIdea={handleOpenLibraryIdea}
         onNavigate={openWorkspacePage}
         onOpenPapersTable={openPapersTable}
         onQuickCapture={openQuickCapture}
-        onVoiceCapture={() => openQuickCapture(true)}
-        onCycleTheme={() => void cycleTheme()}
-        onSelectTheme={nextMode => void selectTheme(nextMode)}
-        onToggleGlass={() => void toggleGlass()}
+        onVoiceCapture={handleVoiceCapture}
+        onCycleTheme={handleCycleTheme}
+        onSelectTheme={handleSelectTheme}
+        onToggleGlass={handleToggleGlass}
         glassEnabled={appearance?.glass !== false}
         currentThemeMode={appearance?.mode || 'system'}
         onOpenSettings={openSettings}
@@ -1941,12 +2006,18 @@ function UpdatePushBanner() {
   const [update, setUpdate] = useState(null);
   const [dismissedVersion, setDismissedVersion] = useState('');
   const [installing, setInstalling] = useState(false);
+  const startingDownloadRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     const offAvail = api.onUpdateAvailable?.(release => {
       if (!active || !release?.available) return;
-      setUpdate(prev => ({ ...(prev || {}), state: prev?.state === 'downloading' ? 'downloading' : 'available', version: release.latest, release }));
+      setUpdate(prev => ({
+        ...(prev || {}),
+        state: prev?.state === 'downloading' || prev?.state === 'downloaded' ? prev.state : 'available',
+        version: release.latest,
+        release,
+      }));
     });
     const offProg = api.onUpdateProgress?.(next => {
       if (!active || !next) return;
@@ -1965,11 +2036,15 @@ function UpdatePushBanner() {
   const hasDirect = Boolean(update.release?.installer?.url);
 
   async function onDownload() {
+    if (startingDownloadRef.current) return;
+    startingDownloadRef.current = true;
     try {
       const next = await api.downloadReleaseUpdate?.();
       if (next?.state === 'downloaded') notify.success(`Sparkseed v${next.version} 已下载，点击即可安装`);
     } catch (err) {
       notify.error(errorText(err));
+    } finally {
+      startingDownloadRef.current = false;
     }
   }
 

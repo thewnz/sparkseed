@@ -1,4 +1,5 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
 import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
@@ -235,10 +236,8 @@ export const SessionRail = memo(function SessionRail({
 
 export const Sidebar = memo(function Sidebar({
   ideas = [],
-  active = '',
   mode,
   counts = {},
-  openDiscussion,
   openLibrary,
   openPapers,
   openNew,
@@ -403,7 +402,7 @@ export const Sidebar = memo(function Sidebar({
       <span className="dock-label sidebar-label">更多</span>
     </button>
 
-    {moreOpen && (
+    {moreOpen && typeof document !== 'undefined' && createPortal(
       <div className="mobile-more-portal">
         <button
           type="button"
@@ -451,7 +450,8 @@ export const Sidebar = memo(function Sidebar({
             </button>
           </div>
         </div>
-      </div>
+      </div>,
+      document.body,
     )}
   </aside>;
 });

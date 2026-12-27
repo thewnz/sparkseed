@@ -21,7 +21,8 @@ function isPrivateIpv4(ip) {
 function isPrivateHost(hostname) {
   const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return true;
-  if (['169.254.169.254', 'metadata.google.internal', '::', '0.0.0.0'].includes(h)) return true;
+  if (['localhost', 'localhost.', '169.254.169.254', 'metadata.google.internal', '::', '::1', '0.0.0.0'].includes(h)) return true;
+  if (h.endsWith('.localhost') || h.endsWith('.localhost.')) return true;
   if (h.startsWith('::ffff:')) {
     const rest = h.slice(7);
     if (isPrivateIpv4(rest)) return true;
@@ -33,7 +34,7 @@ function isPrivateHost(hostname) {
     }
     return true;
   }
-  if (/^(fc|fd|fe80)/i.test(h)) return true;
+  if (/^(?:fc|fd)[0-9a-f]{2}:/i.test(h) || /^fe[89ab][0-9a-f]:/i.test(h) || /^64:ff9b:/i.test(h)) return true;
   if (isPrivateIpv4(h)) return true;
   return false;
 }
@@ -41,24 +42,46 @@ function isPrivateHost(hostname) {
 export function validateWebUrl(raw, { allowLocal = true } = {}) {
   let url;
   try { url = new URL(String(raw ?? '').trim()); } catch { throw new Error('请填写合法的网页 URL。'); }
-  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const host = url.hostname.toLowerCase();
+  const isLocal = ['localhost', 'localhost.', '127.0.0.1', '[::1]'].includes(host) || host.endsWith('.localhost') || host.endsWith('.localhost.');
   if (url.username || url.password) throw new Error('拒绝访问包含账号凭据的 URL。');
-  if (isLocal && !allowLocal) throw new Error('安全限制：禁止重定向至本机服务地址。');
+  if (isLocal && !allowLocal) throw new Error('安全限制：禁止访问或重定向至本机服务地址。');
   if (url.protocol !== 'https:' && !(isLocal && url.protocol === 'http:')) {
     throw new Error('仅允许访问 HTTPS 网页（本机调试可用 HTTP）。');
   }
-  if (!isLocal && isPrivateHost(url.hostname)) {
+  if (!isLocal && isPrivateHost(host)) {
     throw new Error('安全限制：禁止访问内网或元数据地址。');
   }
   return url;
 }
 
+function stripPairedBlocks(input, openToken, closeToken) {
+  const lower = input.toLowerCase();
+  const openLen = openToken.length;
+  const closeLen = closeToken.length;
+  let out = '';
+  let pos = 0;
+  while (pos < input.length) {
+    const start = lower.indexOf(openToken, pos);
+    if (start === -1) {
+      out += input.slice(pos);
+      break;
+    }
+    out += input.slice(pos, start) + ' ';
+    const end = lower.indexOf(closeToken, start + openLen);
+    if (end === -1) break;
+    pos = end + closeLen;
+  }
+  return out;
+}
+
 export function htmlToReadableText(html) {
-  return String(html ?? '')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
+  let stripped = String(html ?? '');
+  stripped = stripPairedBlocks(stripped, '<!--', '-->');
+  stripped = stripPairedBlocks(stripped, '<script', '</script>');
+  stripped = stripPairedBlocks(stripped, '<style', '</style>');
+  stripped = stripPairedBlocks(stripped, '<noscript', '</noscript>');
+  return stripped
     .replace(/<\/(p|div|li|tr|h[1-6]|br)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
@@ -85,8 +108,8 @@ export function createWebTools() {
         required: ['url'],
       },
       async execute(args, { signal } = {}) {
-        let currentUrl = validateWebUrl(args?.url);
-        const initialLocal = ['localhost', '127.0.0.1', '[::1]'].includes(currentUrl.hostname);
+        let currentUrl = validateWebUrl(args?.url, { allowLocal: false });
+        const initialLocal = false;
         const timeoutSignal = AbortSignal.timeout(12_000);
         const sig = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
         let res;

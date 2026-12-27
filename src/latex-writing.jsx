@@ -170,7 +170,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const caretRef = useRef(0);
   const simpleFocus = useRef(null);
   const [library, setLibrary] = useState([]);
-  const preview = useMemo(() => renderLatexPreview(source), [source]);
+  const deferredSource = useDeferredValue(source);
+  const preview = useMemo(() => renderLatexPreview(deferredSource), [deferredSource]);
   const builtinTemplates = useMemo(() => builtinLatexTemplates(), []);
   const allTemplates = useMemo(() => [...customTemplates, ...builtinTemplates], [customTemplates, builtinTemplates]);
 
@@ -178,13 +179,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     const mappedId = activeId ? docTemplates[activeId] : '';
     const byId = mappedId && allTemplates.find(t => t.id === mappedId);
     if (byId) return byId;
-    if (source.trim()) {
-      const currentPre = extractTemplatePreamble(source);
+    if (deferredSource.trim()) {
+      const currentPre = extractTemplatePreamble(deferredSource);
       const matched = allTemplates.find(t => extractTemplatePreamble(t.text) === currentPre);
       if (matched) return matched;
     }
     return builtinTemplates[0];
-  }, [activeId, docTemplates, allTemplates, builtinTemplates, source]);
+  }, [activeId, docTemplates, allTemplates, builtinTemplates, deferredSource]);
 
   const expectedPreamble = useMemo(
     () => extractTemplatePreamble(activeTemplate?.text || ''),
@@ -192,8 +193,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   );
 
   const divergence = useMemo(
-    () => (activeId && source.trim() ? detectTemplateDivergence(source, expectedPreamble) : { diverged: false, reasons: [], details: [] }),
-    [activeId, source, expectedPreamble],
+    () => (activeId && deferredSource.trim() ? detectTemplateDivergence(deferredSource, expectedPreamble) : { diverged: false, reasons: [], details: [] }),
+    [activeId, deferredSource, expectedPreamble],
   );
 
   useEffect(() => {
@@ -207,11 +208,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     return () => window.removeEventListener('keydown', onKey);
   }, [citeOpen, guideOpen]);
 
-  const outline = useMemo(() => latexOutline(source), [source]);
-  const issues = useMemo(() => latexIssues(source), [source]);
-  const hints = useMemo(() => writingHints(source), [source]);
+  const outline = useMemo(() => latexOutline(deferredSource), [deferredSource]);
+  const issues = useMemo(() => latexIssues(deferredSource), [deferredSource]);
+  const hints = useMemo(() => writingHints(deferredSource), [deferredSource]);
   const lineCount = useMemo(() => Math.max(1, source.split('\n').length), [source]);
+  const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, i) => <span key={i}>{i + 1}</span>), [lineCount]);
   const charCount = useMemo(() => source.replace(/\s+/g, '').length, [source]);
+  const dirtyRef = useRef(false);
   latest.current = { id: activeId, title, source };
 
   const filteredNotes = useMemo(() => {
@@ -229,9 +232,9 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     return merged;
   }, [papers, library]);
 
-  const usedKeys = useMemo(() => citedKeys(source), [source]);
+  const usedKeys = useMemo(() => citedKeys(deferredSource), [deferredSource]);
   const usedLabels = useMemo(() => {
-    const bibliography = parseSimpleDoc(source).bibliography;
+    const bibliography = parseSimpleDoc(deferredSource).bibliography;
     return usedKeys.map(key => {
       const fromLibrary = catalog.find(entry => entry.key === key)?.title;
       if (fromLibrary) return fromLibrary;
@@ -239,7 +242,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       const parts = fromBib.split(/[.。]/).map(part => part.trim()).filter(Boolean);
       return (parts[1] || parts[0] || key).slice(0, 40);
     });
-  }, [usedKeys, catalog, source]);
+  }, [usedKeys, catalog, deferredSource]);
 
   const references = useMemo(() => {
     const query = paperQuery.trim().toLowerCase();
@@ -292,8 +295,9 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     if (pdfTimer.current) clearTimeout(pdfTimer.current);
     if (guideTimer.current) clearTimeout(guideTimer.current);
     const draft = latest.current;
-    if (draft.id) {
-      void api.saveNote({ id: draft.id, title: draft.title || '未命名文稿', text: draft.source, html: '', tags: ['LaTeX'], sourceType: 'manual' });
+    if (draft.id && dirtyRef.current) {
+      dirtyRef.current = false;
+      void api.saveNote({ id: draft.id, title: draft.title || '未命名文稿', text: draft.source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).catch(() => {});
     }
   }, []);
 
@@ -304,11 +308,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
   function queueSave(nextTitle = title, nextSource = source, id = activeId) {
     if (!id) return;
+    dirtyRef.current = true;
     setStatus('保存中');
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       void api.saveNote({ id, title: nextTitle || '未命名文稿', text: nextSource, html: '', tags: ['LaTeX'], sourceType: 'manual' })
         .then(() => {
+          dirtyRef.current = false;
           setStatus('已保存');
           setNotes(previous => previous.map(note => note.id === id ? { ...note, title: nextTitle || '未命名文稿', text: nextSource } : note));
         })
@@ -383,6 +389,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
 
   async function forkProManuscript() {
     if (!activeId || !source.trim()) return;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    dirtyRef.current = false;
     const proSource = source;
     const originId = activeId;
     const originTitle = title || '未命名文稿';
@@ -415,6 +423,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   }
 
   async function create(template = builtinTemplates[0]) {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    dirtyRef.current = false;
     const nextTitle = uniqueManuscriptTitle(template.label, notes.map(note => note.title));
     const row = await api.saveNote({
       title: nextTitle, text: template.text, html: '', tags: ['LaTeX'], sourceType: 'manual',
@@ -714,6 +724,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     return () => { if (guideTimer.current) clearTimeout(guideTimer.current); };
   }, [guideOpen, activeId, source]);
 
+  const guideSeq = useRef(0);
   async function askGuide(task) {
     if (!api.assistLatex) {
       setGuideError('当前环境还不能调用写作指导。');
@@ -728,15 +739,19 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       guideHold.current = true;
       if (guideTimer.current) clearTimeout(guideTimer.current);
     }
+    const seq = ++guideSeq.current;
+    const reqNoteId = activeId;
     setGuideBusy(true);
     setGuideError('');
     try {
       const result = await api.assistLatex({ task, source, selection });
+      if (seq !== guideSeq.current || activeId !== reqNoteId) return;
       setGuide(result);
     } catch (failure) {
+      if (seq !== guideSeq.current) return;
       setGuideError(String(failure.message || failure).replace(/^Error invoking remote method '[^']+': Error: /, ''));
     } finally {
-      setGuideBusy(false);
+      if (seq === guideSeq.current) setGuideBusy(false);
     }
   }
 
@@ -1166,10 +1181,14 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
               type="button"
               className="quiet icon-label latex-pdf-toggle-btn"
               aria-pressed={pane !== 'source'}
-              onClick={() => setPane(p => (p === 'source' ? 'split' : 'source'))}
+              onClick={() => setPane(p => {
+                const narrow = typeof window !== 'undefined' && window.innerWidth <= 780;
+                if (narrow) return p === 'pdf' ? 'source' : 'pdf';
+                return p === 'source' ? 'split' : 'source';
+              })}
             >
               <Icon name="sidebar" />
-              <span>{pane === 'source' ? '展开 PDF' : '收起 PDF'}</span>
+              <span>{pane === 'source' ? '展开 PDF' : pane === 'pdf' ? '返回源码' : '收起 PDF'}</span>
             </button>
           </Tooltip>
 
@@ -1178,7 +1197,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           </Tooltip>
             : <>
               <button type="button" className="quiet latex-toolbar-danger" onClick={() => {
-                void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); notify.info('已删除文稿'); });
+                if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+                void api.removeNote(activeId).then(() => reload('')).then(() => { setConfirmDelete(false); setStatus(''); notify.info('已删除文稿'); }).catch(err => notify.error(String(err?.message || err)));
               }}>确认删除</button>
               <button type="button" className="quiet" onClick={() => setConfirmDelete(false)}>取消</button>
             </>}
@@ -1260,7 +1280,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
           </div>
           <div className="latex-pro-editor-wrap">
             <div className="latex-line-gutter" ref={gutterRef} aria-hidden="true">
-              {Array.from({ length: lineCount }, (_, i) => <span key={i}>{i + 1}</span>)}
+              {lineNumbers}
             </div>
             <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="专业模式 LaTeX 源码"
               onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
@@ -1296,17 +1316,20 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
         onOpenFormula={openFormulaStudio}
       /> : activeId ? <div className="latex-pro-editor-wrap">
         <div className="latex-line-gutter" ref={gutterRef} aria-hidden="true">
-          {Array.from({ length: lineCount }, (_, i) => <span key={i}>{i + 1}</span>)}
+          {lineNumbers}
         </div>
         <textarea ref={editor} className="latex-source" value={source} spellCheck="false" aria-label="LaTeX 源码"
           onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
           onChange={event => { guideHold.current = false; caretRef.current = event.target.selectionStart; setSuggestIndex(0); updateSource(event.target.value); }}
           onSelect={event => { caretRef.current = event.target.selectionStart; }}
           onKeyDown={event => {
+            if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
               event.preventDefault();
               if (saveTimer.current) clearTimeout(saveTimer.current);
-              void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).then(() => { setStatus('已保存'); notify.success('文稿已保存'); });
+              void api.saveNote({ id: activeId, title: title || '未命名文稿', text: source, html: '', tags: ['LaTeX'], sourceType: 'manual' })
+                .then(() => { dirtyRef.current = false; setStatus('已保存'); notify.success('文稿已保存'); })
+                .catch(err => setError(errorText(err)));
               return;
             }
             if (caretCommand.length && suggestIndex >= 0) {
@@ -1339,9 +1362,9 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
               <p className="muted">选择内置学术模板，或直接拖入您的 .tex / .zip 期刊模板开始创作。</p>
             </div>
           </div>
-          <div className="latex-blank-grid ant-grid-24">
+          <div className="latex-blank-grid">
             {builtinTemplates.map(template => (
-              <button key={template.id} type="button" className="latex-template-card latex-template-card-btn col-span-8" onClick={() => void create(template)}>
+              <button key={template.id} type="button" className="latex-template-card latex-template-card-btn" onClick={() => void create(template)}>
                 <div className="latex-template-card-top">
                   <strong>{template.label}</strong>
                   <span className="mini-tag">{template.category}</span>
@@ -1932,14 +1955,18 @@ function safeName(title) {
 function paginatePreview(html) {
   const source = String(html || '');
   if (!source.trim()) return ['<p class="latex-empty">暂无 PDF</p>'];
-  const blocks = source.split(/(?=<h1|<h2|<section|<figure|<div class="katex-display")/).filter(Boolean);
+  const wrapMatch = source.match(/^(\s*<div class="latex-doc[^"]*">)([\s\S]*)(<\/div>\s*)$/);
+  const openTag = wrapMatch ? wrapMatch[1] : '';
+  const closeTag = wrapMatch ? wrapMatch[3] : '';
+  const body = wrapMatch ? wrapMatch[2] : source;
+  const blocks = body.split(/(?=<h1|<h2|<section|<figure|<span class="katex-display"|<div class="katex-display")/).filter(Boolean);
   const pages = [];
   let current = '';
   let weight = 0;
   for (const block of blocks) {
     const next = Math.max(1, Math.ceil(block.replace(/<[^>]+>/g, '').length / 42));
     if (current && weight + next > 28) {
-      pages.push(current);
+      pages.push(openTag ? `${openTag}${current}${closeTag}` : current);
       current = block;
       weight = next;
     } else {
@@ -1947,6 +1974,6 @@ function paginatePreview(html) {
       weight += next;
     }
   }
-  if (current) pages.push(current);
+  if (current) pages.push(openTag ? `${openTag}${current}${closeTag}` : current);
   return pages;
 }

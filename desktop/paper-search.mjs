@@ -1384,12 +1384,13 @@ const privateIPv4 = host => {
 const privateHost = hostname => {
   const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
   if (!host) return true;
-  if (host === 'localhost') return true;
+  if (host === 'localhost' || host === 'localhost.' || host.endsWith('.localhost') || host.endsWith('.localhost.') || host === 'metadata.google.internal') return true;
   if (isIP(host) === 4) return privateIPv4(host);
   if (isIP(host) === 6) {
     if (host === '::' || host === '::1') return true;
     if (/^fe[89ab][0-9a-f]:/.test(host)) return true;
     if (/^f[cd][0-9a-f]{2}:/.test(host)) return true;
+    if (/^64:ff9b:/.test(host)) return true;
     const mapped = /^::ffff:(.+)$/.exec(host);
     if (mapped) {
       const tail = mapped[1];

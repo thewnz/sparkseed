@@ -11,7 +11,7 @@ export function PaperNote({ paperId, annotations }) {
   const selection = useRef(null);
   const pending = usePendingSave(240, paperId);
   const version = useRef(0);
-  const selfSaving = useRef(false);
+  const selfSaving = useRef(0);
   const paperIdRef = useRef(paperId);
   paperIdRef.current = paperId;
   const noticeTimer = useRef(null);
@@ -53,7 +53,7 @@ export function PaperNote({ paperId, annotations }) {
     });
     load(false);
     const off = api.onPaperNotesChanged?.(changedId => {
-      if (changedId === paperId && !selfSaving.current) load(true);
+      if (changedId === paperId && selfSaving.current === 0) load(true);
     });
     const onFlush = event => {
       if (event.detail?.paperId !== paperId) return;
@@ -80,18 +80,26 @@ export function PaperNote({ paperId, annotations }) {
     setCharCount(text.trim().length);
     const current = ++version.current;
     setSaveState('正在保存…');
+    const savedHtml = cleanHtml(html).innerHTML;
+    const reqPaperId = paperId;
     pending.queue(async () => {
-      selfSaving.current = true;
+      selfSaving.current = (Number(selfSaving.current) || 0) + 1;
       try {
-        await api.savePaperNote(paperId, { html: cleanHtml(html).innerHTML, text });
-        if (editor.current) loadedHtml.current = editor.current.innerHTML;
-        if (current === version.current) { setSaveState('已保存'); setError(''); }
+        await api.savePaperNote(reqPaperId, { html: savedHtml, text });
+        if (paperIdRef.current === reqPaperId && current === version.current) {
+          loadedHtml.current = savedHtml;
+          setSaveState('已保存');
+          setError('');
+        }
         return true;
       } catch (err) {
-        if (current === version.current) { setSaveState('保存失败'); setError(errorText(err)); }
+        if (paperIdRef.current === reqPaperId && current === version.current) {
+          setSaveState('保存失败');
+          setError(errorText(err));
+        }
         return false;
       } finally {
-        selfSaving.current = false;
+        selfSaving.current = Math.max(0, (Number(selfSaving.current) || 0) - 1);
       }
     });
   }

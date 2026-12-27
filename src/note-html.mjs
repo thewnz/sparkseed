@@ -1,8 +1,8 @@
 const tags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'P', 'BR', 'DIV', 'SPAN', 'FONT', 'UL', 'OL', 'LI']);
 const styles = ['color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration'];
 
-export function cleanHtml(html) {
-  const source = new DOMParser().parseFromString(html, 'text/html').body;
+export function cleanHtml(html = '') {
+  const source = new DOMParser().parseFromString(String(html ?? ''), 'text/html').body;
   const output = document.createElement('div');
   function copy(node, parent) {
     if (node.nodeType === Node.TEXT_NODE) { parent.append(document.createTextNode(node.data)); return; }

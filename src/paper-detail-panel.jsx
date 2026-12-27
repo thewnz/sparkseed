@@ -21,9 +21,14 @@ function escapeBibtex(value) {
     .replaceAll('&', '\\&');
 }
 
-function flatten(categories, parentId = null, depth = 0) {
-  return categories.filter(category => (category.parentId || null) === parentId)
-    .flatMap(category => [{ ...category, depth }, ...flatten(categories, category.id, depth + 1)]);
+function flatten(categories, parentId = null, depth = 0, seen = new Set()) {
+  if (!Array.isArray(categories)) return [];
+  return categories.filter(category => category && !seen.has(category.id) && (category.parentId || null) === parentId)
+    .flatMap(category => {
+      const nextSeen = new Set(seen);
+      nextSeen.add(category.id);
+      return [{ ...category, depth }, ...flatten(categories, category.id, depth + 1, nextSeen)];
+    });
 }
 
 export function PaperDetailPanel({
@@ -89,9 +94,12 @@ export function PaperDetailPanel({
     setNetworkNotice('');
     setNetworkExpanded(false);
     setConfirmRemove(false);
+  }, [paper.id]);
+
+  useEffect(() => {
     try { setJournal(paper.journal_rating ? JSON.parse(paper.journal_rating) : null); }
     catch { setJournal(null); }
-  }, [paper.id, paper.journal_rating]);
+  }, [paper.journal_rating]);
 
   async function classify() {
     if (busy) return;
@@ -101,7 +109,7 @@ export function PaperDetailPanel({
     try {
       const value = await api.classifyPaper(reqPaperId);
       if (paperIdRef.current !== reqPaperId) return;
-      setSuggestions(value.categories || []);
+      setSuggestions(value?.categories || []);
     } catch (err) { if (paperIdRef.current === reqPaperId) setError(errorText(err)); }
     finally { if (paperIdRef.current === reqPaperId) setBusy(''); }
   }

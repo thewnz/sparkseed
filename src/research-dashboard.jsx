@@ -121,12 +121,12 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
   // Auto-switch from 'attention' to 'active' or 'ready' on initial load if attention is empty
   const autoSwitched = useRef(false);
   useEffect(() => {
-    if (!autoSwitched.current && available) {
+    if (!autoSwitched.current && available && ideas.length > 0) {
       autoSwitched.current = true;
       if (counts.attention === 0 && counts.active > 0) setFilter('active');
       else if (counts.attention === 0 && counts.ready > 0) setFilter('ready');
     }
-  }, [available, counts]);
+  }, [available, ideas.length, counts]);
 
   const group = groups.find(item => item.id === filter) || groups[0];
   const visible = useMemo(() => {

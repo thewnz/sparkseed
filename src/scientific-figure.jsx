@@ -169,7 +169,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
     return () => onLivePreview(null);
   }, [liveSvg, deferred, onLivePreview]);
 
-  const grid = useMemo(() => parseGrid(draft.data), [draft.data]);
+  const grid = useMemo(() => (dataView === 'table' ? parseGrid(draft.data) : { rows: [], sep: ',', empty: true }), [draft.data, dataView]);
 
   const update = partial => change({ ...draft, ...partial,
     ...(Object.hasOwn(partial, 'data') && partial.data !== FIGURE_EXAMPLES[draft.kind] && draft.title === exampleTitle ? { title: '' } : {}) });

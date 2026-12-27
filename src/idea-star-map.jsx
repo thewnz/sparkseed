@@ -26,7 +26,8 @@ function shortTitle(idea) {
 
 export function ScorePips({ label, value, showValue = false }) {
   const numeric = Number(value) || 0;
-  return <span className="score-pip-group" title={`${label}：${numeric ? numeric + ' / 5' : '未评分'}`}>
+  const prefix = label ? `${label}：` : '';
+  return <span className="score-pip-group" title={`${prefix}${numeric ? numeric + ' / 5' : '未评分'}`}>
     {label && <small>{label}</small>}
     {numeric ? <>
       <span className="score-pips" aria-hidden="true">
@@ -144,6 +145,8 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
   const pointers = useRef(new Map());
   const moved = useRef(0);
   const stage = useRef(null);
+  const panQueueRef = useRef({ dx: 0, dy: 0, raf: 0 });
+  useEffect(() => () => { if (panQueueRef.current.raf) cancelAnimationFrame(panQueueRef.current.raf); }, []);
   const activeId = hoveredId || selectedId;
   const selected = positions.get(selectedId)?.idea;
   useEffect(() => {
@@ -152,8 +155,15 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
     }
   }, [selectedId, positions, setView]);
   const nearby = graph.neighbors.get(selectedId) || [];
-  const relations = useIdeaRelations().filter(row => row.status === 'confirmed' && positions.has(row.first_id) && positions.has(row.second_id));
-  const selectedRelations = relations.filter(row => row.first_id === selectedId || row.second_id === selectedId);
+  const rawRelations = useIdeaRelations();
+  const relations = useMemo(
+    () => rawRelations.filter(row => row.status === 'confirmed' && positions.has(row.first_id) && positions.has(row.second_id)),
+    [rawRelations, positions],
+  );
+  const selectedRelations = useMemo(
+    () => relations.filter(row => row.first_id === selectedId || row.second_id === selectedId),
+    [relations, selectedId],
+  );
   const hasIdeas = ideas.length > 0;
 
   const edges = useMemo(() => {
@@ -224,14 +234,24 @@ export function IdeaStarMap({ ideas, openIdea, openDiscussion, view, setView, pr
   }
 
   function pan(x, y) {
-    setView(previous => ({
-      ...previous,
-      camera: {
-        ...previous.camera,
-        x: limitOffset(previous.camera.x + x, mapSize.width),
-        y: limitOffset(previous.camera.y + y, mapSize.height),
-      },
-    }));
+    const q = panQueueRef.current;
+    q.dx += x;
+    q.dy += y;
+    if (q.raf) return;
+    q.raf = requestAnimationFrame(() => {
+      const { dx, dy } = q;
+      q.dx = 0;
+      q.dy = 0;
+      q.raf = 0;
+      setView(previous => ({
+        ...previous,
+        camera: {
+          ...previous.camera,
+          x: limitOffset(previous.camera.x + dx, mapSize.width),
+          y: limitOffset(previous.camera.y + dy, mapSize.height),
+        },
+      }));
+    });
   }
 
   function reset() {

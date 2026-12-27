@@ -48,7 +48,11 @@ export function ResearchTools({ onUse }) {
   const [result, setResult] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  useEffect(() => { void api.listSources().then(setList, error => setError(errorText(error))); }, []);
+  useEffect(() => {
+    let live = true;
+    void api.listSources().then(rows => { if (live) setList(rows); }, error => { if (live) setError(errorText(error)); });
+    return () => { live = false; };
+  }, []);
   const source = list.find(item => item.id === selected);
 
   async function run(operation) {
@@ -127,15 +131,15 @@ export function ResearchTools({ onUse }) {
     {error && <p role="alert" className="error">{error}</p>}
     {result && <section className="source-results">
       <div className="preference-title"><h3>检索结果</h3>
-        {(result.entries.length > 0 || result.text) && <button className="quiet" onClick={() => onUse(result)}>带入新讨论</button>}</div>
+        {((result.entries || []).length > 0 || result.text) && <button className="quiet" onClick={() => onUse(result)}>带入新讨论</button>}</div>
       <p className="muted">{result.source} · {result.query}</p>
-      {result.entries.map((item, index) => <article key={index} className="source-result">
+      {(result.entries || []).map((item, index) => <article key={index} className="source-result">
         {item.url ? <button className="quiet" title={item.url} onClick={() => void api.openSourceLink(item.url).catch(error => setError(errorText(error)))}>{item.title}</button>
           : <strong>{item.title}</strong>}
         {item.description && <p>{item.description}</p>}
       </article>)}
       {result.text && <pre>{result.text}</pre>}
-      {!result.entries.length && !result.text && <p className="muted">这次检索没有返回结果。</p>}
+      {!(result.entries || []).length && !result.text && <p className="muted">这次检索没有返回结果。</p>}
     </section>}
   </section>;
 }

@@ -166,9 +166,9 @@ export function ensureEntries(source, entries) {
     if (!entry?.key || next.includes(`\\bibitem{${entry.key}}`)) continue;
     const item = bibitemFromEntry(entry);
     if (/\\begin\{thebibliography\}/.test(next)) {
-      next = next.replace(/\\end\{thebibliography\}/, `${item}\n\\end{thebibliography}`);
+      next = next.replace(/\\end\{thebibliography\}/, () => `${item}\n\\end{thebibliography}`);
     } else if (/\\end\{document\}/.test(next)) {
-      next = next.replace(/\\end\{document\}/, `\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n\\end{document}`);
+      next = next.replace(/\\end\{document\}/, () => `\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n\\end{document}`);
     } else {
       next = `${next.trim()}\n\n\\begin{thebibliography}{99}\n${item}\n\\end{thebibliography}\n`;
     }
@@ -187,8 +187,7 @@ export function insertCite(source, keys, caret = String(source || '').length) {
   const before = text.slice(0, at);
   const after = text.slice(at);
   const lead = before && !/\s$/.test(before) ? ' ' : '';
-  const tail = after && !/^\s|^[，。,.、；;：:]/.test(after) ? '' : '';
-  const next = `${before}${lead}${cite}${tail}${after}`;
+  const next = `${before}${lead}${cite}${after}`;
   return { text: next, caret: before.length + lead.length + cite.length, cite };
 }
 

@@ -162,9 +162,10 @@ export function uniqueTitle(base, titles) {
 
 export function renameShape(xml, id, value) {
   const safeId = String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = escapeXml(value);
   const pattern = new RegExp(`(<mxCell\\b[^>]*\\bid="${safeId}"[^>]*\\bvalue=")([^"]*)(")`);
-  if (pattern.test(xml)) return xml.replace(pattern, `$1${escapeXml(value)}$3`);
-  return xml.replace(new RegExp(`(<mxCell\\b[^>]*\\bid="${safeId}")`), `$1 value="${escapeXml(value)}"`);
+  if (pattern.test(xml)) return xml.replace(pattern, (_m, p1, _p2, p3) => `${p1}${escaped}${p3}`);
+  return xml.replace(new RegExp(`(<mxCell\\b[^>]*\\bid="${safeId}")`), (_m, p1) => `${p1} value="${escaped}"`);
 }
 
 function attr(source, name) {

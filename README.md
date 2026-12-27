@@ -7,33 +7,33 @@
 <img src="docs/media/v040/hero_banner_zh.png" alt="Sparkseed 火种 · 全端本地多智能体科研工作台" width="100%" />
 
 <p>
-  <a href="https://github.com/thewnz/sparkseed/releases/latest"><img src="https://img.shields.io/badge/Release-v0.7.7-C9431F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.7" /></a>
+  <a href="https://github.com/thewnz/sparkseed/releases/latest"><img src="https://img.shields.io/badge/Release-v0.7.8-C9431F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.8" /></a>
   <img src="https://img.shields.io/badge/Platform-Win%20%7C%20macOS%20%7C%20Android%20%7C%20PWA-1D2645?style=for-the-badge" alt="Windows, macOS, Android, PWA" />
   <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
   <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
   <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
-  <img src="https://img.shields.io/badge/Tests-338%20Passing-10B981?style=for-the-badge" alt="338 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-346%20Passing-10B981?style=for-the-badge" alt="346 Tests Passing" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
 <h3>面向科研人员、高校课题组与企业研发团队的全端本地多智能体科研工作台</h3>
 
-[**🌐 访问官网**](https://thewnz.github.io/sparkseed-website/)　·　[**📦 下载 v0.7.7（电脑 / 平板 / 手机）**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部版本**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
+[**🌐 访问官网**](https://thewnz.github.io/sparkseed-website/)　·　[**📦 下载 v0.7.8（电脑 / 平板 / 手机）**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部版本**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
 
 </div>
 
 ---
 
 > [!TIP]
-> ### ✨ v0.7.7 核心能力一览（三端同步）
-> - ⚡ **v0.7.7 性能与移动端体验重构**：新增路由空闲预加载（`prefetchPrimaryRoutes`），移动端跳过重复的 `MutationObserver` + 阶梯动画并收敛滚轮选择器与 `content-visibility: auto`，显著降低界面切换卡顿；首页升级为 **4 列单行脉搏条**（4 张启动卡首屏完整露在底栏之上），`笔记库` 与 `LaTeX 写作` 手机端默认全宽编辑/折叠边栏，`在线检索` 预设条收束为单行横向滑动，`偏好设置` 自动滚动激活分类至视野，并全面修复 `360×720` / `320×640` 字体偏移、底栏胶囊居中、图标比例与贴底抽屉漏底问题。
-> - 📱 **全端覆盖 · 电脑 / 平板 / 手机**：**Windows & macOS（`arm64` / `x64`）** + **Android 手机与平板独立 APK（build 81）** + **iPad / iPhone 通用离线 PWA**。平板（`>= 720px`）完整沿用桌面多栏布局；手机（`<= 719px`）重塑为 `18:9` 五栏底栏与下钻式交互，**内置独立 API Key 直连内核（免跨域限制）**，无需连接电脑即可独立使用。
+> ### ✨ v0.7.8 核心能力一览（三端同步）
+> - 🛡️ **v0.7.8 全库审计、防卡顿提速与三端逐屏加固**：完成 191 个源码文件逐模块全面审计与优化——桌面 SQLite 新增 16 MB 页缓存、`qaIndex` SQL 预过滤、预编译热语句与集合级删除/合并事务；移动端 IndexedDB 消除多余双/三倍深拷贝并减半 PDF 内存峰值；Agent 消息、双语阅读器与文献检索卡片全面 `React.memo` 隔离 + 星图/输入框 `rAF` 合并防抖，裁剪 600 行旧表单与 350+ 行冗余样式；修复桌面端新增自定义 API 失败、模型切换覆盖自定义协议、Agent 串会话/误截停、中文输入法（IME）回车误提交及平板端溢出 `更多` 键 / LaTeX 卡片挤压问题；**自动化测试增至 346 项全部通过**。
+> - 📱 **全端覆盖 · 电脑 / 平板 / 手机**：**Windows & macOS（`arm64` / `x64`）** + **Android 手机与平板独立 APK（build 82）** + **iPad / iPhone 通用离线 PWA**。平板（`>= 720px`）完整沿用桌面多栏布局；手机（`<= 719px`）重塑为 `18:9` 五栏底栏与下钻式交互，**内置独立 API Key 直连内核（免跨域限制）**，无需连接电脑即可独立使用。
 > - 🔌 **v0.7.6 重构 · Agent 接入工作台**：参考成熟开源客户端重构为桌面/平板双栏主从视图与手机下钻目录，划分为 **`本机 CLI` / `校园网接入` / `主流大模型` / `自定义与本地服务`** 四大分组，内置 **8 套一键模板**（`SiliconFlow`、`OpenRouter`、`Kimi / Moonshot`、`OneAPI`、`Ollama`、`LM Studio`、`DeepSeek Anthropic`、`智谱 Anthropic`），支持 Base URL 端点实时预览（末尾 `#` 启用原始路径覆盖防 `/v1/v1`）、免保存拉取模型列表、置顶常用模型与响应延迟测速。
 > - 📖 **v0.7.6 升级 · 18 源检索 × 一键全文翻译入库问答**：免配置聚合 18 个开放学术源并自动去重；四视图双语 PDF 精读（`原文 / 双语 / 重排 / 译文`）新增共享 `paper-qa.mjs` 引擎——**自动去跨行连字符、识别并跳过纯参考文献页省 Token、分块持久化入库（桌面 SQLite / 移动 IndexedDB）**，在「问答」抽屉与 Agent 对话中直接按页码精确引用回答。
 > - 🤖 **三栏 Agent 工作台**：`思辨 / 聊天 / 工作` 三模式，统一圆形 **发送 / 截停** 按键（`Esc` 瞬时中断），消息支持 **复制 / 创建独立分支 / 回退重编辑**（SQLite 事务级 `branchSession` / `rewindSession`），高风险文件写操作强制人工审批，底层由 `realpath` 与 SSRF 守卫保护。
 > - ✍️ **LaTeX 学术写作台**：深度集成于本地文献库，支持 **简单 / 对照 / 专业** 连续稿纸模式、**`MathLive` 可视化公式编辑器**、本地文献一键 `\cite{}` 与 `.bib` 同步、优先调用本机 XeLaTeX / Tectonic 实时编译 PDF（无 TeX 环境亦支持隔离分页预览与 `\input` 越界读取防护）。
 > - 🎨 **双引擎科研矢量制图 & 双链笔记库**：**Studio 四角色 AI 制图**（CSV 实时驱动可编辑 SVG，20 套顶刊预设，压线实测 `17 → 0`）+ **Draw.io 独立离线矢量画板**；`TXT / Markdown / LaTeX` 三格式专注双链笔记库，支持 `[[双链]]`、反向链接、大纲与 4 套学术模板。
-> - 🔐 **100% 本地基座 × 开源 MIT**：Electron 45 + React 19 + Vite 8 + Capacitor + **37 张 SQLite 数据表** + **200+ 隔离 IPC 通道**；桌面自动探测 **Antigravity (`agy`) / Codex / Claude Code / Kimi Code** 四大本机 CLI，内置 **7 项高星科研技能** 与 **MCP** 扩展，**338 项自动化测试全部通过**，客户端零遥测。
+> - 🔐 **100% 本地基座 × 开源 MIT**：Electron 45 + React 19 + Vite 8 + Capacitor + **37 张 SQLite 数据表** + **200+ 隔离 IPC 通道**；桌面自动探测 **Antigravity (`agy`) / Codex / Claude Code / Kimi Code** 四大本机 CLI，内置 **7 项高星科研技能** 与 **MCP** 扩展，**346 项自动化测试全部通过**，客户端零遥测。
 
 ---
 
@@ -66,7 +66,7 @@
 
 将原本分散在**便签快记、文献管理、双语翻译、LaTeX 编辑器、双链笔记、科研绘图与对话工具**里的割裂环节，收束进同一个 100% 本地优先的开源全端工作台：
 
-| 核心科研维度 | 🔥 Sparkseed v0.7.7（全端原生） | 通用对话工具 | 传统文献软件 | 传统双链笔记 |
+| 核心科研维度 | 🔥 Sparkseed v0.7.8（全端原生） | 通用对话工具 | 传统文献软件 | 传统双链笔记 |
 | :--- | :--- | :---: | :---: | :---: |
 | 📱 **全端原生体验** | 桌面 + 平板大屏 + 手机 18:9（含离线 PWA） | ● 多端但无本地库 | ▲ 移动功能精简 | ▲ 缺科研模块 |
 | ⚡ **全局离线快记** | `Ctrl+Shift+Space` 文字/语音断网即时落盘 | ▲ 需联网切窗 | × 无快记入口 | ▲ 缺科研引导 |
@@ -217,16 +217,16 @@
 
 ## 🚀 安装与从源码运行
 
-### 方式一：下载安装包（全端 `v0.7.7`）
+### 方式一：下载安装包（全端 `v0.7.8`）
 前往 [**Releases 页面**](https://github.com/thewnz/sparkseed/releases/latest) 或 [**官网下载中心**](https://thewnz.github.io/sparkseed-website/#download) 获取并核对 SHA-256（`SHA256SUMS-win.txt` / `SHA256SUMS-mac.txt` / `SHA256SUMS-mobile.txt`）：
 
 | 平台 | 文件 | 说明 |
 | :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | `Sparkseed-0.7.7.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送（`updates.json`） |
-| **macOS Apple Silicon** | `Sparkseed-0.7.7-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
-| **macOS Intel (x64)** | `Sparkseed-0.7.7-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
-| **Android 手机 & 平板** | `Sparkseed-Mobile-0.7.7-android-debug.apk` | 独立运行（build 81），内置 API Key 直连内核；平板沿用桌面布局，手机为 5 栏底栏 |
-| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.7.7-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏即可离线使用 |
+| **Windows 10/11 (x64)** | `Sparkseed-0.7.8.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送（`updates.json`） |
+| **macOS Apple Silicon** | `Sparkseed-0.7.8-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
+| **macOS Intel (x64)** | `Sparkseed-0.7.8-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
+| **Android 手机 & 平板** | `Sparkseed-Mobile-0.7.8-android-debug.apk` | 独立运行（build 82），内置 API Key 直连内核；平板沿用桌面布局，手机为 5 栏底栏 |
+| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.7.8-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏即可离线使用 |
 
 ### 方式二：从源码运行（Node.js 22+）
 
@@ -242,7 +242,7 @@ npm start
 <summary>🛠️ 常用开发、移动端构建、测试与打包命令</summary>
 
 ```powershell
-# 运行全量 338 项自动化测试
+# 运行全量 346 项自动化测试
 npm test
 
 # 构建桌面前端 / 移动与平板前端

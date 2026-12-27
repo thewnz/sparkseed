@@ -7,33 +7,33 @@
 <img src="docs/media/v040/hero_banner_en.png" alt="Sparkseed — Local-First Multi-Agent Research Workbench" width="100%" />
 
 <p>
-  <a href="https://github.com/thewnz/sparkseed/releases/latest"><img src="https://img.shields.io/badge/Release-v0.7.7-C9431F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.7" /></a>
+  <a href="https://github.com/thewnz/sparkseed/releases/latest"><img src="https://img.shields.io/badge/Release-v0.7.8-C9431F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.7.8" /></a>
   <img src="https://img.shields.io/badge/Platform-Win%20%7C%20macOS%20%7C%20Android%20%7C%20PWA-1D2645?style=for-the-badge" alt="Windows, macOS, Android, PWA" />
   <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
   <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
   <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
-  <img src="https://img.shields.io/badge/Tests-338%20Passing-10B981?style=for-the-badge" alt="338 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-346%20Passing-10B981?style=for-the-badge" alt="346 Tests Passing" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
 <h3>A Local-First Multi-Agent Research Workbench Across Desktop, Tablet, and Phone</h3>
 
-[**🌐 Official Website**](https://thewnz.github.io/sparkseed-website/)　·　[**📦 Download v0.7.7 (All Platforms)**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
+[**🌐 Official Website**](https://thewnz.github.io/sparkseed-website/)　·　[**📦 Download v0.7.8 (All Platforms)**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
 
 </div>
 
 ---
 
 > [!TIP]
-> ### ✨ What's Inside v0.7.7 (Desktop · Tablet · Phone)
-> - ⚡ **v0.7.7 Performance & Mobile UX Overhaul**: Added idle route pre-warming (`prefetchPrimaryRoutes`), disabled redundant `MutationObserver` + staggered route keyframes on mobile, replaced universal scrollbar rules with targeted scrollers + `content-visibility: auto`, rebuilt Home with a compact **4-column pulse bar** (all 4 starter cards visible above the bottom dock on `360×720`), defaulted mobile Notes/LaTeX to full-width edit with collapsed rails, collapsed Online Search presets into a single scrollable row, auto-scrolled active Preferences tabs into view, and fixed bottom-nav pill centering, font offsets, SVG ratios, and flush bottom sheets across `360×720` and `320×640`.
-> - 📱 **Full Multi-Device Coverage**: **Windows & macOS (`arm64` / `x64`)**, standalone **Android Phone & Tablet APK (build 81)**, and **iPad / iPhone offline PWA**. Tablets (`>= 720px`) inherit full desktop multi-column ergonomics; phones (`<= 719px`) use a rebuilt `18:9` 5-tab layout with a **built-in API-Key LLM engine (no CORS limits)**—no PC required.
+> ### ✨ What's Inside v0.7.8 (Desktop · Tablet · Phone)
+> - 🛡️ **v0.7.8 Full-Codebase Audit, Anti-Jank & Multi-Device Hardening**: Audited all 191 source modules—added 16 MB SQLite page cache, SQL-prefiltered `qaIndex` search, cached prepared statements, and set-based transactions on desktop; eliminated redundant double/triple structured cloning in mobile IndexedDB and halved PDF peak RAM; isolated hot renders via `React.memo` (`AgentMessageItem`, `BilingualReader`, search `Result` cards) and `rAF`-coalesced star-map/composer updates while pruning 600 legacy form lines + 350+ dead CSS lines; fixed desktop custom API creation, model-picker protocol preservation, Agent cross-session / Escape races, CJK IME Enter commits, and Pad rail / LaTeX template layout across all viewports; **346 automated tests passing**.
+> - 📱 **Full Multi-Device Coverage**: **Windows & macOS (`arm64` / `x64`)**, standalone **Android Phone & Tablet APK (build 82)**, and **iPad / iPhone offline PWA**. Tablets (`>= 720px`) inherit full desktop multi-column ergonomics; phones (`<= 719px`) use a rebuilt `18:9` 5-tab layout with a **built-in API-Key LLM engine (no CORS limits)**—no PC required.
 > - 🔌 **Redesigned in v0.7.6 · Agent Access Workbench**: Master-detail layout on desktop/tablet and drill-down directory on phone, organized into **`Local CLIs` / `Campus Networks` / `Mainstream Models` / `Custom & Local Servers`** with **8 one-click templates** (`SiliconFlow`, `OpenRouter`, `Kimi / Moonshot`, `OneAPI`, `Ollama`, `LM Studio`, `DeepSeek Anthropic`, `Zhipu Anthropic`), live Base URL preview (`#` raw override prevents `/v1/v1`), draft model discovery, pinned models, and latency diagnostics.
 > - 📖 **Upgraded in v0.7.6 · 18-Source Search × Full-Paper Translation Q&A**: Zero-config search across 18 open academic sources; the 4-view bilingual PDF reader ships shared `paper-qa.mjs` indexing—**auto de-hyphenation, automatic References-page skipping to save tokens, and local chunk persistence (SQLite on desktop / IndexedDB on mobile)**—for page-cited Q&A inside the reader drawer and Agent chat.
 > - 🤖 **3-Column Agent Workbench**: Unified `Socratic / Chat / Work` modes, round **Send / Stop** control (`Esc` instant interrupt), transactional SQLite **Branch / Rewind** (`branchSession` / `rewindSession`), mandatory human approval for writes, `realpath` sandboxing, and SSRF guards.
 > - ✍️ **Native LaTeX Academic Writing**: **Simple / Split / Pro** manuscript sheet, visual **`MathLive`** formula editor, one-click `\cite{}` from local papers & `.bib` files, native **XeLaTeX / Tectonic** compilation (isolated fallback preview when TeX is absent), and `\input` path-escape blocking.
 > - 🎨 **Dual-Engine Vector Figures & Linked Vault**: **4-Role Studio AI Vector Figures** (CSV-to-SVG, 20 journal presets, overlap reduced `17 → 0`) + independent **Draw.io Vector Board** (offline fallback); **TXT / Markdown / LaTeX** collapsible 3-pane vault with `[[wikilinks]]`, backlinks, outline, and 4 academic templates.
-> - 🔐 **100% Local-First · MIT Licensed**: Electron 45, React 19, Vite 8, Capacitor, **37 SQLite tables**, **200+ isolated IPC channels**, 4 local CLIs (**Antigravity `agy` / Codex / Claude Code / Kimi Code**), **7 built-in academic skills**, **MCP** extensions, **338 passing tests**, and zero client telemetry.
+> - 🔐 **100% Local-First · MIT Licensed**: Electron 45, React 19, Vite 8, Capacitor, **37 SQLite tables**, **200+ isolated IPC channels**, 4 local CLIs (**Antigravity `agy` / Codex / Claude Code / Kimi Code**), **7 built-in academic skills**, **MCP** extensions, **346 passing tests**, and zero client telemetry.
 
 ---
 
@@ -66,7 +66,7 @@
 
 Replace six fragmented tools—**quick notes, reference manager, PDF translator, LaTeX editor, linked notes, figure tools, and cloud chat**—with one cohesive, local-first open-source workbench:
 
-| Core Research Stage | 🔥 Sparkseed v0.7.7 (All Devices) | Generic Chat AI | Classic Reference Apps | Generic Linked Notes |
+| Core Research Stage | 🔥 Sparkseed v0.7.8 (All Devices) | Generic Chat AI | Classic Reference Apps | Generic Linked Notes |
 | :--- | :--- | :---: | :---: | :---: |
 | 📱 **Multi-Device Native** | Desktop + Pad parity + 18:9 phone + PWA | ● Multi-device, no local DB | ▲ Trimmed mobile app | ▲ No research stack |
 | ⚡ **Offline Quick Capture** | `Ctrl+Shift+Space` text/voice saved locally | ▲ Web & online only | × No capture hotkey | ▲ No research framing |
@@ -217,16 +217,16 @@ Replace six fragmented tools—**quick notes, reference manager, PDF translator,
 
 ## 🚀 Install &amp; Run from Source
 
-### Option 1: Download Prebuilt Packages (`v0.7.7`)
+### Option 1: Download Prebuilt Packages (`v0.7.8`)
 Download from the [**Releases page**](https://github.com/thewnz/sparkseed/releases/latest) or the [**official website**](https://thewnz.github.io/sparkseed-website/#download) and verify checksums (`SHA256SUMS-win.txt` / `SHA256SUMS-mac.txt` / `SHA256SUMS-mobile.txt`):
 
 | Platform | Artifact | Notes |
 | :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | `Sparkseed-0.7.7.exe` | NSIS installer with custom path, preserved local data, and in-app update push (`updates.json`) |
-| **macOS Apple Silicon** | `Sparkseed-0.7.7-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` if Gatekeeper warns |
-| **macOS Intel (x64)** | `Sparkseed-0.7.7-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
-| **Android Phone & Pad** | `Sparkseed-Mobile-0.7.7-android-debug.apk` | Standalone (build 81), API-Key engine; desktop layout on Pad, 5-tab bar on phone |
-| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.7.7-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
+| **Windows 10/11 (x64)** | `Sparkseed-0.7.8.exe` | NSIS installer with custom path, preserved local data, and in-app update push (`updates.json`) |
+| **macOS Apple Silicon** | `Sparkseed-0.7.8-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` if Gatekeeper warns |
+| **macOS Intel (x64)** | `Sparkseed-0.7.8-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
+| **Android Phone & Pad** | `Sparkseed-Mobile-0.7.8-android-debug.apk` | Standalone (build 82), API-Key engine; desktop layout on Pad, 5-tab bar on phone |
+| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.7.8-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
 
 ### Option 2: Run from Source (Node.js 22+)
 
@@ -241,7 +241,7 @@ npm start
 <summary>🛠️ Development, Mobile Build, Testing &amp; Packaging Commands</summary>
 
 ```powershell
-# Run all 338 automated tests
+# Run all 346 automated tests
 npm test
 
 # Build desktop / mobile & tablet bundles

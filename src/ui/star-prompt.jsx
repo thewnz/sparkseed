@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../icons.jsx';
 import { safeGet, safeSet } from '../safe-storage.mjs';
@@ -36,6 +36,7 @@ export function openSparkseedGitHub(openLink = window.recorder?.openSourceLink) 
 
 export function FirstLaunchStarPrompt({ ready = true }) {
   const [open, setOpen] = useState(false);
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!ready) return;
@@ -44,20 +45,15 @@ export function FirstLaunchStarPrompt({ ready = true }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = event => {
-      if (event.key === 'Escape') {
-        dismissStarPrompt('skipped');
-        setOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const el = dialogRef.current;
+    if (el && typeof el.showModal === 'function' && !el.open) el.showModal();
+    return () => { if (el?.open) el.close(); };
   }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 
   function handleSkip() {
-    dismissStarPrompt('starred');
+    dismissStarPrompt('skipped');
     setOpen(false);
   }
 
@@ -69,12 +65,16 @@ export function FirstLaunchStarPrompt({ ready = true }) {
   }
 
   return createPortal(
-    <div
-      className="star-prompt-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="star-prompt-backdrop star-prompt-dialog"
       aria-labelledby="star-prompt-title"
       aria-describedby="star-prompt-desc"
+      onCancel={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        handleSkip();
+      }}
     >
       <div className="star-prompt-card">
         <div className="star-prompt-badge" aria-hidden="true">
@@ -99,7 +99,7 @@ export function FirstLaunchStarPrompt({ ready = true }) {
           </button>
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

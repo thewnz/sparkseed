@@ -44,14 +44,31 @@ export function createEvidenceStore(db) {
       throw error;
     }
   }
-  const list = ideaId => db.prepare('SELECT * FROM evidence_claims WHERE idea_id = ? ORDER BY created, rowid').all(ideaId)
-    .map(claim => ({ ...claim, links: linksFor.all(claim.id).map(link => {
-      const paper = paperFor.get(link.paper_id);
-      return {
-        ...link, rects: safeRects(link.rects), available: Boolean(paper),
-        sameSource: Boolean(link.source_hash && link.source_hash === paper?.sha256),
+  const list = ideaId => {
+    const claims = db.prepare('SELECT * FROM evidence_claims WHERE idea_id = ? ORDER BY created, rowid').all(ideaId);
+    if (!claims.length) return [];
+    const linkRows = db.prepare(`
+      SELECT l.*, p.id AS _paper_exists, p.sha256 AS _paper_sha256
+      FROM evidence_links l
+      JOIN evidence_claims c ON c.id = l.claim_id
+      LEFT JOIN papers p ON p.id = l.paper_id
+      WHERE c.idea_id = ?
+      ORDER BY l.created, l.rowid
+    `).all(ideaId);
+    const byClaim = new Map();
+    for (const row of linkRows) {
+      const { _paper_exists, _paper_sha256, ...link } = row;
+      const entry = {
+        ...link,
+        rects: safeRects(link.rects),
+        available: Boolean(_paper_exists),
+        sameSource: Boolean(link.source_hash && link.source_hash === _paper_sha256),
       };
-    }) }));
+      if (!byClaim.has(link.claim_id)) byClaim.set(link.claim_id, []);
+      byClaim.get(link.claim_id).push(entry);
+    }
+    return claims.map(claim => ({ ...claim, links: byClaim.get(claim.id) || [] }));
+  };
 
   return {
     list,

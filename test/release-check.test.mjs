@@ -136,7 +136,7 @@ test('应用内安装包直连下载支持安全重定向、进度回报、SHA-2
     // 拦截私网 SSRF 重定向
     await assert.rejects(
       downloadReleaseInstaller(
-        { name: 'Sparkseed-0.7.5.exe', url: 'https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5.exe' },
+        { name: 'Sparkseed-0.7.5.exe', url: 'https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5.exe', sha256: digest },
         dir,
         { request: async () => new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/latest' } }) },
       ),

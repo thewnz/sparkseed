@@ -227,13 +227,14 @@ export function latexToTypst(latex) {
     ['\\dots', 'dots.h'],
     ['\\cdots', 'dots.c'],
     ['\\vdots', 'dots.v'],
+    ['\\top', 'top'],
+    ['\\bot', 'bot'],
     ['\\,', ' '],
     ['\\;', ' '],
     ['\\quad', ' quad '],
   ];
-  for (const [tex, typ] of tokens) {
-    out = out.replaceAll(tex, typ);
-  }
+  const tokenMap = new Map(tokens);
+  out = out.replace(/\\(?:[a-zA-Z]+|[,;])/g, match => (tokenMap.has(match) ? tokenMap.get(match) : match));
   // Greek letters & remaining simple \cmd -> cmd
   out = out.replace(/\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)\b/g, '$1');
   // Convert remaining ^{...} / _{...} to ^(...) / _(...)

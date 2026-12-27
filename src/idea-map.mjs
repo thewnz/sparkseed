@@ -51,6 +51,35 @@ export function researchCandidates(idea, ideas) {
     ...ideas.filter(row => row.id !== idea.id).slice(0, 6)])];
 }
 
+export function nearestIdeas(idea, ideas, limit = 4) {
+  if (!idea || !Array.isArray(ideas) || ideas.length <= 1) return [];
+  const origin = terms(idea);
+  if (!origin.size) return [];
+  let originNorm = 0;
+  for (const c of origin.values()) originNorm += c * c;
+  originNorm = Math.sqrt(originNorm);
+  if (!originNorm) return [];
+  return ideas
+    .filter(row => row.id !== idea.id)
+    .map(row => {
+      const target = terms(row);
+      if (!target.size) return { row, score: 0 };
+      let dot = 0;
+      let targetNorm = 0;
+      for (const [w, c] of target) {
+        targetNorm += c * c;
+        const oc = origin.get(w);
+        if (oc) dot += c * oc;
+      }
+      const denom = originNorm * Math.sqrt(targetNorm);
+      return { row, score: denom ? dot / denom : 0 };
+    })
+    .filter(item => item.score >= 0.08)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(item => item.row);
+}
+
 export function buildIdeaMap(ideas) {
   const ordered = [...ideas].sort((first, second) => first.id.localeCompare(second.id));
   const size = ordered.length;

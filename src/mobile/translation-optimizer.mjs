@@ -16,7 +16,7 @@ const IDENTIFIER_ONLY = /^(?:(?:https?:\/\/|www\.|doi:\s*|arxiv:\s*)\S+|10\.\d{4
 const BARE_LABEL_ONLY = /^(?:fig(?:ure)?|table|tab\.|eq(?:uation)?|alg(?:orithm)?|appendix|section|sec\.)\s*[A-Z0-9.\-()]+$/i;
 const REFERENCE_HEADING = /^(?:\d+\.?\s*)?(?:references|bibliography|acknowledg?ments?\s*$|参考文献)\s*$/i;
 const REFERENCE_ENTRY = /^(?:\[\d{1,3}\]|\d{1,3}\.)\s+[A-Z][^\n]{8,320}\b(?:19|20)\d{2}[a-z]?(?=[).,;:\s]|$)/;
-const INLINE_PROTECT_RE = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]{1,180}?(?<!\s)\$|https?:\/\/[^\s)>"']+|\b10\.\d{4,9}\/[^\s)>"']+/g;
+const INLINE_PROTECT_RE = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![\s\d.,]+(?:\s|$))[^$\n]{1,180}?(?<!\s)\$|https?:\/\/[^\s)>"']+|\b10\.\d{4,9}\/[^\s)>"']+/g;
 const CJK_RE = /[\u4e00-\u9fff]/g;
 const LATIN_WORD_RE = /[A-Za-z]{2,}/g;
 
@@ -303,7 +303,7 @@ export function isRetryableTranslationError(error, signal) {
   if (error?.name === 'AbortError') return false;
   const msg = String(error?.message || error || '');
   if (/认证失败|401|拒绝访问|403|接口地址不存在|404|未配置|不支持本机 CLI|长度上限/.test(msg)) return false;
-  return /超时|TimeoutError|连接失败|429|额度|50[234]|network|fetch|JSON/i.test(msg);
+  return /超时|TimeoutError|连接失败|429|额度|50[0234]|529|network|fetch|JSON/i.test(msg);
 }
 
 export async function retryWithBackoff(fn, { retries = 2, baseDelayMs = 450, signal, shouldRetry = isRetryableTranslationError } = {}) {
@@ -316,11 +316,14 @@ export async function retryWithBackoff(fn, { retries = 2, baseDelayMs = 450, sig
       if (attempt > retries || !shouldRetry(err, signal)) throw err;
       const delay = baseDelayMs * Math.pow(2, attempt - 1);
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, delay);
         const onAbort = () => {
           clearTimeout(timer);
           reject(signal?.reason || new DOMException('已取消', 'AbortError'));
         };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, delay);
         signal?.addEventListener('abort', onAbort, { once: true });
       });
     }

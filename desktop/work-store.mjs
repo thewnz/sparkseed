@@ -22,11 +22,14 @@ export function createWorkStore(db) {
       kind TEXT NOT NULL, actor TEXT NOT NULL, payload TEXT NOT NULL, disposition TEXT NOT NULL, created TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS work_event_subject ON work_event(subject_type, subject_id, created);
+    CREATE INDEX IF NOT EXISTS idx_research_work_status_req ON research_work(status, requested_at);
+    CREATE INDEX IF NOT EXISTS idx_research_work_idea_kind ON research_work(idea_id, kind, status);
     CREATE TABLE IF NOT EXISTS work_effect (
       kind TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, seq INTEGER NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '',
       since TEXT NOT NULL, PRIMARY KEY(kind, key)
     );
+    CREATE INDEX IF NOT EXISTS idx_work_effect_kind_due ON work_effect(kind, due, seq);
     CREATE TABLE IF NOT EXISTS work_receipt (
       id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL,
       detail TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, updated TEXT NOT NULL
@@ -284,7 +287,8 @@ export function createWorkStore(db) {
           const ids = [...new Set(Array.isArray(group?.ids) ? group.ids.filter(id => typeof id === 'string') : [])];
           const text = typeof group?.text === 'string' ? group.text.trim().slice(0, 1000) : '';
           if (ids.length < 2 || !text || ids.some(id => used.has(id))) continue;
-          const rows = ids.map(id => db.prepare('SELECT * FROM memory_entries WHERE id = ?').get(id)).filter(Boolean);
+          const rowMarks = ids.map(() => '?').join(',');
+          const rows = db.prepare(`SELECT * FROM memory_entries WHERE id IN (${rowMarks})`).all(...ids);
           if (rows.length < 2 || rows.some(row => row.status !== 'active')) continue;
           ids.forEach(id => used.add(id));
           const strength = Math.min(2.5, Math.max(...rows.map(row => row.strength || 1)) + 0.2);

@@ -68,20 +68,23 @@ export function disposeFigureWindow() {
 async function withFigureWindow(render) {
   // 窗口共用时串行执行，等上一个渲染结束再进下一个；超时自动重建隐藏窗口防止死锁。
   const job = renderQueue.then(async () => {
-    const window = await getFigureWindow();
+    let window;
     let timer;
     try {
       return await Promise.race([
-        render(window.webContents),
+        (async () => {
+          window = await getFigureWindow();
+          return render(window.webContents);
+        })(),
         new Promise((_, reject) => {
           timer = setTimeout(() => {
-            resetWindow(window);
+            resetWindow(window || sharedWindow);
             reject(new Error('图形渲染超时，已重置渲染引擎，请重试。'));
           }, FIGURE_JOB_TIMEOUT_MS);
         }),
       ]);
     } catch (error) {
-      if (window.isDestroyed() || window.webContents.isCrashed()) resetWindow(window);
+      if (window && (window.isDestroyed() || window.webContents.isCrashed())) resetWindow(window);
       throw error;
     } finally {
       clearTimeout(timer);

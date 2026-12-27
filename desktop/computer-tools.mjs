@@ -55,6 +55,11 @@ export function escapePsSingle(text) {
   return String(text ?? '').replaceAll("'", "''");
 }
 
+function psUtf8Literal(text) {
+  const b64 = Buffer.from(String(text ?? ''), 'utf8').toString('base64');
+  return `([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')))`;
+}
+
 function runPowerShell(script, signal) {
   if (process.platform !== 'win32') {
     return Promise.reject(new Error('当前电脑操控适配器仅支持 Windows 桌面。'));
@@ -149,9 +154,9 @@ export function createComputerTools({ isEnabled, captureScreen, openExternal } =
         assertEnabled(isEnabled);
         const kw = String(args?.title ?? '').trim().slice(0, 120);
         if (!kw) throw new Error('请提供窗口标题关键词。');
-        const safeKw = escapePsSingle(kw);
+        const safeKw = psUtf8Literal(kw);
         const out = await runPowerShell(
-          `$ws = New-Object -ComObject WScript.Shell; $pat = [System.Management.Automation.WildcardPattern]::Escape('${safeKw}'); $p = Get-Process | Where-Object { $_.MainWindowTitle -like "*$pat*" } | Select-Object -First 1; if (-not $p) { throw '未找到匹配窗口' }; $ok = $ws.AppActivate($p.Id); if ($ok) { '已前置：' + $p.MainWindowTitle } else { '未能前置：' + $p.MainWindowTitle }`,
+          `$ws = New-Object -ComObject WScript.Shell; $pat = [System.Management.Automation.WildcardPattern]::Escape(${safeKw}); $p = Get-Process | Where-Object { $_.MainWindowTitle -like "*$pat*" } | Select-Object -First 1; if (-not $p) { throw '未找到匹配窗口' }; $ok = $ws.AppActivate($p.Id); if ($ok) { '已前置：' + $p.MainWindowTitle } else { '未能前置：' + $p.MainWindowTitle }`,
           signal
         );
         return out || `已尝试前置：${kw}`;
@@ -238,8 +243,8 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void 
         const text = String(args?.text ?? '');
         if (!text) throw new Error('输入内容不能为空。');
         const clipped = text.slice(0, 4000);
-        const safe = escapePsSingle(clipped);
-        const script = `Add-Type -AssemblyName System.Windows.Forms; $prev = $null; try { if (Test-Path -LiteralPath Env:TEMP) { $prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue } } catch {}; Set-Clipboard -Value '${safe}'; Start-Sleep -Milliseconds 60; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep -Milliseconds 120; if ($null -ne $prev) { try { Set-Clipboard -Value $prev } catch {} }`;
+        const safe = psUtf8Literal(clipped);
+        const script = `Add-Type -AssemblyName System.Windows.Forms; $prev = $null; try { if (Test-Path -LiteralPath Env:TEMP) { $prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue } } catch {}; Set-Clipboard -Value ${safe}; Start-Sleep -Milliseconds 60; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep -Milliseconds 120; if ($null -ne $prev) { try { Set-Clipboard -Value $prev } catch {} }`;
         await runPowerShell(script, signal);
         return `已输入 ${clipped.length} 字符`;
       },
@@ -260,8 +265,9 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void 
       async execute(args, { signal } = {}) {
         assertEnabled(isEnabled);
         const { key, sendKeys } = validateHotkey(args?.combo);
-        const safe = escapePsSingle(sendKeys);
-        return await runPowerShell(`Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${safe}'); '已发送 ${escapePsSingle(key)}'`, signal);
+        const safe = psUtf8Literal(sendKeys);
+        const label = psUtf8Literal(`已发送 ${key}`);
+        return await runPowerShell(`Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait(${safe}); ${label}`, signal);
       },
     },
     {
