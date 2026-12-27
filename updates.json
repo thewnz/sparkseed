@@ -1,26 +1,26 @@
 {
-  "version": "0.7.7",
-  "publishedAt": "2026-12-27T13:55:41.807Z",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.7",
+  "version": "0.7.8",
+  "publishedAt": "2026-12-27T15:42:16.792Z",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.8",
   "notes": "三端同步升级 v0.7.7：优化界面切换流畅度（空闲预加载路由、精简移动端动效、消除通用选择器卡顿并启用离屏渲染优化）；逐屏修复 360×720 与 320×640 字体偏移、底栏胶囊居中、图标比例、贴底抽屉漏底及首页/笔记/LaTeX/在线检索 UX。",
   "assets": {
     "win32-x64": {
-      "name": "Sparkseed-0.7.7.exe",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.7/Sparkseed-0.7.7.exe",
-      "sha256": "03ec56079ae4626d87646751e5feeb4a179e6e9ea13940fefb1cf4fc0b1ab9b3",
-      "size": 171007241
+      "name": "Sparkseed-0.7.8.exe",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.8/Sparkseed-0.7.8.exe",
+      "sha256": "2665474ceb6a8cb82ca7f84c5af2cc72e211a9ba8e77b6a2379c64fbae1ae249",
+      "size": 171012617
     },
     "darwin-arm64": {
-      "name": "Sparkseed-0.7.7-mac-arm64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.7/Sparkseed-0.7.7-mac-arm64.dmg",
-      "sha256": "3e948524513297da2069fbed5919f08800d6147a15585f0c8b0d17ded33ccc44",
-      "size": 173668128
+      "name": "Sparkseed-0.7.8-mac-arm64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.8/Sparkseed-0.7.8-mac-arm64.dmg",
+      "sha256": "6a03ced54e786dbbcc47a31a4e9bdaaf77ba13e9203b78405b3ad7905a19f016",
+      "size": 173706307
     },
     "darwin-x64": {
-      "name": "Sparkseed-0.7.7-mac-x64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.7/Sparkseed-0.7.7-mac-x64.dmg",
-      "sha256": "5be88215e085844ec256a100431d801844534332d06f7dc59d82b1de386d4e4c",
-      "size": 177292961
+      "name": "Sparkseed-0.7.8-mac-x64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.8/Sparkseed-0.7.8-mac-x64.dmg",
+      "sha256": "63d765124fb83fbae4f5cce188c9852c8e6f7149116f612dee0d9aa974777ec7",
+      "size": 177272006
     }
   }
 }
