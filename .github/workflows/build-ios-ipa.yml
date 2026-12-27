@@ -1,0 +1,48 @@
+name: Build iOS IPA (unsigned, for sideloading)
+
+# Manual trigger only: Actions -> "Build iOS IPA" -> Run workflow.
+# Output: Sparkseed-Mobile-<version>-ios-unsigned.ipa as a workflow artifact.
+# The IPA is UNSIGNED. Install it with AltStore / Sideloadly / TrollStore using your own
+# Apple ID (free ID works, but must be re-signed every 7 days), or re-sign it in Xcode.
+on:
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mobile
+      - name: Add and sync Capacitor iOS project
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap add ios
+          npx cap sync ios
+      - name: Archive without code signing
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Sparkseed.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package unsigned IPA
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Sparkseed.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sparkseed-Mobile-${VERSION}-ios-unsigned.ipa" Payload)
+          echo "IPA_NAME=Sparkseed-Mobile-${VERSION}-ios-unsigned.ipa" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: ${{ env.IPA_NAME }}
+          retention-days: 30
