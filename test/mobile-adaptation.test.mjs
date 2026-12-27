@@ -813,3 +813,31 @@ test('endpoint preview, error classification, provider enabled/models, latency, 
     assert.ok(!/cherry studio|lobechat|chatbox|neoread|obsidian/i.test(content), `${rel} should not mention competitor brands in copy`);
   }
 });
+
+test('first-launch GitHub Star prompt and 18:9 phone CSS invariants are valid', async () => {
+  const starJsx = readFileSync(join(ROOT, 'src/ui/star-prompt.jsx'), 'utf8');
+  assert.match(starJsx, /github\.com\/thewnz\/sparkseed/);
+  assert.match(starJsx, /已点星，跳过/);
+  assert.match(starJsx, /未点星，去点星/);
+  assert.match(starJsx, /sparkseed\.githubStarPrompt\.v1/);
+  assert.match(starJsx, /createPortal/);
+
+  const starCss = readFileSync(join(ROOT, 'src/ui/star-prompt.css'), 'utf8');
+  assert.ok(!/(^|[^a-zA-Z-])backdrop-filter\s*:/m.test(starCss), 'star-prompt.css must add 0 backdrop-filter declarations');
+
+  const mainJsx = readFileSync(join(ROOT, 'src/main.jsx'), 'utf8');
+  assert.match(mainJsx, /FirstLaunchStarPrompt/);
+
+  const mobileCss = readFileSync(join(ROOT, 'src/mobile/mobile.css'), 'utf8');
+  assert.match(mobileCss, /\.library-command-bar/);
+  assert.match(mobileCss, /\.paper-library-toolbar \.paper-filter/);
+  assert.match(mobileCss, /\[role="tooltip"\][\s\S]{0,60}display:\s*none\s*!important/);
+
+  const providerCss = readFileSync(join(ROOT, 'src/ui/provider-settings.css'), 'utf8');
+  assert.match(providerCss, /\.ps-shell \.ps-sticky-footer > button\.quiet/);
+  assert.match(providerCss, /height:\s*44px/);
+
+  // Ensure no nested <main> elements inside Agent Workbench or Provider Settings
+  assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'src/agent-workbench.jsx'), 'utf8')));
+  assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'src/ui/provider-settings.jsx'), 'utf8')));
+});

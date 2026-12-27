@@ -413,6 +413,7 @@ function ApiDetailPanel({
     setFetchError('');
     setSaveError('');
     setConfirmDelete(false);
+    detailTopRef.current?.closest?.('.preferences-scroll')?.scrollTo?.({ top: 0 });
     detailTopRef.current?.scrollTo?.({ top: 0 });
   }, [entry?.id, isNewCustom]);
 
@@ -1074,7 +1075,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
           </div>
         </aside>
 
-        <main className="ps-detail-pane">
+        <div className="ps-detail-pane">
           {addingCustom ? (
             <ApiDetailPanel
               isNewCustom
@@ -1121,7 +1122,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
               <p>从左侧选择一个模型服务进行配置</p>
             </div>
           )}
-        </main>
+        </div>
       </div>
 
       {globalError && <p className="ps-inline-error" role="alert">{globalError}</p>}

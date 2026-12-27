@@ -952,15 +952,13 @@
   }
 
   .ps-detail-head {
-    position: sticky;
-    top: 0;
-    z-index: 6;
+    position: static;
     padding: 10px 12px;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
 
   .ps-detail-body {
-    padding: 12px 12px 24px;
+    padding: 12px 12px 14px;
   }
 
   .ps-field-grid {
@@ -976,19 +974,22 @@
   }
 
   .ps-sticky-footer {
-    position: sticky;
-    bottom: 0;
-    z-index: 6;
-    padding: 10px 12px;
+    position: static;
+    padding: 10px 12px 12px;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     border-top: 1px solid var(--edge);
     background: var(--paper);
-    box-shadow: 0 -6px 16px -8px rgb(0 0 0 / 0.14);
   }
 
-  .ps-sticky-footer > button {
+  .ps-shell .ps-sticky-footer > button,
+  .ps-shell .ps-sticky-footer > button.quiet,
+  .ps-shell .ps-sticky-footer > button.primary {
     flex: 1 1 0;
+    height: 44px;
     min-height: 44px;
+    padding: 0 12px;
     justify-content: center;
+    align-items: center;
+    font-size: 13.5px;
   }
 }

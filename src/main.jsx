@@ -54,6 +54,7 @@ import { SparkToaster, notify } from './ui/toast.jsx';
 import { FloatingPopover, SelectionFloatingBar, Tooltip } from './ui/floating.jsx';
 import { MetricNumber } from './ui/metric-number.jsx';
 import { hasPrivacyPin, PrivacyLockGate } from './ui/privacy-lock.jsx';
+import { FirstLaunchStarPrompt } from './ui/star-prompt.jsx';
 import { isMobileRuntime } from './platform.mjs';
 
 const LazyStudioAttachment = lazy(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
@@ -2071,6 +2072,7 @@ function App() {
     <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>
     {!isMobileRuntime() && <UpdatePushBanner />}
     <SparkToaster palette={appearance.palette} />
+    <FirstLaunchStarPrompt ready={!startup} />
     {startup && <StartupSplash finish={finishStartup} />}
   </>;
 }

@@ -1382,7 +1382,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
         )}
 
         {/* 2. CENTER CONVERSATION & EXECUTION STREAM */}
-        <main className="awb-stream-pane awb-hub-center" inert={layout === 'overlay' && Boolean(currentPanel)}>
+        <div className="awb-stream-pane awb-hub-center" inert={layout === 'overlay' && Boolean(currentPanel)}>
           <header className="awb-center-bar">
             <div className="awb-center-bar-left">
               <button type="button" className="quiet awb-icon-xs"
@@ -1694,7 +1694,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
               </div>
             </form>
           </div>
-        </main>
+        </div>
 
         {/* 3. RIGHT LIVE OVERVIEW & WORKBENCH PANEL */}
         {inspectorOpen && (
