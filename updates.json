@@ -1,38 +1,26 @@
 {
   "version": "0.8.0",
-  "publishedAt": "2026-12-27T16:00:00.000Z",
+  "publishedAt": "2026-12-27T16:30:32.529Z",
   "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.8.0",
   "notes": "Sparkseed v0.8.0 正式定版：桌面端与移动端源码物理隔离、移动端新增应用内更新推送与全比例手机（16:9 / 18:9 / 19.5:9 / 20:9 / 21:9）文献阅读器重构，全库 347+ 项自动化测试通过。",
   "assets": {
     "win32-x64": {
       "name": "Sparkseed-0.8.0.exe",
       "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-0.8.0.exe",
-      "sha256": "095d0ec33503d2415f763229a811c59b141f1bd455a1b9f6753722b769cf3702",
-      "size": 171011303
-    },
-    "android-apk": {
-      "name": "Sparkseed-Mobile-0.8.0-android-debug.apk",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-Mobile-0.8.0-android-debug.apk",
-      "sha256": "c748d5168d42fd41b77382f90d8c96b78834d3ebdfacd25f6107af67a1d10b5d",
-      "size": 20942750
-    },
-    "mobile-pwa": {
-      "name": "Sparkseed-Mobile-0.8.0-PWA.zip",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-Mobile-0.8.0-PWA.zip",
-      "sha256": "89ddadebbd52a332bebaca86041521fa8169e1de6c3f3d0017bd42da249a5f81",
-      "size": 16396396
+      "sha256": "830a95083dafbcbad7bfb54064eec16396b540fea12a99abd57e064f17ce2c6b",
+      "size": 171011304
     },
     "darwin-arm64": {
-      "name": "Sparkseed-0.7.8-mac-arm64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.8/Sparkseed-0.7.8-mac-arm64.dmg",
-      "sha256": "6a03ced54e786dbbcc47a31a4e9bdaaf77ba13e9203b78405b3ad7905a19f016",
-      "size": 173706307
+      "name": "Sparkseed-0.8.0-mac-arm64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-0.8.0-mac-arm64.dmg",
+      "sha256": "a8f7aef6f339e432acd8e6577c8ee111b59467cc4d7d3d433cda58dcd0e146a1",
+      "size": 173705265
     },
     "darwin-x64": {
-      "name": "Sparkseed-0.7.8-mac-x64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.8/Sparkseed-0.7.8-mac-x64.dmg",
-      "sha256": "63d765124fb83fbae4f5cce188c9852c8e6f7149116f612dee0d9aa974777ec7",
-      "size": 177272006
+      "name": "Sparkseed-0.8.0-mac-x64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-0.8.0-mac-x64.dmg",
+      "sha256": "ab6caab9772b5865ce3f6595d387e7c098986861154fe5eb9b42d4c6eacb8acf",
+      "size": 177266860
     }
   }
 }
