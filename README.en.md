@@ -1,234 +1,101 @@
-<div align="center">
-
-<p>
-  <a href="README.md">🇨🇳 简体中文</a> &nbsp;｜&nbsp; <b>🇺🇸 English</b> &nbsp;｜&nbsp; <a href="https://thewnz.github.io/sparkseed-website/">🌐 Official Website</a>
-</p>
-
-<img src="docs/media/v040/hero_banner_en.png" alt="Sparkseed — Local-First Multi-Agent Research Workbench" width="100%" />
-
-<p>
-  <a href="https://github.com/thewnz/sparkseed/releases/latest"><img src="https://img.shields.io/badge/Release-v0.8.0-C9431F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.8.0" /></a>
-  <img src="https://img.shields.io/badge/Platform-Win%20%7C%20macOS%20%7C%20Android%20%7C%20PWA-1D2645?style=for-the-badge" alt="Windows, macOS, Android, PWA" />
-  <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
-  <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
-  <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
-  <img src="https://img.shields.io/badge/Tests-347%20Passing-10B981?style=for-the-badge" alt="347 Tests Passing" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
-</p>
-
-<h3>A Local-First Multi-Agent Research Workbench Across Desktop, Tablet, and Phone</h3>
-
-[**🌐 Official Website**](https://thewnz.github.io/sparkseed-website/)　·　[**📦 Download v0.8.0 (All Platforms)**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ All Releases**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 Run from Source**](#-install--run-from-source)　·　[**🇨🇳 中文文档**](README.md)
-
-</div>
-
----
-
-> [!TIP]
-> ### ✨ What's Inside v0.8.0 (Physically Isolated Desktop & Mobile · All Devices)
-> - 🧩 **v0.8.0 Milestone · Isolated Desktop & Mobile Source Trees**: Physically separated Desktop (`src/` + `desktop/`) and Mobile/Tablet (`mobile-src/` + `mobile/`) with zero cross-boundary leaks; Desktop audited against `v0.7.5` baseline retaining full 4-CLI, workspace folder, stdio MCP, and pinned bottom utility dock (`Quick Capture / Guide / Settings`); Mobile/Pad verified across 84 live screen checks (`0` issues, `0` console errors) with desktop-ratio Pad parity (`>= 720px`) and 18:9 Phone polish (`360×720`), **347 automated tests passing**.
-> - 📱 **Full Multi-Device Coverage**: **Windows & macOS (`arm64` / `x64`)**, standalone **Android Phone & Tablet APK (build 83)**, and **iPad / iPhone offline PWA**. Tablets (`>= 720px`) inherit full desktop multi-column ergonomics; phones (`<= 719px`) use a rebuilt `18:9` 5-tab layout with a **built-in API-Key LLM engine (no CORS limits)**—no PC required.
-> - 🔌 **Redesigned in v0.7.6 · Agent Access Workbench**: Master-detail layout on desktop/tablet and drill-down directory on phone, organized into **`Local CLIs` / `Campus Networks` / `Mainstream Models` / `Custom & Local Servers`** with **8 one-click templates** (`SiliconFlow`, `OpenRouter`, `Kimi / Moonshot`, `OneAPI`, `Ollama`, `LM Studio`, `DeepSeek Anthropic`, `Zhipu Anthropic`), live Base URL preview (`#` raw override prevents `/v1/v1`), draft model discovery, pinned models, and latency diagnostics.
-> - 📖 **Upgraded in v0.7.6 · 18-Source Search × Full-Paper Translation Q&A**: Zero-config search across 18 open academic sources; the 4-view bilingual PDF reader ships shared `paper-qa.mjs` indexing—**auto de-hyphenation, automatic References-page skipping to save tokens, and local chunk persistence (SQLite on desktop / IndexedDB on mobile)**—for page-cited Q&A inside the reader drawer and Agent chat.
-> - 🤖 **3-Column Agent Workbench**: Unified `Socratic / Chat / Work` modes, round **Send / Stop** control (`Esc` instant interrupt), transactional SQLite **Branch / Rewind** (`branchSession` / `rewindSession`), mandatory human approval for writes, `realpath` sandboxing, and SSRF guards.
-> - ✍️ **Native LaTeX Academic Writing**: **Simple / Split / Pro** manuscript sheet, visual **`MathLive`** formula editor, one-click `\cite{}` from local papers & `.bib` files, native **XeLaTeX / Tectonic** compilation (isolated fallback preview when TeX is absent), and `\input` path-escape blocking.
-> - 🎨 **Dual-Engine Vector Figures & Linked Vault**: **4-Role Studio AI Vector Figures** (CSV-to-SVG, 20 journal presets, overlap reduced `17 → 0`) + independent **Draw.io Vector Board** (offline fallback); **TXT / Markdown / LaTeX** collapsible 3-pane vault with `[[wikilinks]]`, backlinks, outline, and 4 academic templates.
-> - 🔐 **100% Local-First · MIT Licensed**: Electron 45, React 19, Vite 8, Capacitor, **37 SQLite tables**, **200+ isolated IPC channels**, 4 local CLIs (**Antigravity `agy` / Codex / Claude Code / Kimi Code**), **7 built-in academic skills**, **MCP** extensions, **347 passing tests**, and zero client telemetry.
-
----
-
-## 📱 Native Across Desktop, Tablet & Phone
-
-<table>
-  <tr>
-    <td width="52%" align="center" valign="middle">
-      <img src="docs/media/v076/ss_mobile_home.png" alt="Sparkseed mobile home Socratic view" width="46%" />
-      &nbsp;
-      <img src="docs/media/v076/ss_mobile_agent.png" alt="Sparkseed mobile grouped Agent Access" width="46%" />
-      <br />
-      <sub><em>18:9 phone layout: Socratic Home (left) and drill-down grouped Agent Access (right)</em></sub>
-    </td>
-    <td width="48%" align="center" valign="middle">
-      <img src="docs/media/v076/ss_pad_desk.png" alt="Sparkseed tablet landscape desktop layout" width="100%" />
-      <br />
-      <sub><em>Tablet (&gt;= 720px) landscape: full desktop navigation rail and multi-pane power</em></sub>
-    </td>
-  </tr>
-</table>
-
-- **Phone (`<= 719px`)**: 5-tab bottom bar (`Chat / Ideas / Papers / Notes / More`) + bottom sheet, audited for `360×720` (18:9) with floating tooltip portals skipped on mobile.
-- **Tablet (`>= 720px`)**: Keeps the full desktop sidebar and multi-pane workflow—available via both Android APK and offline-cached iPadOS PWA.
-- **API-Key-Only Mobile Engine**: Because mobile operating systems cannot execute local CLIs, phone and tablet builds strictly keep direct API-Key connections with zero CORS bottlenecks.
-
----
-
-## 🎯 Why Sparkseed?
-
-Replace six fragmented tools—**quick notes, reference manager, PDF translator, LaTeX editor, linked notes, figure tools, and cloud chat**—with one cohesive, local-first open-source workbench:
-
-| Core Research Stage | 🔥 Sparkseed v0.8.0 (All Devices) | Generic Chat AI | Classic Reference Apps | Generic Linked Notes |
-| :--- | :--- | :---: | :---: | :---: |
-| 📱 **Multi-Device Native** | Desktop + Pad parity + 18:9 phone + PWA | ● Multi-device, no local DB | ▲ Trimmed mobile app | ▲ No research stack |
-| ⚡ **Offline Quick Capture** | `Ctrl+Shift+Space` text/voice saved locally | ▲ Web & online only | × No capture hotkey | ▲ No research framing |
-| 🧠 **Socratic Refinement** | `1–4` rapid choices + 4 reasoning frameworks | ▲ Unfocused essays | × Not supported | × Static text |
-| 🔎 **Anti-Hallucination Check** | 2-round verbatim check across 32 PDF pages | × Fabricated citations | ▲ Manual verification | × No auto-checking |
-| 📖 **18-Source + Full-Paper Q&A** | Ref-skipping + 4-view bilingual + DB Q&A | ▲ No persistent library | ▲ Plugin-dependent | × No native PDF desk |
-| ✍️ **LaTeX Academic Writing** | Simple/Split/Pro + `MathLive` + live PDF | × Plain text copy-paste | × No writing studio | × No live LaTeX compile |
-| 🗂️ **3-Format Linked Vault** | TXT / MD / LaTeX + `[[wikilinks]]` / backlinks | × Buried chat history | ▲ Isolated notes | ▲ Split from search |
-| 🎨 **Dual-Engine Vector Figures** | 4-role AI SVG (`17 → 0`) + Draw.io vector board | × Uneditable raster | × No figure engine | × No journal presets |
-| 🤖 **Guarded Agent Workbench** | Chat/Work + Send/Stop + Branch/Rewind | × No local guard/branch | × Not supported | × Not supported |
-| 🔌 **Compute & Privacy** | 37 SQLite tables + 4 CLIs / Campus / 8 presets | × Cloud lock-in | ▲ Limited AI stack | ▲ Fragmented setup |
-
----
-
-## 🔌 Redesigned in v0.7.6: Agent Access × Open Skills
-
-<table>
-  <tr>
-    <td width="52%" align="center" valign="middle">
-      <img src="docs/media/v076/ss_v076_providers.png" alt="Redesigned v0.7.6 Agent Access center" width="100%" />
-      <br />
-      <sub><em>v0.7.6 master-detail directory, live endpoint preview, and model manager</em></sub>
-    </td>
-    <td width="48%" valign="top">
-      <h3>🧭 Compute-Neutral, Fast Setup &amp; Diagnostics</h3>
-      <ul>
-        <li><b>4 Provider Groups</b>: <code>Local CLIs</code> · <code>Campus Networks</code> · <code>Mainstream Models</code> · <code>Custom &amp; Local Servers</code>.</li>
-        <li><b>4 Zero-Key Local CLIs</b>: Auto-detects <b>Antigravity (<code>agy</code>)</b>, <b>Codex CLI</b>, <b>Claude Code</b>, and <b>Kimi Code</b> on desktop.</li>
-        <li><b>8 Built-in Templates</b>: <code>SiliconFlow</code>, <code>OpenRouter</code>, <code>Kimi / Moonshot</code>, <code>OneAPI</code>, <code>Ollama</code>, <code>LM Studio</code>, <code>DeepSeek Anthropic</code>, and <code>Zhipu Anthropic</code>.</li>
-        <li><b>Endpoint Preview &amp; Draft Discovery</b>: Live request path preview (append <code>#</code> to prevent <code>/v1/v1</code>), unsaved model fetching, pinned models, and latency checks.</li>
-      </ul>
-    </td>
-  </tr>
-</table>
-
-<details>
-<summary>🧩 View 7 Built-in High-Star Academic Skills Panel</summary>
-<br />
 <p align="center">
-  <img src="docs/media/v040/ss_skills_panel.png" alt="7 Built-in High-Star Academic Skills" width="90%" />
+  <img src="public/brand-mark.png" width="96" alt="Sparkseed logo" />
 </p>
-</details>
 
----
-
-## ✍️ LaTeX Academic Writing & Dual-Engine Figures
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>📄 LaTeX Academic Writing</h3>
-      <ul>
-        <li><b>Simple / Split / Pro</b> continuous manuscript sheet with visual <code>MathLive</code> equations.</li>
-        <li>Pick local papers for one-click <code>\cite{}</code> and automatic <code>.bib</code> sync.</li>
-        <li>Uses local <b>XeLaTeX / Tectonic</b> when available, or isolated live PDF pagination with <code>\input</code> isolation.</li>
-      </ul>
-      <img src="docs/media/v072/ss_v072_latex.png" alt="Sparkseed LaTeX Academic Writing Workbench" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <h3>🎨 Studio AI Vector × Draw.io Board</h3>
-      <ul>
-        <li><b>4-Role Studio Pipeline</b>: Live table/CSV-to-SVG updates, <b>20 journal presets</b>, overlap reduced <code>17 → 0</code>.</li>
-        <li>3-step block-by-block flowchart review with crossing-free orthogonal routing.</li>
-        <li><b>Independent Draw.io Board</b>: Theme sync, offline fallback canvas, and <code>.drawio</code> / SVG / PNG / PDF / PPTX export.</li>
-      </ul>
-      <img src="docs/media/v040/ss_studio_v4.png" alt="Studio 4-Role Scientific Vector Figures" width="100%" />
-    </td>
-  </tr>
-</table>
-
----
-
-## 📖 18-Source Search × Bilingual PDF × Full-Paper Q&A
-
-<table>
-  <tr>
-    <td width="56%" valign="top">
-      <h3>🌟 Translate Once, Persist Locally, Cite Exact Pages</h3>
-      <ul>
-        <li>🔍 <b>Zero-Config 18-Source Search</b>: Concurrently searches OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, DBLP, DOAJ, OpenAIRE, arXiv, OpenReview, bioRxiv/medRxiv, HAL, DataCite, Zenodo, ERIC, PLOS, CORE, and open web with deduplication and venue tiering.</li>
-        <li>📑 <b>4 Views &amp; Bidirectional Sync</b>: Instant switch across <code>Original / Bilingual / Reflow / Translation</code>, preserving figures while stripping watermarks and headers/footers.</li>
-        <li>💬 <b>Shared <code>paper-qa.mjs</code> Engine</b>: De-hyphenates wrapped prose, skips pure <code>References</code> pages to save tokens, and persists chunks in desktop SQLite / mobile IndexedDB for page-cited Q&amp;A.</li>
-      </ul>
-    </td>
-    <td width="44%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_reading_lantern.png" alt="Academic Reading Lantern Illustration" width="100%" />
-    </td>
-  </tr>
-</table>
+<h1 align="center">Sparkseed</h1>
 
 <p align="center">
-  <img src="docs/media/v040/ss_pdf_desk.png" alt="Sparkseed 4-View Bilingual PDF Reader" width="96%" />
+  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.8.0</a>
 </p>
 
----
-
-## ⚡ Quick Capture · Socratic Critique · 32-Page Verification · Vault
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🧠 Instant Capture &amp; 3-Round Critique</h3>
-      <ul>
-        <li><code>Ctrl+Shift+Space</code> offline capture for text, voice, and quotes.</li>
-        <li>4 critique frameworks + keys <code>1–4</code> converge ideas in 3 rounds.</li>
-        <li>Send passages straight to Evidence Verification or Agent Workbench.</li>
-      </ul>
-      <img src="docs/media/v072/ss_v072_dialogue.png" alt="Sparkseed Socratic Dialogue Workspace" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <h3>🌌 32-Page Check &amp; 3D Constellation</h3>
-      <ul>
-        <li>Reads open PDFs verbatim (first 32 pages); blocks unverified citations.</li>
-        <li>Gallery, List, Dossier, and 3D Starmap uncover cross-project threads.</li>
-        <li>Human-approved Soul &amp; Memory profile with 12-version rollback.</li>
-      </ul>
-      <img src="docs/media/v040/ss_idea_starmap.png" alt="3D Idea Constellation Starmap" width="100%" />
-    </td>
-  </tr>
-</table>
+A local-first multi-agent research workbench across Windows, macOS, Android Phone/Tablet, and iPad PWA—combining offline capture, bilingual PDF reading, full-paper translation Q&A, live LaTeX writing, linked notes, and editable vector figures.
 
 <p align="center">
-  <img src="docs/media/v040/ss_notes_library.png" alt="Sparkseed 3-Pane Linked Markdown Vault" width="96%" />
+  <img src="docs/media/v040/ss_pdf_desk.png" alt="Sparkseed bilingual PDF reading and research workbench" />
 </p>
 
----
+Research work is routinely split across half a dozen disconnected apps: a scratchpad for ideas, a reference manager for PDFs, a browser plugin for translation, an online editor for LaTeX, a diagram tool for figures, and a cloud chat window for questions. Every context switch drops citations and provenance.
 
-## 🏛️ Four-Layer Local-First Architecture &amp; Security
+Sparkseed keeps your PDFs, bilingual translations, annotations, notes, conversations, and figure drafts entirely on your own device (37 local SQLite tables on desktop; isolated IndexedDB on mobile and tablet). Without an internet connection or any AI account, you can still capture notes, read PDFs, write linked Markdown/LaTeX, and draw figures. When you want Socratic critique, full-paper translation, or source-grounded Q&A, connect your local CLIs, campus servers, or compatible API keys on demand.
 
-<table>
-  <tr>
-    <td width="38%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_four_layer_pavilion.png" alt="Four-Layer Local Research Architecture" width="100%" />
-    </td>
-    <td width="62%" valign="top">
-      <h3>🔐 Hardened for Academic Labs and Enterprise R&amp;D</h3>
-      <ol>
-        <li><b>L4 · Multi-Device Interface Shell</b><br />Desktop &amp; tablet (<code>&gt;= 720px</code>) share multi-pane layout · Phone (<code>&lt;= 719px</code>) 18:9 5-tab bar · 4 low-fatigue themes · <code>Ctrl+K</code> palette · <b>28-step / 27-scene</b> guide · First-launch GitHub Star prompt.</li>
-        <li><b>L3 · Multi-Agent Orchestration</b><br />Socratic critique · 32-page check · Shared <code>paper-qa.mjs</code> full-paper Q&amp;A · 4-role figures · Send/Stop, Branch &amp; Rewind Workbench · 4-channel resumable daemon.</li>
-        <li><b>L2 · Open Compute &amp; Protocol Bridge</b><br />4 zero-key desktop CLIs · Campus/VPN slots · 8 API templates &amp; <code>#</code> raw endpoint override · Standalone mobile API-Key engine · 7 built-in skills · stdio / HTTP MCP.</li>
-        <li><b>L1 · Local Persistence &amp; Security Guards</b><br /><b>37 SQLite tables</b> (IndexedDB on mobile/tablet) · <b>200+ isolated IPC channels</b> · OS-encrypted secrets · <b>SSRF &amp; <code>will-navigate</code> guards</b> · <b>isolated LaTeX builds blocking <code>\input</code> escapes</b> · <b>zero cloud uploads / zero telemetry</b> · <b>338 passing tests</b>.</li>
-      </ol>
-    </td>
-  </tr>
-</table>
+## Offline Capture, Socratic Critique & Source Verification
 
----
+Good hypotheses rarely arrive inside a chat box. Sparkseed connects capture, structured convergence, and verbatim paper verification into one continuous loop.
 
-## 🚀 Install &amp; Run from Source
+- **Global Offline Capture**: Press `Ctrl+Shift+Space` anywhere to save text, voice notes, or clipboard excerpts directly to local storage—even completely offline.
+- **3-Round Socratic Critique**: Four built-in reasoning frameworks with keys `1–4` converge vague hunches into testable claims without sprawling chat threads.
+- **32-Page Verbatim Check & 3D Constellation**: Reads the first 32 pages of open-access PDFs verbatim and blocks unverified citations; explore cross-project connections across Gallery, List, Dossier, and 3D Starmap views.
+- **Human-Approved Research Memory**: Separates `Soul` and `Memory` layers—extracted observations only take effect after explicit approval, with 12-version snapshot rollback.
 
-### Option 1: Download Prebuilt Packages (`v0.8.0`)
-Download from the [**Releases page**](https://github.com/thewnz/sparkseed/releases/latest) or the [**official website**](https://thewnz.github.io/sparkseed-website/#download) and verify checksums (`SHA256SUMS-win.txt` / `SHA256SUMS-mac.txt` / `SHA256SUMS-mobile.txt`):
+| Socratic Dialogue Workspace | 3D Idea Constellation Starmap |
+| --- | --- |
+| <img src="docs/media/v072/ss_v072_dialogue.png" alt="Sparkseed Socratic Dialogue Workspace" /> | <img src="docs/media/v040/ss_idea_starmap.png" alt="3D Idea Constellation Starmap" /> |
+
+## 18-Source Search, Bilingual PDF & Full-Paper Q&A
+
+Reading papers in a second language shouldn't mean burning tokens on repeated translations or losing track of which page a claim came from.
+
+- **Zero-Config 18-Source Search**: Concurrently queries OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, DBLP, DOAJ, OpenAIRE, arXiv, OpenReview, bioRxiv/medRxiv, HAL, DataCite, Zenodo, ERIC, PLOS, CORE, and open web with deduplication, open-access detection, and venue tiering.
+- **4-View Bilingual Reader**: Switch instantaneously between Original, Bilingual, Reflow, and Translation views—preserving figures while stripping watermarks and running headers, with bidirectional hover sync and annotations.
+- **One-Click Full-Paper Translation DB & Cited Q&A**: The shared `paper-qa.mjs` engine de-hyphenates wrapped prose, skips pure References pages to save tokens, and persists bilingual chunks locally (SQL-prefiltered `qaIndex` in desktop SQLite; zero-copy reads in mobile IndexedDB) for page-cited Q&A inside the reader drawer and Agent chat.
+
+## LaTeX Writing, Linked Vault & Dual-Engine Figures
+
+Move directly from reading to drafting manuscripts, linked notes, and publication-ready vector figures without leaving your local workspace.
+
+- **Native LaTeX Academic Writing**: Switch across Simple, Split, and Pro continuous manuscript modes with visual `MathLive` equations and one-click `\cite{}` from local papers (with automatic `.bib` sync). Uses local XeLaTeX / Tectonic when available, or isolated live pagination with `\input` path-escape blocking.
+- **3-Format Linked Vault**: Collapsible 3-pane workspace for `TXT`, `Markdown`, and `LaTeX` with `[[wikilinks]]`, backlinks, live outline, task parsing, and 4 academic templates.
+- **Dual-Engine Vector Figures**: **4-Role Studio AI Vector Figures** drive editable SVGs live from tables/CSV with 20 journal presets; the independent **Draw.io Vector Board** syncs light/dark themes with an offline fallback canvas and exports `.drawio`, SVG, PNG, PDF, and PPTX.
+
+| LaTeX Academic Writing | Studio Vector Scientific Figures |
+| --- | --- |
+| <img src="docs/media/v072/ss_v072_latex.png" alt="LaTeX Academic Writing Workbench" /> | <img src="docs/media/v040/ss_studio_v4.png" alt="Studio Vector Scientific Figures" /> |
+
+| 3-Format Linked Vault | 7 Built-in Academic Skills |
+| --- | --- |
+| <img src="docs/media/v040/ss_notes_library.png" alt="3-Format Linked Vault" /> | <img src="docs/media/v040/ss_skills_panel.png" alt="7 Built-in Academic Skills" /> |
+
+## Guarded Agent Workbench & Compute-Neutral Access
+
+Sparkseed stays vendor-neutral while enforcing strict local boundaries on file mutations and network access.
+
+- **3-Column Agent Workbench**: Unified Socratic, Chat, and Work modes with instant `Esc` interrupt and transactional SQLite **Branch / Rewind** (`branchSession` / `rewindSession`). Every workspace file write requires explicit human approval, backed by `realpath` confinement and SSRF guards.
+- **Master-Detail Agent Access**: Organized into Local CLIs, Campus Networks, Mainstream Models, and Custom & Local Servers. Desktop auto-detects **Antigravity (`agy`), Codex CLI, Claude Code, and Kimi Code**; includes **8 one-click templates** (SiliconFlow, OpenRouter, Kimi, OneAPI, Ollama, LM Studio, DeepSeek Anthropic, Zhipu Anthropic), live Base URL endpoint preview (append `#` to override automatic `/v1` suffixing), draft model discovery, and latency diagnostics.
+- **Skills & MCP Extensions**: Ships 7 built-in academic skills plus local Stdio and remote StreamableHTTP MCP support on desktop.
+
+<p align="center">
+  <img src="docs/media/v076/ss_v076_providers.png" alt="Sparkseed Agent Access center with grouped directory and live endpoint preview" />
+</p>
+
+## Multi-Device Native: Desktop, Tablet & 18:9 Phone
+
+As of `v0.8.0`, Desktop (`src/` + `desktop/`) and Mobile/Tablet (`mobile-src/` + `mobile/`) are **physically isolated at the source-tree level** so mobile adaptations never leak into desktop ergonomics.
+
+- **Tablet (`>= 720px`)**: Matches desktop aspect ratio and inherits the full desktop navigation rail and multi-pane workspace.
+- **Phone (`<= 719px`, 18:9)**: Uses a 5-tab bottom bar (`Chat / Ideas / Papers / Notes / More`) and drill-down sheets verified across `360×720`, `390×780`, and `412×824`.
+- **Standalone API-Key Mobile Engine**: Phone and tablet builds strictly keep direct API-Key connections with a native HTTP stack (no CORS restrictions)—no PC required.
+
+| 18:9 Phone Socratic Home | Phone Agent Access | Tablet Desktop-Parity Layout |
+| --- | --- | --- |
+| <img src="docs/media/v076/ss_mobile_home.png" alt="18:9 Phone Socratic Home" /> | <img src="docs/media/v076/ss_mobile_agent.png" alt="Phone Agent Access" /> | <img src="docs/media/v076/ss_pad_desk.png" alt="Tablet Desktop-Parity Layout" /> |
+
+## Downloads & Local Data
+
+Download `v0.8.0` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
 
 | Platform | Artifact | Notes |
-| :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | `Sparkseed-0.8.0.exe` | NSIS installer with custom path, preserved local data, and in-app update push (`updates.json`) |
-| **macOS Apple Silicon** | `Sparkseed-0.8.0-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` if Gatekeeper warns |
+| --- | --- | --- |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.8.0.exe` | NSIS installer with custom path, preserved local data, and in-app update push |
+| **macOS Apple Silicon** | `Sparkseed-0.8.0-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
 | **macOS Intel (x64)** | `Sparkseed-0.8.0-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
 | **Android Phone & Pad** | `Sparkseed-Mobile-0.8.0-android-debug.apk` | Standalone (build 83), API-Key engine; desktop layout on Pad, 5-tab bar on phone |
 | **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.8.0-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
 
-### Option 2: Run from Source (Node.js 22+)
+Desktop stores all data in a local SQLite database (37 tables, 16 MB page cache) alongside original PDF files; mobile and tablet store data in isolated local IndexedDB with one-click JSON backup/restore. Zero cloud uploads and zero client telemetry.
+
+## Run from Source
+
+Local development requires **Node.js 22+**.
 
 ```powershell
 git clone https://github.com/thewnz/sparkseed.git
@@ -237,25 +104,34 @@ npm ci
 npm start
 ```
 
-<details>
-<summary>🛠️ Development, Mobile Build, Testing &amp; Packaging Commands</summary>
+Common scripts:
 
 ```powershell
-# Run all 347 automated tests
-npm test
-
-# Build desktop / mobile & tablet bundles
-npm run build
-npm run build:mobile
-
-# Package desktop installers / offline PWA zip
-npm run dist:win
-npm run dist:mac    # run on macOS
-npm run pack:mobile
+npm test              # Run all 347 automated unit, security & regression tests
+npm run build         # Build desktop renderer (src/ -> dist/)
+npm run build:mobile  # Build mobile & tablet bundle (mobile-src/ -> dist-mobile/)
+npm run dist:win      # Package Windows NSIS installer
+npm run dist:mac      # Package macOS DMG / ZIP (run on macOS)
+npm run pack:mobile   # Package offline mobile PWA ZIP
 ```
 
-Built with Electron 45, React 19, Vite 8, PDF.js, Capacitor, and local SQLite. Sparkseed's original code is released under the [MIT License](LICENSE). Third-party components retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Repository layout (physically isolated desktop and mobile trees):
 
-</details>
+```text
+sparkseed/
+├── desktop/      # Electron main process, 200+ isolated IPC channels, 37-table SQLite & guards
+├── src/          # Pure desktop React UI & styles (zero mobile branches)
+├── mobile-src/   # Isolated phone & tablet React UI, API-Key engine & IndexedDB store
+├── mobile/       # Capacitor Android / iOS native shell
+├── scripts/      # Build, verification & local preview scripts
+├── test/         # 347 automated unit, security & cross-platform regression tests
+└── docs/         # Real screenshots and documentation
+```
 
-Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+**Current Scope & Notes**:
+- Due to mobile OS sandboxing, phone and tablet builds intentionally omit local CLIs, local disk directory mounting, and desktop computer control, keeping direct API-Key and remote HTTP MCP connections only.
+- macOS builds are currently unsigned; if Gatekeeper blocks first launch, run `xattr -cr /Applications/Sparkseed.app`.
+
+## License & Contributing
+
+Sparkseed's original code is licensed under the [MIT License](LICENSE). Third-party components retain their original licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

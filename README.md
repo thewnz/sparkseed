@@ -1,262 +1,137 @@
-<div align="center">
-
-<p>
-  <b>🇨🇳 简体中文</b> &nbsp;｜&nbsp; <a href="README.en.md">🇺🇸 English</a> &nbsp;｜&nbsp; <a href="https://thewnz.github.io/sparkseed-website/">🌐 官方网站</a>
-</p>
-
-<img src="docs/media/v040/hero_banner_zh.png" alt="Sparkseed 火种 · 全端本地多智能体科研工作台" width="100%" />
-
-<p>
-  <a href="https://github.com/thewnz/sparkseed/releases/latest"><img src="https://img.shields.io/badge/Release-v0.8.0-C9431F?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.8.0" /></a>
-  <img src="https://img.shields.io/badge/Platform-Win%20%7C%20macOS%20%7C%20Android%20%7C%20PWA-1D2645?style=for-the-badge" alt="Windows, macOS, Android, PWA" />
-  <img src="https://img.shields.io/badge/Workspaces-9%20Native%20Modules-3B49DF?style=for-the-badge" alt="9 Workspaces" />
-  <img src="https://img.shields.io/badge/Writing%20%26%20Figures-LaTeX%20%2B%20Draw.io-176B52?style=for-the-badge" alt="LaTeX + Draw.io" />
-  <img src="https://img.shields.io/badge/Open%20Compute-4%20CLIs%20%2B%20MCP-7C3AED?style=for-the-badge" alt="4 CLIs + MCP" />
-  <img src="https://img.shields.io/badge/Tests-347%20Passing-10B981?style=for-the-badge" alt="347 Tests Passing" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
-</p>
-
-<h3>面向科研人员、高校课题组与企业研发团队的全端本地多智能体科研工作台</h3>
-
-[**🌐 访问官网**](https://thewnz.github.io/sparkseed-website/)　·　[**📦 下载 v0.8.0（电脑 / 平板 / 手机）**](https://github.com/thewnz/sparkseed/releases/latest)　·　[**🗂️ 全部版本**](https://github.com/thewnz/sparkseed/releases)　·　[**🚀 从源码运行**](#-安装与从源码运行)　·　[**🇺🇸 English Docs**](README.en.md)
-
-</div>
-
----
-
-> [!TIP]
-> ### ✨ v0.8.0 里程碑正式定版（桌面端与移动端源码物理隔离 · 三端同步）
-> - 🧩 **v0.8.0 架构里程碑 · 桌面与移动源码物理隔离**：桌面端（`src/` + `desktop/`）与移动端/平板端（`mobile-src/` + `mobile/`）彻底分目录独立演进，零跨端代码泄漏；桌面端对照 `v0.7.5` 纯桌面基线逐项验证，保留全部 4 大 CLI / 本地目录 / Stdio MCP / 热键 / 托盘能力，底部「快速记录 / 指南 / 设置」按键稳定贴底；移动端与平板端全量 84 屏实机几何核验零缺陷（平板 `>= 720px` 完整沿用桌面比例，手机 `18:9` `360×720` 底栏与首页四卡零溢出），**347 项自动化测试全部通过**。
-> - 📱 **全端覆盖 · 电脑 / 平板 / 手机**：**Windows & macOS（`arm64` / `x64`）** + **Android 手机与平板独立 APK（build 83）** + **iPad / iPhone 通用离线 PWA**。平板（`>= 720px`）完整沿用桌面多栏布局；手机（`<= 719px`）重塑为 `18:9` 五栏底栏与下钻式交互，**内置独立 API Key 直连内核（免跨域限制）**，无需连接电脑即可独立使用。
-> - 🔌 **v0.7.6 重构 · Agent 接入工作台**：参考成熟开源客户端重构为桌面/平板双栏主从视图与手机下钻目录，划分为 **`本机 CLI` / `校园网接入` / `主流大模型` / `自定义与本地服务`** 四大分组，内置 **8 套一键模板**（`SiliconFlow`、`OpenRouter`、`Kimi / Moonshot`、`OneAPI`、`Ollama`、`LM Studio`、`DeepSeek Anthropic`、`智谱 Anthropic`），支持 Base URL 端点实时预览（末尾 `#` 启用原始路径覆盖防 `/v1/v1`）、免保存拉取模型列表、置顶常用模型与响应延迟测速。
-> - 📖 **v0.7.6 升级 · 18 源检索 × 一键全文翻译入库问答**：免配置聚合 18 个开放学术源并自动去重；四视图双语 PDF 精读（`原文 / 双语 / 重排 / 译文`）新增共享 `paper-qa.mjs` 引擎——**自动去跨行连字符、识别并跳过纯参考文献页省 Token、分块持久化入库（桌面 SQLite / 移动 IndexedDB）**，在「问答」抽屉与 Agent 对话中直接按页码精确引用回答。
-> - 🤖 **三栏 Agent 工作台**：`思辨 / 聊天 / 工作` 三模式，统一圆形 **发送 / 截停** 按键（`Esc` 瞬时中断），消息支持 **复制 / 创建独立分支 / 回退重编辑**（SQLite 事务级 `branchSession` / `rewindSession`），高风险文件写操作强制人工审批，底层由 `realpath` 与 SSRF 守卫保护。
-> - ✍️ **LaTeX 学术写作台**：深度集成于本地文献库，支持 **简单 / 对照 / 专业** 连续稿纸模式、**`MathLive` 可视化公式编辑器**、本地文献一键 `\cite{}` 与 `.bib` 同步、优先调用本机 XeLaTeX / Tectonic 实时编译 PDF（无 TeX 环境亦支持隔离分页预览与 `\input` 越界读取防护）。
-> - 🎨 **双引擎科研矢量制图 & 双链笔记库**：**Studio 四角色 AI 制图**（CSV 实时驱动可编辑 SVG，20 套顶刊预设，压线实测 `17 → 0`）+ **Draw.io 独立离线矢量画板**；`TXT / Markdown / LaTeX` 三格式专注双链笔记库，支持 `[[双链]]`、反向链接、大纲与 4 套学术模板。
-> - 🔐 **100% 本地基座 × 开源 MIT**：Electron 45 + React 19 + Vite 8 + Capacitor + **37 张 SQLite 数据表** + **200+ 隔离 IPC 通道**；桌面自动探测 **Antigravity (`agy`) / Codex / Claude Code / Kimi Code** 四大本机 CLI，内置 **7 项高星科研技能** 与 **MCP** 扩展，**347 项自动化测试全部通过**，客户端零遥测。
-
----
-
-## 📱 全端原生体验：电脑 · 平板 · 手机
-
-<table>
-  <tr>
-    <td width="52%" align="center" valign="middle">
-      <img src="docs/media/v076/ss_mobile_home.png" alt="Sparkseed 手机端首页思辨" width="46%" />
-      &nbsp;
-      <img src="docs/media/v076/ss_mobile_agent.png" alt="Sparkseed 手机端 Agent 接入分组目录" width="46%" />
-      <br />
-      <sub><em>手机端 18:9 原生布局：首页思辨（左）与下钻分组式 Agent 接入目录（右）</em></sub>
-    </td>
-    <td width="48%" align="center" valign="middle">
-      <img src="docs/media/v076/ss_pad_desk.png" alt="Sparkseed 平板端桌面级多栏布局" width="100%" />
-      <br />
-      <sub><em>平板端（&gt;= 720px）横屏实机：完整沿用桌面侧栏与多栏效率</em></sub>
-    </td>
-  </tr>
-</table>
-
-- **手机端（`<= 719px`）**：5 栏底栏（`对话 / 灵感库 / 文献 / 笔记 / 更多`）+ 底部抽屉，逐屏校准 `360×720`（18:9），禁用触控端滞留悬浮气泡。
-- **平板端（`>= 720px`）**：不显示冗余手机底栏，直接继承桌面端完整多栏工作流，兼顾 Android Pad APK 与 iPadOS 离线 PWA。
-- **移动端纯 API Key 内核**：由于移动端系统环境无法运行本机 CLI，手机与平板仅保留简洁的 API Key 直连模式，无跨域限制，直接访问主流云端、校园网 VPN 或局域网模型。
-
----
-
-## 🎯 为什么选择 Sparkseed？
-
-将原本分散在**便签快记、文献管理、双语翻译、LaTeX 编辑器、双链笔记、科研绘图与对话工具**里的割裂环节，收束进同一个 100% 本地优先的开源全端工作台：
-
-| 核心科研维度 | 🔥 Sparkseed v0.8.0（全端原生） | 通用对话工具 | 传统文献软件 | 传统双链笔记 |
-| :--- | :--- | :---: | :---: | :---: |
-| 📱 **全端原生体验** | 桌面 + 平板大屏 + 手机 18:9（含离线 PWA） | ● 多端但无本地库 | ▲ 移动功能精简 | ▲ 缺科研模块 |
-| ⚡ **全局离线快记** | `Ctrl+Shift+Space` 文字/语音断网即时落盘 | ▲ 需联网切窗 | × 无快记入口 | ▲ 缺科研引导 |
-| 🧠 **苏格拉底思辨** | 数字键 `1–4` 三轮收敛 + 4 套思辨框架 | ▲ 长篇泛谈缺追问 | × 不支持 | × 静态文本 |
-| 🔎 **原文防幻觉核验** | 两轮直读开放 PDF 前 32 页，无命中拦截 | × 高频编造出处 | ▲ 人工逐篇复核 | × 无自动核验 |
-| 📖 **18 源 + 全文翻译问答** | 跳参考文献省 Token + 四视图双语 + 译文入库问答 | ▲ 难沉淀馆藏 | ▲ 依赖翻译插件 | × 无原生 PDF 台 |
-| ✍️ **LaTeX 学术写作** | 简单/对照/专业 + `MathLive` 公式 + 实时 PDF | × 纯文本复制 | × 无写作环境 | × 无实时编译 |
-| 🗂️ **三格式双链笔记** | TXT / MD / LaTeX + `[[双链]]` / 反链 / 大纲 | × 对话易沉底 | ▲ 批注孤立 | ▲ 与检索脱节 |
-| 🎨 **双引擎科研制图** | 四角色 AI 矢量（`17 → 0`）+ Draw.io 独立画板 | × 位图不可二改 | × 无制图引擎 | × 无科研规范 |
-| 🤖 **可控 Agent 工作台** | 思辨/聊天/工作三模式 + 发送/截停 + 分支/回退 | × 缺本地边界与分支 | × 不支持 | × 不支持 |
-| 🔌 **模型接入与隐私** | 37 张 SQLite 表 + 4 CLI / 校园网 / 8 套模板 + MCP | × 云端托管锁定 | ▲ 缺 Agent 生态 | ▲ 配置割裂 |
-
----
-
-## 🔌 v0.7.6 重构：Agent 接入中心 × 开放技能生态
-
-<table>
-  <tr>
-    <td width="52%" align="center" valign="middle">
-      <img src="docs/media/v076/ss_v076_providers.png" alt="Sparkseed v0.7.6 重构版 Agent 接入中心" width="100%" />
-      <br />
-      <sub><em>v0.7.6 实机截图：双栏主从接入目录、实时端点预览与模型管理</em></sub>
-    </td>
-    <td width="48%" valign="top">
-      <h3>🧭 算力中立、开箱即用、排查直观</h3>
-      <ul>
-        <li><b>四分组接入目录</b>：<code>本机 CLI</code> · <code>校园网接入</code> · <code>主流大模型</code> · <code>自定义与本地服务</code>。</li>
-        <li><b>4 大本机 CLI 免密直连</b>：桌面端自动探测 <b>Antigravity (<code>agy</code>)</b>、<b>Codex CLI</b>、<b>Claude Code</b> 与 <b>Kimi Code</b>。</li>
-        <li><b>8 套快捷模板</b>：<code>SiliconFlow</code>、<code>OpenRouter</code>、<code>Kimi / Moonshot</code>、<code>OneAPI</code>、<code>Ollama</code>、<code>LM Studio</code>、<code>DeepSeek Anthropic</code>、<code>智谱 Anthropic</code>。</li>
-        <li><b>端点预览 &amp; 免保存拉取</b>：Base URL 下方实时展示请求路径（末尾加 <code>#</code> 启用原始路径覆盖防 <code>/v1/v1</code>），支持免保存拉取模型、置顶常用模型与延迟测速。</li>
-      </ul>
-    </td>
-  </tr>
-</table>
-
-<details>
-<summary>🧩 查看内置 7 项高星开源科研技能面板实机截图</summary>
-<br />
 <p align="center">
-  <img src="docs/media/v040/ss_skills_panel.png" alt="内置 7 项高星开源科研技能" width="90%" />
+  <img src="public/brand-mark.png" width="96" alt="Sparkseed 火种 logo" />
 </p>
-</details>
 
----
-
-## ✍️ LaTeX 学术写作台 & 双引擎科研制图
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>📄 LaTeX 学术写作台</h3>
-      <ul>
-        <li><b>简单 / 对照 / 专业</b> 三模式连续稿纸 + <code>MathLive</code> 可视化公式。</li>
-        <li>直接勾选本地文献一键 <code>\cite{}</code> 并自动维护 <code>.bib</code>，支持拖拽导入导出。</li>
-        <li>优先本机 <b>XeLaTeX / Tectonic</b> 实时编译；无 TeX 环境亦支持隔离分页预览与 <code>\input</code> 越界防护。</li>
-      </ul>
-      <img src="docs/media/v072/ss_v072_latex.png" alt="Sparkseed LaTeX 学术写作台" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <h3>🎨 Studio AI 矢量 × Draw.io 画板</h3>
-      <ul>
-        <li><b>Studio 四角色协同</b>：改表或 CSV 实时刷新可编辑 SVG，内置 <b>20 套顶刊预设</b>，压线实测 <code>17 → 0</code>。</li>
-        <li>流程图三步逐块审核与正交防交叉排版。</li>
-        <li><b>Draw.io 独立画板</b>：深浅主题同步、断网回落本机画板，原生导出 <code>.drawio</code> / SVG / PNG / PDF / PPTX。</li>
-      </ul>
-      <img src="docs/media/v040/ss_studio_v4.png" alt="Studio 四角色矢量科研制图" width="100%" />
-    </td>
-  </tr>
-</table>
-
----
-
-## 📖 18 源检索 × 双语 PDF × 全文翻译入库问答
-
-<table>
-  <tr>
-    <td width="56%" valign="top">
-      <h3>🌟 一次翻译持久化入库，省 Token 反复问答</h3>
-      <ul>
-        <li>🔍 <b>免配置 18 源并发检索</b>：聚合 OpenAlex / Crossref / Semantic Scholar / PubMed / Europe PMC / DBLP / DOAJ / OpenAIRE / arXiv / OpenReview / bioRxiv/medRxiv / HAL / DataCite / Zenodo / ERIC / PLOS / CORE 与公开学术网页，自动去重与权威分层。</li>
-        <li>📑 <b>四视图瞬切与双向框选</b>：<code>原文 / 双语对照 / 逐段重排 / 纯译文</code> 秒切，原位保留图表并过滤水印与页眉页脚，悬停即可双向定位。</li>
-        <li>💬 <b>共享 <code>paper-qa.mjs</code> 全文翻译入库引擎</b>：自动去除跨行连字符、识别并跳过纯参考文献页（<code>References / 参考文献</code>），译文分块存入桌面 SQLite / 移动 IndexedDB，在「问答」抽屉与 Agent 对话中直接按页码精确引用回答。</li>
-      </ul>
-    </td>
-    <td width="44%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_reading_lantern.png" alt="学术研读意象插画" width="100%" />
-    </td>
-  </tr>
-</table>
+<h1 align="center">Sparkseed · 火种</h1>
 
 <p align="center">
-  <img src="docs/media/v040/ss_pdf_desk.png" alt="Sparkseed 四视图双语 PDF 研读台实机截图" width="96%" />
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.8.0</a>
 </p>
 
----
-
-## ⚡ 离线快记 · 思辨 · 32 页核验 · 双链笔记 · 三维星图
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🧠 瞬时捕捉与三轮收敛</h3>
-      <ul>
-        <li><code>Ctrl+Shift+Space</code> 断网快记文字、语音与剪贴板引文。</li>
-        <li>4 套思辨框架 + 数字键 <code>1–4</code> 三轮聚焦收敛核心分歧。</li>
-        <li>划词送入原文证据台、绑定 PDF 页码或转交 Agent 工作台。</li>
-      </ul>
-      <img src="docs/media/v072/ss_v072_dialogue.png" alt="Sparkseed 思辨对话工作舱" width="100%" />
-    </td>
-    <td width="50%" valign="top">
-      <h3>🌌 32 页原文核验与三维星图</h3>
-      <ul>
-        <li>两轮直读开放 PDF 前 32 页正文，无真实页码命中即拦截。</li>
-        <li>画廊 / 清单 / 档案 / 三维星图四视图发现跨课题脉络。</li>
-        <li>Soul &amp; Memory 双层记忆，人工确认生效，支持 12 版快照回滚。</li>
-      </ul>
-      <img src="docs/media/v040/ss_idea_starmap.png" alt="三维灵感关联星图" width="100%" />
-    </td>
-  </tr>
-</table>
+本地优先的多智能体科研工作台，覆盖 Windows、macOS、Android 手机/平板与 iPad PWA，将灵感捕捉、双语 PDF 精读、全文翻译入库问答、LaTeX 写作、双链笔记与矢量科研制图收束在同一套本地工具内。
 
 <p align="center">
-  <img src="docs/media/v040/ss_notes_library.png" alt="Sparkseed 三栏双链 Markdown 笔记库实机截图" width="96%" />
+  <img src="docs/media/v040/ss_pdf_desk.png" alt="Sparkseed 双语 PDF 精读与科研工作台界面" />
 </p>
 
----
+日常科研往往被割裂在五六个工具之间：便签记下灵感、文献软件管 PDF、翻译插件看英文、在线编辑器写 LaTeX、独立软件画流程图，最后再把片段复制到云端对话里追问。每次切换窗口，上下文与引用出处都会丢失。
 
-## 🏛️ 四层本地架构与安全防线
+Sparkseed 把论文原文件、双语译文、批注、笔记、对话与科研图稿全部保存在本机（桌面端采用 37 张 SQLite 表，移动端采用独立 IndexedDB）。不联网、不配置任何 AI 账号，也能正常快记、阅读 PDF、管理双链笔记与编写 LaTeX；需要思辨追问、全文翻译或文献核验时，再按需接入本机 CLI、校园网或任意兼容 API。
 
-<table>
-  <tr>
-    <td width="38%" align="center" valign="middle">
-      <img src="docs/media/v040/illus_four_layer_pavilion.png" alt="四层本地科研工坊架构" width="100%" />
-    </td>
-    <td width="62%" valign="top">
-      <h3>🔐 面向高校涉密课题组与企业研发内网的本地底座</h3>
-      <ol>
-        <li><b>L4 · 全端克制交互层</b><br />桌面与平板（<code>&gt;= 720px</code>）共享多栏布局 · 手机（<code>&lt;= 719px</code>）18:9 五栏底栏 · 4 套低疲劳护眼主题 · <code>Ctrl+K</code> 全局指令 · <b>28 节 / 27 场景</b>互动指南 · 首次启动 GitHub 点星引导。</li>
-        <li><b>L3 · 多智能体调度层</b><br />三轮思辨 · 32 页原文核验 · 共享 <code>paper-qa.mjs</code> 全文翻译入库问答 · 四角色矢量制图 · 支持截停 / 分支 / 回退的三栏 Agent 工作台 · 四通道断点续跑守护。</li>
-        <li><b>L2 · 开放算力与协议层</b><br />4 大本机 CLI 免密直连 · 校园网 / VPN 接入 · 8 套快捷 API 模板与 <code>#</code> 原始端点覆盖 · 移动端独立 API Key 内核 · 7 项内置技能 · stdio / HTTP MCP。</li>
-        <li><b>L1 · 本地加密持久化与安全底座</b><br /><b>37 张 SQLite 数据表</b>（移动/平板为 IndexedDB）· <b>200+ 隔离 IPC 通道</b> · 系统级密钥加密 · <b>SSRF 与 <code>will-navigate</code> 拦截</b> · <b>LaTeX 隔离编译与 <code>\input</code> 越界防护</b> · <b>零云端上传 / 零遥测</b> · <b>338 项自动化测试全部通过</b>。</li>
-      </ol>
-    </td>
-  </tr>
-</table>
+## 灵感快记、苏格拉底思辨与证据核验
 
----
+研究想法往往诞生在读论文或做实验的瞬间。Sparkseed 把「捕捉 → 收敛 → 核验」串成连续工作流，而不是把想法丢进一条很快沉底的聊天记录。
 
-## 🚀 安装与从源码运行
+- **全局离线快记**：按 `Ctrl+Shift+Space` 在任意窗口呼出快记，支持文字、语音与剪贴板引文，断网状态下即时落盘。
+- **三轮苏格拉底思辨**：内置 4 套思辨框架，按数字键 `1–4` 三轮收敛核心分歧，避免冗长泛谈；支持随时将段落转入原文证据台或 Agent 工作台。
+- **32 页原文防幻觉核验与三维星图**：两轮直读开放获取 PDF 前 32 页正文，无真实页码命中即拦截；通过画廊、清单、档案与三维星图四视图发现跨课题关联。
+- **可控双层研究记忆**：区分 `Soul` 与 `Memory` 两层画像，所有自动提炼的记忆条目须经人工确认才生效，并保留 12 版快照随时回滚。
 
-### 方式一：下载安装包（全端 `v0.8.0`）
-前往 [**Releases 页面**](https://github.com/thewnz/sparkseed/releases/latest) 或 [**官网下载中心**](https://thewnz.github.io/sparkseed-website/#download) 获取并核对 SHA-256（`SHA256SUMS-win.txt` / `SHA256SUMS-mac.txt` / `SHA256SUMS-mobile.txt`）：
+| 思辨对话工作舱 | 三维灵感关联星图 |
+| --- | --- |
+| <img src="docs/media/v072/ss_v072_dialogue.png" alt="Sparkseed 思辨对话工作舱" /> | <img src="docs/media/v040/ss_idea_starmap.png" alt="三维灵感关联星图" /> |
+
+## 18 源检索、双语 PDF 精读与全文入库问答
+
+外文论文精读的痛点在于反复切窗查词、翻译浪费 Token 以及读完难检索。Sparkseed 将在线检索、双语排版与本地问答整合在同一工作区。
+
+- **免配置 18 源并发检索**：聚合 OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC、DBLP、DOAJ、OpenAIRE、arXiv、OpenReview、bioRxiv/medRxiv、HAL、DataCite、Zenodo、ERIC、PLOS、CORE 与公开学术网页，自动去重并标注开放获取与期刊分层。
+- **四视图双语精读**：在「原文、双语对照、逐段重排、纯译文」间瞬时切换，原位保留图表并过滤水印、页眉页脚，支持双向悬停定位与高亮批注。
+- **一键全文翻译入库问答**：共享 `paper-qa.mjs` 引擎自动去除跨行连字符、识别并跳过纯参考文献页以节省 Token，并将双语分块持久化写入本地数据库（桌面 SQLite 启用 `qaIndex` 预过滤，移动 IndexedDB 零冗余克隆），在「问答」抽屉与 Agent 对话中直接按页码精确引用回答。
+
+## LaTeX 学术写作、双链笔记与双引擎制图
+
+读完文献后，整理笔记、绘制机制图与撰写论文稿件可以在本地直接衔接，无需反复导出搬运。
+
+- **LaTeX 学术写作台**：提供「简单 / 对照 / 专业」三模式连续稿纸与 `MathLive` 可视化公式编辑器，直接勾选本地文献一键生成 `\cite{}` 与 `.bib`；优先调用本机 XeLaTeX / Tectonic 实时编译 PDF，无 TeX 环境亦支持隔离分页预览与 `\input` 越界防护。
+- **三格式双链笔记库**：支持 `TXT / Markdown / LaTeX` 三栏可折叠专注写作，内置 `[[双链]]`、反向链接、实时大纲、待办解析与 4 套学术模板。
+- **双引擎科研制图**：**Studio 四角色 AI 矢量制图**支持数据表 / CSV 实时刷新可编辑 SVG 与 20 套顶刊视觉预设；内置 **Draw.io 独立矢量画板**支持深浅主题同步与断网离线兜底，原生导出 `.drawio` / SVG / PNG / PDF / PPTX。
+
+| LaTeX 学术写作台 | Studio 矢量科研制图 |
+| --- | --- |
+| <img src="docs/media/v072/ss_v072_latex.png" alt="LaTeX 学术写作台" /> | <img src="docs/media/v040/ss_studio_v4.png" alt="Studio 矢量科研制图" /> |
+
+| 三格式双链笔记库 | 内置 7 项科研技能面板 |
+| --- | --- |
+| <img src="docs/media/v040/ss_notes_library.png" alt="三格式双链笔记库" /> | <img src="docs/media/v040/ss_skills_panel.png" alt="内置 7 项科研技能面板" /> |
+
+## Agent 工作台、开放接入与本地安全
+
+Sparkseed 保持算力中立，不绑定任何单一厂商，同时把本地文件改写与网络访问严格关在沙箱边界内。
+
+- **三栏可控 Agent 工作台**：集成「思辨 / 聊天 / 工作」三模式，支持 `Esc` 瞬时截停、SQLite 事务级消息分支与回退重编辑（`branchSession` / `rewindSession`）；所有高风险工作区写操作均强制人工审批，并受 `realpath` 目录边界与 SSRF 守卫保护。
+- **主从式 Agent 接入中心**：划分为「本机 CLI / 校园网接入 / 主流大模型 / 自定义与本地服务」四组。桌面端自动探测 **Antigravity (`agy`) / Codex / Claude Code / Kimi Code** 四大本机 CLI；内置 **8 套快捷模板**（SiliconFlow、OpenRouter、Kimi、OneAPI、Ollama、LM Studio、DeepSeek Anthropic、智谱 Anthropic），支持 Base URL 端点实时预览（末尾加 `#` 启用原始路径覆盖防 `/v1/v1`）、免保存拉取模型列表与延迟诊断。
+- **开放技能与 MCP 扩展**：内置 7 项高星科研技能，桌面端支持本地 Stdio 与远程 StreamableHTTP MCP 服务。
+
+<p align="center">
+  <img src="docs/media/v076/ss_v076_providers.png" alt="Sparkseed Agent 接入中心：四分组主从目录、端点实时预览与模型管理" />
+</p>
+
+## 全端原生：电脑、平板与 18:9 手机
+
+在 `v0.8.0` 中，桌面端（`src/` + `desktop/`）与移动端/平板端（`mobile-src/` + `mobile/`）已完成**源码级物理隔离**，互不干扰、各自保持最佳体验。
+
+- **平板端（`>= 720px`）**：与电脑比例一致，不显示冗余手机底栏，直接完整沿用桌面多栏与左侧导航栏。
+- **手机端（`<= 719px`，18:9）**：采用底部 5 栏（`对话 / 灵感库 / 文献 / 笔记 / 更多`）与抽屉下钻布局，逐屏适配 `360×720` / `390×780` / `412×824`。
+- **移动端独立 API Key 内核**：手机与平板端仅保留简洁的 API Key 直连模式，内置原生网络栈（无跨域限制），无需连接电脑即可独立使用。
+
+| 手机端 18:9 首页思辨 | 手机端 Agent 接入目录 | 平板端桌面级多栏布局 |
+| --- | --- | --- |
+| <img src="docs/media/v076/ss_mobile_home.png" alt="手机端首页思辨" /> | <img src="docs/media/v076/ss_mobile_agent.png" alt="手机端 Agent 接入目录" /> | <img src="docs/media/v076/ss_pad_desk.png" alt="平板端桌面级多栏布局" /> |
+
+## 下载与本地数据
+
+可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.8.0` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
 
 | 平台 | 文件 | 说明 |
-| :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | `Sparkseed-0.8.0.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送（`updates.json`） |
+| --- | --- | --- |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.8.0.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
 | **macOS Apple Silicon** | `Sparkseed-0.8.0-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
 | **macOS Intel (x64)** | `Sparkseed-0.8.0-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
-| **Android 手机 & 平板** | `Sparkseed-Mobile-0.8.0-android-debug.apk` | 独立运行（build 83），内置 API Key 直连内核；平板沿用桌面布局，手机为 5 栏底栏 |
-| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.8.0-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏即可离线使用 |
+| **Android 手机 & 平板** | `Sparkseed-Mobile-0.8.0-android-debug.apk` | 独立运行（build 83），内置 API Key 直连内核，平板沿用桌面布局 |
+| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.8.0-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
 
-### 方式二：从源码运行（Node.js 22+）
+桌面端全部数据以 SQLite（37 张表，16 MB 页缓存）与本地原文件形式保存在系统应用数据目录，支持在「设置 → 全局与存储」中一键打开数据目录；移动端保存在本机隔离 IndexedDB 中，支持脱敏或含密钥的 JSON 一键备份迁移。客户端零云端上传、零遥测。
+
+## 从源码运行
+
+本地开发与编译需要 **Node.js 22+**。
 
 ```powershell
-# 克隆仓库并启动桌面端
 git clone https://github.com/thewnz/sparkseed.git
 cd sparkseed
 npm ci
 npm start
 ```
 
-<details>
-<summary>🛠️ 常用开发、移动端构建、测试与打包命令</summary>
+常用开发、测试与打包命令：
 
 ```powershell
-# 运行全量 347 项自动化测试
-npm test
-
-# 构建桌面前端 / 移动与平板前端
-npm run build
-npm run build:mobile
-
-# 打包桌面端安装包 / 移动端 PWA 离线包
-npm run dist:win
-npm run dist:mac    # 需在 macOS 上执行
-npm run pack:mobile
+npm test              # 运行全量 347 项自动化单元与回归测试
+npm run build         # 构建桌面端前端（src/ -> dist/）
+npm run build:mobile  # 构建移动与平板端前端（mobile-src/ -> dist-mobile/）
+npm run dist:win      # 打包 Windows NSIS 安装包
+npm run dist:mac      # 打包 macOS DMG / ZIP（需在 macOS 上执行）
+npm run pack:mobile   # 打包移动端离线 PWA ZIP
 ```
 
-应用基于 Electron 45、React 19、Vite 8、PDF.js、Capacitor 与本地 SQLite 构建。Sparkseed 自有代码采用 [MIT License](LICENSE)；第三方组件、资源及其原有许可与致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+仓库主要目录一览（桌面与移动源码物理隔离）：
 
-</details>
+```text
+sparkseed/
+├── desktop/      # Electron 主进程、200+ 隔离 IPC、37 表 SQLite 存储与安全守卫
+├── src/          # 纯桌面端 React 界面与样式（零移动端分支）
+├── mobile-src/   # 独立手机端与平板端 React 界面、API-Key 内核与 IndexedDB 存储
+├── mobile/       # Capacitor Android / iOS 原生工程壳层
+├── scripts/      # 构建、校验与本地预览脚本
+├── test/         # 347 项自动化单元、安全与跨端回归测试
+└── docs/         # 实机截图与说明文档
+```
 
-欢迎贡献与反馈：请参阅 [贡献指南](CONTRIBUTING.md) 与 [安全报告政策](SECURITY.md)。
+**当前边界与说明**：
+- 移动端与平板端因系统沙箱限制，仅保留 API Key 直连与远程 HTTP MCP，不包含本机 CLI、本地磁盘目录挂载与桌面操控。
+- macOS 安装包暂未经过 Apple 公证，首次打开如遇系统拦截，请在终端执行 `xattr -cr /Applications/Sparkseed.app` 后启动。
+
+## 开源许可与参与贡献
+
+Sparkseed 自有代码采用 [MIT License](LICENSE) 开源；第三方依赖及其许可声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。欢迎通过 Issue 与 Pull Request 参与改进，详见 [贡献指南](CONTRIBUTING.md) 与 [安全报告政策](SECURITY.md)。
