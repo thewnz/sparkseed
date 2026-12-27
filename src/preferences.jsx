@@ -460,11 +460,21 @@ function DesktopLanSyncSection() {
       )}
     </div>
     {st?.running && (
-      <div className="settings-data-path" role="status">
-        <div><strong>局域网地址</strong>：{st.url}</div>
-        <div><strong>6 位配对码（PIN）</strong>：{st.pin}</div>
-        <div><strong>一键配对串</strong>：<code>{st.pairCode}</code></div>
-        {st.lastSyncAt && <div className="muted">最近同步：{new Date(st.lastSyncAt).toLocaleString()} {st.lastPeer ? `(${st.lastPeer})` : ''}</div>}
+      <div className="settings-data-path" role="status" style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        {st.qrSvg && (
+          <div
+            aria-label="手机或平板扫码配对二维码"
+            style={{ width: 148, height: 148, padding: 6, background: '#fff', borderRadius: 10, border: '1px solid var(--line)', flex: '0 0 auto' }}
+            dangerouslySetInnerHTML={{ __html: st.qrSvg }}
+          />
+        )}
+        <div style={{ flex: '1 1 220px', minWidth: 0, display: 'grid', gap: 4 }}>
+          <div><strong>手机 / 平板相机扫码即可一键配对与互传</strong></div>
+          <div><strong>局域网地址</strong>：{st.url}</div>
+          <div><strong>6 位配对码（PIN）</strong>：{st.pin}</div>
+          <div><strong>一键配对串</strong>：<code>{st.pairCode}</code></div>
+          {st.lastSyncAt && <div className="muted">最近同步：{new Date(st.lastSyncAt).toLocaleString()} {st.lastPeer ? `(${st.lastPeer})` : ''}</div>}
+        </div>
       </div>
     )}
     {error && <p className="error" role="alert">{error}</p>}

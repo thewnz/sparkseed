@@ -18,6 +18,10 @@ test('parsePairingInput supports sparkseed://, http://?pin=, and host:port + pin
     baseUrl: 'http://192.168.1.9:5555',
     pin: '998877',
   });
+  assert.deepEqual(parsePairingInput('192.168.1.9', '998877'), {
+    baseUrl: 'http://192.168.1.9:43210',
+    pin: '998877',
+  });
   assert.throws(() => parsePairingInput('192.168.1.9:5555', '123'), /6 位/);
 });
 
@@ -75,6 +79,11 @@ test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas,
 
   const st = await server.start(0);
   try {
+    assert.match(st.qrSvg || '', /<svg/i, 'Desktop LAN Sync must generate a scannable SVG QR code');
+    const pairPageRes = await fetch(`http://127.0.0.1:${st.port}/pair?pin=${st.pin}`);
+    assert.equal(pairPageRes.status, 200);
+    const pairHtml = await pairPageRes.text();
+    assert.match(pairHtml, /Sparkseed 跨端一键配对/);
     const localPair = `sparkseed://127.0.0.1:${st.port}/${st.pin}`;
     const phone = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), fetchImpl: globalThis.fetch });
     const pad = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), fetchImpl: globalThis.fetch });

@@ -510,15 +510,53 @@ function MobileLanSyncSection({ reload }) {
     }
   }
 
+  async function handleClipboardOneTapSync() {
+    setBusy(true);
+    setError('');
+    try {
+      const clip = (await navigator.clipboard?.readText?.())?.trim() || '';
+      if (!clip) {
+        notify.info('剪贴板为空，请先用相机扫描电脑端二维码并点「复制配对码」');
+        return;
+      }
+      setPairInput(clip);
+      const res = await api.runLanSync?.(clip, pinInput);
+      const p = res?.pulled || {};
+      const u = res?.pushed || {};
+      const msg = `同步完成（${res?.deviceName || '电脑端'}）：拉取 灵感+${p.ideas || 0} 笔记+${p.notes || 0} 文献+${p.papers || 0} 译文+${p.translations || 0}；推送 灵感+${u.ideas || 0} 笔记+${u.notes || 0} 文献+${u.papers || 0} 译文+${u.translations || 0}`;
+      setStatusMsg(msg);
+      notify.success('已自动读取剪贴板配对码并完成双向同步');
+      await reload?.();
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <form className="preference-group" onSubmit={e => void handleSync(e)}>
     <h3>跨端互通（电脑 ↔ 手机 ↔ 平板）</h3>
-    <p className="muted">同 Wi-Fi 连接电脑端或手机/平板直传同步包，自动合并已翻译文献、译文、QA 索引、批注与笔记，无需重新翻译。</p>
-    <label>电脑端配对串或局域网地址
+    <p className="muted">最简用法：① 电脑端开启局域网同步显示二维码 → ② 手机/平板相机扫码复制配对码 → ③ 点下方「粘贴配对码一键同步」即可互传已译文献与笔记（免重译）。</p>
+    <div className="inline-actions">
+      <button type="button" className="primary icon-label" disabled={busy} onClick={() => void handleClipboardOneTapSync()}>
+        <Icon name="bolt" />{busy ? '同步中…' : '粘贴配对码一键同步'}
+      </button>
+      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => void handleSharePeerBundle()}>
+        <Icon name="external" />手机↔平板直传
+      </button>
+      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => peerFileRef.current?.click()}>
+        <Icon name="import" />导入同步包
+      </button>
+      <input ref={peerFileRef} type="file" accept=".json,application/json" hidden onChange={e => void handleImportPeerBundle(e)} />
+    </div>
+    <label>或手动填写电脑局域网 IP / 配对串（端口默认 43210 可省略）
       <input type="text" value={pairInput} disabled={busy}
-        placeholder="sparkseed://192.168.1.10:43210/482916 或 192.168.1.10:43210"
+        placeholder="192.168.1.10 或 sparkseed://192.168.1.10:43210/482916"
         onChange={e => setPairInput(e.target.value)} />
     </label>
-    <label>6 位配对码 PIN（粘贴完整配对串时可留空）
+    <label>6 位配对码 PIN（使用配对串时留空）
       <input type="text" inputMode="numeric" maxLength={6} value={pinInput} disabled={busy}
         placeholder="例如 482916"
         onChange={e => setPinInput(e.target.value.replace(/\D+/g, '').slice(0, 6))} />
@@ -527,18 +565,9 @@ function MobileLanSyncSection({ reload }) {
       <button type="button" className="quiet" disabled={busy || !pairInput.trim()} onClick={() => void handlePing()}>
         测试连接
       </button>
-      <button type="submit" className="primary icon-label" disabled={busy || !pairInput.trim()}>
+      <button type="submit" className="quiet icon-label" disabled={busy || !pairInput.trim()}>
         <Icon name="refresh" />{busy ? '同步中…' : 'Wi-Fi 双向同步'}
       </button>
-    </div>
-    <div className="inline-actions">
-      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => void handleSharePeerBundle()}>
-        <Icon name="external" />手机↔平板直传同步包
-      </button>
-      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => peerFileRef.current?.click()}>
-        <Icon name="import" />导入同步包合并
-      </button>
-      <input ref={peerFileRef} type="file" accept=".json,application/json" hidden onChange={e => void handleImportPeerBundle(e)} />
     </div>
     {statusMsg && <p role="status" className="muted">{statusMsg}</p>}
     {error && <p className="error" role="alert">{error}</p>}

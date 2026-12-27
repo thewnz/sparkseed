@@ -3454,7 +3454,7 @@ function installHandlers() {
   handle('lan-sync:status', workspace, () => lanSync.status());
   handle('lan-sync:start', workspace, async () => lanSync.start());
   handle('lan-sync:stop', workspace, async () => lanSync.stop());
-  handle('lan-sync:rotate-pin', workspace, () => lanSync.rotatePin());
+  handle('lan-sync:rotate-pin', workspace, async () => lanSync.rotatePin());
   handle('settings:open-data-folder', workspace, async () => {
     const failure = await shell.openPath(app.getPath('userData'));
     if (failure) throw new Error('无法打开本地数据文件夹。');

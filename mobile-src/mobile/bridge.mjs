@@ -1023,7 +1023,9 @@ export function createMobileBridge(options = {}) {
           hostPort = parts[0] || '';
           if (parts[1] && /^\d{6}$/.test(parts[1])) pin = parts[1];
         }
-        const origin = new URL(`http://${hostPort.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`).origin;
+        const normalizedHost = hostPort.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+        const withPort = /:\d+$/.test(normalizedHost) ? normalizedHost : `${normalizedHost}:43210`;
+        const origin = new URL(`http://${withPort}`).origin;
         if (!/^\d{6}$/.test(pin)) throw new Error('请输入 6 位数字配对码（PIN）。');
         return { origin, pin };
       })();
