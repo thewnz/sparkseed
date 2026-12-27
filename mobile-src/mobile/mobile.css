@@ -250,6 +250,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
     .library-grid,
     .studio-page,
     .guide-page,
+    .guide-layout,
     .guide-topics,
     .research-dashboard,
     .latex-writing,
@@ -284,6 +285,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
     .library-grid,
     .studio-page,
     .guide-page,
+    .guide-layout,
     .guide-topics,
     .research-dashboard,
     .latex-writing,
@@ -775,7 +777,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
   }
 
   html[data-platform="mobile"] .launchpad-hero h1 {
-    font-size: 1.06rem;
+    font-size: 1.04rem;
     font-weight: 600;
     line-height: 1.22;
     letter-spacing: -0.02em;
@@ -784,6 +786,33 @@ html[data-platform="mobile"] .awb-stream-scroll {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  /* Guarantee all 4 starter cards stay above the 60px bottom dock on 360x720 (18:9) even with 2-line quotes */
+  @media (max-height: 760px) {
+    html[data-platform="mobile"] .launchpad-stage {
+      padding: 4px 12px 12px;
+      gap: 6px;
+    }
+
+    html[data-platform="mobile"] .launchpad-pulse-pill {
+      min-height: 44px;
+      padding: 4px 4px;
+    }
+
+    html[data-platform="mobile"] .studio-composer-box {
+      padding: 8px 10px 7px;
+      gap: 5px;
+    }
+
+    html[data-platform="mobile"] .studio-composer-box textarea {
+      min-height: 44px;
+    }
+
+    html[data-platform="mobile"] .starter-bento-card {
+      min-height: 42px;
+      padding: 5px 8px;
+    }
   }
 
   /* Compact single-row 4-column pulse bar saves ~38px above the fold */
