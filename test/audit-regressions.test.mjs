@@ -6,9 +6,9 @@ import { blockedTexReason, sanitizePrintHtml } from '../desktop/latex-guard.mjs'
 import { openStore } from '../desktop/store.mjs';
 import { latexToTypst } from '../src/formula-history.mjs';
 import { nearestIdeas } from '../src/idea-map.mjs';
-import { createMobileBridge } from '../src/mobile/bridge.mjs';
-import { createMobileStorage } from '../src/mobile/store-idb.mjs';
-import { retryWithBackoff } from '../src/mobile/translation-optimizer.mjs';
+import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
+import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
+import { retryWithBackoff } from '../mobile-src/mobile/translation-optimizer.mjs';
 
 test('latex-guard blocks quoted external paths and strips style / slash-delimited handlers', () => {
   assert.match(blockedTexReason('\\input "/etc/passwd"'), /目录以外/);
@@ -204,10 +204,7 @@ test('desktop store set-based removeIdea and work.consolidateMemory work cleanly
   }
 });
 
-test('desktop sidebar never renders mobile-more-trigger and desktop styles hide it defensively', () => {
+test('desktop sidebar has zero mobile-more-trigger elements (physically isolated from mobile-src/)', () => {
   const sidebarSrc = readFileSync(new URL('../src/sidebar.jsx', import.meta.url), 'utf8');
-  const stylesSrc = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(sidebarSrc, /isMobileRuntime\(\)/);
-  assert.match(sidebarSrc, /\{mobileRuntime && <button[\s\S]*?mobile-more-trigger/);
-  assert.match(stylesSrc, /\.app-dock \.mobile-more-trigger[\s\S]*?display:\s*none;/);
+  assert.doesNotMatch(sidebarSrc, /mobile-more-trigger|mobile-more-portal|isMobileRuntime/);
 });

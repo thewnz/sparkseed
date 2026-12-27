@@ -3,7 +3,6 @@ import { Icon } from '../icons.jsx';
 import { FloatingPopover } from './floating.jsx';
 import { notify } from './toast.jsx';
 import { safeGet, safeSet } from '../safe-storage.mjs';
-import { isMobileRuntime } from '../platform.mjs';
 
 const api = window.recorder;
 export const CLI_PROVIDER_IDS = new Set(['codex', 'claude', 'kimi', 'agy']);
@@ -140,20 +139,16 @@ export function ModelPickerPill({
   const [switching, setSwitching] = useState(false);
   const { effort, label: effortLabel, setEffort } = useThinkingEffort();
 
-  const mobile = isMobileRuntime();
   const activeEntry = useMemo(
-    () => entries.find(e => e.id === provider && (!mobile || !CLI_PROVIDER_IDS.has(e.id))) || null,
-    [entries, provider, mobile],
+    () => entries.find(e => e.id === provider) || null,
+    [entries, provider],
   );
   const availableEntries = useMemo(
-    () => entries.filter(e => (
-      e.enabled !== false
-      && (mobile ? (e.api !== false && !CLI_PROVIDER_IDS.has(e.id) && e.ready) : (e.installed || e.ready))
-    )),
-    [entries, mobile],
+    () => entries.filter(e => e.enabled !== false && (e.installed || e.ready)),
+    [entries],
   );
   const displayModel = resolveDisplayModel(activeEntry, provider);
-  const isReady = Boolean(activeEntry?.ready || (!mobile && activeEntry?.installed));
+  const isReady = Boolean(activeEntry?.ready || activeEntry?.installed);
 
   const fetchSeqRef = useRef(0);
   async function fetchModels(targetId = provider, forceRefresh = false) {
@@ -161,7 +156,7 @@ export function ModelPickerPill({
     const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
-      const isCli = !mobile && CLI_PROVIDER_IDS.has(targetId);
+      const isCli = CLI_PROVIDER_IDS.has(targetId);
       const res = isCli
         ? await api.listCliModels?.(targetId, forceRefresh ? { forceRefresh: true } : undefined)
         : await api.listApiModels?.(targetId);
@@ -203,7 +198,7 @@ export function ModelPickerPill({
     if (!provider || switching) return;
     setSwitching(true);
     try {
-      if (!mobile && CLI_PROVIDER_IDS.has(provider)) {
+      if (CLI_PROVIDER_IDS.has(provider)) {
         await api.configureCliModel?.(provider, nextModel);
       } else {
         await api.configureApi?.(provider, {

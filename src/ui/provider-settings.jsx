@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { notify } from './toast.jsx';
-import { filterMobileAgentEntries, isMobileRuntime } from '../platform.mjs';
 import { classifyApiError, isCampusOrLanHost, resolveApiEndpoint } from '../../desktop/api-presets.mjs';
 import './provider-settings.css';
 
@@ -888,12 +887,8 @@ function ApiDetailPanel({
 }
 
 export function ProviderSettingsWorkbench({ data, reload }) {
-  const mobile = isMobileRuntime();
   const phone = useIsPhoneViewport();
-  const visibleEntries = useMemo(
-    () => (mobile ? filterMobileAgentEntries(data.entries) : data.entries),
-    [mobile, data.entries],
-  );
+  const visibleEntries = data.entries;
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(() => {
     if (typeof window !== 'undefined' && window.innerWidth <= 719) return '';
@@ -932,7 +927,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
 
   const term = query.trim().toLowerCase();
   const groups = useMemo(() => {
-    const cli = !mobile ? visibleEntries.filter(e => !e.api) : [];
+    const cli = visibleEntries.filter(e => !e.api);
     const campus = visibleEntries.filter(e => e.api && e.campus);
     const presets = visibleEntries.filter(e => e.api && !e.campus && e.preset);
     const customs = visibleEntries.filter(e => e.api && !e.campus && !e.preset);
@@ -945,7 +940,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
       { key: 'preset', label: '主流大模型', rows: filterRows(presets) },
       { key: 'custom', label: '自定义与本地服务', rows: filterRows(customs) },
     ].filter(g => g.rows.length > 0);
-  }, [visibleEntries, mobile, term]);
+  }, [visibleEntries, term]);
 
   const selectedEntry = !addingCustom ? visibleEntries.find(e => e.id === selectedId) : null;
   const activeDefault = visibleEntries.find(e => e.id === data.provider) || null;
@@ -998,9 +993,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
         <div>
           <h2>Agent 接入</h2>
           <p className="ps-banner-sub">
-            {mobile
-              ? '手机与平板端采用 API Key 直连模式，支持端点实时预览与模型拉取。'
-              : '管理本机 CLI 与 API 服务；停用的服务不会出现在对话模型切换器中。'}
+            管理本机 CLI 与 API 服务；停用的服务不会出现在对话模型切换器中。
           </p>
         </div>
         <div className="ps-banner-right">
@@ -1013,20 +1006,18 @@ export function ProviderSettingsWorkbench({ data, reload }) {
               </button>
             )}
           </div>
-          {!mobile && (
-            <button
-              type="button"
-              className="quiet icon-label"
-              disabled={refreshing}
-              onClick={async () => {
-                setRefreshing(true);
-                try { await reload(); } catch (err) { setGlobalError(errorText(err)); }
-                finally { setRefreshing(false); }
-              }}
-            >
-              <Icon name="refresh" />{refreshing ? '扫描中…' : '扫描 CLI'}
-            </button>
-          )}
+          <button
+            type="button"
+            className="quiet icon-label"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try { await reload(); } catch (err) { setGlobalError(errorText(err)); }
+              finally { setRefreshing(false); }
+            }}
+          >
+            <Icon name="refresh" />{refreshing ? '扫描中…' : '扫描 CLI'}
+          </button>
         </div>
       </header>
 
@@ -1104,7 +1095,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
             <ApiDetailPanel
               key="__new_custom__"
               isNewCustom
-              autoDefault={mobile && !data.provider}
+              autoDefault={false}
               phone={phone}
               onBack={() => setAddingCustom(false)}
               onSaved={async nextId => {
@@ -1121,7 +1112,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
                 key={selectedEntry.id}
                 entry={selectedEntry}
                 isDefault={data.provider === selectedEntry.id}
-                autoDefault={mobile && !data.provider}
+                autoDefault={false}
                 testing={Boolean(pending[selectedEntry.id] || selectedEntry.test?.status === 'running')}
                 phone={phone}
                 onBack={() => setSelectedId('')}

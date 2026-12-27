@@ -13,7 +13,6 @@ import { MetricNumber } from './ui/metric-number.jsx';
 import { DateRangeFilter } from './ui/date-filter.jsx';
 import { PaperDataTable } from './ui/paper-data-table.jsx';
 import { PaperDndContext, DraggablePaperItem } from './ui/sortable-dnd.jsx';
-import { isMobileRuntime } from './platform.mjs';
 import './paper-library.css';
 
 const PaperDetails = lazy(() => import('./paper-details.jsx'));
@@ -402,22 +401,12 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     setRatingConfig(await api.getPaperRatingConfig());
   }
 
-  const mobilePdfInputRef = useRef(null);
-
-  async function importFiles(pathsOrFiles) {
+  async function importFiles(paths) {
     setImporting(true);
     setNotice('');
     setError('');
     try {
-      const mobile = isMobileRuntime();
-      if (mobile && !pathsOrFiles) {
-        setImporting(false);
-        mobilePdfInputRef.current?.click();
-        return;
-      }
-      const report = mobile && api.importPaperFiles
-        ? await api.importPaperFiles(pathsOrFiles)
-        : await api.importPapers(pathsOrFiles);
+      const report = await api.importPapers(paths);
       if (report.added || report.duplicates) {
         const msg = [
           report.added > 0 && '已导入 ' + report.added + ' 份 PDF',
@@ -454,17 +443,6 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       return;
     }
     const pdfFiles = files.filter(file => /\.pdf$/i.test(file.name));
-    if (isMobileRuntime()) {
-      if (!pdfFiles.length) {
-        const msg = tab === 'write' ? '请选择 .bib、.tex 或 PDF 文件。' : '请选择 PDF 文件。';
-        setError(msg);
-        notify.error(msg);
-        return;
-      }
-      setTab('mine');
-      void importFiles(pdfFiles);
-      return;
-    }
     const extracted = pdfFiles
       .map(file => api.getFilePath?.(file) || file.path || '')
       .filter(Boolean);
@@ -669,12 +647,6 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
           <button type="button" className="primary icon-label" disabled={importing} onClick={() => void importFiles()}>
             <Icon name="import" /><span>{importing ? '导入中…' : '导入 PDF'}</span>
           </button>
-          <input ref={mobilePdfInputRef} type="file" accept="application/pdf,.pdf" multiple hidden
-            onChange={event => {
-              const picked = [...(event.target.files || [])];
-              event.target.value = '';
-              if (picked.length) void importFiles(picked);
-            }} />
         </>}
       </div>
     </header>

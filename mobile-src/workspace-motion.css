@@ -1,0 +1,316 @@
+:root {
+  --motion-orbit: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-swift: cubic-bezier(0.2, 0, 0, 1);
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
+  .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
+  .agent-wb, .guide-page {
+    animation: atelier-view-in 180ms var(--motion-orbit) both;
+  }
+
+  .preferences-content, .chat .message, .awb-msg {
+    animation: atelier-view-in 180ms var(--motion-orbit) backwards;
+  }
+
+  @keyframes atelier-view-in {
+    from { opacity: 0.88; transform: translateY(5px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* Release transforms after arrival so hover can take over. */
+  .launchpad-hero { animation: atelier-launch 360ms var(--motion-orbit) backwards; }
+  .launchpad-pulse-strip { animation: atelier-launch 340ms var(--motion-orbit) 50ms backwards; }
+  .launchpad-stage .capture { animation: atelier-launch 380ms var(--motion-orbit) 90ms backwards; }
+  .launchpad-starters-grid > .starter-bento-card {
+    animation: atelier-launch 340ms var(--motion-orbit) 130ms backwards;
+    &:nth-child(2) { animation-delay: 170ms; }
+    &:nth-child(3) { animation-delay: 210ms; }
+    &:nth-child(4) { animation-delay: 250ms; }
+    &:nth-child(5) { animation-delay: 290ms; }
+    &:nth-child(6) { animation-delay: 330ms; }
+  }
+  .launchpad-recent-strip { animation: atelier-launch 360ms var(--motion-orbit) 240ms backwards; }
+
+  @keyframes atelier-launch {
+    from { opacity: 0.7; transform: translateY(7px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes atelier-card-in {
+    from { opacity: 0.78; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .paper-rows > .paper-row,
+  .search-results > .search-result,
+  .linked-paper-facts > div,
+  .studio-bento-grid > .studio-start-option,
+  .work-list > .work-job,
+  .connection-grid > .connection-card,
+  .library-compact-table > .compact-idea-row,
+  .awb-mcp-card {
+    animation: atelier-card-in 200ms var(--motion-orbit) backwards;
+    &:nth-child(2) { animation-delay: 20ms; }
+    &:nth-child(3) { animation-delay: 40ms; }
+    &:nth-child(4) { animation-delay: 60ms; }
+    &:nth-child(5) { animation-delay: 80ms; }
+    &:nth-child(n+6) { animation-delay: 100ms; }
+  }
+
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .vault-inspector {
+    animation: atelier-drawer-in 260ms var(--motion-orbit) both;
+  }
+
+  .linked-paper-page .dossier-card,
+  .figure-editor,
+  .paper-detail-hero-bar {
+    animation: atelier-view-in 200ms var(--motion-orbit) both;
+  }
+
+  .linked-paper-delete-confirm,
+  .paper-detail-delete-confirm,
+  .category-delete-confirm,
+  .figure-grid-confirm,
+  .vault-delete-confirm {
+    animation: atelier-confirm-in 180ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-drawer-in {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
+  .quick-capture-sheet, .studio-toast {
+    animation: atelier-reveal 260ms var(--motion-orbit) both;
+  }
+
+  .domain-insight-body, .studio-intake-drawer {
+    animation: atelier-view-in 200ms var(--motion-orbit) both;
+  }
+
+  .desk-more-popover, .reader-trans-popover, .notes-template-popover, .vault-delete-confirm {
+    transform-origin: top right;
+    animation: atelier-popover-in 180ms var(--motion-swift) both;
+  }
+
+  .category-actions,
+  .category-actions button[data-confirm],
+  .awb-session-del.is-confirm,
+  .evidence-delete-confirm,
+  .evidence-unlink-confirm,
+  button[aria-pressed="true"].quiet.error {
+    animation: atelier-confirm-in 180ms var(--motion-orbit) both;
+  }
+
+  .desk-deck-body, .bilingual-reader, .reader-translated-page {
+    animation: atelier-view-in 180ms var(--motion-orbit) both;
+  }
+
+  .score-pips i[data-lit] {
+    animation: atelier-pip-in 220ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-pip-in {
+    from { transform: scaleX(0.55); opacity: 0.45; }
+    to { transform: none; opacity: 1; }
+  }
+
+  @keyframes atelier-confirm-in {
+    from { opacity: 0.4; transform: translateY(2px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .filter-pill, .theme-choice, .accent-choice, .dock-item {
+    transition: background-color 160ms var(--motion-swift), border-color 160ms var(--motion-swift), color 160ms var(--motion-swift), transform 160ms var(--motion-orbit);
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .map-label {
+    animation: atelier-label-in 180ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-label-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .dock-item[aria-current="page"] .dock-icon-frame {
+    animation: atelier-dock-settle 220ms var(--motion-orbit) both;
+  }
+
+  @keyframes atelier-dock-settle {
+    from { transform: translateY(2px); opacity: 0.72; }
+    to { transform: none; opacity: 1; }
+  }
+
+  @keyframes atelier-popover-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .superagent-chevron svg[data-icon="chevronDown"] {
+    transition: transform 200ms var(--motion-orbit);
+  }
+  .superagent-chevron[data-open="true"] svg[data-icon="chevronDown"] {
+    transform: rotate(180deg);
+  }
+
+  @keyframes atelier-reveal {
+    from { opacity: 0; transform: translateY(10px) scale(0.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes atelier-silk {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
+
+  .dock-item .dock-icon-frame svg,
+  button svg[data-icon] {
+    transition: transform 180ms var(--motion-orbit), opacity 150ms ease;
+  }
+
+  @media (hover: hover) {
+    .dock-item:hover:not(:disabled) .dock-icon-frame svg {
+      transform: translateY(-1.5px);
+    }
+    button:hover:not(:disabled) svg[data-icon="refresh"] { transform: rotate(45deg); }
+    button:hover:not(:disabled) svg[data-icon="forward"],
+    button:hover:not(:disabled) svg[data-icon="external"] { transform: translate(1.5px, -0.5px); }
+    button:hover:not(:disabled) svg[data-icon="back"] { transform: translateX(-2px); }
+    button:hover:not(:disabled) svg[data-icon="send"] { transform: translateY(-2px); }
+    button:hover:not(:disabled) svg[data-icon="trash"] { transform: rotate(-8deg); }
+    button:hover:not(:disabled) svg[data-icon="plus"] { transform: scale(1.1); }
+    .bento-idea-card:hover,
+    .starter-bento-card:hover,
+    .studio-start-option:hover,
+    .work-job:hover,
+    .connection-card:hover,
+    .awb-mcp-card:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  button[aria-busy="true"] svg[data-icon="refresh"] {
+    animation: orbit-spin 0.9s linear infinite;
+  }
+  button[aria-busy="true"] svg[data-icon="spark"],
+  .is-running svg[data-icon="radar"] {
+    animation: icon-breathe 1.6s ease-in-out infinite;
+  }
+  button[aria-pressed="true"] svg[data-icon="star"],
+  button[aria-pressed="true"] svg[data-icon="pin"] {
+    transform: scale(1.12);
+  }
+
+  @keyframes orbit-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes icon-breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.62; transform: scale(0.92); }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.bento-idea-card, .starter-bento-card, .studio-start-option, .work-job, .connection-card, .research-module-rich, .library-kpi-tile) {
+      position: relative;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: radial-gradient(280px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+          color-mix(in srgb, var(--accent) 7%, transparent), transparent 100%);
+        opacity: 0;
+        transition: opacity 220ms ease;
+      }
+
+      &[data-pointer-lit]::before { opacity: 0.06; }
+    }
+  }
+
+  .studio-composer-box {
+    transition: border-color var(--motion-fast) ease, box-shadow var(--motion-base) ease;
+  }
+
+  .studio-stage[aria-busy="true"] {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .studio-stage[aria-busy="true"]::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: min(140px, 44%);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 16%, transparent);
+    border-top-color: var(--accent);
+    pointer-events: none;
+    animation: orbit-working 1.8s linear infinite;
+  }
+
+  @keyframes orbit-working {
+    from { transform: translate(-50%, -50%) rotate(0); }
+    to { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+}
+
+:is(.vault-tab-close, .domain-term-chip button, .grid-del-col, .grid-action-col button,
+  .studio-toast-close, .dashboard-search button, .desk-read-status,
+  .flow-assembly-steps button, .browser-nav-form button, .superagent-chevron) svg[data-icon] {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preferences, .paper-library-shell, .notes-library-shell, .research-dashboard,
+  .studio-page:not([data-expanded="true"]), .card-library, .dossier-shell,
+  .agent-wb, .guide-page, .awb-msg, .awb-mcp-card,
+  .dialogue-side-dock, .library-inspector-pane, .paper-detail-panel, .vault-inspector,
+  :is(.command-palette-dialog, .studio-dialog, .star-preferences, .research-warning)[open],
+  .quick-capture-sheet, .studio-toast, .domain-insight-body, .studio-intake-drawer,
+  .desk-more-popover, .reader-trans-popover, .notes-template-popover, .vault-delete-confirm, .map-label,
+  .category-actions, .category-actions button[data-confirm], .awb-session-del.is-confirm,
+  .evidence-delete-confirm, .evidence-unlink-confirm, .desk-deck-body, .bilingual-reader, .reader-translated-page, .score-pips i[data-lit],
+  .linked-paper-page .dossier-card, .figure-editor, .paper-detail-hero-bar,
+  .linked-paper-delete-confirm, .paper-detail-delete-confirm, .category-delete-confirm, .figure-grid-confirm,
+  .dock-item[aria-current="page"] .dock-icon-frame,
+  .launchpad-hero, .launchpad-pulse-strip, .launchpad-stage .capture,
+  .launchpad-starters-grid > .starter-bento-card, .launchpad-recent-strip,
+  .library-grid > .bento-idea-card,
+  .paper-rows > .paper-row,
+  .search-results > .search-result,
+  .linked-paper-facts > div,
+  .studio-bento-grid > .studio-start-option,
+  .work-list > .work-job,
+  .connection-grid > .connection-card,
+  .notes-list > .note-list-item,
+  .library-compact-table > .compact-idea-row,
+  .studio-stage-empty {
+    animation: atelier-fade 140ms ease-out backwards;
+  }
+
+  @keyframes atelier-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}

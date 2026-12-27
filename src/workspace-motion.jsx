@@ -11,8 +11,6 @@ const targets = [
 
 export function useWorkspaceMotion(mode) {
   useLayoutEffect(() => {
-    // Skip MutationObserver + animejs double-animation on narrow phones to eliminate tab-switch stutter.
-    if (document.documentElement.dataset.platform === 'mobile' && window.innerWidth <= 719) return;
     const stage = document.querySelector('.workspace-stage');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!stage || reduced.matches) return;

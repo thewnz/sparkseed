@@ -9,7 +9,7 @@ import {
   filterMobileAgentEntries,
   getFormFactor,
   isCliProviderId,
-} from '../src/platform.mjs';
+} from '../mobile-src/platform.mjs';
 import {
   assertMobileApiProvider,
   buildApiRequest,
@@ -23,10 +23,10 @@ import {
   requestMobileApi,
   stripReasoning,
   validateMobileApiUrl,
-} from '../src/mobile/api-client.mjs';
-import { createMobileBridge } from '../src/mobile/bridge.mjs';
-import { createMobileStorage } from '../src/mobile/store-idb.mjs';
-import { runMobilePaperSearch } from '../src/mobile/paper-search.mjs';
+} from '../mobile-src/mobile/api-client.mjs';
+import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
+import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
+import { runMobilePaperSearch } from '../mobile-src/mobile/paper-search.mjs';
 import {
   buildBatchTranslationPrompt,
   buildFailureRecord,
@@ -41,7 +41,7 @@ import {
   shouldSkipTranslation,
   splitTranslationChunks,
   translationCacheKey,
-} from '../src/mobile/translation-optimizer.mjs';
+} from '../mobile-src/mobile/translation-optimizer.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -308,8 +308,8 @@ test('mobile PWA artifacts, CSS invariants, and Capacitor config are valid', () 
     'mobile/capacitor.config.json',
     'mobile/package.json',
     'mobile/README.md',
-    'src/mobile/mobile.css',
-    'src/mobile/entry.js',
+    'mobile-src/mobile/mobile.css',
+    'mobile-src/mobile/entry.js',
   ]) {
     assert.ok(existsSync(join(ROOT, rel)), `${rel} should exist`);
   }
@@ -318,9 +318,9 @@ test('mobile PWA artifacts, CSS invariants, and Capacitor config are valid', () 
   assert.match(html, /viewport-fit=cover/);
   assert.match(html, /data-platform="mobile"/);
   assert.match(html, /manifest\.webmanifest/);
-  assert.match(html, /src="\/src\/mobile\/entry\.js"/);
+  assert.match(html, /src="\/mobile-src\/mobile\/entry\.js"/);
 
-  const mobileCss = readFileSync(join(ROOT, 'src/mobile/mobile.css'), 'utf8');
+  const mobileCss = readFileSync(join(ROOT, 'mobile-src/mobile/mobile.css'), 'utf8');
   assert.ok(!/(^|[^a-zA-Z-])backdrop-filter\s*:/m.test(mobileCss), 'mobile.css must add 0 backdrop-filter declarations');
   assert.match(mobileCss, /safe-area-inset-bottom/);
   assert.match(mobileCss, /100dvh/);
@@ -332,7 +332,7 @@ test('mobile PWA artifacts, CSS invariants, and Capacitor config are valid', () 
   assert.ok(!padBlock.includes('.preferences-layout'), 'Pad must inherit desktop preferences layout');
   assert.ok(!padBlock.includes('.awb-inspector'), 'Pad must inherit desktop Agent Workbench inspector layout');
 
-  const providerCss = readFileSync(join(ROOT, 'src/ui/provider-settings.css'), 'utf8');
+  const providerCss = readFileSync(join(ROOT, 'mobile-src/ui/provider-settings.css'), 'utf8');
   assert.ok(!/(^|[^a-zA-Z-])backdrop-filter\s*:/m.test(providerCss), 'provider-settings.css must add 0 backdrop-filter declarations');
 
   const manifest = JSON.parse(readFileSync(join(ROOT, 'public/manifest.webmanifest'), 'utf8'));
@@ -605,7 +605,7 @@ test('layout-aware translation protects formulas, matches glossary, streams batc
   assert.equal((await bridge.getTranslationFailures('p1')).length, 0);
 
   // Ensure UI copy keeps zero internal competitor brand mentions
-  for (const rel of ['src/bilingual-reader.jsx', 'src/paper-details.jsx', 'src/mobile/mobile.css']) {
+  for (const rel of ['mobile-src/bilingual-reader.jsx', 'mobile-src/paper-details.jsx', 'mobile-src/mobile/mobile.css']) {
     const content = readFileSync(join(ROOT, rel), 'utf8');
     assert.ok(!/neoread/i.test(content), `${rel} must not mention NeoRead in UI copy or styles`);
   }
@@ -808,7 +808,7 @@ test('endpoint preview, error classification, provider enabled/models, latency, 
   assert.equal(ranked[0].page, 2);
 
   // Keep UI copy clean of external competitor names
-  for (const rel of ['src/ui/provider-settings.jsx', 'src/bilingual-reader.jsx', 'src/mobile/mobile.css']) {
+  for (const rel of ['mobile-src/ui/provider-settings.jsx', 'mobile-src/bilingual-reader.jsx', 'mobile-src/mobile/mobile.css']) {
     const content = readFileSync(join(ROOT, rel), 'utf8');
     assert.ok(!/cherry studio|lobechat|chatbox|neoread|obsidian/i.test(content), `${rel} should not mention competitor brands in copy`);
   }
@@ -828,18 +828,18 @@ test('first-launch GitHub Star prompt and 18:9 phone CSS invariants are valid', 
   const mainJsx = readFileSync(join(ROOT, 'src/main.jsx'), 'utf8');
   assert.match(mainJsx, /FirstLaunchStarPrompt/);
 
-  const mobileCss = readFileSync(join(ROOT, 'src/mobile/mobile.css'), 'utf8');
+  const mobileCss = readFileSync(join(ROOT, 'mobile-src/mobile/mobile.css'), 'utf8');
   assert.match(mobileCss, /\.library-command-bar/);
   assert.match(mobileCss, /\.paper-library-toolbar \.paper-filter/);
   assert.match(mobileCss, /\[role="tooltip"\][\s\S]{0,60}display:\s*none\s*!important/);
 
-  const providerCss = readFileSync(join(ROOT, 'src/ui/provider-settings.css'), 'utf8');
+  const providerCss = readFileSync(join(ROOT, 'mobile-src/ui/provider-settings.css'), 'utf8');
   assert.match(providerCss, /\.ps-shell \.ps-sticky-footer > button\.quiet/);
   assert.match(providerCss, /height:\s*44px/);
 
   // Ensure no nested <main> elements inside Agent Workbench or Provider Settings
   assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'src/agent-workbench.jsx'), 'utf8')));
-  assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'src/ui/provider-settings.jsx'), 'utf8')));
+  assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'mobile-src/ui/provider-settings.jsx'), 'utf8')));
 
   // Ensure listStudioProjects matches desktop { projects, generating } contract (prevents .find crash)
   const mem = createMobileStorage({ memoryOnly: true });

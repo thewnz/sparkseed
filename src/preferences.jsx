@@ -8,7 +8,6 @@ import { defaultOpenings, defaultTypeface, fontSizes, typefaces } from '../deskt
 import { PrivacyLockSettings } from './ui/privacy-lock.jsx';
 import { ProviderSettingsWorkbench } from './ui/provider-settings.jsx';
 import { notify } from './ui/toast.jsx';
-import { filterMobileAgentEntries, isMobileRuntime } from './platform.mjs';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -393,68 +392,7 @@ function ReleaseSettings({ data }) {
   </form>;
 }
 
-function MobileBackupSection({ reload }) {
-  const [includeKeys, setIncludeKeys] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const fileRef = useRef(null);
-
-  async function handleExport() {
-    if (!api.exportBackup) return;
-    setBusy(true);
-    try {
-      const snapshot = await api.exportBackup({ includeApiKeys: includeKeys });
-      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `sparkseed-mobile-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify.success('已导出本地 JSON 备份');
-    } catch (err) {
-      notify.error(errorText(err) || '导出失败');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleImport(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !api.importBackup) return;
-    setBusy(true);
-    try {
-      const parsed = JSON.parse(await file.text());
-      await api.importBackup(parsed);
-      await reload?.();
-      notify.success('备份已恢复到本地存储');
-    } catch (err) {
-      notify.error(errorText(err) || '备份文件无法解析');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <section className="preference-group">
-    <h3>本地备份与迁移</h3>
-    <p className="muted">手机与平板数据保存在本机浏览器/App 隔离存储（IndexedDB）中，不含本机 CLI 配置。</p>
-    <label className="general-row">导出时包含 API Key
-      <input type="checkbox" checked={includeKeys} disabled={busy} onChange={e => setIncludeKeys(e.target.checked)} />
-    </label>
-    <div className="inline-actions">
-      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => void handleExport()}>
-        <Icon name="external" />导出 JSON 备份
-      </button>
-      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => fileRef.current?.click()}>
-        <Icon name="import" />导入 JSON 备份
-      </button>
-      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => void handleImport(e)} />
-    </div>
-  </section>;
-}
-
 function GeneralSettings({ data, reload, onLockWorkspace }) {
-  const mobile = isMobileRuntime();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -464,7 +402,7 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       <h2>全局与存储</h2>
     </div>
 
-    {!mobile && <section className="preference-group">
+    <section className="preference-group">
       <h3>系统全局热键</h3>
       <label className="general-row">快速记录热键
         <select value={data.shortcutChoice} disabled={busy} onChange={async event => {
@@ -485,7 +423,7 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       </label>
       {!data.shortcut && <p className="error" role="alert">当前快捷键被其他软件占用，请切换另一组组合键。</p>}
       <p className="muted">{data.voiceShortcut ? `语音记录：${data.voiceShortcut}` : '语音记录'}</p>
-    </section>}
+    </section>
 
     <section className="preference-group">
       <h3>后台自动初查</h3>
@@ -549,14 +487,14 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       <PrivacyLockSettings onLockNow={onLockWorkspace} />
     </section>
 
-    {!mobile && <section className="preference-group">
+    <section className="preference-group">
       <h3>关闭窗口</h3>
       <p className="muted">系统托盘</p>
-    </section>}
+    </section>
 
-    {mobile ? <MobileBackupSection reload={reload} /> : <ReleaseSettings data={data} />}
+    <ReleaseSettings data={data} />
 
-    {!mobile && data.dataFolder && <section className="preference-group">
+    {data.dataFolder && <section className="preference-group">
       <h3>数据目录</h3>
       <p className="settings-data-path">{data.dataFolder}</p>
       <button type="button" className="quiet icon-label" onClick={() => void api.openDataFolder().catch(err => {
@@ -586,9 +524,7 @@ export function Preferences({
   setSkillDraft,
   onLockWorkspace,
 }) {
-  const mobile = isMobileRuntime();
-  const activeAgentLabel = (mobile ? filterMobileAgentEntries(data.entries) : data.entries)
-    .find(e => e.id === data.provider)?.label || (mobile ? 'API Key 未配置' : '纯本地模式');
+  const activeAgentLabel = data.entries.find(e => e.id === data.provider)?.label || '纯本地模式';
   const scrollRef = useRef(null);
   const [navQuery, setNavQuery] = useState('');
   const navTerm = navQuery.trim().toLowerCase();

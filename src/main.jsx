@@ -56,7 +56,6 @@ import { FloatingPopover, SelectionFloatingBar, Tooltip } from './ui/floating.js
 import { MetricNumber } from './ui/metric-number.jsx';
 import { hasPrivacyPin, PrivacyLockGate } from './ui/privacy-lock.jsx';
 import { FirstLaunchStarPrompt } from './ui/star-prompt.jsx';
-import { isMobileRuntime } from './platform.mjs';
 
 const LazyStudioAttachment = lazy(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
 
@@ -2147,7 +2146,7 @@ function App() {
   if (!appearance) return null;
   return <>
     <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>
-    {!isMobileRuntime() && <UpdatePushBanner />}
+    <UpdatePushBanner />
     <SparkToaster palette={appearance.palette} />
     <FirstLaunchStarPrompt ready={!startup} />
     {startup && <StartupSplash finish={finishStartup} />}

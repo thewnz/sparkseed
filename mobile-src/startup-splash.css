@@ -1,0 +1,19 @@
+.startup-splash {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast, 60);
+  pointer-events: none;
+  background: var(--canvas);
+  opacity: 1;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.startup-splash[data-phase="exit"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-splash {
+    display: none;
+  }
+}

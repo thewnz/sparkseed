@@ -1,0 +1,5 @@
+.figure-zoom-dialog[data-rmiz-modal] { max-width: none; max-height: none; padding: 0; border: 0; }
+.figure-zoom-dialog [data-rmiz-modal-overlay="visible"] { background: var(--paper); }
+@media (prefers-reduced-motion: reduce) {
+  .figure-zoom-dialog [data-rmiz-modal-img], .figure-zoom-dialog [data-rmiz-modal-overlay] { transition: none; }
+}

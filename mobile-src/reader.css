@@ -1,0 +1,448 @@
+/* PDF Surface, Highlight Overlays, Annotations & Paper Note Panel */
+
+.reader-workspace {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* PDF Canvas & Selection Floating Toolbar */
+.pdf-page-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: block;
+}
+
+.pdf-page-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  min-width: 100%;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 14px 16px 80px;
+}
+
+.pdf-page-stack[data-fit="true"] {
+  width: 100%;
+}
+
+.pdf-sheet {
+  position: relative;
+  margin-inline: auto;
+  background: #ffffff;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--line);
+}
+
+.pdf-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-xs);
+}
+
+.pdf-annotation-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pdf-annotation-mark {
+  position: absolute;
+  border-radius: 2px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--annotation-color, #e6b93d) 36%, transparent);
+}
+
+.pdf-annotation-mark[data-kind="underline"] {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 2px solid var(--annotation-color, #5a96d6);
+}
+
+.pdf-annotation-mark[data-kind="note"] {
+  background: color-mix(in srgb, var(--annotation-color, #4ea87b) 24%, transparent);
+  border-bottom: 2px dashed var(--annotation-color, #4ea87b);
+}
+
+.pdf-annotation-mark[data-kind="question"] {
+  background: color-mix(in srgb, var(--annotation-color, #a57bc9) 24%, transparent);
+  border-bottom: 2px dotted var(--annotation-color, #a57bc9);
+}
+
+.pdf-annotation-mark[data-active="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pdf-selection-tools {
+  position: absolute;
+  z-index: var(--z-popover, 40);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: min(560px, 100vw - 24px);
+  padding: 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--edge);
+  background: var(--glass-modal);
+  box-shadow: var(--card-rim), var(--shadow-md);
+}
+
+.pdf-selection-tools button {
+  min-height: 27px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: max(12px, 0.76rem);
+  font-weight: 540;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+@media (hover: hover) {
+  .pdf-selection-tools button:hover:not(:disabled) {
+    background: var(--wash);
+    color: var(--accent);
+  }
+}
+
+.pdf-loading,
+.pdf-loading-inline {
+  padding: 18px;
+  font-size: max(12px, 0.84rem);
+  text-align: center;
+}
+
+.pdf-outline ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pdf-outline > ul {
+  padding-left: 0;
+}
+
+.pdf-outline button {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 7px;
+  text-align: left;
+  font-size: max(12px, 0.8rem);
+  border-radius: var(--radius-sm);
+}
+
+/* Annotations Panel */
+.paper-annotations-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.annotation-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.annotation-subbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.annotation-search {
+  flex: 1;
+  min-height: 31px;
+}
+
+.annotation-bookmark {
+  min-height: 31px;
+  padding: 3px 8px;
+  font-size: max(12px, 0.75rem);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.annotation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.annotation-card {
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.annotation-card[data-kind="highlight"] { border-left-color: var(--warn); }
+.annotation-card[data-kind="underline"] { border-left-color: var(--info); }
+.annotation-card[data-kind="note"] { border-left-color: var(--ok); }
+.annotation-card[data-kind="question"] { border-left-color: var(--accent); }
+
+.annotation-card[data-active] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.annotation-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.annotation-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  font-size: max(12px, 0.75rem);
+  color: var(--muted);
+}
+
+.annotation-kind {
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--wash);
+  color: var(--accent);
+  font-size: max(12px, 0.72rem);
+  font-weight: 580;
+}
+
+.annotation-target-tag {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--info-bg);
+  color: var(--info);
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.annotation-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.annotation-actions button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.annotation-actions button[aria-label="确认删除批注"] {
+  width: auto;
+  min-width: 64px;
+  padding: 0 6px;
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .annotation-actions button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.annotation-actions svg {
+  width: 12px;
+  height: 12px;
+}
+
+.annotation-card blockquote {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-family: var(--typeface);
+  font-size: max(12px, 0.83rem);
+  line-height: 1.64;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.annotation-note {
+  font-family: var(--typeface);
+  font-size: max(12px, 0.85rem);
+  line-height: 1.68;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.annotation-add-note {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 0;
+  background: transparent;
+  font-size: max(12px, 0.76rem);
+  color: var(--accent);
+}
+
+.annotation-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Paper Note Panel */
+.paper-note-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 280px;
+}
+
+.paper-note-panel .rich-toolbar {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  padding: 5px 8px;
+}
+
+.paper-note-editor {
+  min-height: 260px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--paper);
+  font-family: var(--typeface);
+  font-size: max(12px, 0.92rem);
+  line-height: 1.78;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.paper-note-editor:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.paper-note-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: max(12px, 0.74rem);
+  color: var(--muted);
+}
+
+.reader-trans-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+
+.reader-trans-search-bar svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex: none;
+}
+
+.reader-trans-search-bar input {
+  flex: 1;
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: max(12px, 0.8rem);
+  color: var(--ink);
+}
+
+.reader-trans-search-bar button {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: max(12px, 0.75rem);
+}
+
+.paper-note-templates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: max(12px, 0.74rem);
+}
+
+.paper-note-templates .filter-pill {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: max(12px, 0.73rem);
+}
+
+.desk-matches-count {
+  font-size: 12px;
+  padding: 2px 4px 4px;
+}
+
+:is(
+  .pdf-selection-tools button, .annotation-bookmark, .annotation-kind,
+  .annotation-add-note, .paper-note-status, .reader-trans-search-bar button,
+  .paper-note-templates, .paper-note-templates .filter-pill,
+  .desk-matches button, .annotation-quote
+) {
+  font-size: 12px;
+}
+
+.ss-selection-bar.pdf-selection-tools {
+  width: max-content;
+  padding: 6px;
+  gap: 4px;
+  background: var(--paper);
+}
+.pdf-selection-tools .pdf-color-swatches {
+  padding-inline: 4px 8px;
+  border-inline-end: 1px solid var(--line);
+}
+.pdf-selection-tools button.selection-excerpt {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 650;
+}
+.pdf-selection-tools button.selection-excerpt:hover {
+  background: var(--accent);
+  color: var(--paper);
+}
