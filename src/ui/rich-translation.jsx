@@ -1,0 +1,120 @@
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+// Matches display math ($$...$$, \[...\]), inline math (\(...\), $...$),
+// inline code (`...`), bold (**...**), italic (*...*), and numeric citations ([12]).
+const RICH_TOKEN_RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![\s\d.,]+(?:\s|$))[^$\n]{1,220}?(?<!\s)\$|`[^`\n]{1,120}`|\*\*[^*\n]{1,180}\*\*|\*[^*\n]{1,120}\*|\[\d{1,3}\])/g;
+
+function renderKatexHtml(rawExpr, displayMode) {
+  try {
+    return katex.renderToString(rawExpr.trim(), {
+      displayMode,
+      throwOnError: false,
+      strict: 'ignore',
+      trust: false,
+      output: 'htmlAndMathml',
+    });
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Renders a prose segment with KaTeX math formulas, bold/italic/code formatting,
+ * and interactive [n] citation chips. Safe for use inside highlighted translation blocks.
+ */
+export function renderRichAcademicChunk(chunk, keyPrefix, refMap, onCiteClick) {
+  if (!chunk) return null;
+  if (!/[$\\`*\[]/.test(chunk)) return chunk;
+
+  const hasRefs = Boolean(refMap && Object.keys(refMap).length > 0);
+  const out = [];
+  let cursor = 0;
+  let idx = 0;
+
+  RICH_TOKEN_RE.lastIndex = 0;
+  let match;
+  while ((match = RICH_TOKEN_RE.exec(chunk)) !== null) {
+    if (match.index > cursor) {
+      out.push(chunk.slice(cursor, match.index));
+    }
+    const token = match[0];
+    const key = `${keyPrefix}-${idx++}`;
+
+    if (token.startsWith('$$') && token.endsWith('$$')) {
+      const html = renderKatexHtml(token.slice(2, -2), true);
+      out.push(html
+        ? <span key={key} className="reader-katex-display" dangerouslySetInnerHTML={{ __html: html }} />
+        : <code key={key} className="reader-inline-code">{token}</code>);
+    } else if (token.startsWith('\\[') && token.endsWith('\\]')) {
+      const html = renderKatexHtml(token.slice(2, -2), true);
+      out.push(html
+        ? <span key={key} className="reader-katex-display" dangerouslySetInnerHTML={{ __html: html }} />
+        : <code key={key} className="reader-inline-code">{token}</code>);
+    } else if (token.startsWith('\\(') && token.endsWith('\\)')) {
+      const html = renderKatexHtml(token.slice(2, -2), false);
+      out.push(html
+        ? <span key={key} className="reader-katex-inline" dangerouslySetInnerHTML={{ __html: html }} />
+        : token);
+    } else if (token.startsWith('$') && token.endsWith('$') && token.length > 2) {
+      const html = renderKatexHtml(token.slice(1, -1), false);
+      out.push(html
+        ? <span key={key} className="reader-katex-inline" dangerouslySetInnerHTML={{ __html: html }} />
+        : token);
+    } else if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
+      out.push(<code key={key} className="reader-inline-code">{token.slice(1, -1)}</code>);
+    } else if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      out.push(<strong key={key} className="reader-inline-strong">{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+      out.push(<em key={key} className="reader-inline-em">{token.slice(1, -1)}</em>);
+    } else if (hasRefs && /^\[\d{1,3}\]$/.test(token)) {
+      const num = token.slice(1, -1);
+      if (refMap[num]) {
+        out.push(
+          <button
+            key={key}
+            type="button"
+            className="reader-cite-chip"
+            title={refMap[num]}
+            onClick={e => { e.stopPropagation(); onCiteClick?.(num, refMap[num], e.currentTarget); }}
+          >
+            {token}
+          </button>
+        );
+      } else {
+        out.push(token);
+      }
+    } else {
+      out.push(token);
+    }
+
+    cursor = match.index + token.length;
+  }
+
+  if (cursor < chunk.length) {
+    out.push(chunk.slice(cursor));
+  }
+  return out.length ? out : chunk;
+}
+
+/**
+ * Renders a standalone formula block: uses KaTeX display mode when the block
+ * contains LaTeX delimiters or commands, falling back to clean math typography.
+ */
+export function renderFormulaBlock(text) {
+  const s = String(text || '').trim();
+  if (!s) return null;
+  let expr = '';
+  if ((s.startsWith('$$') && s.endsWith('$$')) || (s.startsWith('\\[') && s.endsWith('\\]'))) {
+    expr = s.slice(2, -2);
+  } else if (s.startsWith('$') && s.endsWith('$') && s.length > 2) {
+    expr = s.slice(1, -1);
+  } else if (/\\[a-zA-Z]{2,}|[_^]\{/.test(s)) {
+    expr = s;
+  }
+  if (expr) {
+    const html = renderKatexHtml(expr, true);
+    if (html) return <span className="reader-katex-display" dangerouslySetInnerHTML={{ __html: html }} />;
+  }
+  return s;
+}

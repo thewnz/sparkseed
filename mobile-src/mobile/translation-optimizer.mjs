@@ -10,13 +10,38 @@
  *   and privacy-safe failure diagnostics (no raw model output or secrets).
  */
 
+const LIGATURE_MAP = {
+  '\ufb00': 'ff',
+  '\ufb01': 'fi',
+  '\ufb02': 'fl',
+  '\ufb03': 'ffi',
+  '\ufb04': 'ffl',
+  '\ufb05': 'st',
+  '\ufb06': 'st',
+};
+const LIGATURE_RE = /[\ufb00-\ufb06]/g;
 const TRIVIAL_NON_PROSE = /^[\s\d.,;:!?()[\]{}<>=+\-*/^_~%$#&@|\\'"`·•—–°±×÷≤≥≠≈∞∑∏∫√∂∇α-ωΑ-Ω]+$/;
 const CITATION_ONLY = /^(?:\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]|\(\s*[A-Z][A-Za-zÀ-ÿ\s.,&'-]{1,40}\d{4}[a-z]?\s*\)\.?)$/;
 const IDENTIFIER_ONLY = /^(?:(?:https?:\/\/|www\.|doi:\s*|arxiv:\s*)\S+|10\.\d{4,9}\/\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,})$/i;
 const BARE_LABEL_ONLY = /^(?:fig(?:ure)?|table|tab\.|eq(?:uation)?|alg(?:orithm)?|appendix|section|sec\.)\s*[A-Z0-9.\-()]+$/i;
 const REFERENCE_HEADING = /^(?:\d+\.?\s*)?(?:references|bibliography|acknowledg?ments?\s*$|参考文献)\s*$/i;
 const REFERENCE_ENTRY = /^(?:\[\d{1,3}\]|\d{1,3}\.)\s+[A-Z][^\n]{8,320}\b(?:19|20)\d{2}[a-z]?(?=[).,;:\s]|$)/;
-const INLINE_PROTECT_RE = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![\s\d.,]+(?:\s|$))[^$\n]{1,180}?(?<!\s)\$|https?:\/\/[^\s)>"']+|\b10\.\d{4,9}\/[^\s)>"']+/g;
+const MATH_RHS = '[\\dA-Za-z_.\\-+*/^()²³¹⁰-⁹₀-₉%α-ωΑ-Ωℝℕℤℚ𝔼]+(?:\\s*[+\\-*/^=<>±×÷≈≠≤≥∈→]\\s*[\\dA-Za-z_.\\-+*/^()²³¹⁰-⁹₀-₉%α-ωΑ-Ωℝℕℤℚ𝔼]+)*';
+const INLINE_PROTECT_RE = new RegExp([
+  '\\$\\$[\\s\\S]+?\\$\\$',
+  '\\\\\\[[\\s\\S]+?\\\\\\]',
+  '\\\\\\([\\s\\S]+?\\\\\\)',
+  '\\$(?![\\s\\d.,]+(?:\\s|$))[^$\\n]{1,220}?(?<!\\s)\\$',
+  '`[^`\\n]{1,120}`',
+  'https?:\\/\\/[^\\s)>"\']+',
+  '\\b10\\.\\d{4,9}\\/[^\\s)>"\']+',
+  '\\[\\s*\\d{1,3}(?:\\s*[,;\\-–—]\\s*\\d{1,3})*\\s*\\]',
+  '\\b[OΘΩ]\\([^)\\n]{1,48}\\)',
+  `(?:\\b[A-Za-z][A-Za-z0-9_²³¹⁰-⁹₀-₉]{0,6}|[α-ωΑ-ΩΔ∇∂∑∏∫√])\\s*(?:[=≈≠≤≥<>∈∉⊂⊃⊆⊇→⇒⇔±×÷]|\\+=|-=)\\s*${MATH_RHS}`,
+  '(?:[A-Z][a-z]?[₀-₉]+(?:[A-Z][a-z]?[₀-₉]*)*)',
+  '(?:[α-ωΑ-Ω∀∃∈∉⊂⊃∪∩∑∏∫∂∇∞≈≠≤≥±×÷→⇒⇔ℝℕℤℚ𝔼][A-Za-z0-9_^(){}\\[\\]₀-₉⁰-⁹²³¹+\\-*/=<>.,]*)',
+].join('|'), 'g');
+const PREAMBLE_RE = /^(?:(?:以下|下面)(?:是|为)?(?:该段|本段|论文|内容)?(?:的)?(?:简体中文)?(?:翻译|译文)(?:结果)?[：:]\s*|(?:译文|翻译|中文译文|Translation)\s*[：:]\s*)+/i;
 const CJK_RE = /[\u4e00-\u9fff]/g;
 const LATIN_WORD_RE = /[A-Za-z]{2,}/g;
 
@@ -36,6 +61,7 @@ export function estimateTokensRough(text) {
  */
 export function prepareSourceForTranslation(text) {
   return String(text ?? '')
+    .replace(LIGATURE_RE, ch => LIGATURE_MAP[ch] || ch)
     .replace(/\u00ad/g, '')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
     .replace(/([A-Za-z])-\s*\r?\n\s*([a-z])/g, '$1$2')
@@ -46,40 +72,93 @@ export function prepareSourceForTranslation(text) {
     .trim();
 }
 
+export function extractAutoTerminology(text, limit = 12) {
+  const cleaned = prepareSourceForTranslation(text);
+  if (!cleaned) return [];
+  const hits = [];
+  const seen = new Set();
+  const re = /\b([A-Z][A-Za-z0-9-]*(?:\s+[A-Za-z][A-Za-z0-9-]*){1,5})\s*\(([A-Z][A-Z0-9-]{1,10})\)/g;
+  let m;
+  while ((m = re.exec(cleaned)) !== null) {
+    const full = m[1].trim();
+    const abbr = m[2].trim();
+    if (full.length < 4 || full.length > 56) continue;
+    const key = abbr.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push({ source: abbr, target: `${abbr}（${full}）` });
+    if (hits.length >= limit) break;
+  }
+  return hits;
+}
+
+export function sanitizeTranslationOutput(rawText) {
+  let out = String(rawText ?? '')
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')
+    .replace(/^[\s\S]*<\/think(?:ing)?>/i, '')
+    .trim();
+  if (/^```(?:markdown|md|text)?\s*\n[\s\S]*\n```$/i.test(out)) {
+    out = out.replace(/^```(?:markdown|md|text)?\s*\n/i, '').replace(/\n```$/, '').trim();
+  }
+  out = out.replace(PREAMBLE_RE, '').trim();
+  return out;
+}
+
+export function buildContextTail(previousTranslated, maxChars = 140) {
+  const s = String(previousTranslated || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (s.length <= maxChars) return s;
+  const slice = s.slice(-maxChars);
+  const br = Math.max(slice.indexOf('。'), slice.indexOf('；'), slice.indexOf('. '));
+  return br > 12 && br < slice.length - 16 ? slice.slice(br + 1).trim() : slice.trim();
+}
+
 /**
- * Masks LaTeX equations, URLs, and DOIs with compact immutable placeholders
- * (e.g. __F0__, __U0__) so translation models preserve math verbatim and spend
- * fewer tokens on verbose formula syntax.
+ * Masks LaTeX equations, PDF-extracted bare math/statistical/chemical tokens,
+ * inline code, URLs, DOIs, and numeric citations with immutable placeholders
+ * (⟦F0⟧, ⟦C1⟧, ⟦U2⟧) so translation models never garble math or drop citations.
  */
 export function protectInlineTokens(text) {
   const tokens = [];
   const masked = String(text || '').replace(INLINE_PROTECT_RE, match => {
-    const isUrlOrDoi = /^(?:https?:\/\/|10\.)/i.test(match);
-    const placeholder = `⟦${isUrlOrDoi ? 'U' : 'F'}${tokens.length}⟧`;
-    tokens.push({ placeholder, value: match });
+    if (/^[A-Za-z\s]+$/.test(match)) return match;
+    let prefix = 'F';
+    if (/^(?:https?:\/\/|10\.)/i.test(match)) prefix = 'U';
+    else if (/^(?:\[|`)/.test(match)) prefix = 'C';
+    const id = `${prefix}${tokens.length}`;
+    const placeholder = `⟦${id}⟧`;
+    tokens.push({ id, placeholder, value: match });
     return placeholder;
   });
   return { text: masked, tokens };
 }
 
 /**
- * Restores masked placeholders. Returns { text, ok } where ok=false signals
- * that the model dropped or mangled at least one placeholder token.
+ * Restores masked placeholders with BabelDOC-style tolerant self-healing.
  */
 export function restoreInlineTokens(translated, tokens) {
   if (!Array.isArray(tokens) || !tokens.length) {
-    return { text: String(translated ?? ''), ok: true };
+    return { text: String(translated ?? ''), ok: true, missing: [], repaired: 0 };
   }
   let out = String(translated ?? '');
-  let allRestored = true;
-  for (const { placeholder, value } of tokens) {
-    if (!out.includes(placeholder)) {
-      allRestored = false;
+  const missing = [];
+  let repaired = 0;
+  for (const token of tokens) {
+    const { placeholder, value } = token;
+    const id = token.id || placeholder.replace(/[⟦⟧]/g, '');
+    if (out.includes(placeholder)) {
+      out = out.split(placeholder).join(value);
       continue;
     }
-    out = out.split(placeholder).join(value);
+    const tolerantRe = new RegExp(`(?:⟦|【|\\[|\\()\\s*${id}\\s*(?:⟧|】|\\]|\\))`, 'g');
+    if (tolerantRe.test(out)) {
+      out = out.replace(tolerantRe, () => value);
+      repaired += 1;
+      continue;
+    }
+    missing.push(placeholder);
   }
-  return { text: out, ok: allRestored };
+  return { text: out, ok: missing.length === 0, missing, repaired };
 }
 
 /**
@@ -255,15 +334,20 @@ export function packTranslationBatches(items, { maxBatchChars = 2200, maxItems =
   return batches;
 }
 
-export function buildSingleTranslationPrompt(text, matchingTerms = []) {
+export function buildSingleTranslationPrompt(text, matchingTerms = [], options = {}) {
   const hint = formatGlossaryHint(matchingTerms);
-  return `译为简体中文，保留⟦F*⟧/⟦U*⟧占位符、数字与引文[n]。仅输出译文：\n${hint}${prepareSourceForTranslation(text)}`;
+  const ctx = options?.contextTail ? `上文:${options.contextTail}\n` : '';
+  const fix = options?.missingPlaceholders?.length
+    ? `补全占位符:${options.missingPlaceholders.join(',')}\n`
+    : '';
+  return `学术信达雅译为简体中文，留⟦F*⟧/⟦C*⟧/⟦U*⟧与格式，仅输出译文：\n${hint}${ctx}${fix}${prepareSourceForTranslation(text)}`;
 }
 
-export function buildBatchTranslationPrompt(batch, matchingTerms = []) {
+export function buildBatchTranslationPrompt(batch, matchingTerms = [], options = {}) {
   const hint = formatGlossaryHint(matchingTerms);
+  const ctx = options?.contextTail ? `上文:${options.contextTail}\n` : '';
   const payload = batch.map(item => item.text);
-  return `逐项忠实译为简体中文，保留⟦F*⟧/⟦U*⟧占位符、数字与引文[n]。严格仅返回等长 JSON 字符串数组：\n${hint}${JSON.stringify(payload)}`;
+  return `逐项学术信达雅译为简体中文，留⟦F*⟧/⟦C*⟧/⟦U*⟧与格式。仅返回等长 JSON 字符串数组：\n${hint}${ctx}${JSON.stringify(payload)}`;
 }
 
 export function parseBatchTranslationArray(rawText, expectedLength) {

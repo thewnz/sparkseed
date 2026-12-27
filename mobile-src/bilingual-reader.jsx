@@ -4,6 +4,7 @@ import { Icon } from './icons.jsx';
 import { alignLegacyTranslationToBlocks, extractReferenceMap } from './pdf-layout.mjs';
 import { safeSet } from './safe-storage.mjs';
 import { SelectionFloatingBar } from './ui/floating.jsx';
+import { renderFormulaBlock, renderRichAcademicChunk } from './ui/rich-translation.jsx';
 
 const swatches = [
   { color: '#e6b93d', label: '明黄高亮' },
@@ -35,30 +36,11 @@ function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMar
   }
   spans.sort((a, b) => a.start - b.start);
 
-  function renderCitations(chunk, keyPrefix) {
-    if (!/\[\d{1,3}\]/.test(chunk)) return chunk;
-    let hasRef = false;
-    for (const _k in refMap) { hasRef = true; break; }
-    if (!hasRef) return chunk;
-    const parts = chunk.split(/(\[\d{1,3}\])/g);
-    return parts.map((part, idx) => {
-      const m = part.match(/^\[(\d{1,3})\]$/);
-      if (m && refMap[m[1]]) {
-        return <button key={`${keyPrefix}-c-${idx}`} type="button" className="reader-cite-chip"
-          title={refMap[m[1]]}
-          onClick={e => { e.stopPropagation(); onCiteClick(m[1], refMap[m[1]], e.currentTarget); }}>
-          {part}
-        </button>;
-      }
-      return part;
-    });
-  }
-
-  if (!spans.length) return renderCitations(text, 'plain');
+  if (!spans.length) return renderRichAcademicChunk(text, 'plain', refMap, onCiteClick);
   const out = [];
   let cursor = 0;
   for (const span of spans) {
-    if (span.start > cursor) out.push(renderCitations(text.slice(cursor, span.start), `pre-${cursor}`));
+    if (span.start > cursor) out.push(renderRichAcademicChunk(text.slice(cursor, span.start), `pre-${cursor}`, refMap, onCiteClick));
     out.push(
       <mark
         key={span.mark.id}
@@ -72,13 +54,13 @@ function renderHighlightedProse(text, pageMarks, activeAnnotation, refMap, onMar
           event.stopPropagation();
           onMarkClick(span.mark, event.currentTarget);
         }}>
-        {text.slice(span.start, span.end)}
+        {renderRichAcademicChunk(text.slice(span.start, span.end), `mark-${span.mark.id}`, refMap, onCiteClick)}
         {span.mark.note && <span className="reader-mark-note-dot" aria-hidden="true" />}
       </mark>
     );
     cursor = span.end;
   }
-  if (cursor < text.length) out.push(renderCitations(text.slice(cursor), `tail-${cursor}`));
+  if (cursor < text.length) out.push(renderRichAcademicChunk(text.slice(cursor), `tail-${cursor}`, refMap, onCiteClick));
   return out;
 }
 
@@ -687,7 +669,7 @@ export const BilingualReader = memo(function BilingualReader({
                               </h3>
                             ) : block.kind === 'formula' ? (
                               <div className="reader-formula-block desk-translation-text">
-                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                                {renderFormulaBlock(displayText)}
                               </div>
                             ) : (
                               <p className="reader-prose-para desk-translation-text">

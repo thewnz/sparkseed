@@ -1189,6 +1189,37 @@
   overflow-x: auto;
 }
 
+.reader-katex-display {
+  display: block;
+  margin: 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.reader-katex-inline {
+  display: inline;
+  padding: 0 1px;
+}
+
+.reader-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+
+.reader-inline-strong {
+  font-weight: 640;
+  color: var(--ink);
+}
+
+.reader-inline-em {
+  font-style: italic;
+}
+
 .reader-figure-block {
   margin: 10px 0;
   padding: 14px;

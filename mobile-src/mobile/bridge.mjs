@@ -28,10 +28,12 @@ import {
 } from '../../desktop/paper-qa.mjs';
 import {
   buildBatchTranslationPrompt,
+  buildContextTail,
   buildFailureRecord,
   buildSingleTranslationPrompt,
   createTranslationStats,
   estimateTokensRough,
+  extractAutoTerminology,
   isReferenceHeavyPage,
   isRetryableTranslationError,
   MAX_FAILURE_RECORDS_PER_DOC,
@@ -41,6 +43,7 @@ import {
   protectInlineTokens,
   restoreInlineTokens,
   retryWithBackoff,
+  sanitizeTranslationOutput,
   selectMatchingTerms,
   shouldSkipTranslation,
   splitTranslationChunks,
@@ -438,13 +441,17 @@ export function createMobileBridge(options = {}) {
       }
     }
 
-    const [{ id: pid, config }, glossaryTerms] = await Promise.all([
+    const [{ id: pid, config }, savedGlossary, papersForSeed] = await Promise.all([
       resolveActiveApi(),
       readGlossaryTermsForPaper(paperId),
+      paperId ? listPapersRaw() : Promise.resolve([]),
     ]);
+    const activePaperRow = paperId ? papersForSeed.find(p => p.id === paperId) : null;
+    const autoTerms = extractAutoTerminology(`${activePaperRow?.title || ''}\n${activePaperRow?.abstract || ''}\n${cleaned.slice(0, 1800)}`, 10);
+    const glossaryTerms = [...savedGlossary, ...autoTerms];
 
     const run = (async () => {
-      const callChunk = async (piece, depth = 0) => {
+      const callChunk = async (piece, depth = 0, contextTail = '', missingPlaceholders = []) => {
         const protectedChunk = protectInlineTokens(piece);
         if (protectedChunk.tokens.length) {
           translationStats.formulasProtected += protectedChunk.tokens.length;
@@ -452,14 +459,14 @@ export function createMobileBridge(options = {}) {
         const matchingTerms = selectMatchingTerms(glossaryTerms, piece);
         if (matchingTerms.length) translationStats.glossaryMatches += matchingTerms.length;
 
-        const prompt = buildSingleTranslationPrompt(protectedChunk.text, matchingTerms);
+        const prompt = buildSingleTranslationPrompt(protectedChunk.text, matchingTerms, { contextTail, missingPlaceholders });
         // Omit max_tokens on OpenAI-compatible endpoints (so reasoning tokens never truncate);
         // Anthropic endpoints receive a generous 4096-8192 ceiling via buildApiRequest.
         const callOnce = async attempt => {
           if (attempt > 0) translationStats.retries += 1;
           translationStats.calls += 1;
           translationStats.estInputTokens += estimateTokensRough(prompt);
-          const raw = (await requestMobileApi(pid, config, prompt, { signal, maxTokens: null, fetchImpl })).trim();
+          const raw = sanitizeTranslationOutput(await requestMobileApi(pid, config, prompt, { signal, maxTokens: null, fetchImpl }));
           if (!raw) throw new Error('API 返回了空译文，可以重试。');
           translationStats.estOutputTokens += estimateTokensRough(raw);
           return raw;
@@ -477,29 +484,31 @@ export function createMobileBridge(options = {}) {
             if (cut < piece.length * 0.25) cut = piece.lastIndexOf('. ', Math.floor(piece.length / 2));
             if (cut < piece.length * 0.25) cut = piece.lastIndexOf(' ', Math.floor(piece.length / 2));
             if (cut < 40) cut = Math.floor(piece.length / 2);
-            const left = await callChunk(piece.slice(0, cut + 1).trim(), depth + 1);
-            const right = await callChunk(piece.slice(cut + 1).trim(), depth + 1);
+            const left = await callChunk(piece.slice(0, cut + 1).trim(), depth + 1, contextTail);
+            const right = await callChunk(piece.slice(cut + 1).trim(), depth + 1, buildContextTail(left));
             return `${left}\n${right}`.trim();
           }
           throw err;
         }
 
         const restored = restoreInlineTokens(rawOut, protectedChunk.tokens);
-        if (!restored.ok && protectedChunk.tokens.length) {
-          const fallbackPrompt = buildSingleTranslationPrompt(piece, matchingTerms);
-          translationStats.calls += 1;
-          translationStats.retries += 1;
-          const fallbackRaw = (await requestMobileApi(pid, config, fallbackPrompt, { signal, maxTokens: null, fetchImpl })).trim();
-          if (!fallbackRaw) throw new Error('API 返回了空译文，可以重试。');
-          return fallbackRaw;
+        if (!restored.ok && protectedChunk.tokens.length && missingPlaceholders.length === 0 && depth === 0) {
+          try {
+            return await callChunk(piece, depth, contextTail, restored.missing);
+          } catch {
+            return restored.text;
+          }
         }
         return restored.text;
       };
 
       const chunks = splitTranslationChunks(cleaned, 1800);
       const outputs = [];
+      let rollingTail = '';
       for (const chunk of chunks) {
-        outputs.push(await callChunk(chunk, 0));
+        const out = await callChunk(chunk, 0, rollingTail);
+        outputs.push(out);
+        rollingTail = buildContextTail(out);
       }
       const joined = outputs.join('\n\n');
       await putTranslationCache([[hash, joined]]);
