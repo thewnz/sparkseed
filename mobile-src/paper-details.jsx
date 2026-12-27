@@ -156,6 +156,8 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
   </article>;
 }
 
+const isCompactPhoneViewport = () => typeof window !== 'undefined' && window.innerWidth < 720;
+
 function loadSavedPosition(paperId) {
   try {
     const raw = JSON.parse(safeGet('sparkseed:paper-pos:' + paperId) || 'null');
@@ -210,23 +212,40 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [deckTab, setDeckTab] = useState('triage');
   const [deckOpen, setDeckOpen] = useState(() => {
     if (evidenceClaim) return false;
+    if (isCompactPhoneViewport()) return false;
     const savedDeck = safeGet('sparkseed:desk-deck-open');
     return savedDeck === null ? true : savedDeck === 'true';
   });
-  const [leftCollapsed, setLeftCollapsed] = useState(() => safeGet('sparkseed:desk-left-collapsed') === 'true');
+  const [leftCollapsed, setLeftCollapsed] = useState(() =>
+    isCompactPhoneViewport() ? true : safeGet('sparkseed:desk-left-collapsed') === 'true');
   const [annotationTab, setAnnotationTab] = useState('annotations');
-  const [outlineOpen, setOutlineOpen] = useState(() => safeGet('sparkseed:desk-outline-pinned') === 'true');
-  const [outlinePinned, setOutlinePinned] = useState(() => safeGet('sparkseed:desk-outline-pinned') === 'true');
+  const [outlineOpen, setOutlineOpen] = useState(() =>
+    isCompactPhoneViewport() ? false : safeGet('sparkseed:desk-outline-pinned') === 'true');
+  const [outlinePinned, setOutlinePinned] = useState(() =>
+    isCompactPhoneViewport() ? false : safeGet('sparkseed:desk-outline-pinned') === 'true');
 
   function setDeckOpenPersisted(nextOrFn) {
     setDeckOpen(prev => {
       const next = typeof nextOrFn === 'function' ? nextOrFn(prev) : nextOrFn;
-      if (!evidenceClaim) safeSet('sparkseed:desk-deck-open', String(next));
+      if (next && isCompactPhoneViewport()) {
+        setOutlineOpen(false);
+        setLeftCollapsed(true);
+      }
+      if (!evidenceClaim && !isCompactPhoneViewport()) safeSet('sparkseed:desk-deck-open', String(next));
       return next;
     });
   }
 
   function toggleLeftCollapsed() {
+    if (isCompactPhoneViewport()) {
+      setOutlineOpen(prev => {
+        const next = !prev;
+        setLeftCollapsed(!next);
+        if (next) setDeckOpen(false);
+        return next;
+      });
+      return;
+    }
     setLeftCollapsed(prev => {
       const next = !prev;
       if (next) setOutlineOpen(false);
@@ -1283,6 +1302,18 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     </div>}
 
     <div className="desk-main-split">
+      {((!leftCollapsed && outlineOpen) || deckOpen) && (
+        <button
+          type="button"
+          className="desk-mobile-backdrop"
+          aria-label="关闭侧边或底部面板"
+          onClick={() => {
+            setOutlineOpen(false);
+            setLeftCollapsed(true);
+            setDeckOpen(false);
+          }}
+        />
+      )}
       <div className="desk-stage">
         {leftCollapsed ? (
           <button type="button" className="desk-edge-restore desk-edge-left"

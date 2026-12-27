@@ -312,7 +312,7 @@ function ReleaseSettings({ data }) {
     finally { setChecking(false); }
   }}>
     <h3>版本检查与直连推送</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.7'} · 支持应用内直接下载并安装更新</p>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.8.0'} · 支持启动自动检测与一键获取新版本安装包</p>
     <label className="general-row">启动时自动检查新版本
       <input type="checkbox" checked={autoCheck} disabled={checking || downloading} onChange={async event => {
         const checked = event.target.checked;

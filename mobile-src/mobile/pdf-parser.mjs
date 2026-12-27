@@ -1,4 +1,4 @@
-import { getDocument, PDFWorker } from 'pdfjs-dist';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
 
 const MAX_EXTRACTED_PAGES = 120;
@@ -9,17 +9,20 @@ async function withPdfDocument(bytes, fn) {
     : bytes instanceof ArrayBuffer
       ? new Uint8Array(bytes.slice(0))
       : new Uint8Array(bytes || 0);
-  const port = new PdfWorker();
-  const pdfWorker = PDFWorker.fromPort({ port });
+  const worker = new PdfWorker();
   let task;
   try {
-    task = getDocument({ data, worker: pdfWorker, useWorkerFetch: false, isEvalSupported: false });
+    GlobalWorkerOptions.workerPort = worker;
+    try {
+      task = getDocument({ data, useWorkerFetch: false, isEvalSupported: false });
+    } finally {
+      GlobalWorkerOptions.workerPort = null;
+    }
     const doc = await task.promise;
     return await fn(doc);
   } finally {
     if (task) await task.destroy().catch(() => {});
-    try { pdfWorker.destroy(); } catch {}
-    port.terminate();
+    worker.terminate();
   }
 }
 

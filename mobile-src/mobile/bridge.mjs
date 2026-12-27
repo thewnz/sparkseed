@@ -47,9 +47,60 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.7.6-mobile';
+const APP_VERSION = '0.8.0';
+const DEFAULT_MOBILE_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
 const LEGACY_SINGLE_PROMPT_OVERHEAD = 120;
 const GLOBAL_CACHE_MAX_ENTRIES = 600;
+
+function parseSemverParts(raw) {
+  const cleaned = String(raw || '').trim().replace(/^v/i, '').split('-')[0];
+  const m = cleaned.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function compareSemver(a, b) {
+  const pa = parseSemverParts(a);
+  const pb = parseSemverParts(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+function normalizeHttpsUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || trimmed.length > 2048) throw new Error('请输入有效的 HTTPS 更新地址。');
+  let u;
+  try { u = new URL(trimmed); } catch { throw new Error('请输入有效的 HTTPS 更新地址。'); }
+  if (u.protocol !== 'https:' || u.username || u.password || u.hash) {
+    throw new Error('更新地址必须使用 HTTPS，且不能包含账户信息或片段。');
+  }
+  return u.href;
+}
+
+function pickMobileInstaller(manifest) {
+  const assets = manifest?.assets;
+  if (!assets || typeof assets !== 'object') return null;
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+  const isAndroid = /Android/i.test(ua) || Boolean(typeof window !== 'undefined' && window.Capacitor?.getPlatform?.() === 'android');
+  const candidate = isAndroid
+    ? (assets['android-apk'] || assets.android || assets['mobile-pwa'])
+    : (assets['mobile-pwa'] || assets.pwa || assets['android-apk']);
+  if (!candidate || typeof candidate !== 'object' || !candidate.url) return null;
+  try {
+    const url = normalizeHttpsUrl(candidate.url);
+    return {
+      name: String(candidate.name || (isAndroid ? 'Sparkseed-Mobile.apk' : 'Sparkseed-Mobile-PWA.zip')),
+      url,
+      sha256: typeof candidate.sha256 === 'string' ? candidate.sha256.trim().toLowerCase() : '',
+      size: Number.isFinite(Number(candidate.size)) && Number(candidate.size) > 0 ? Math.floor(Number(candidate.size)) : 0,
+      platform: isAndroid ? 'android-apk' : 'mobile-pwa',
+    };
+  } catch {
+    return null;
+  }
+}
 
 function uid(prefix = 'id') {
   const rand = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -157,6 +208,7 @@ export function createMobileBridge(options = {}) {
   const activeDictations = new Map();
   const diagStates = {};
   const translationStats = createTranslationStats();
+  let mobileUpdateState = { state: 'idle', version: APP_VERSION };
 
   async function readTranslationCache() {
     const raw = await store.get('translationCache', {});
@@ -511,16 +563,21 @@ export function createMobileBridge(options = {}) {
       automaticResearch,
       researchNotifications,
       autoCheckUpdates,
+      savedUpdateSource,
     ] = await Promise.all([
       readApiState(),
       store.get('libraryView', 'cards'),
       store.get('sidebarWidth', 242),
       store.get('automaticResearch', false),
       store.get('researchNotifications', true),
-      store.get('autoCheckUpdates', false),
+      store.get('autoCheckUpdates', true),
+      store.get('updateSource', ''),
     ]);
     const entries = buildMobileProviderEntries(configs, customApis, diagStates);
     const resolvedProvider = provider && entries.some(e => e.id === provider) ? provider : '';
+    const effectiveUpdateSource = typeof savedUpdateSource === 'string' && savedUpdateSource.trim()
+      ? savedUpdateSource.trim()
+      : DEFAULT_MOBILE_UPDATE_SOURCE;
     return {
       platform: 'mobile',
       apiKeyOnly: true,
@@ -531,15 +588,15 @@ export function createMobileBridge(options = {}) {
       sidebarWidth: normalizeSidebarWidth(sidebarWidth),
       automaticResearch: Boolean(automaticResearch),
       researchNotifications: researchNotifications !== false,
-      autoCheckUpdates: Boolean(autoCheckUpdates),
+      autoCheckUpdates: autoCheckUpdates !== false,
       shortcut: '',
       shortcutChoice: '',
       shortcuts: {},
       voiceShortcut: '',
       dataFolder: '',
-      updateSource: '',
-      defaultUpdateSource: '',
-      updateState: { state: 'idle' },
+      updateSource: effectiveUpdateSource,
+      defaultUpdateSource: DEFAULT_MOBILE_UPDATE_SOURCE,
+      updateState: clone(mobileUpdateState),
     };
   }
 
@@ -823,13 +880,94 @@ export function createMobileBridge(options = {}) {
       }
     },
     setResearchNotifications: async enabled => { await store.set('researchNotifications', Boolean(enabled)); },
-    checkRelease: async () => ({ available: false, status: 'current', latest: APP_VERSION, notes: '手机端通过 PWA 刷新或安装新版本安装包更新。' }),
-    clearReleaseSource: async () => '',
+    checkRelease: async sourceArg => {
+      const saved = await store.get('updateSource', '');
+      const rawUrl = (typeof sourceArg === 'string' && sourceArg.trim())
+        ? sourceArg.trim()
+        : (typeof saved === 'string' && saved.trim() ? saved.trim() : DEFAULT_MOBILE_UPDATE_SOURCE);
+      const url = normalizeHttpsUrl(rawUrl);
+      if (typeof sourceArg === 'string' && sourceArg.trim()) {
+        await store.set('updateSource', url === DEFAULT_MOBILE_UPDATE_SOURCE ? '' : url);
+      }
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 10_000) : null;
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+          signal: ctrl?.signal,
+        });
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        const msg = err?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : '无法连接更新源，请检查网络或更新地址。';
+        mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
+        emit('updates:progress', clone(mobileUpdateState));
+        throw new Error(msg);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (!res?.ok) {
+        const msg = `更新源暂不可用（HTTP ${res?.status || 0}）。`;
+        mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
+        emit('updates:progress', clone(mobileUpdateState));
+        throw new Error(msg);
+      }
+      let manifest;
+      try { manifest = await res.json(); } catch { throw new Error('更新源未返回有效 JSON。'); }
+      const latest = String(manifest?.version || '').trim().replace(/^v/i, '');
+      if (!parseSemverParts(latest)) throw new Error('更新清单缺少有效的版本号。');
+      const cmp = compareSemver(latest, APP_VERSION);
+      const status = cmp > 0 ? 'available' : cmp < 0 ? 'older' : 'current';
+      const available = status === 'available';
+      const installer = available ? pickMobileInstaller(manifest) : null;
+      let downloadUrl = '';
+      if (available) {
+        try { downloadUrl = normalizeHttpsUrl(manifest?.downloadUrl || 'https://github.com/thewnz/sparkseed/releases/latest'); }
+        catch { downloadUrl = 'https://github.com/thewnz/sparkseed/releases/latest'; }
+      }
+      const release = {
+        current: APP_VERSION,
+        latest,
+        status,
+        available,
+        source: url,
+        ...(available ? {
+          downloadUrl,
+          notes: typeof manifest?.notes === 'string' ? manifest.notes.trim().slice(0, 1000) : '',
+          ...(installer ? { installer } : {}),
+        } : {}),
+      };
+      mobileUpdateState = available
+        ? { state: 'available', version: latest, release }
+        : { state: 'idle', version: APP_VERSION, release };
+      emit('updates:progress', clone(mobileUpdateState));
+      if (available) emit('updates:available', clone(release));
+      return clone(release);
+    },
+    clearReleaseSource: async () => {
+      await store.set('updateSource', '');
+      return DEFAULT_MOBILE_UPDATE_SOURCE;
+    },
     setAutoCheckUpdates: async enabled => { await store.set('autoCheckUpdates', Boolean(enabled)); },
-    getUpdateStatus: async () => ({ state: 'idle', version: APP_VERSION }),
-    downloadReleaseUpdate: async () => { throw new Error('手机端不支持桌面安装包直连更新。'); },
+    getUpdateStatus: async () => clone(mobileUpdateState),
+    downloadReleaseUpdate: async () => {
+      const release = mobileUpdateState?.release;
+      const targetUrl = release?.installer?.url || release?.downloadUrl;
+      if (!targetUrl) throw new Error('当前暂无可下载的新版本，请先点击「检查更新」。');
+      openExternal(targetUrl);
+      const next = { ...mobileUpdateState, state: 'available' };
+      mobileUpdateState = next;
+      emit('updates:progress', clone(next));
+      return clone(next);
+    },
     cancelReleaseDownload: async () => false,
-    installReleaseUpdate: async () => { throw new Error('手机端不支持桌面安装重启。'); },
+    installReleaseUpdate: async () => {
+      const targetUrl = mobileUpdateState?.release?.installer?.url || mobileUpdateState?.release?.downloadUrl;
+      if (!targetUrl) throw new Error('请先下载新版本安装包。');
+      openExternal(targetUrl);
+      return true;
+    },
     onUpdateProgress: cb => on('updates:progress', cb),
     onUpdateAvailable: cb => on('updates:available', cb),
     openDataFolder: async () => { throw new Error('手机端请使用「偏好设置 → 全局与存储」中的 JSON 备份导出。'); },
@@ -2836,6 +2974,13 @@ export function installMobileBridge(options = {}) {
   globalThis.recorder = bridge;
   if (typeof window !== 'undefined') {
     window.recorder = bridge;
+    if (options.disableAutoUpdateCheck !== true) {
+      setTimeout(() => {
+        void bridge.getSettings()
+          .then(s => { if (s?.autoCheckUpdates !== false) return bridge.checkRelease(); return null; })
+          .catch(() => {});
+      }, 3500);
+    }
   }
   return bridge;
 }

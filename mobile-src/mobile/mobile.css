@@ -11,10 +11,11 @@
    - ZERO backdrop-filter declarations (keeps repo invariant <= 12).
    ========================================================================== */
 
-/* Desktop default: hide mobile-only "更多" tab trigger */
+/* Desktop default: hide mobile-only "更多" tab trigger & reader backdrop */
 .app-dock .mobile-more-trigger,
 .mobile-more-trigger,
-.mobile-more-portal {
+.mobile-more-portal,
+.desk-mobile-backdrop {
   display: none;
 }
 
@@ -1980,34 +1981,288 @@ html[data-platform="mobile"] .awb-stream-scroll {
     inset: calc(var(--mobile-topbar-height) + var(--safe-top)) 0 calc(var(--mobile-dock-height) + var(--safe-bottom)) 0;
   }
 
+  /* ---- Mobile Paper Reader & Bilingual Desk (all phone aspect ratios) ---- */
+  html[data-platform="mobile"] .paper-reader,
+  html[data-platform="mobile"] .desk-reader {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  html[data-platform="mobile"] .desk-bar {
+    height: auto;
+    min-height: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 7px;
+  }
+
+  html[data-platform="mobile"] .desk-back {
+    min-height: 30px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 12px;
+    order: 1;
+  }
+
+  html[data-platform="mobile"] .desk-title {
+    flex: 1 1 0;
+    min-width: 0;
+    order: 2;
+  }
+
+  html[data-platform="mobile"] .desk-title h1 {
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+
+  html[data-platform="mobile"] .desk-title p {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-metrics-group {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-bar-actions {
+    order: 3;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  html[data-platform="mobile"] .desk-bar-actions button[aria-label*="沉浸阅读"] {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-bar-actions .icon-only-btn,
+  html[data-platform="mobile"] .desk-more-menu summary {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+  }
+
+  html[data-platform="mobile"] .desk-panel-toggle,
+  html[data-platform="mobile"] .desk-attach {
+    min-height: 30px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  html[data-platform="mobile"] .desk-reading-views.segmented-pills {
+    order: 5;
+    flex: 1 1 100%;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 2px;
+  }
+
+  html[data-platform="mobile"] .desk-reading-views.segmented-pills > button {
+    min-height: 28px;
+    padding: 2px 4px;
+    font-size: 12px;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  html[data-platform="mobile"] .desk-more-popover {
+    width: min(260px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+    right: 0;
+    z-index: 60;
+  }
+
+  /* Single-column main split; side/bottom panels become clean overlay sheets */
+  html[data-platform="mobile"] .desk-main-split,
+  html[data-platform="mobile"] .desk-reader[data-dock="right"] .desk-main-split,
+  html[data-platform="mobile"] .desk-reader[data-dock="bottom"] .desk-main-split,
+  html[data-platform="mobile"] .desk-reader[data-dock="closed"] .desk-main-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  html[data-platform="mobile"] .desk-ribbon,
+  html[data-platform="mobile"] .desk-edge-restore,
+  html[data-platform="mobile"] .desk-resizer,
+  html[data-platform="mobile"] .desk-bilingual-resizer,
+  html[data-platform="mobile"] .desk-layout-btn {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: calc(var(--mobile-topbar-height) + var(--safe-top)) 0 calc(var(--mobile-dock-height) + var(--safe-bottom)) 0;
+    z-index: 35;
+    border: 0;
+    padding: 0;
+    background: rgb(0 0 0 / 0.34);
+  }
+
+  /* Outline / Marks / Search slide-over left drawer */
+  html[data-platform="mobile"] .desk-outline {
+    position: fixed;
+    top: calc(var(--mobile-topbar-height) + var(--safe-top));
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom));
+    left: 0;
+    width: min(86vw, 320px);
+    max-width: calc(100vw - 36px);
+    flex: none;
+    z-index: 38;
+    border-right: 1px solid var(--edge);
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Reading Desk (研读台) as bottom sheet when open, fully hidden when closed */
+  html[data-platform="mobile"] .desk-deck[data-open="false"] {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-deck[data-open="true"] {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom));
+    height: min(64dvh, calc(100dvh - var(--mobile-topbar-height) - var(--mobile-dock-height) - var(--safe-top) - var(--safe-bottom) - 44px));
+    z-index: 38;
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px 18px 0 0;
+    border-top: 1px solid var(--edge);
+    border-left: 0;
+    background: var(--paper);
+    box-shadow: 0 -10px 30px -10px rgb(0 0 0 / 0.28);
+    overflow: hidden;
+  }
+
+  html[data-platform="mobile"] .desk-deck-tabs {
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] .desk-deck-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-deck-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+  }
+
+  /* Edge-to-edge crisp PDF canvas + compact single-row page pill */
+  html[data-platform="mobile"] .desk-paper {
+    padding: 4px 4px;
+    overflow: hidden;
+  }
+
+  html[data-platform="mobile"] .pdf-page-stack {
+    padding: 6px 4px 60px;
+    gap: 10px;
+  }
+
+  html[data-platform="mobile"] .desk-bottom-pill {
+    bottom: 8px;
+    padding: 3px 8px;
+    gap: 2px;
+    flex-wrap: nowrap;
+    max-width: calc(100% - 12px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] .desk-bottom-pill::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-bottom-pill button {
+    min-height: 28px;
+    padding: 2px 6px;
+  }
+
+  html[data-platform="mobile"] .desk-bottom-pill .icon-label > span {
+    display: none;
+  }
+
+  /* Parallel Bilingual Split: vertical stacked ratio tuned for phone screens */
   html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] {
     flex-direction: column;
   }
 
   html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] .desk-paper {
-    flex: 1 1 48% !important;
+    flex: 0 0 44% !important;
+    max-height: 46%;
     width: 100%;
     min-height: 0;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
 
+  html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] .desk-translated-page {
+    flex: 1 1 56%;
+    min-height: 0;
+    border-left: 0;
+  }
+
+  /* Compact single-row scrollable translation toolbar (saves ~56px vertical height) */
+  html[data-platform="mobile"] .translated-pane-head,
   html[data-platform="mobile"] .reader-trans-head {
-    flex-wrap: wrap;
+    flex: 0 0 auto;
+    min-height: 40px;
+    flex-wrap: nowrap;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 5px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] .translated-pane-head::-webkit-scrollbar,
+  html[data-platform="mobile"] .reader-trans-head::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .reader-trans-title h2 {
+    display: none;
   }
 
   html[data-platform="mobile"] .reader-trans-tools {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 5px;
-    width: 100%;
+    width: auto;
+    flex: 0 0 auto;
   }
 
   html[data-platform="mobile"] .reader-trans-tools > button,
-  html[data-platform="mobile"] .reader-range-wrap > button {
-    min-height: 36px;
+  html[data-platform="mobile"] .reader-range-wrap > button,
+  html[data-platform="mobile"] .reader-trans-options summary {
+    min-height: 30px;
     padding: 0 9px;
+    flex: 0 0 auto;
+  }
+
+  html[data-platform="mobile"] .reader-trans-popover {
+    position: fixed;
+    left: max(12px, var(--safe-left));
+    right: max(12px, var(--safe-right));
+    top: auto;
+    bottom: max(84px, calc(var(--safe-bottom) + 76px));
+    width: auto;
+    max-width: calc(100vw - 24px);
+    z-index: 90;
   }
 
   html[data-platform="mobile"] .reader-qa-form {
@@ -2015,15 +2270,80 @@ html[data-platform="mobile"] .awb-stream-scroll {
   }
 
   html[data-platform="mobile"] .reader-qa-form button {
-    min-height: 40px;
-    padding: 0 14px;
+    min-height: 38px;
+    padding: 0 12px;
   }
 
   html[data-platform="mobile"] .reader-article-stream {
-    padding: 12px;
+    padding: 12px 12px 68px;
+    gap: 16px;
   }
 
-  /* Modals & Bottom-aligned Quick Capture */
+  /* Linked-only Paper dossier page on mobile */
+  html[data-platform="mobile"] .linked-paper-page .paper-page.linked-paper {
+    padding: 12px;
+    overflow-y: auto;
+  }
+
+  html[data-platform="mobile"] .linked-paper-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .linked-paper-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 36px;
+  }
+
+  /* Compact short phones (16:9 e.g. 360x640, 375x667, 320x640) */
+  @media (max-height: 690px) {
+    html[data-platform="mobile"] {
+      --mobile-dock-height: 54px;
+      --mobile-topbar-height: 46px;
+    }
+
+    html[data-platform="mobile"] .desk-bar {
+      padding: 4px 8px 5px;
+      gap: 4px;
+    }
+
+    html[data-platform="mobile"] .desk-reading-views.segmented-pills > button {
+      min-height: 25px;
+    }
+
+    html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] .desk-paper {
+      flex: 0 0 40% !important;
+      max-height: 42%;
+    }
+
+    html[data-platform="mobile"] .desk-deck[data-open="true"] {
+      height: min(60dvh, calc(100dvh - var(--mobile-topbar-height) - var(--mobile-dock-height) - var(--safe-top) - var(--safe-bottom) - 36px));
+    }
+  }
+
+  /* Tall modern phones (19.5:9 / 20:9 / 21:9 e.g. 390x844, 412x915, 360x840, 430x932) */
+  @media (min-height: 830px) {
+    html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] .desk-paper {
+      flex: 0 0 48% !important;
+      max-height: 50%;
+    }
+
+    html[data-platform="mobile"] .reader-article-stream {
+      padding: 14px 14px 76px;
+    }
+  }
+
+  /* Modals, Update Push Banner & Bottom-aligned Quick Capture */
+  html[data-platform="mobile"] .update-push-banner {
+    left: max(10px, var(--safe-left));
+    right: max(10px, var(--safe-right));
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom) + 10px);
+    width: auto;
+    max-width: none;
+    z-index: 48;
+  }
+
   html[data-platform="mobile"] .command-palette-dialog,
   html[data-platform="mobile"] .awb-dialog {
     width: calc(100vw - 16px);
@@ -2095,10 +2415,21 @@ html[data-platform="mobile"] .awb-stream-scroll {
   }
 }
 
-/* Ultra-narrow 320px phones: keep all 3 mode tabs and 5 composer tools unclipped */
+/* Ultra-narrow 320px phones: keep all 3 mode tabs, reader controls, and 5 composer tools unclipped */
 @media (max-width: 345px) {
   html[data-platform="mobile"] .brand-lockup {
     display: none;
+  }
+
+  html[data-platform="mobile"] .desk-back span,
+  html[data-platform="mobile"] .desk-panel-toggle span,
+  html[data-platform="mobile"] .desk-attach span {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .desk-reading-views.segmented-pills > button {
+    padding: 2px 2px;
+    font-size: 11px;
   }
 
   html[data-platform="mobile"] .topbar-rail-trigger {

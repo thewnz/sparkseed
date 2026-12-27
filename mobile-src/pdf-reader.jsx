@@ -278,7 +278,7 @@ export function PdfPage({
   const programmaticScrollTimer = useRef(null);
   const scrollReportTimer = useRef(null);
   const totalPages = pdf?.numPages || 0;
-  const renderWidth = Math.max(200, width - 48);
+  const renderWidth = width > 0 ? Math.max(200, width - (width < 520 ? 12 : 48)) : 280;
   const evidenceLocated = Boolean(evidenceLink?.sameSource && evidenceLink.rects?.length);
 
   useEffect(() => {

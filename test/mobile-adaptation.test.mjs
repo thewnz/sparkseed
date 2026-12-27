@@ -850,3 +850,69 @@ test('first-launch GitHub Star prompt and 18:9 phone CSS invariants are valid', 
   const removedShelf = await testBridge.removeStudioProject('missing');
   assert.ok(Array.isArray(removedShelf.projects));
 });
+
+test('mobile in-app update push checks updates.json, emits banner events, and adapts paper reader across all phone ratios', async () => {
+  const openedUrls = [];
+  const availableEvents = [];
+  const progressEvents = [];
+  const mockFetch = async url => {
+    assert.match(String(url), /^https:\/\/.+updates\.json$/);
+    return new Response(JSON.stringify({
+      version: '0.9.0',
+      downloadUrl: 'https://github.com/thewnz/sparkseed/releases/tag/v0.9.0',
+      notes: '移动端新版本测试',
+      assets: {
+        'android-apk': {
+          name: 'Sparkseed-Mobile-0.9.0-android-debug.apk',
+          url: 'https://github.com/thewnz/sparkseed/releases/download/v0.9.0/Sparkseed-Mobile-0.9.0-android-debug.apk',
+          sha256: 'a'.repeat(64),
+          size: 21_000_000,
+        },
+        'mobile-pwa': {
+          name: 'Sparkseed-Mobile-0.9.0-PWA.zip',
+          url: 'https://github.com/thewnz/sparkseed/releases/download/v0.9.0/Sparkseed-Mobile-0.9.0-PWA.zip',
+          sha256: 'b'.repeat(64),
+          size: 16_000_000,
+        },
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  const storage = createMobileStorage({ memoryOnly: true });
+  const bridge = createMobileBridge({
+    storage,
+    fetchImpl: mockFetch,
+    openExternal: url => openedUrls.push(url),
+  });
+  bridge.onUpdateAvailable(ev => availableEvents.push(ev));
+  bridge.onUpdateProgress(ev => progressEvents.push(ev));
+
+  const settings = await bridge.getSettings();
+  assert.equal(settings.autoCheckUpdates, true);
+  assert.match(settings.defaultUpdateSource, /updates\.json$/);
+  assert.equal(settings.updateSource, settings.defaultUpdateSource);
+
+  const release = await bridge.checkRelease();
+  assert.equal(release.available, true);
+  assert.equal(release.status, 'available');
+  assert.equal(release.latest, '0.9.0');
+  assert.equal(availableEvents.length, 1);
+  assert.ok(progressEvents.some(e => e.state === 'available' && e.version === '0.9.0'));
+  assert.ok(release.installer?.url);
+
+  await bridge.downloadReleaseUpdate();
+  assert.equal(openedUrls.length, 1);
+  assert.match(openedUrls[0], /Sparkseed-Mobile-0\.9\.0/);
+
+  const restored = await bridge.clearReleaseSource();
+  assert.equal(restored, settings.defaultUpdateSource);
+
+  // Verify paper reader mobile CSS covers all phone aspect ratios (16:9, 18:9, 19.5:9, 20:9, 21:9, 320px)
+  const mobileCss = readFileSync(join(ROOT, 'mobile-src/mobile/mobile.css'), 'utf8');
+  assert.match(mobileCss, /\.desk-reading-views\.segmented-pills/);
+  assert.match(mobileCss, /\.desk-deck\[data-open="true"\]/);
+  assert.match(mobileCss, /\.desk-mobile-backdrop/);
+  assert.match(mobileCss, /\.update-push-banner/);
+  assert.match(mobileCss, /@media\s*\(max-height:\s*690px\)/);
+  assert.match(mobileCss, /@media\s*\(min-height:\s*830px\)/);
+});

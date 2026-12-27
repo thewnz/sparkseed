@@ -1,14 +1,26 @@
 {
-  "version": "0.7.8",
-  "publishedAt": "2026-12-27T15:42:16.792Z",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.8",
-  "notes": "三端同步升级 v0.7.7：优化界面切换流畅度（空闲预加载路由、精简移动端动效、消除通用选择器卡顿并启用离屏渲染优化）；逐屏修复 360×720 与 320×640 字体偏移、底栏胶囊居中、图标比例、贴底抽屉漏底及首页/笔记/LaTeX/在线检索 UX。",
+  "version": "0.8.0",
+  "publishedAt": "2026-12-27T16:00:00.000Z",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.8.0",
+  "notes": "Sparkseed v0.8.0 正式定版：桌面端与移动端源码物理隔离、移动端新增应用内更新推送与全比例手机（16:9 / 18:9 / 19.5:9 / 20:9 / 21:9）文献阅读器重构，全库 347+ 项自动化测试通过。",
   "assets": {
     "win32-x64": {
-      "name": "Sparkseed-0.7.8.exe",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.8/Sparkseed-0.7.8.exe",
-      "sha256": "2665474ceb6a8cb82ca7f84c5af2cc72e211a9ba8e77b6a2379c64fbae1ae249",
-      "size": 171012617
+      "name": "Sparkseed-0.8.0.exe",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-0.8.0.exe",
+      "sha256": "095d0ec33503d2415f763229a811c59b141f1bd455a1b9f6753722b769cf3702",
+      "size": 171011303
+    },
+    "android-apk": {
+      "name": "Sparkseed-Mobile-0.8.0-android-debug.apk",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-Mobile-0.8.0-android-debug.apk",
+      "sha256": "c748d5168d42fd41b77382f90d8c96b78834d3ebdfacd25f6107af67a1d10b5d",
+      "size": 20942750
+    },
+    "mobile-pwa": {
+      "name": "Sparkseed-Mobile-0.8.0-PWA.zip",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.0/Sparkseed-Mobile-0.8.0-PWA.zip",
+      "sha256": "89ddadebbd52a332bebaca86041521fa8169e1de6c3f3d0017bd42da249a5f81",
+      "size": 16396396
     },
     "darwin-arm64": {
       "name": "Sparkseed-0.7.8-mac-arm64.dmg",
