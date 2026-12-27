@@ -393,6 +393,91 @@ function ReleaseSettings({ data }) {
   </form>;
 }
 
+function MobileLanSyncSection({ reload }) {
+  const [pairInput, setPairInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    void api.getLanSyncConfig?.().then(cfg => {
+      if (live && cfg?.url) {
+        setPairInput(cfg.url);
+        if (cfg.lastSyncAt) {
+          setStatusMsg(`上次同步：${new Date(cfg.lastSyncAt).toLocaleString()}（${cfg.lastDevice || '电脑端'}）`);
+        }
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  async function handlePing() {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.pingLanSync?.(pairInput, pinInput);
+      const c = res?.counts || {};
+      const msg = `已连接 ${res?.deviceName || '电脑端'}（灵感 ${c.ideas || 0} · 笔记 ${c.notes || 0} · 文献 ${c.papers || 0}）`;
+      setStatusMsg(msg);
+      notify.success('局域网配对连接正常');
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSync(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.runLanSync?.(pairInput, pinInput);
+      const p = res?.pulled || {};
+      const u = res?.pushed || {};
+      const msg = `同步完成（${res?.deviceName || '电脑端'}）：拉取 灵感+${p.ideas || 0} 笔记+${p.notes || 0} 文献+${p.papers || 0}；推送 灵感+${u.ideas || 0} 笔记+${u.notes || 0} 文献+${u.papers || 0}`;
+      setStatusMsg(msg);
+      notify.success('局域网双向同步完成');
+      await reload?.();
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form className="preference-group" onSubmit={e => void handleSync(e)}>
+    <h3>局域网互通（连接电脑端同步）</h3>
+    <p className="muted">在电脑端「偏好设置 → 全局与存储」开启局域网同步后，粘贴配对串或输入局域网地址与 6 位 PIN 即可双向合并数据。</p>
+    <label>电脑端配对串或局域网地址
+      <input type="text" value={pairInput} disabled={busy}
+        placeholder="sparkseed://192.168.1.10:43210/482916 或 192.168.1.10:43210"
+        onChange={e => setPairInput(e.target.value)} />
+    </label>
+    <label>6 位配对码 PIN（粘贴完整配对串时可留空）
+      <input type="text" inputMode="numeric" maxLength={6} value={pinInput} disabled={busy}
+        placeholder="例如 482916"
+        onChange={e => setPinInput(e.target.value.replace(/\D+/g, '').slice(0, 6))} />
+    </label>
+    <div className="inline-actions">
+      <button type="button" className="quiet" disabled={busy || !pairInput.trim()} onClick={() => void handlePing()}>
+        测试连接
+      </button>
+      <button type="submit" className="primary icon-label" disabled={busy || !pairInput.trim()}>
+        <Icon name="refresh" />{busy ? '同步中…' : '立即双向同步'}
+      </button>
+    </div>
+    {statusMsg && <p role="status" className="muted">{statusMsg}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </form>;
+}
+
 function MobileBackupSection({ reload }) {
   const [includeKeys, setIncludeKeys] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -554,7 +639,11 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       <p className="muted">系统托盘</p>
     </section>}
 
-    {mobile ? <MobileBackupSection reload={reload} /> : <ReleaseSettings data={data} />}
+    <ReleaseSettings data={data} />
+
+    {mobile && <MobileLanSyncSection reload={reload} />}
+
+    {mobile && <MobileBackupSection reload={reload} />}
 
     {!mobile && data.dataFolder && <section className="preference-group">
       <h3>数据目录</h3>

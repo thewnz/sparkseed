@@ -15,6 +15,7 @@ import { createWebTools } from './web-tools.mjs';
 import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
 import { buildPaperQaPrompt, extractCitedPages, formatPaperQaContext, isLikelyReferencePageText, retrievePaperQaSnippets, stitchPageBlockTranslations } from './paper-qa.mjs';
 import { buildContextTail, extractAutoTerminology } from './scientific-translator.mjs';
+import { createLanSyncServer } from './lan-sync.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
 import { appendMemoryProfile, learnedResearch, readResearchProfile, relevantMemory, rememberExplicitRequest, saveResearchSection } from './research.mjs';
@@ -3288,6 +3289,103 @@ function installHandlers() {
     if (openError) throw new Error('无法打开安装包：' + openError);
     return { launched: true, restarting: false };
   });
+  const lanSync = createLanSyncServer({
+    appVersion: app.getVersion(),
+    getExportSnapshot: ({ summaryOnly } = {}) => {
+      const ideas = store.list();
+      const notes = store.notes?.list ? store.notes.list() : [];
+      const papers = store.papers?.list ? store.papers.list() : [];
+      if (summaryOnly) {
+        return { counts: { ideas: ideas.length, notes: notes.length, papers: papers.length } };
+      }
+      const paperTranslations = {};
+      for (const p of papers.slice(0, 80)) {
+        try {
+          const tr = store.papers.translationsAll?.(p.id);
+          if (tr?.translations && Object.keys(tr.translations).length) {
+            paperTranslations[p.id] = tr.translations;
+          }
+        } catch { /* skip */ }
+      }
+      return {
+        counts: { ideas: ideas.length, notes: notes.length, papers: papers.length },
+        ideas: ideas.slice(0, 300),
+        notes: notes.slice(0, 300),
+        papers: papers.slice(0, 200),
+        paperTranslations,
+      };
+    },
+    applyImportSnapshot: incoming => {
+      let mergedIdeas = 0;
+      let mergedNotes = 0;
+      let mergedPapers = 0;
+      const existingIdeas = store.list();
+      const existingIdeaIds = new Set(existingIdeas.map(i => i.id));
+      const existingIdeaBodies = new Set(existingIdeas.map(i => String(i.body || '').trim()));
+      for (const item of Array.isArray(incoming?.ideas) ? incoming.ideas.slice(0, 300) : []) {
+        const body = String(item?.body || '').trim();
+        if (!body || existingIdeaIds.has(item?.id) || existingIdeaBodies.has(body)) continue;
+        try {
+          store.add({
+            body: body.slice(0, 8000),
+            excerpt: String(item?.excerpt || '').slice(0, 8000),
+            paper: String(item?.paper || '').slice(0, 300),
+            page: String(item?.page || '').slice(0, 40),
+          });
+          existingIdeaBodies.add(body);
+          mergedIdeas += 1;
+        } catch { /* skip invalid */ }
+      }
+      if (store.notes?.list && store.notes?.create) {
+        const existingNotes = store.notes.list();
+        const noteKeys = new Set(existingNotes.map(n => `${String(n.title || '').trim()}\0${String(n.content || '').slice(0, 120)}`));
+        for (const n of Array.isArray(incoming?.notes) ? incoming.notes.slice(0, 300) : []) {
+          const title = String(n?.title || '').trim();
+          const content = String(n?.content || '');
+          const key = `${title}\0${content.slice(0, 120)}`;
+          if ((!title && !content.trim()) || noteKeys.has(key)) continue;
+          try {
+            store.notes.create({ title: title || '移动端同步笔记', content, format: n?.format || 'md' });
+            noteKeys.add(key);
+            mergedNotes += 1;
+          } catch { /* skip */ }
+        }
+      }
+      if (store.papers?.list && store.papers?.saveLinked) {
+        const existingPapers = store.papers.list();
+        const paperTitles = new Set(existingPapers.map(p => String(p.title || '').trim().toLowerCase()));
+        for (const p of Array.isArray(incoming?.papers) ? incoming.papers.slice(0, 200) : []) {
+          const title = String(p?.title || '').trim();
+          if (!title || paperTitles.has(title.toLowerCase())) continue;
+          try {
+            store.papers.saveLinked({
+              title,
+              author: String(p?.author || ''),
+              year: p?.year || null,
+              venue: String(p?.venue || ''),
+              doi: String(p?.doi || ''),
+              arxivId: String(p?.arxiv_id || ''),
+              abstract: String(p?.abstract || ''),
+              sourceUrl: String(p?.source_url || ''),
+              pdfUrl: String(p?.pdf_url || ''),
+            });
+            paperTitles.add(title.toLowerCase());
+            mergedPapers += 1;
+          } catch { /* skip */ }
+        }
+      }
+      if (mergedIdeas > 0) sendToMain('ideas:changed');
+      if (mergedNotes > 0) sendToMain('notes:changed');
+      if (mergedPapers > 0) sendToMain('papers:changed');
+      return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers };
+    },
+  });
+  app.once('before-quit', () => { void lanSync.stop().catch(() => {}); });
+
+  handle('lan-sync:status', workspace, () => lanSync.status());
+  handle('lan-sync:start', workspace, async () => lanSync.start());
+  handle('lan-sync:stop', workspace, async () => lanSync.stop());
+  handle('lan-sync:rotate-pin', workspace, () => lanSync.rotatePin());
   handle('settings:open-data-folder', workspace, async () => {
     const failure = await shell.openPath(app.getPath('userData'));
     if (failure) throw new Error('无法打开本地数据文件夹。');

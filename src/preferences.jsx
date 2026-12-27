@@ -392,6 +392,85 @@ function ReleaseSettings({ data }) {
   </form>;
 }
 
+function DesktopLanSyncSection() {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    void api.getLanSyncStatus?.().then(res => { if (live && res) setSt(res); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  async function toggle() {
+    setBusy(true);
+    setError('');
+    try {
+      const next = st?.running ? await api.stopLanSync?.() : await api.startLanSync?.();
+      if (next) setSt(next);
+      notify.success(next?.running ? '局域网互通服务已开启，可在手机端输入配对码同步' : '局域网互通服务已关闭');
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rotate() {
+    setBusy(true);
+    try {
+      const next = await api.rotateLanSyncPin?.();
+      if (next) setSt(next);
+      notify.info('已刷新 6 位配对码');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyPairCode() {
+    if (!st?.pairCode) return;
+    try {
+      await navigator.clipboard.writeText(st.pairCode);
+      notify.success('已复制局域网配对码，在手机端粘贴即可同步');
+    } catch {
+      notify.error('复制失败，请手动抄录配对码');
+    }
+  }
+
+  return <section className="preference-group">
+    <h3>局域网互通（电脑 ↔ 手机 / 平板）</h3>
+    <p className="muted">同 Wi-Fi 下无需云端或账号，按需开启本地 HTTP 配对通道，支持灵感、笔记与文献双向增量合并。</p>
+    <div className="inline-actions">
+      <button type="button" className={st?.running ? 'quiet icon-label' : 'primary icon-label'} disabled={busy} onClick={() => void toggle()}>
+        <Icon name={st?.running ? 'close' : 'refresh'} />
+        {busy ? '处理中…' : st?.running ? '停止局域网服务' : '开启局域网同步'}
+      </button>
+      {st?.running && (
+        <>
+          <button type="button" className="quiet icon-label" disabled={busy} onClick={() => void copyPairCode()}>
+            <Icon name="copy" />复制配对码
+          </button>
+          <button type="button" className="quiet" disabled={busy} onClick={() => void rotate()}>刷新 PIN</button>
+        </>
+      )}
+    </div>
+    {st?.running && (
+      <div className="settings-data-path" role="status">
+        <div><strong>局域网地址</strong>：{st.url}</div>
+        <div><strong>6 位配对码（PIN）</strong>：{st.pin}</div>
+        <div><strong>一键配对串</strong>：<code>{st.pairCode}</code></div>
+        {st.lastSyncAt && <div className="muted">最近同步：{new Date(st.lastSyncAt).toLocaleString()} {st.lastPeer ? `(${st.lastPeer})` : ''}</div>}
+      </div>
+    )}
+    {error && <p className="error" role="alert">{error}</p>}
+  </section>;
+}
+
 function GeneralSettings({ data, reload, onLockWorkspace }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -493,6 +572,8 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
     </section>
 
     <ReleaseSettings data={data} />
+
+    <DesktopLanSyncSection />
 
     {data.dataFolder && <section className="preference-group">
       <h3>数据目录</h3>

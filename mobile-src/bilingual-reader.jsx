@@ -667,6 +667,14 @@ export const BilingualReader = memo(function BilingualReader({
                               <h3 className="reader-sec-heading desk-translation-text">
                                 {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
                               </h3>
+                            ) : block.kind === 'caption' ? (
+                              <p className="reader-caption-text desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </p>
+                            ) : block.kind === 'list' ? (
+                              <p className="reader-list-item desk-translation-text">
+                                {renderHighlightedProse(displayText, pageMarks, activeAnnotation, refMap, openMarkPopover, openCitePopover)}
+                              </p>
                             ) : block.kind === 'formula' ? (
                               <div className="reader-formula-block desk-translation-text">
                                 {renderFormulaBlock(displayText)}

@@ -251,7 +251,22 @@ export const Sidebar = memo(function Sidebar({
   openGuide,
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [updateAvail, setUpdateAvail] = useState(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const mobileRuntime = isMobileRuntime();
+
+  useEffect(() => {
+    if (!mobileRuntime) return undefined;
+    const api = window.recorder;
+    let live = true;
+    void api?.getUpdateStatus?.().then(st => {
+      if (live && st?.release?.available) setUpdateAvail(st.release);
+    }).catch(() => {});
+    const off = api?.onUpdateAvailable?.(rel => {
+      if (live && rel?.available) setUpdateAvail(rel);
+    });
+    return () => { live = false; off?.(); };
+  }, [mobileRuntime]);
 
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -399,7 +414,7 @@ export const Sidebar = memo(function Sidebar({
     >
       <span className="dock-icon-frame">
         <Icon name="more" />
-        {counts.attention > 0 && <em className="dock-status-dot" aria-hidden="true" />}
+        {(counts.attention > 0 || updateAvail?.available) && <em className="dock-status-dot" aria-hidden="true" />}
       </span>
       <span className="dock-label sidebar-label">更多</span>
     </button>}
@@ -445,10 +460,33 @@ export const Sidebar = memo(function Sidebar({
               <Icon name="guide" />
               <span>使用指南</span>
             </button>
-            <button type="button" className="mobile-more-tile mobile-more-tile-wide" data-active={mode === 'settings' || undefined}
+            <button type="button" className="mobile-more-tile" data-active={Boolean(updateAvail?.available) || undefined}
+              disabled={checkingUpdate}
+              onClick={async () => {
+                if (updateAvail?.available) {
+                  setMoreOpen(false);
+                  void window.recorder?.downloadReleaseUpdate?.().catch(() => openSettings());
+                  return;
+                }
+                setCheckingUpdate(true);
+                try {
+                  const res = await window.recorder?.checkRelease?.();
+                  if (res?.available) setUpdateAvail(res);
+                  else { setMoreOpen(false); openSettings(); }
+                } catch {
+                  setMoreOpen(false);
+                  openSettings();
+                } finally {
+                  setCheckingUpdate(false);
+                }
+              }}>
+              <Icon name="refresh" />
+              <span>{updateAvail?.available ? `更新 v${updateAvail.latest}` : checkingUpdate ? '检查中…' : '检查更新'}</span>
+            </button>
+            <button type="button" className="mobile-more-tile" data-active={mode === 'settings' || undefined}
               onClick={() => { setMoreOpen(false); openSettings(); }}>
               <Icon name="preferences" />
-              <span>偏好设置 · API Key 与模型接入</span>
+              <span>偏好设置</span>
             </button>
           </div>
         </div>

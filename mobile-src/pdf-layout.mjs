@@ -1,9 +1,32 @@
-// Layout-aware PDF page segmentation (1-col & 2-col reading order, watermark/header filtering,
-// semantic block typing, normalized bounding boxes, figure cropping, and citation parsing).
+// Layout-aware PDF page segmentation (band-aware XY-Cut 1-col & 2-col reading order,
+// running header/footer/watermark filtering, first-line indent & short-line paragraph breaks,
+// list/caption/heading/formula isolation, normalized bboxes, figure cropping, and citation parsing).
 
-const headingPattern = /^(?:abstract|introduction|related\s+work|background|preliminaries|method(?:s|ology)?|approach|architecture|experiments?|evaluation|results?|discussion|limitations?|conclusion(?:s)?|acknowledg(?:e)?ments?|references|bibliography|appendix|摘要|引言|绪论|相关工作|方法|实验|结果|讨论|结论|参考文献|附录|(?:\d+(?:\.\d+){0,2}|[IVX]+\.)\s+[A-Z\u4e00-\u9fa5].{1,72})$/i;
-const captionPattern = /^(?:Figure|Fig\.|Table|Algorithm|Listing|图|表)\s*\d+[a-z]?[\s:：.\-—]/i;
-const formulaHintPattern = /(?:=|∑|∫|∏|≈|≤|≥|∈|∀|∃|→|⇒|∂|∇|α|β|γ|Δ|θ|λ|σ|ω|ℝ|𝔼|softmax|argmin|argmax|\(\d+\)\s*$)/;
+const headingPattern = /^(?:abstract|introduction|related\s+work|background|preliminaries|method(?:s|ology)?|approach|architecture|experiments?|evaluation|results?|discussion|limitations?|conclusion(?:s)?|acknowledg(?:e)?ments?|references|bibliography|appendix|broader\s+impact|ethics\s+statement|摘要|引言|绪论|相关工作|方法|实验|结果|讨论|结论|参考文献|附录|(?:\d+(?:\.\d+){0,2}\.?|[IVX]+\.)\s+[A-Z\u4e00-\u9fa5].{1,78})$/i;
+const captionPattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm|Listing|图|表|算法)\s*\d+[a-z]?[\s:：.\-—]/i;
+const listItemPattern = /^(?:[•◦▪▫▸►–—-]\s+|\(\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})\s*\)\s+|\d{1,2}[.)]\s+(?=[A-Z\u4e00-\u9fa5]))/i;
+const runningBoilerplatePattern = /^(?:\d{1,4}|(?:preprint|under\s+review|published\s+as\s+a\s+conference\s+paper|proceedings\s+of|accepted\s+at|copyright|©|arxiv:\d{4}\.\d+).*)$/i;
+const formulaHintPattern = /(?:=|∑|∫|∏|≈|≤|≥|∈|∀|∃|→|⇒|⇔|∂|∇|α|β|γ|Δ|θ|λ|σ|ω|ℝ|ℕ|ℤ|𝔼|softmax|argmin|argmax|log\s*p|\(\d+(?:\.\d+)?\)\s*$)/;
+const equationNumberEndPattern = /\(\d+(?:\.\d+)?\)\s*$/;
+const sentenceEndPattern = /[.!?。！？:：；;]\s*(?:["”’)\]]|\[\d+(?:[,;\s–-]+\d+)*\])*\s*$/;
+
+function isFormulaLine(line, colLeft, colRight) {
+  const text = line.text;
+  if (!text || text.length > 160) return false;
+  if (captionPattern.test(text) || headingPattern.test(text)) return false;
+  const hasEqNum = equationNumberEndPattern.test(text);
+  const hasMath = formulaHintPattern.test(text);
+  if (!hasEqNum && !hasMath) return false;
+  const words = text.match(/[A-Za-z]{4,}/g) || [];
+  const mathChars = (text.match(/[=≈≠≤≥<>∈∉⊂⊃∑∏∫∂∇±×÷→⇒⇔^_{}()[\]|α-ωΑ-ΩΔℝℕℤℚ𝔼]/g) || []).length;
+  const mathRatio = mathChars / Math.max(1, text.length);
+  const colW = Math.max(0.15, colRight - colLeft);
+  const centered = line.x > colLeft + colW * 0.08 && (line.x + line.w) < colRight - colW * 0.08;
+  if (hasEqNum && (hasMath || mathRatio >= 0.08) && words.length <= 6) return true;
+  if (centered && hasMath && words.length <= 4 && mathRatio >= 0.1) return true;
+  if (mathRatio >= 0.22 && words.length <= 3) return true;
+  return false;
+}
 
 /**
  * Extracts structured, reading-order semantic blocks with normalized [0..1] bboxes
@@ -20,11 +43,9 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     if (!str.trim()) continue;
     const t = item.transform;
     if (!Array.isArray(t) || t.length < 6) continue;
-    // Skip vertically rotated margin watermarks (e.g., arXiv stamp along left edge)
     const horiz = Math.hypot(t[0], t[1]);
     if (Math.abs(t[1]) > Math.abs(t[0]) * 0.7 && horiz > 0) continue;
 
-    // Convert PDF bottom-left coordinates into viewport top-left normalized [0..1]
     const [vx, vy] = viewport.convertToViewportPoint
       ? viewport.convertToViewportPoint(t[4], t[5])
       : [t[4], height - t[5]];
@@ -35,35 +56,23 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     const w = Math.max(0.002, Math.min(1 - x, itemWidth / width));
     const h = Math.max(0.005, Math.min(1 - y, (fontSize * 1.15) / height));
 
-    // Filter tiny running headers / page numbers in extreme margins
-    if ((y < 0.032 || y > 0.958) && str.trim().length <= 48 && w < 0.55) continue;
+    const trimmed = str.trim();
+    if ((y < 0.036 || y > 0.952) && trimmed.length <= 72) continue;
+    if ((y < 0.056 || y > 0.932) && trimmed.length <= 96 && runningBoilerplatePattern.test(trimmed)) continue;
 
     glyphs.push({ str, x, y, w, h, fontSize, fontName: item.fontName || '' });
   }
 
   if (!glyphs.length) return [];
 
-  // Median body font size for heading/title heuristics
   const sizes = glyphs.map(g => g.fontSize).sort((a, b) => a - b);
   const bodyFont = sizes[Math.floor(sizes.length * 0.5)] || 10;
 
-  // Detect 2-column layout: count items strictly left vs strictly right vs crossing center [0.46..0.54]
-  let leftOnly = 0;
-  let rightOnly = 0;
-  let crossing = 0;
-  for (const g of glyphs) {
-    if (g.y < 0.22 && pageNumber === 1) continue; // skip title/author banner on page 1
-    const r = g.x + g.w;
-    if (r < 0.49) leftOnly++;
-    else if (g.x > 0.51) rightOnly++;
-    else if (g.x < 0.46 && r > 0.54) crossing++;
-  }
-  const isTwoColumn = leftOnly >= 12 && rightOnly >= 12 && crossing < Math.min(leftOnly, rightOnly) * 0.35;
-
-  // Assign each glyph to band/column: full-width (0), left col (1), right col (2)
-  function buildLines(subset) {
+  function buildLines(subset, colId = 0) {
     if (!subset.length) return [];
-    const sorted = [...subset].sort((a, b) => Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.55 ? a.x - b.x : a.y - b.y);
+    const sorted = [...subset].sort((a, b) =>
+      Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.55 ? a.x - b.x : a.y - b.y
+    );
     const lines = [];
     for (const g of sorted) {
       const prev = lines.at(-1);
@@ -90,6 +99,7 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     return lines.map(line => {
       line.items.sort((a, b) => a.x - b.x);
       let text = '';
+      const fontBuckets = [];
       for (let i = 0; i < line.items.length; i++) {
         const cur = line.items[i];
         const prev = line.items[i - 1];
@@ -99,74 +109,138 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
           if (needsSpace) text += ' ';
         }
         text += cur.str;
+        fontBuckets.push({ size: cur.fontSize, weight: Math.max(1, cur.str.trim().length) });
       }
+      fontBuckets.sort((a, b) => a.size - b.size);
+      const totalWeight = fontBuckets.reduce((s, b) => s + b.weight, 0);
+      let acc = 0;
+      let domFont = line.maxFont;
+      for (const b of fontBuckets) {
+        acc += b.weight;
+        if (acc >= totalWeight * 0.5) { domFont = b.size; break; }
+      }
+      const hasCenterGutter = line.items.some((cur, idx) => {
+        if (idx === 0) return false;
+        const prev = line.items[idx - 1];
+        const prevR = prev.x + prev.w;
+        const gap = cur.x - prevR;
+        return gap > 0.045 && prevR <= 0.53 && cur.x >= 0.47;
+      });
       return {
         text: text.replace(/\s+/g, ' ').trim(),
         x: line.x,
+        right: line.right,
         y: line.y,
         w: Math.max(0.01, line.right - line.x),
         h: Math.max(0.008, line.h),
         bottom: line.bottom,
         maxFont: line.maxFont,
+        domFont,
+        colId,
+        hasCenterGutter,
       };
     }).filter(l => l.text);
   }
 
+  let leftOnly = 0;
+  let rightOnly = 0;
+  let crossing = 0;
+  for (const g of glyphs) {
+    if (g.y < 0.22 && pageNumber === 1) continue;
+    const r = g.x + g.w;
+    if (r < 0.495) leftOnly++;
+    else if (g.x > 0.505) rightOnly++;
+    else if (g.x < 0.45 && r > 0.55) crossing++;
+  }
+  const isTwoColumn = leftOnly >= 6 && rightOnly >= 6 && crossing < Math.min(leftOnly, rightOnly) * 0.35;
+
   let orderedLines = [];
   if (!isTwoColumn) {
-    orderedLines = buildLines(glyphs);
+    orderedLines = buildLines(glyphs, 0);
   } else {
-    // Partition into top full-width banner, left col, right col, bottom full-width
-    const fullLines = buildLines(glyphs);
-    let bannerBottom = 0;
-    const banner = [];
-    const rest = [];
-    for (const l of fullLines) {
-      if (l.x < 0.44 && l.x + l.w > 0.56 && l.y < 0.42 && !rest.length) {
-        banner.push(l);
-        bannerBottom = Math.max(bannerBottom, l.bottom);
-      } else {
-        rest.push(l);
+    const rawFullLines = buildLines(glyphs, 0);
+    const fullSpanBands = [];
+    for (const l of rawFullLines) {
+      if (!l.hasCenterGutter && l.x < 0.43 && l.right > 0.57 && l.w > 0.50) {
+        const lastBand = fullSpanBands.at(-1);
+        if (lastBand && l.y - lastBand.bottom < Math.max(l.h, 0.025) * 1.8) {
+          lastBand.bottom = Math.max(lastBand.bottom, l.bottom);
+          lastBand.lines.push(l);
+        } else {
+          fullSpanBands.push({ y: l.y, bottom: l.bottom, lines: [l] });
+        }
       }
     }
-    const leftGlyphs = [];
-    const rightGlyphs = [];
-    const bottomFullGlyphs = [];
-    for (const g of glyphs) {
-      if (g.y < bannerBottom - 0.004) continue;
-      if (g.x < 0.44 && g.x + g.w > 0.58) bottomFullGlyphs.push(g);
-      else if (g.x + g.w * 0.5 < 0.5) leftGlyphs.push(g);
-      else rightGlyphs.push(g);
-    }
-    orderedLines = [
-      ...banner,
-      ...buildLines(leftGlyphs),
-      ...buildLines(rightGlyphs),
-      ...buildLines(bottomFullGlyphs),
-    ];
+
+    let cursorY = -0.01;
+    const processColumnRegion = (minY, maxY, bandIdx) => {
+      const regionGlyphs = glyphs.filter(g => g.y >= minY && g.y < maxY);
+      if (!regionGlyphs.length) return;
+      const leftG = [];
+      const rightG = [];
+      for (const g of regionGlyphs) {
+        if (g.x + g.w * 0.5 < 0.5) leftG.push(g);
+        else rightG.push(g);
+      }
+      orderedLines.push(...buildLines(leftG, bandIdx * 2 + 1));
+      orderedLines.push(...buildLines(rightG, bandIdx * 2 + 2));
+    };
+
+    fullSpanBands.forEach((band, idx) => {
+      processColumnRegion(cursorY, band.y - 0.002, idx);
+      orderedLines.push(...band.lines.map(l => ({ ...l, colId: 100 + idx })));
+      cursorY = band.bottom + 0.002;
+    });
+    processColumnRegion(cursorY, 1.05, fullSpanBands.length);
   }
 
-  // Group adjacent lines into semantic paragraphs / headings / captions / formulas
+  const colBounds = new Map();
+  for (const l of orderedLines) {
+    const cur = colBounds.get(l.colId) || { lefts: [], rights: [], gaps: [], prevBottom: null };
+    cur.lefts.push(l.x);
+    cur.rights.push(l.right);
+    if (cur.prevBottom !== null) {
+      const g = l.y - cur.prevBottom;
+      if (g > -0.002 && g < 0.03) cur.gaps.push(g);
+    }
+    cur.prevBottom = l.bottom;
+    colBounds.set(l.colId, cur);
+  }
+  const colStats = new Map();
+  for (const [cid, data] of colBounds.entries()) {
+    const sortedL = [...data.lefts].sort((a, b) => a - b);
+    const sortedR = [...data.rights].sort((a, b) => a - b);
+    const sortedG = [...data.gaps].sort((a, b) => a - b);
+    const colLeft = sortedL[Math.floor(sortedL.length * 0.15)] ?? 0.05;
+    const colRight = sortedR[Math.floor(sortedR.length * 0.85)] ?? 0.95;
+    const medianGap = sortedG[Math.floor(sortedG.length * 0.5)] ?? 0.004;
+    colStats.set(cid, { colLeft, colRight, colW: Math.max(0.15, colRight - colLeft), medianGap });
+  }
+
   const blocks = [];
   let current = null;
 
   function flush() {
     if (!current) return;
     const text = current.lines.join(' ')
-      .replace(/([a-zA-Z])-\s+([a-zA-Z])/g, '$1$2') // de-hyphenate wrapped English words
+      .replace(/([a-zA-Z])-\s+([a-zA-Z])/g, '$1$2')
       .replace(/\s+/g, ' ')
       .trim();
     if (text) {
       let kind = 'paragraph';
-      if (pageNumber === 1 && blocks.length === 0 && current.maxFont >= bodyFont * 1.25 && text.length <= 180) {
+      if (current.isFormula) {
+        kind = 'formula';
+      } else if (pageNumber === 1 && blocks.length === 0 && current.domFont >= bodyFont * 1.22 && text.length <= 200) {
         kind = 'title';
       } else if (captionPattern.test(text)) {
         kind = 'caption';
-      } else if ((current.maxFont >= bodyFont * 1.12 && text.length <= 95) || (text.length <= 72 && headingPattern.test(text))) {
+      } else if ((current.domFont >= bodyFont * 1.12 && text.length <= 105 && !sentenceEndPattern.test(text)) || (text.length <= 78 && headingPattern.test(text))) {
         kind = 'heading';
-      } else if (pageNumber === 1 && blocks.length <= 2 && blocks[0]?.kind === 'title' && current.y < 0.34 && text.length <= 260) {
+      } else if (pageNumber === 1 && blocks.length <= 2 && blocks[0]?.kind === 'title' && !blocks.some(b => b.kind === 'heading') && current.y < 0.36 && text.length <= 320) {
         kind = 'author';
-      } else if (current.lines.length <= 2 && text.length <= 120 && formulaHintPattern.test(text) && (text.match(/[a-zA-Z]{4,}/g) || []).length <= 4) {
+      } else if (listItemPattern.test(text)) {
+        kind = 'list';
+      } else if (current.lines.length <= 3 && text.length <= 150 && formulaHintPattern.test(text) && (text.match(/[a-zA-Z]{4,}/g) || []).length <= 4) {
         kind = 'formula';
       }
       const bx = Math.max(0, current.x - 0.006);
@@ -188,25 +262,72 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
   }
 
   for (const line of orderedLines) {
+    const stats = colStats.get(line.colId) || { colLeft: 0.05, colRight: 0.95, colW: 0.9, medianGap: 0.004 };
+    const lineFormula = isFormulaLine(line, stats.colLeft, stats.colRight);
+
     if (!current) {
-      current = { lines: [line.text], x: line.x, right: line.x + line.w, y: line.y, bottom: line.bottom, lastH: line.h, maxFont: line.maxFont };
+      current = {
+        lines: [line.text],
+        x: line.x,
+        right: line.right,
+        lastRight: line.right,
+        y: line.y,
+        bottom: line.bottom,
+        lastH: line.h,
+        maxFont: line.maxFont,
+        domFont: line.domFont,
+        colId: line.colId,
+        isFormula: lineFormula,
+      };
       continue;
     }
-    const vGap = line.y - current.bottom;
-    const colSwitch = Math.abs(line.x - current.x) > 0.28 || vGap < -0.04;
-    const largeGap = vGap > Math.max(current.lastH, line.h) * 0.95;
-    const fontJump = Math.abs(line.maxFont - current.maxFont) > bodyFont * 0.22;
-    const startsHeading = line.text.length <= 68 && headingPattern.test(line.text);
-    const startsCaption = captionPattern.test(line.text);
-    const prevWasHeading = current.lines.length === 1 && current.lines[0].length <= 68 && headingPattern.test(current.lines[0]);
 
-    if (colSwitch || largeGap || fontJump || startsHeading || startsCaption || prevWasHeading) {
+    const vGap = line.y - current.bottom;
+    const colSwitch = line.colId !== current.colId || Math.abs(line.x - current.x) > 0.28 || vGap < -0.04;
+    const gapThreshold = Math.max(Math.max(current.lastH, line.h) * 0.72, stats.medianGap * 2.1 + 0.004);
+    const largeGap = vGap > gapThreshold;
+    const fontJump = Math.abs(line.domFont - current.domFont) > bodyFont * 0.2;
+    const startsHeading = line.text.length <= 78 && headingPattern.test(line.text);
+    const startsCaption = captionPattern.test(line.text);
+    const startsList = listItemPattern.test(line.text);
+    const prevText = current.lines.at(-1) || '';
+    const prevWasHeading = current.lines.length <= 2 && current.lines.join(' ').length <= 78 && headingPattern.test(current.lines.join(' '));
+    const formulaBoundary = lineFormula !== current.isFormula;
+
+    const indentedStart = (line.x - stats.colLeft) > Math.max(0.014, stats.colW * 0.032) && sentenceEndPattern.test(prevText);
+    const shortEndedPrev = (stats.colRight - current.lastRight) > Math.max(0.06, stats.colW * 0.16) && sentenceEndPattern.test(prevText);
+
+    if (
+      colSwitch
+      || largeGap
+      || fontJump
+      || startsHeading
+      || startsCaption
+      || startsList
+      || prevWasHeading
+      || formulaBoundary
+      || indentedStart
+      || shortEndedPrev
+    ) {
       flush();
-      current = { lines: [line.text], x: line.x, right: line.x + line.w, y: line.y, bottom: line.bottom, lastH: line.h, maxFont: line.maxFont };
+      current = {
+        lines: [line.text],
+        x: line.x,
+        right: line.right,
+        lastRight: line.right,
+        y: line.y,
+        bottom: line.bottom,
+        lastH: line.h,
+        maxFont: line.maxFont,
+        domFont: line.domFont,
+        colId: line.colId,
+        isFormula: lineFormula,
+      };
     } else {
       current.lines.push(line.text);
       current.x = Math.min(current.x, line.x);
-      current.right = Math.max(current.right, line.x + line.w);
+      current.right = Math.max(current.right, line.right);
+      current.lastRight = line.right;
       current.bottom = Math.max(current.bottom, line.bottom);
       current.lastH = line.h;
       current.maxFont = Math.max(current.maxFont, line.maxFont);
@@ -217,19 +338,13 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
   return blocks;
 }
 
-/**
- * Detects visual figure/table regions directly above or below caption blocks on a rendered PDF canvas
- * and crops them cleanly as JPEG data URLs so Translation & Reflow views preserve figures in-place.
- */
 export function attachCroppedFigures(blocks, canvas) {
   if (!canvas || !canvas.width || !canvas.height || !blocks?.length) return blocks;
   const result = [];
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
     if (block.kind === 'caption') {
-      // Find vertical whitespace gap immediately above this caption (typical for figures)
-      // or immediately below this caption (typical for tables)
-      const isTable = /^(?:Table|表)\b/i.test(block.text);
+      const isTable = /^(?:Table|Tab\.|表)\b/i.test(block.text);
       const prev = blocks[i - 1];
       const next = blocks[i + 1];
       let cropY = null;
@@ -299,10 +414,6 @@ export function attachCroppedFigures(blocks, canvas) {
   return result;
 }
 
-/**
- * Aligns a legacy whole-page translation string onto structured page blocks so previously
- * translated pages immediately benefit from bbox hover sync and structured bilingual typesetting.
- */
 export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
   const paras = String(legacyText || '').split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
   const textBlocks = blocks.filter(b => b.kind !== 'figure');
@@ -312,7 +423,6 @@ export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
     textBlocks.forEach((b, i) => { map[b.id] = paras[i]; });
     return map;
   }
-  // Proportional distribution by character length
   const totalSrc = textBlocks.reduce((s, b) => s + Math.max(10, b.text.length), 0);
   const fullTr = paras.join('\n\n');
   let cursor = 0;
@@ -338,7 +448,6 @@ export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
   return map;
 }
 
-/** Extracts numbered [1] ... references from page blocks for inline citation hover previews. */
 export function extractReferenceMap(blocksByPage = {}) {
   const refs = {};
   let inRefs = false;

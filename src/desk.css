@@ -1220,6 +1220,23 @@
   font-style: italic;
 }
 
+.reader-caption-text {
+  font-size: calc(var(--desk-trans-font, 15px) * 0.88);
+  line-height: 1.58;
+  color: var(--ink-secondary);
+  padding: 6px 10px;
+  border-left: 2px solid var(--edge-strong);
+  background: var(--surface-subtle);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  margin: 0;
+}
+
+.reader-list-item {
+  padding-left: 1.15em;
+  text-indent: -0.95em;
+  margin: 0;
+}
+
 .reader-figure-block {
   margin: 10px 0;
   padding: 14px;

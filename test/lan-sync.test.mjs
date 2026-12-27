@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLanSyncServer, parsePairingInput } from '../desktop/lan-sync.mjs';
+import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
+import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
+import { extractPageBlocks } from '../src/pdf-layout.mjs';
+
+test('parsePairingInput supports sparkseed://, http://?pin=, and host:port + pin', () => {
+  assert.deepEqual(parsePairingInput('sparkseed://192.168.1.25:43210/123456'), {
+    baseUrl: 'http://192.168.1.25:43210',
+    pin: '123456',
+  });
+  assert.deepEqual(parsePairingInput('http://10.0.0.8:4000?pin=654321'), {
+    baseUrl: 'http://10.0.0.8:4000',
+    pin: '654321',
+  });
+  assert.deepEqual(parsePairingInput('192.168.1.9:5555', '998877'), {
+    baseUrl: 'http://192.168.1.9:5555',
+    pin: '998877',
+  });
+  assert.throws(() => parsePairingInput('192.168.1.9:5555', '123'), /6 位/);
+});
+
+test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas, notes, and papers with PIN guard and idempotency', async () => {
+  const desktopIdeas = [{ id: 'd-idea-1', body: 'Desktop idea about sparse attention', created: '2026-12-27T10:00:00Z' }];
+  const desktopNotes = [{ id: 'd-note-1', title: 'Desktop Note', content: 'Method derivation', format: 'md' }];
+  const desktopPapers = [{ id: 'd-paper-1', title: 'Attention Is All You Need', year: 2017, venue: 'NeurIPS' }];
+
+  const server = createLanSyncServer({
+    deviceName: 'Test-Desktop',
+    appVersion: '0.8.0',
+    getExportSnapshot: ({ summaryOnly } = {}) => (summaryOnly
+      ? { counts: { ideas: desktopIdeas.length, notes: desktopNotes.length, papers: desktopPapers.length } }
+      : { counts: { ideas: desktopIdeas.length, notes: desktopNotes.length, papers: desktopPapers.length }, ideas: desktopIdeas, notes: desktopNotes, papers: desktopPapers }),
+    applyImportSnapshot: incoming => {
+      let ideas = 0;
+      let notes = 0;
+      let papers = 0;
+      for (const i of incoming.ideas || []) {
+        if (!desktopIdeas.some(d => d.body === i.body)) { desktopIdeas.push(i); ideas++; }
+      }
+      for (const n of incoming.notes || []) {
+        if (!desktopNotes.some(d => d.title === n.title)) { desktopNotes.push(n); notes++; }
+      }
+      for (const p of incoming.papers || []) {
+        if (!desktopPapers.some(d => d.title === p.title)) { desktopPapers.push(p); papers++; }
+      }
+      return { ideas, notes, papers };
+    },
+  });
+
+  const st = await server.start(0);
+  try {
+    const localPair = `sparkseed://127.0.0.1:${st.port}/${st.pin}`;
+    const storage = createMobileStorage({ memoryOnly: true });
+    const mobile = createMobileBridge({ storage, fetchImpl: globalThis.fetch });
+
+    // Seed mobile-only data
+    await mobile.create({ body: 'Mobile quick capture on train' });
+    await mobile.saveNote({ title: 'Mobile Reading Note', content: 'Key takeaway', format: 'md' });
+
+    // Wrong PIN must be rejected with 401
+    await assert.rejects(
+      () => mobile.pingLanSync(`http://127.0.0.1:${st.port}`, '000000'),
+      /配对码|401/
+    );
+
+    // Bidirectional sync
+    const res1 = await mobile.runLanSync(localPair);
+    assert.equal(res1.ok, true);
+    assert.equal(res1.deviceName, 'Test-Desktop');
+    assert.equal(res1.pulled.ideas, 1);
+    assert.equal(res1.pulled.notes, 1);
+    assert.equal(res1.pulled.papers, 1);
+    assert.equal(res1.pushed.ideas, 1);
+    assert.equal(res1.pushed.notes, 1);
+
+    // Desktop now has Mobile's idea & note
+    assert.ok(desktopIdeas.some(i => i.body === 'Mobile quick capture on train'));
+    assert.ok(desktopNotes.some(n => n.title === 'Mobile Reading Note'));
+
+    // Mobile now has Desktop's idea, note & paper
+    const mIdeas = await mobile.list();
+    const mPapers = await mobile.listPapers();
+    assert.ok(mIdeas.some(i => i.body === 'Desktop idea about sparse attention'));
+    assert.ok(mPapers.some(p => p.title === 'Attention Is All You Need'));
+
+    // Second sync is idempotent (0 duplicates)
+    const res2 = await mobile.runLanSync(localPair);
+    assert.equal(res2.pulled.ideas, 0);
+    assert.equal(res2.pulled.notes, 0);
+    assert.equal(res2.pulled.papers, 0);
+    assert.equal(res2.pushed.ideas, 0);
+    assert.equal(res2.pushed.notes, 0);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('mobile checkRelease falls back to GitHub Releases API when raw updates.json is unreachable', async () => {
+  const storage = createMobileStorage({ memoryOnly: true });
+  const mockFetch = async url => {
+    const s = String(url);
+    if (s.includes('raw.githubusercontent.com')) throw new Error('network blocked');
+    if (s.includes('api.github.com/repos/thewnz/sparkseed/releases/latest')) {
+      return new Response(JSON.stringify({
+        tag_name: 'v0.9.5',
+        html_url: 'https://github.com/thewnz/sparkseed/releases/tag/v0.9.5',
+        body: 'Fallback channel release notes',
+        assets: [
+          { name: 'Sparkseed-Mobile-0.9.5-android-debug.apk', browser_download_url: 'https://github.com/thewnz/sparkseed/releases/download/v0.9.5/Sparkseed-Mobile-0.9.5-android-debug.apk', size: 21000000 },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  const mobile = createMobileBridge({ storage, fetchImpl: mockFetch });
+  const rel = await mobile.checkRelease();
+  assert.equal(rel.available, true);
+  assert.equal(rel.latest, '0.9.5');
+  assert.match(rel.installer?.url || '', /0\.9\.5.*\.apk/);
+});
+
+test('band-aware XY-Cut extractPageBlocks preserves 2-column order, splits headings/lists/formulas, and strips footers', () => {
+  const vp = { width: 600, height: 800, scale: 1 };
+  const mk = (str, x, y, w, h = 10) => ({ str, width: w, transform: [1, 0, 0, h, x, 800 - y] });
+  const blocks = extractPageBlocks({
+    items: [
+      mk('Published as a conference paper at ICLR 2025', 140, 26, 320, 8),
+      mk('4', 296, 776, 10, 8),
+      mk('A Unified Framework for Scientific Translation', 70, 70, 460, 16),
+      mk('1. Introduction', 40, 125, 110, 12),
+      mk('First paragraph sentence one.', 40, 145, 180, 10),
+      mk('Second paragraph indented start.', 56, 160, 210, 10),
+      mk('• Bullet item one.', 44, 178, 180, 10),
+      mk('L(θ) = -∑ log p(y|x) (1)', 92, 200, 130, 10),
+      mk('Left trailing line 1.', 40, 224, 210, 10),
+      mk('Left trailing line 2.', 40, 238, 210, 10),
+      mk('Left trailing line 3.', 40, 252, 210, 10),
+      mk('Left trailing line 4.', 40, 266, 210, 10),
+      mk('Left trailing line 5.', 40, 280, 210, 10),
+      mk('2. Method', 320, 125, 90, 12),
+      mk('Right column line 1.', 320, 145, 220, 10),
+      mk('Right column line 2.', 320, 160, 220, 10),
+      mk('Right column line 3.', 320, 190, 220, 10),
+      mk('Right column line 4.', 320, 204, 220, 10),
+      mk('Right column line 5.', 320, 218, 220, 10),
+      mk('Right column line 6.', 320, 232, 220, 10),
+      mk('Right column line 7.', 320, 246, 220, 10),
+      mk('Right column line 8.', 320, 260, 220, 10),
+      mk('Right column line 9.', 320, 274, 220, 10),
+      mk('Table 1: Benchmark results across models.', 60, 320, 480, 10),
+    ],
+  }, vp, 1);
+
+  assert.ok(!blocks.some(b => /ICLR 2025|^4$/.test(b.text)), 'must strip running header & page number');
+  assert.equal(blocks[0].kind, 'title');
+  const introIdx = blocks.findIndex(b => b.kind === 'heading' && b.text === '1. Introduction');
+  const methodIdx = blocks.findIndex(b => b.kind === 'heading' && b.text === '2. Method');
+  assert.ok(introIdx > 0 && methodIdx > introIdx, '1. Introduction must precede 2. Method without merging');
+  assert.ok(blocks.some(b => b.kind === 'list' && b.text.includes('Bullet item one')));
+  assert.ok(blocks.some(b => b.kind === 'formula' && b.text.includes('L(θ)')));
+  assert.ok(blocks.some(b => b.kind === 'caption' && b.text.startsWith('Table 1:')));
+});

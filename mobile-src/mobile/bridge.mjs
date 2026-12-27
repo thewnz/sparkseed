@@ -52,6 +52,7 @@ import {
 
 const APP_VERSION = '0.8.0';
 const DEFAULT_MOBILE_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
+const FALLBACK_GITHUB_RELEASE_API = 'https://api.github.com/repos/thewnz/sparkseed/releases/latest';
 const LEGACY_SINGLE_PROMPT_OVERHEAD = 120;
 const GLOBAL_CACHE_MAX_ENTRIES = 600;
 
@@ -900,30 +901,52 @@ export function createMobileBridge(options = {}) {
       }
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 10_000) : null;
-      let res;
-      try {
-        res = await fetchImpl(url, {
+      let manifest = null;
+      let lastErr = '';
+      const fetchJson = async targetUrl => {
+        const res = await fetchImpl(targetUrl, {
           method: 'GET',
           headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
           signal: ctrl?.signal,
         });
-      } catch (err) {
-        if (timer) clearTimeout(timer);
-        const msg = err?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : '无法连接更新源，请检查网络或更新地址。';
-        mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
-        emit('updates:progress', clone(mobileUpdateState));
-        throw new Error(msg);
+        if (!res?.ok) throw new Error(`HTTP ${res?.status || 0}`);
+        return await res.json();
+      };
+      try {
+        try {
+          manifest = await fetchJson(url);
+        } catch (primaryErr) {
+          lastErr = primaryErr?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : (primaryErr?.message || '无法连接主更新源');
+          if (url === DEFAULT_MOBILE_UPDATE_SOURCE && primaryErr?.name !== 'AbortError') {
+            try {
+              const gh = await fetchJson(FALLBACK_GITHUB_RELEASE_API);
+              const tag = String(gh?.tag_name || '').trim().replace(/^v/i, '');
+              if (parseSemverParts(tag)) {
+                const ghAssets = Array.isArray(gh?.assets) ? gh.assets : [];
+                const apk = ghAssets.find(a => /\.apk$/i.test(a?.name || ''));
+                const pwa = ghAssets.find(a => /PWA\.zip$/i.test(a?.name || ''));
+                manifest = {
+                  version: tag,
+                  downloadUrl: gh?.html_url || `https://github.com/thewnz/sparkseed/releases/tag/v${tag}`,
+                  notes: typeof gh?.body === 'string' ? gh.body.slice(0, 800) : '',
+                  assets: {
+                    ...(apk?.browser_download_url ? { 'android-apk': { name: apk.name, url: apk.browser_download_url, size: Number(apk.size) || 0 } } : {}),
+                    ...(pwa?.browser_download_url ? { 'mobile-pwa': { name: pwa.name, url: pwa.browser_download_url, size: Number(pwa.size) || 0 } } : {}),
+                  },
+                };
+              }
+            } catch { /* fallback failed too */ }
+          }
+        }
       } finally {
         if (timer) clearTimeout(timer);
       }
-      if (!res?.ok) {
-        const msg = `更新源暂不可用（HTTP ${res?.status || 0}）。`;
+      if (!manifest) {
+        const msg = lastErr.startsWith('HTTP ') ? `更新源暂不可用（${lastErr}）。` : (lastErr || '无法连接更新源，请检查网络或更新地址。');
         mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
         emit('updates:progress', clone(mobileUpdateState));
         throw new Error(msg);
       }
-      let manifest;
-      try { manifest = await res.json(); } catch { throw new Error('更新源未返回有效 JSON。'); }
       const latest = String(manifest?.version || '').trim().replace(/^v/i, '');
       if (!parseSemverParts(latest)) throw new Error('更新清单缺少有效的版本号。');
       const cmp = compareSemver(latest, APP_VERSION);
@@ -979,6 +1002,151 @@ export function createMobileBridge(options = {}) {
     },
     onUpdateProgress: cb => on('updates:progress', cb),
     onUpdateAvailable: cb => on('updates:available', cb),
+    getLanSyncStatus: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
+    startLanSync: async () => { throw new Error('请在电脑端开启局域网同步服务，手机端直接连接配对码即可。'); },
+    stopLanSync: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
+    rotateLanSyncPin: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
+    getLanSyncConfig: async () => clone(await store.get('lanSyncConfig', { url: '', lastSyncAt: null, lastDevice: '' })),
+    pingLanSync: async (pairInput, pinInput = '') => {
+      const parsed = (() => {
+        const text = String(pairInput || '').trim();
+        let hostPort = '';
+        let pin = String(pinInput || '').trim();
+        const m = text.match(/^sparkseed:\/\/([^/\s]+)\/(\d{6})$/i);
+        if (m) { hostPort = m[1]; pin = m[2]; }
+        else if (/^https?:\/\//i.test(text)) {
+          const u = new URL(text);
+          hostPort = u.host;
+          if (u.searchParams.get('pin')) pin = u.searchParams.get('pin').trim();
+        } else {
+          const parts = text.split(/\s+/);
+          hostPort = parts[0] || '';
+          if (parts[1] && /^\d{6}$/.test(parts[1])) pin = parts[1];
+        }
+        const origin = new URL(`http://${hostPort.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`).origin;
+        if (!/^\d{6}$/.test(pin)) throw new Error('请输入 6 位数字配对码（PIN）。');
+        return { origin, pin };
+      })();
+      const res = await fetchImpl(`${parsed.origin}/api/lan-sync/ping`, {
+        method: 'GET',
+        headers: { 'X-Sparkseed-Pin': parsed.pin, Accept: 'application/json' },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) throw new Error(json.error || `连接桌面端失败（HTTP ${res.status}）`);
+      return { ...json, url: parsed.origin, pin: parsed.pin };
+    },
+    runLanSync: async (pairInput, pinInput = '') => {
+      const ping = await bridge.pingLanSync(pairInput, pinInput);
+      const headers = { 'X-Sparkseed-Pin': ping.pin, 'Content-Type': 'application/json', Accept: 'application/json' };
+      // 1. Pull desktop snapshot into Mobile IndexedDB (non-destructive merge)
+      const pullRes = await fetchImpl(`${ping.url}/api/lan-sync/export`, { method: 'GET', headers });
+      const pullJson = await pullRes.json().catch(() => ({}));
+      if (!pullRes.ok || !pullJson.ok) throw new Error(pullJson.error || '拉取电脑端数据失败。');
+      const incoming = pullJson.data || {};
+      const pulled = { ideas: 0, notes: 0, papers: 0 };
+
+      const curIdeas = await listIdeasRaw();
+      const ideaIds = new Set(curIdeas.map(i => i.id));
+      const ideaBodies = new Set(curIdeas.map(i => String(i.body || '').trim()));
+      for (const row of Array.isArray(incoming.ideas) ? incoming.ideas : []) {
+        const body = String(row?.body || '').trim();
+        if (!body || ideaIds.has(row?.id) || ideaBodies.has(body)) continue;
+        curIdeas.unshift({
+          id: row.id || uid('idea'),
+          body,
+          excerpt: String(row.excerpt || ''),
+          paper: String(row.paper || ''),
+          page: String(row.page || ''),
+          created: row.created || nowIso(),
+          updated: row.updated || nowIso(),
+          status: row.status || 'recorded',
+          pinned_at: row.pinned_at || null,
+          discussion: Array.isArray(row.discussion) ? row.discussion : [],
+          analysis: row.analysis || null,
+          ratings: row.ratings || {},
+        });
+        ideaBodies.add(body);
+        pulled.ideas += 1;
+      }
+      if (pulled.ideas > 0) await saveIdeasRaw(curIdeas);
+
+      const curNotes = await store.get('notes', []);
+      const noteKeys = new Set((Array.isArray(curNotes) ? curNotes : []).map(n => `${String(n.title || '').trim()}\0${String(n.content || '').slice(0, 120)}`));
+      for (const n of Array.isArray(incoming.notes) ? incoming.notes : []) {
+        const title = String(n?.title || '').trim();
+        const content = String(n?.content || '');
+        const key = `${title}\0${content.slice(0, 120)}`;
+        if ((!title && !content.trim()) || noteKeys.has(key)) continue;
+        curNotes.unshift({
+          id: n.id || uid('note'),
+          title: title || '电脑端同步笔记',
+          content,
+          format: n.format || 'md',
+          created: n.created || nowIso(),
+          updated: n.updated || nowIso(),
+        });
+        noteKeys.add(key);
+        pulled.notes += 1;
+      }
+      if (pulled.notes > 0) {
+        await store.set('notes', curNotes);
+        emit('notes:changed');
+      }
+
+      const curPapers = await listPapersRaw();
+      const paperTitles = new Set(curPapers.map(p => String(p.title || '').trim().toLowerCase()));
+      for (const p of Array.isArray(incoming.papers) ? incoming.papers : []) {
+        const title = String(p?.title || '').trim();
+        if (!title || paperTitles.has(title.toLowerCase())) continue;
+        curPapers.unshift({
+          id: p.id || uid('paper'),
+          filename: p.filename || `${title}.pdf`,
+          title,
+          author: String(p.author || ''),
+          page_count: Number(p.page_count) || 0,
+          status: 'linked',
+          imported: p.imported || nowIso(),
+          doi: String(p.doi || ''),
+          arxiv_id: String(p.arxiv_id || ''),
+          year: p.year || null,
+          venue: String(p.venue || ''),
+          abstract: String(p.abstract || ''),
+          source_url: String(p.source_url || ''),
+          pdf_url: String(p.pdf_url || ''),
+          favorite: p.favorite ? 1 : 0,
+          read_status: p.read_status || 'unread',
+          categoryIds: [],
+        });
+        paperTitles.add(title.toLowerCase());
+        pulled.papers += 1;
+      }
+      if (pulled.papers > 0) await savePapersRaw(curPapers);
+
+      // 2. Push mobile snapshot back to Desktop SQLite (non-destructive merge)
+      const pushRes = await fetchImpl(`${ping.url}/api/lan-sync/import`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          data: {
+            ideas: curIdeas.slice(0, 300),
+            notes: (Array.isArray(curNotes) ? curNotes : []).slice(0, 300),
+            papers: curPapers.slice(0, 200),
+          },
+        }),
+      });
+      const pushJson = await pushRes.json().catch(() => ({}));
+      if (!pushRes.ok || !pushJson.ok) throw new Error(pushJson.error || '推送移动端数据到电脑失败。');
+
+      const syncedAt = nowIso();
+      await store.set('lanSyncConfig', { url: ping.url, lastSyncAt: syncedAt, lastDevice: ping.deviceName || 'Sparkseed 桌面端' });
+      return {
+        ok: true,
+        deviceName: ping.deviceName || 'Sparkseed 桌面端',
+        pulled,
+        pushed: pushJson.merged || { ideas: 0, notes: 0, papers: 0 },
+        syncedAt,
+      };
+    },
     openDataFolder: async () => { throw new Error('手机端请使用「偏好设置 → 全局与存储」中的 JSON 备份导出。'); },
 
     /* ---------------- Ideas & Socratic Discussion ---------------- */
