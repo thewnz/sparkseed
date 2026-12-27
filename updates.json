@@ -1,26 +1,26 @@
 {
-    "version":  "0.7.6",
-    "publishedAt":  "2026-12-27T12:13:55.442Z",
-    "downloadUrl":  "https://github.com/thewnz/sparkseed/releases/tag/v0.7.6",
-    "notes":  "三端同步升级 v0.7.6：修复手机端 18:9（360×720）全部模块重叠/裁切/对齐问题与科研制图列表崩溃；统一三端 Agent 接入工作台、一键全文翻译入库问答与首次启动 GitHub 点星引导。",
-    "assets":  {
-                   "win32-x64":  {
-                                     "name":  "Sparkseed-0.7.6.exe",
-                                     "url":  "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6.exe",
-                                     "sha256":  "48aa40334f5dc7a9d0f49782f4f9d1cac8bf6a2b9e60dd240915f8082b182d91",
-                                     "size":  171006993
-                                 },
-                   "darwin-arm64":  {
-                                        "name":  "Sparkseed-0.7.5-mac-arm64.dmg",
-                                        "url":  "https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5-mac-arm64.dmg",
-                                        "sha256":  "b7185fffa6cb95d9f4a15e30ce28f16ca2d5dd37e0c987677fb2b664ce3790ad",
-                                        "size":  173478282
-                                    },
-                   "darwin-x64":  {
-                                      "name":  "Sparkseed-0.7.5-mac-x64.dmg",
-                                      "url":  "https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5-mac-x64.dmg",
-                                      "sha256":  "c465c653fb5afb097fb1a9f25ceaac227cfe35d02c7d74ce6fa452864cf0f66b",
-                                      "size":  177226748
-                                  }
-               }
+  "version": "0.7.6",
+  "publishedAt": "2026-12-27T12:36:56.033Z",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.6",
+  "notes": "三端同步升级 v0.7.6：修复手机端 18:9（360×720）全部模块重叠/裁切/对齐问题与科研制图列表崩溃；统一三端 Agent 接入工作台、一键全文翻译入库问答与首次启动 GitHub 点星引导。",
+  "assets": {
+    "win32-x64": {
+      "name": "Sparkseed-0.7.6.exe",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6.exe",
+      "sha256": "992a3a4c4a2674e0eaf2157ff811fcaca24dcdd7430e2b6381fbe578eead6ddb",
+      "size": 171006687
+    },
+    "darwin-arm64": {
+      "name": "Sparkseed-0.7.6-mac-arm64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6-mac-arm64.dmg",
+      "sha256": "baa4fa17b8dce16cc162e04a271efa6c4110f82c3d47dbaa648a5c966fe5fe52",
+      "size": 173666066
+    },
+    "darwin-x64": {
+      "name": "Sparkseed-0.7.6-mac-x64.dmg",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6-mac-x64.dmg",
+      "sha256": "538b0e580cbd9f68bf10578ea49b43d16d5afeeb8358905ee50ec58944e8b43a",
+      "size": 177288656
+    }
+  }
 }
