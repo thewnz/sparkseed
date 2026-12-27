@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { blockedTexReason, sanitizePrintHtml } from '../desktop/latex-guard.mjs';
@@ -201,4 +202,12 @@ test('desktop store set-based removeIdea and work.consolidateMemory work cleanly
   } finally {
     store.close();
   }
+});
+
+test('desktop sidebar never renders mobile-more-trigger and desktop styles hide it defensively', () => {
+  const sidebarSrc = readFileSync(new URL('../src/sidebar.jsx', import.meta.url), 'utf8');
+  const stylesSrc = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(sidebarSrc, /isMobileRuntime\(\)/);
+  assert.match(sidebarSrc, /\{mobileRuntime && <button[\s\S]*?mobile-more-trigger/);
+  assert.match(stylesSrc, /\.app-dock \.mobile-more-trigger[\s\S]*?display:\s*none;/);
 });

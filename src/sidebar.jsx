@@ -6,6 +6,7 @@ import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from '
 import { ideaUsability } from './idea-map.mjs';
 import { normalizeSidebarWidth, sidebarSize } from '../desktop/window-layout.mjs';
 import { prefetchRoute } from './route-loaders.mjs';
+import { isMobileRuntime } from './platform.mjs';
 import { Tooltip } from './ui/floating.jsx';
 
 const narrowDrawerMedia = '(max-width: 960px)';
@@ -250,6 +251,7 @@ export const Sidebar = memo(function Sidebar({
   openGuide,
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const mobileRuntime = isMobileRuntime();
 
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -387,7 +389,7 @@ export const Sidebar = memo(function Sidebar({
       </Tooltip>
     </footer>
 
-    <button
+    {mobileRuntime && <button
       type="button"
       className="dock-item mobile-more-trigger"
       aria-label="更多模块与设置"
@@ -400,9 +402,9 @@ export const Sidebar = memo(function Sidebar({
         {counts.attention > 0 && <em className="dock-status-dot" aria-hidden="true" />}
       </span>
       <span className="dock-label sidebar-label">更多</span>
-    </button>
+    </button>}
 
-    {moreOpen && typeof document !== 'undefined' && createPortal(
+    {mobileRuntime && moreOpen && typeof document !== 'undefined' && createPortal(
       <div className="mobile-more-portal">
         <button
           type="button"

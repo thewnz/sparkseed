@@ -737,6 +737,12 @@ svg[viewBox="0 0 24 24"] { width: 15px; height: 15px; flex: 0 0 auto; }
   background: var(--line);
 }
 
+.app-dock .mobile-more-trigger,
+.mobile-more-trigger,
+.mobile-more-portal {
+  display: none;
+}
+
 .dock-item {
   position: relative;
   display: flex;
