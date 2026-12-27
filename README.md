@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed · 火种</h1>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.8.0</a>
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.8.1</a>
 </p>
 
 本地优先的多智能体科研工作台，覆盖 Windows、macOS、Android 手机/平板与 iPad PWA，将灵感捕捉、双语 PDF 精读、全文翻译入库问答、LaTeX 写作、双链笔记与矢量科研制图收束在同一套本地工具内。
@@ -37,7 +37,8 @@ Sparkseed 把论文原文件、双语译文、批注、笔记、对话与科研�
 
 - **免配置 18 源并发检索**：聚合 OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC、DBLP、DOAJ、OpenAIRE、arXiv、OpenReview、bioRxiv/medRxiv、HAL、DataCite、Zenodo、ERIC、PLOS、CORE 与公开学术网页，自动去重并标注开放获取与期刊分层。
 - **四视图双语精读**：在「原文、双语对照、逐段重排、纯译文」间瞬时切换，原位保留图表并过滤水印、页眉页脚，支持双向悬停定位与高亮批注。
-- **一键全文翻译入库问答**：共享 `paper-qa.mjs` 引擎自动去除跨行连字符、识别并跳过纯参考文献页以节省 Token，并将双语分块持久化写入本地数据库（桌面 SQLite 启用 `qaIndex` 预过滤，移动 IndexedDB 零冗余克隆），在「问答」抽屉与 Agent 对话中直接按页码精确引用回答。
+- **一键全文翻译入库与 KaTeX 学术排版**：融合 11 个高星科研翻译开源项目机制——采用带状 XY-Cut 双栏分块与首行缩进断段、全谱系公式/统计/化学式/引文占位符保护与自愈回填、零成本自动术语抽取与跨段上下文窗口，并用 KaTeX 渲染行内/展示公式；译文分块持久化写入本地数据库，支持带页码引用问答。
+- **三端扫码局域网互通（电脑 ↔ 手机 ↔ 平板）**：电脑端按需开启本地 HTTP 服务并生成可扫描二维码，手机/平板扫码一键双向合并灵感、笔记与已译文献（含分块译文、QA 索引与批注，免重译）；无电脑时支持手机↔平板直传同步包。
 
 ## LaTeX 学术写作、双链笔记与双引擎制图
 
@@ -81,15 +82,15 @@ Sparkseed 保持算力中立，不绑定任何单一厂商，同时把本地文�
 
 ## 下载与本地数据
 
-可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.8.0` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
+可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.8.1` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.8.0.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
-| **macOS Apple Silicon** | `Sparkseed-0.8.0-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
-| **macOS Intel (x64)** | `Sparkseed-0.8.0-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
-| **Android 手机 & 平板** | `Sparkseed-Mobile-0.8.0-android-debug.apk` | 独立运行（build 83），内置 API Key 直连内核，平板沿用桌面布局 |
-| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.8.0-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.8.1.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
+| **macOS Apple Silicon** | `Sparkseed-0.8.1-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
+| **macOS Intel (x64)** | `Sparkseed-0.8.1-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
+| **Android 手机 & 平板** | `Sparkseed-Mobile-0.8.1-android-debug.apk` | 独立运行（build 85），支持应用内双通道更新推送、全比例阅读与扫码互通 |
+| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.8.1-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
 
 桌面端全部数据以 SQLite（37 张表，16 MB 页缓存）与本地原文件形式保存在系统应用数据目录，支持在「设置 → 全局与存储」中一键打开数据目录；移动端保存在本机隔离 IndexedDB 中，支持脱敏或含密钥的 JSON 一键备份迁移。客户端零云端上传、零遥测。
 

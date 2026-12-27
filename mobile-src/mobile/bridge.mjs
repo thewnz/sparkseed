@@ -50,7 +50,7 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.8.0';
+const APP_VERSION = '0.8.1';
 const DEFAULT_MOBILE_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
 const FALLBACK_GITHUB_RELEASE_API = 'https://api.github.com/repos/thewnz/sparkseed/releases/latest';
 const LEGACY_SINGLE_PROMPT_OVERHEAD = 120;

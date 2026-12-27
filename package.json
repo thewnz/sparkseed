@@ -1,6 +1,6 @@
 {
   "name": "idea-recorder",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Sparkseed（火种）· Windows 研究想法记录器",
   "author": "Sparkseed",
@@ -91,7 +91,7 @@
     ],
     "asar": true,
     "afterPack": "scripts/after-pack-canvas.mjs",
-    "buildVersion": "0.8.0",
+    "buildVersion": "0.8.1",
     "compression": "maximum",
     "npmRebuild": false,
     "publish": null,
