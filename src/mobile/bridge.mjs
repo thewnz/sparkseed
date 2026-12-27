@@ -47,7 +47,7 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.7.5-mobile';
+const APP_VERSION = '0.7.6-mobile';
 const LEGACY_SINGLE_PROMPT_OVERHEAD = 120;
 const GLOBAL_CACHE_MAX_ENTRIES = 600;
 
@@ -2123,7 +2123,7 @@ export function createMobileBridge(options = {}) {
     /* ---------------- Studio ---------------- */
     getStudioSettings: async () => clone(await store.get('studioSettings', { mode: 'api', preset: 'nature' })),
     configureStudio: async input => { await store.set('studioSettings', clone(input || {})); return clone(input || {}); },
-    listStudioProjects: async () => clone(await store.get('studioProjects', [])),
+    listStudioProjects: async () => ({ projects: clone(await store.get('studioProjects', [])), generating: null }),
     getStudioProject: async id => clone((await store.get('studioProjects', [])).find(p => p.id === id) || null),
     getStudioArtifact: async id => clone((await store.get('studioArtifacts', {}))[id] || null),
     createStudioProject: async input => {
@@ -2154,8 +2154,10 @@ export function createMobileBridge(options = {}) {
     },
     removeStudioProject: async id => {
       const list = await store.get('studioProjects', []);
-      await store.set('studioProjects', list.filter(p => p.id !== id));
+      const next = list.filter(p => p.id !== id);
+      await store.set('studioProjects', next);
       emit('studio:changed');
+      return { projects: clone(next), generating: null };
     },
     onStudioChanged: cb => on('studio:changed', cb),
     onFlowProgress: cb => on('studio:flow-progress', cb),

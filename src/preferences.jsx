@@ -913,7 +913,7 @@ function ReleaseSettings({ data }) {
     finally { setChecking(false); }
   }}>
     <h3>版本检查与直连推送</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.5'} · 支持应用内直接下载并安装更新</p>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.6'} · 支持应用内直接下载并安装更新</p>
     <label className="general-row">启动时自动检查新版本
       <input type="checkbox" checked={autoCheck} disabled={checking || downloading} onChange={async event => {
         const checked = event.target.checked;
@@ -1214,7 +1214,7 @@ export function Preferences({
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="appearance" /></span>
         <h1>偏好设置</h1>
-        <span className="preferences-engine-pill">v{data.appVersion || '0.7.5'} · {activeAgentLabel}</span>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.7.6'} · {activeAgentLabel}</span>
       </div>
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>

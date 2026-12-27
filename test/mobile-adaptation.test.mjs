@@ -840,4 +840,13 @@ test('first-launch GitHub Star prompt and 18:9 phone CSS invariants are valid', 
   // Ensure no nested <main> elements inside Agent Workbench or Provider Settings
   assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'src/agent-workbench.jsx'), 'utf8')));
   assert.ok(!/<main\b/.test(readFileSync(join(ROOT, 'src/ui/provider-settings.jsx'), 'utf8')));
+
+  // Ensure listStudioProjects matches desktop { projects, generating } contract (prevents .find crash)
+  const mem = createMobileStorage({ memoryOnly: true });
+  const testBridge = createMobileBridge({ storage: mem });
+  const shelf = await testBridge.listStudioProjects();
+  assert.ok(Array.isArray(shelf.projects));
+  assert.equal(shelf.generating, null);
+  const removedShelf = await testBridge.removeStudioProject('missing');
+  assert.ok(Array.isArray(removedShelf.projects));
 });

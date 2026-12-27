@@ -954,7 +954,23 @@
   .ps-detail-head {
     position: static;
     padding: 10px 12px;
+    gap: 8px;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+
+  .ps-detail-head .ps-avatar {
+    display: none;
+  }
+
+  .ps-detail-title-group {
+    gap: 6px;
+  }
+
+  .ps-card-head-actions button,
+  .ps-manual-model-row button,
+  .ps-manual-model-row input {
+    min-height: 38px;
+    height: 38px;
   }
 
   .ps-detail-body {

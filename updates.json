@@ -1,14 +1,14 @@
 {
-    "version":  "0.7.5",
-    "publishedAt":  "2026-12-27T11:57:26.610Z",
-    "downloadUrl":  "https://github.com/thewnz/sparkseed/releases/tag/v0.7.5",
-    "notes":  "三端同步更新：重构 Agent 接入工作台（启用开关、端点实时预览、免保存拉取模型与延迟诊断）；新增一键全文翻译解析入库与引用页码 AI 问答；新增首次启动 GitHub 点星引导；同步发布 Android 手机/平板独立 APK（v79）与离线 PWA 包。",
+    "version":  "0.7.6",
+    "publishedAt":  "2026-12-27T12:13:55.442Z",
+    "downloadUrl":  "https://github.com/thewnz/sparkseed/releases/tag/v0.7.6",
+    "notes":  "三端同步升级 v0.7.6：修复手机端 18:9（360×720）全部模块重叠/裁切/对齐问题与科研制图列表崩溃；统一三端 Agent 接入工作台、一键全文翻译入库问答与首次启动 GitHub 点星引导。",
     "assets":  {
                    "win32-x64":  {
-                                     "name":  "Sparkseed-0.7.5.exe",
-                                     "url":  "https://github.com/thewnz/sparkseed/releases/download/v0.7.5/Sparkseed-0.7.5.exe",
-                                     "sha256":  "a221e884cff4338abf75b551516bdf3b984a522295f3f64d5ca99cd2800e4ef3",
-                                     "size":  171006956
+                                     "name":  "Sparkseed-0.7.6.exe",
+                                     "url":  "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6.exe",
+                                     "sha256":  "48aa40334f5dc7a9d0f49782f4f9d1cac8bf6a2b9e60dd240915f8082b182d91",
+                                     "size":  171006993
                                  },
                    "darwin-arm64":  {
                                         "name":  "Sparkseed-0.7.5-mac-arm64.dmg",

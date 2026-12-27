@@ -28,10 +28,11 @@ function normalizeRect(rect) {
 
 export function Tooltip({ content, shortcut, placement = 'top', children, ...restProps }) {
   const [open, setOpen] = useState(false);
+  const phoneViewport = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 719px)').matches);
 
   const { refs, floatingStyles, context } = useFloating({
-    open,
-    onOpenChange: setOpen,
+    open: phoneViewport ? false : open,
+    onOpenChange: next => { if (!phoneViewport) setOpen(next); },
     placement,
     whileElementsMounted: autoUpdate,
     middleware: [
