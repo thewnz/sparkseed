@@ -5,6 +5,7 @@ import { MetricNumber } from './ui/metric-number.jsx';
 import { Icon } from './icons.jsx';
 import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { hasPrivacyPin } from './ui/privacy-lock.jsx';
+import { isMobileRuntime } from './platform.mjs';
 
 const api = window.recorder;
 const scopes = [
@@ -358,11 +359,18 @@ export function CommandPalette({
         keywords: ['Agent 接入', 'api', '模型', 'settings'],
         previewTitle: 'Agent 与模型接入设置',
         previewMeta: ['偏好设置', '模型 · CLI · API Key'],
-        previewBody: '配置大语言模型 API、图像生成引擎、本地 CLI 工具与 MCP 服务连接，统一驱动全工作台智能能力。',
-        previewBullets: [
-          '支持 OpenAI 兼容接口、DeepSeek、MiniMax、Claude/Codex CLI 等',
-          '所有 API 密钥均通过系统安全存储加密保存在本机',
-        ],
+        previewBody: isMobileRuntime()
+          ? '配置大语言模型 API Key、自定义 OpenAI/Anthropic 兼容接口与 HTTP MCP 服务，统一驱动移动端智能能力。'
+          : '配置大语言模型 API、图像生成引擎、本地 CLI 工具与 MCP 服务连接，统一驱动全工作台智能能力。',
+        previewBullets: isMobileRuntime()
+          ? [
+              '手机与平板端仅保留 API Key 接入（不支持本机 CLI）',
+              '支持 OpenAI / Anthropic 兼容协议、DeepSeek、Qwen、智谱与校园网接口',
+            ]
+          : [
+              '支持 OpenAI 兼容接口、DeepSeek、MiniMax、Claude/Codex CLI 等',
+              '所有 API 密钥均通过系统安全存储加密保存在本机',
+            ],
         run: () => onOpenSettings('agents'),
       },
       {

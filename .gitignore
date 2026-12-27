@@ -1,7 +1,14 @@
 node_modules/
 dist/
+dist-mobile/
 release/
 安装包/
+mobile/node_modules/
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/capacitor-cordova-android-plugins/build/
 
 # 本地验收用的临时资料目录（真实资料的副本，不入库）。
 .smoke-profile/

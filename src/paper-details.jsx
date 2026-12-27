@@ -13,6 +13,7 @@ import { DeskExcerptCard, DeskExcerptIndex, DeskPinBar } from './desk-excerpt.js
 import { excerptIdentity, findMatchingExcerpt, insertExcerptIntoNote, normalizeExcerpt, pairReadingExcerpt, readExcerptIndex, removeExcerptFromNote, replaceExcerptInNote } from './desk-excerpt.mjs';
 import { EvidenceConfirmation } from './evidence.jsx';
 import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
+import { notify } from './ui/toast.jsx';
 import './reader.css';
 import './desk.css';
 
@@ -284,6 +285,21 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const [excerptDraft, setExcerptDraft] = useState(null);
   const [excerptBusy, setExcerptBusy] = useState(false);
   const [excerptError, setExcerptError] = useState('');
+  const [translationStats, setTranslationStats] = useState(null);
+  const [failedBlocks, setFailedBlocks] = useState([]);
+  const [qaStatus, setQaStatus] = useState(null);
+  const [trPrefs, setTrPrefs] = useState(() => {
+    try {
+      const saved = JSON.parse(safeGet('sparkseed:translation-prefs') || 'null');
+      return {
+        pageLimit: [3, 5, 10, 0].includes(saved?.pageLimit) ? saved.pageLimit : 5,
+        skipReferences: saved?.skipReferences !== false,
+        autoRetry: saved?.autoRetry !== false,
+      };
+    } catch {
+      return { pageLimit: 5, skipReferences: true, autoRetry: true };
+    }
+  });
   const active = useRef(null);
   const mounted = useRef(true);
   const currentPageNumber = useRef(page);
@@ -339,8 +355,185 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         if (res?.blocks) setBlockTranslations(res.blocks);
       }
     }, () => {});
-    return () => { current = false; };
+    void api.getTranslationFailures?.(paper.id).then(rows => {
+      if (current && Array.isArray(rows)) setFailedBlocks(rows);
+    }, () => {});
+    void api.getTranslationStats?.().then(st => {
+      if (current && st) setTranslationStats(st);
+    }, () => {});
+    void api.getPaperQaStatus?.(paper.id).then(st => {
+      if (current && st) setQaStatus(st);
+    }, () => {});
+    const offFullProgress = api.onFullTranslationProgress?.(event => {
+      if (!current || !event || event.paperId !== paper.id) return;
+      if (event.status === 'running') {
+        setProgress({
+          scope: 'full-index',
+          done: event.done || 0,
+          total: event.total || 0,
+          message: event.message || '',
+        });
+      }
+    });
+    const offBatch = api.onTranslationBatch?.(event => {
+      if (!current || !event || event.paperId !== paper.id || !event.blocks) return;
+      setBlockTranslations(prev => {
+        const nextPage = { ...(prev[event.page] || {}) };
+        for (const [blockId, text] of Object.entries(event.blocks)) {
+          if (text) nextPage[blockId] = { text };
+        }
+        return { ...prev, [event.page]: nextPage };
+      });
+    });
+    const offStats = api.onTranslationStats?.(st => {
+      if (current && st) setTranslationStats(st);
+    });
+    return () => {
+      current = false;
+      offFullProgress?.();
+      offBatch?.();
+      offStats?.();
+    };
   }, [paper.id, ready]);
+
+  function updateTrPrefs(patch) {
+    setTrPrefs(prev => {
+      const next = { ...prev, ...patch };
+      safeSet('sparkseed:translation-prefs', JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function refreshTranslationMeta() {
+    const [failures, stats, qStatus] = await Promise.all([
+      api.getTranslationFailures?.(paper.id).catch(() => null),
+      api.getTranslationStats?.().catch(() => null),
+      api.getPaperQaStatus?.(paper.id).catch(() => null),
+    ]);
+    if (!mounted.current) return;
+    if (Array.isArray(failures)) setFailedBlocks(failures);
+    if (stats) setTranslationStats(stats);
+    if (qStatus) setQaStatus(qStatus);
+  }
+
+  async function translateFullAndIndex(maxPagesOverride = 0) {
+    if (active.current) return;
+    if (typeof api.translatePaperFull !== 'function') {
+      await translate('paper', undefined, undefined, maxPagesOverride);
+      return;
+    }
+    const reqId = crypto.randomUUID();
+    const job = { stopped: false, request: reqId, scope: 'full-index' };
+    active.current = job;
+    setError('');
+    setProgress({ scope: 'full-index', done: 0, total: maxPagesOverride > 0 ? Math.min(total, maxPagesOverride) : total, message: '准备解析并翻译全文入库…' });
+    try {
+      const res = await api.translatePaperFull({
+        id: paper.id,
+        request: reqId,
+        pageLimit: maxPagesOverride,
+        skipReferences: trPrefs.skipReferences,
+        autoRetry: trPrefs.autoRetry,
+      });
+      const listed = await api.listPaperTranslations?.(paper.id).catch(() => null);
+      if (mounted.current && listed?.translations) {
+        setTranslationsMap(listed.translations);
+        const cur = listed.translations[currentPageNumber.current];
+        if (cur) setSaved({ page: currentPageNumber.current, text: cur });
+      }
+      await refreshTranslationMeta();
+      if (mounted.current && res) {
+        if (res.stopped) notify.info('已停止全文翻译入库，已完成的页面已保存到数据库');
+        else if (res.failedPages?.length) notify.info(`已入库 ${res.indexedPages}/${res.pageCount} 页，${res.failedPages.length} 页失败已保留原文`);
+        else notify.success(`全文已翻译并入库（${res.indexedPages}/${res.pageCount} 页，缓存 ${res.cached || 0} · 跳过 ${res.skipped || 0}），可直接进行 AI 问答`);
+      }
+    } catch (err) {
+      await refreshTranslationMeta();
+      if (mounted.current && !job.stopped) {
+        const msg = errorText(err);
+        setError(msg);
+        notify.error(msg || '全文入库失败');
+      }
+    } finally {
+      active.current = null;
+      if (mounted.current) setProgress(null);
+    }
+  }
+
+  async function askPaperQa(question, history) {
+    if (typeof api.askPaperQuestion !== 'function') {
+      throw new Error('当前版本暂不支持论文问答接口。');
+    }
+    return api.askPaperQuestion({ id: paper.id, question, history });
+  }
+
+  async function retryFailedBlocks() {
+    if (!failedBlocks.length || active.current) return;
+    const job = { stopped: false, request: '', scope: 'retry-failed' };
+    active.current = job;
+    setError('');
+    setProgress({ scope: 'page', done: 0, total: failedBlocks.length });
+    let retried = 0;
+    try {
+      for (const item of [...failedBlocks]) {
+        if (job.stopped || !mounted.current) break;
+        const blk = (blocksByPageRef.current[item.page] || []).find(b => b.id === item.blockId);
+        if (!blk?.text) {
+          retried += 1;
+          continue;
+        }
+        setBusyBlockId(blk.id);
+        job.request = crypto.randomUUID();
+        const text = await api.translatePaperBlock({
+          id: paper.id,
+          page: item.page,
+          blockId: blk.id,
+          kind: blk.kind || '',
+          source: blk.text,
+          force: true,
+          autoRetry: trPrefs.autoRetry,
+          request: job.request,
+        });
+        if (!mounted.current || job.stopped) break;
+        if (text) {
+          setBlockTranslations(prev => ({
+            ...prev,
+            [item.page]: { ...(prev[item.page] || {}), [blk.id]: { text } },
+          }));
+        }
+        retried += 1;
+        setProgress({ scope: 'page', done: retried, total: failedBlocks.length });
+      }
+      await refreshTranslationMeta();
+      notify.success(`已完成 ${retried} 个失败段落重试`);
+    } catch (err) {
+      if (mounted.current && !job.stopped) setError(errorText(err));
+      await refreshTranslationMeta();
+    } finally {
+      active.current = null;
+      if (mounted.current) {
+        setBusyBlockId('');
+        setProgress(null);
+      }
+    }
+  }
+
+  async function exportDiagnostics() {
+    if (!api.exportTranslationDiagnostics) return;
+    try {
+      const report = await api.exportTranslationDiagnostics(paper.id);
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `translation-diagnostics-${paper.id}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify.success('已导出隐私安全的翻译诊断信息（不含原始模型输出与密钥）');
+    } catch (err) {
+      notify.error(errorText(err) || '导出诊断失败');
+    }
+  }
 
   useEffect(() => {
     if (!ready) return;
@@ -428,8 +621,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         id: paper.id,
         page: pageNumber,
         blockId: block.id,
+        kind: block.kind || '',
         source: block.text,
         force,
+        autoRetry: trPrefs.autoRetry,
       });
       if (mounted.current && text) {
         setBlockTranslations(prev => ({
@@ -437,7 +632,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
           [pageNumber]: { ...(prev[pageNumber] || {}), [block.id]: { text } },
         }));
       }
+      await refreshTranslationMeta();
     } catch (err) {
+      await refreshTranslationMeta();
       if (mounted.current) setError(errorText(err));
     } finally {
       if (mounted.current) setBusyBlockId('');
@@ -456,6 +653,40 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     setError('');
     setProgress({ scope: 'page', done: 0, total: blocks.length });
     try {
+      if (typeof api.translatePaperBlocksBatch === 'function') {
+        job.request = crypto.randomUUID();
+        const batchRes = await api.translatePaperBlocksBatch({
+          id: paper.id,
+          page: pageNumber,
+          blocks: blocks.map(blk => ({ id: blk.id, text: blk.text, kind: blk.kind || '' })),
+          force: false,
+          skipReferences: trPrefs.skipReferences,
+          autoRetry: trPrefs.autoRetry,
+          request: job.request,
+        });
+        if (!mounted.current || job.stopped) return;
+        const translated = batchRes?.translated || {};
+        if (Object.keys(translated).length) {
+          setBlockTranslations(prev => {
+            const nextPage = { ...(prev[pageNumber] || {}) };
+            for (const [blockId, text] of Object.entries(translated)) {
+              if (text) nextPage[blockId] = { text };
+            }
+            return { ...prev, [pageNumber]: nextPage };
+          });
+        }
+        await refreshTranslationMeta();
+        setProgress({ scope: 'page', done: blocks.length, total: blocks.length });
+        const parts = [`本页翻译完成 · ${batchRes?.calls || 0} 次请求`];
+        if (batchRes?.cached) parts.push(`缓存 ${batchRes.cached}`);
+        if (batchRes?.skipped) parts.push(`跳过 ${batchRes.skipped}`);
+        if (batchRes?.failed?.length) parts.push(`待重试 ${batchRes.failed.length}`);
+        if (batchRes?.stats?.estSavedTokens > 0) parts.push(`累计省约 ${batchRes.stats.estSavedTokens} tokens`);
+        if (batchRes?.failed?.length) notify.info(parts.join(' · '));
+        else notify.success(parts.join(' · '));
+        return;
+      }
+
       for (let i = 0; i < blocks.length && !job.stopped; i++) {
         const blk = blocks[i];
         setBusyBlockId(blk.id);
@@ -502,11 +733,12 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     setProgress(previous => previous && { ...previous, stopping: true });
   }
 
-  async function translate(scope, source, explicitPage) {
+  async function translate(scope, source, explicitPage, maxPagesOverride) {
     if (active.current) return;
     const job = { stopped: false, request: '', scope };
     active.current = job;
-    const range = scope === 'paper' ? total : 1;
+    const limit = Number.isInteger(maxPagesOverride) ? maxPagesOverride : trPrefs.pageLimit;
+    const range = scope === 'paper' ? (limit > 0 ? Math.min(total, limit) : total) : 1;
     const first = scope === 'paper' ? 1 : (explicitPage || page);
     setError('');
     setProgress({ scope, done: 0, total: range });
@@ -515,7 +747,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
       for (let offset = 0; offset < range && !job.stopped; offset++) {
         const target = first + offset;
         job.request = crypto.randomUUID();
-        const text = await api.translatePaper({ id: paper.id, page: target, selection: source, request: job.request });
+        const text = await api.translatePaper({
+          id: paper.id,
+          page: target,
+          selection: source,
+          request: job.request,
+          skipReferences: trPrefs.skipReferences,
+          autoRetry: trPrefs.autoRetry,
+        });
         if (!mounted.current || job.stopped) break;
         if (scope === 'selection') {
           if (!text) throw new Error('该选区暂时无法翻译。');
@@ -526,7 +765,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         }
         setProgress({ scope, done: offset + 1, total: range });
       }
+      await refreshTranslationMeta();
     } catch (err) {
+      await refreshTranslationMeta();
       if (mounted.current && !job.stopped) setError(errorText(err));
     } finally {
       active.current = null;
@@ -1230,7 +1471,17 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               onHoverBlock={setActiveBlock}
               onTranslatePageBlocks={p => void translatePageBlocks(p)}
               onRetranslateBlock={(p, blk, force) => void translateBlock(p, blk, force)}
-              onTranslatePaper={() => void translate('paper')}
+              onTranslatePaper={limit => void translate('paper', undefined, undefined, limit)}
+              onTranslateFullIndex={limit => void translateFullAndIndex(limit)}
+              onAskPaper={askPaperQa}
+              onJumpPage={targetPage => go(targetPage, '', true)}
+              qaStatus={qaStatus}
+              onRetryFailed={() => void retryFailedBlocks()}
+              onExportDiagnostics={api.exportTranslationDiagnostics ? () => void exportDiagnostics() : undefined}
+              failedCount={failedBlocks.length}
+              translationStats={translationStats}
+              translationPrefs={trPrefs}
+              onUpdateTranslationPrefs={updateTrPrefs}
               onStop={stop}
               annotations={annotations}
               activeAnnotation={activeAnnotation}

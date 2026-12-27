@@ -13,6 +13,7 @@ import { createMcpHub, validateMcpServerInput } from './mcp-hub.mjs';
 import { createComputerTools } from './computer-tools.mjs';
 import { createWebTools } from './web-tools.mjs';
 import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
+import { buildPaperQaPrompt, extractCitedPages, formatPaperQaContext, isLikelyReferencePageText, retrievePaperQaSnippets, stitchPageBlockTranslations } from './paper-qa.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
 import { appendMemoryProfile, learnedResearch, readResearchProfile, relevantMemory, rememberExplicitRequest, saveResearchSection } from './research.mjs';
@@ -231,7 +232,10 @@ function configFor(provider) {
 }
 
 function agentAvailable(provider) {
-  return knownProvider(provider) && (isApiProvider(provider) ? Boolean(store.setting(provider)) : Boolean(findCli(provider)));
+  if (!knownProvider(provider)) return false;
+  if (!isApiProvider(provider)) return Boolean(findCli(provider));
+  const cfg = store.setting(provider);
+  return Boolean(cfg && cfg.enabled !== false);
 }
 
 function citationView(seed, value) {
@@ -2610,6 +2614,10 @@ function installHandlers() {
       if (quitting) return null;
       controller.signal.throwIfAborted();
       store.papers.blockTranslations.save(id, page, blockId, sourceHash, text);
+      const pageSource = store.papers.page(id, page)?.text || '';
+      const pageBlocks = store.papers.blockTranslations.list(id)?.[page] || {};
+      const stitched = stitchPageBlockTranslations(pageBlocks);
+      if (stitched) store.papers.qaIndex.upsertPage(id, page, pageSource, stitched);
       return text;
     } catch (error) {
       if (controller.signal.aborted || quitting) return null;
@@ -2646,6 +2654,7 @@ function installHandlers() {
       if (quitting) return null;
       controller.signal.throwIfAborted();
       store.papers.saveTranslation(id, page, key, text);
+      if (!isSelection) store.papers.qaIndex.upsertPage(id, page, source, text);
       return text;
     } catch (error) {
       if (controller.signal.aborted || quitting) return null;
@@ -2654,6 +2663,132 @@ function installHandlers() {
     } finally {
       if (translations.get(request) === entry) translations.delete(request);
     }
+  });
+  handle('papers:translate-full', workspace, async input => {
+    const id = clean(input?.id, 80);
+    const request = clean(input?.request, 80) || randomUUID();
+    const skipReferences = input?.skipReferences !== false;
+    const force = input?.force === true;
+    const maxPages = Number.isInteger(input?.pageLimit) && input.pageLimit > 0 ? input.pageLimit : 0;
+    const paper = store.papers.get(id);
+    if (!paper) throw new Error('论文不存在。');
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始全文翻译入库。');
+    if ([...translations.values()].some(item => item.paperId === id)) {
+      throw new Error('这篇论文已有翻译任务在运行，请稍后再试。');
+    }
+    const controller = new AbortController();
+    const entry = { controller, paperId: id };
+    translations.set(request, entry);
+    const totalPages = Number(paper.page_count) || store.papers.translationsAll(id).pageCount || 0;
+    const targetTotal = maxPages > 0 ? Math.min(totalPages, maxPages) : totalPages;
+    let done = 0;
+    let cached = 0;
+    let skipped = 0;
+    const failedPages = [];
+    const readingSkill = skillGuidanceFor(store, 'reading', 900);
+    const emitProgress = (page, status, message = '') => {
+      sendToMain('papers:full-translation-progress', {
+        paperId: id,
+        request,
+        done,
+        total: targetTotal,
+        page,
+        cached,
+        skipped,
+        failed: failedPages.length,
+        status,
+        message,
+      });
+    };
+    try {
+      emitProgress(0, 'running', `准备解析并翻译全文（共 ${targetTotal} 页）`);
+      for (let page = 1; page <= targetTotal; page++) {
+        if (quitting || controller.signal.aborted) break;
+        const source = (store.papers.page(id, page)?.text || '').trim();
+        if (!source) {
+          skipped += 1;
+          done += 1;
+          emitProgress(page, 'running', `第 ${page} 页无可用文本，已跳过`);
+          continue;
+        }
+        if (skipReferences && isLikelyReferencePageText(source)) {
+          skipped += 1;
+          done += 1;
+          store.papers.qaIndex.upsertPage(id, page, source, '');
+          emitProgress(page, 'running', `第 ${page} 页为参考文献页，已跳过翻译并保留原文索引`);
+          continue;
+        }
+        const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
+        const existing = !force ? store.papers.translation(id, page, key) : null;
+        if (existing) {
+          store.papers.qaIndex.upsertPage(id, page, source, existing);
+          cached += 1;
+          done += 1;
+          emitProgress(page, 'running', `第 ${page} 页命中数据库缓存`);
+          continue;
+        }
+        try {
+          const text = await translatePaperText(provider, configFor(provider), source.slice(0, 24000), appSignal(0, controller.signal), readingSkill);
+          if (quitting || controller.signal.aborted) break;
+          store.papers.saveTranslation(id, page, key, text);
+          store.papers.qaIndex.upsertPage(id, page, source, text);
+          done += 1;
+          emitProgress(page, 'running', `第 ${page} 页已翻译并写入数据库`);
+        } catch (err) {
+          if (quitting || controller.signal.aborted) break;
+          store.papers.qaIndex.upsertPage(id, page, source, '');
+          failedPages.push({ page, error: err?.message || '翻译失败' });
+          done += 1;
+          emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
+        }
+      }
+      const status = store.papers.qaIndex.status(id);
+      const stopped = controller.signal.aborted || quitting;
+      emitProgress(done, stopped ? 'cancelled' : 'done', stopped ? '已停止全文入库' : `全文入库完成（已索引 ${status.indexedPages}/${status.pageCount} 页）`);
+      return { ...status, request, done, total: targetTotal, cached, skipped, failedPages, stopped };
+    } finally {
+      if (translations.get(request) === entry) translations.delete(request);
+    }
+  });
+  handle('papers:qa-status', workspace, id => store.papers.qaIndex.status(clean(id, 80)));
+  handle('papers:ask-qa', workspace, async input => {
+    const id = clean(input?.id, 80);
+    const question = clean(input?.question, 2000);
+    if (!question) throw new Error('请输入要提问的问题。');
+    const paper = id ? store.papers.get(id) : null;
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) throw new Error('请先在偏好设置中配置可用的默认 Agent。');
+    let chunks = id ? store.papers.qaIndex.listByPaper(id) : store.papers.qaIndex.listAll();
+    if (id && !chunks.length && paper) {
+      const trAll = store.papers.translationsAll(id);
+      const blockAll = store.papers.blockTranslations.list(id);
+      const maxP = Number(paper.page_count) || trAll.pageCount || 0;
+      for (let p = 1; p <= maxP; p++) {
+        const src = store.papers.page(id, p)?.text || '';
+        const zh = trAll.translations?.[p] || stitchPageBlockTranslations(blockAll?.[p] || {});
+        if (src || zh) store.papers.qaIndex.upsertPage(id, p, src, zh);
+      }
+      chunks = store.papers.qaIndex.listByPaper(id);
+    }
+    const snippets = retrievePaperQaSnippets({ chunks, query: question, activePaperId: id, maxChunks: 6, maxChars: 5400 });
+    const prompt = buildPaperQaPrompt({
+      title: paper?.title || '',
+      question,
+      snippets,
+      history: Array.isArray(input?.history) ? input.history : [],
+    });
+    const answer = await requestAgent(provider, configFor(provider), prompt, appSignal(90000));
+    const citedPages = extractCitedPages(answer, snippets.map(s => s.page));
+    return {
+      answer: String(answer || '').trim(),
+      citations: snippets.filter(s => !citedPages.length || citedPages.includes(s.page)).map(s => ({
+        paperId: s.paperId,
+        title: s.title,
+        page: s.page,
+        excerpt: (s.translatedText || s.sourceText || '').slice(0, 160),
+      })),
+    };
   });
   handle('papers:stop-translation', workspace, request => translations.get(clean(request, 80))?.controller.abort());
   handle('papers:import', workspace, async (paths) => {
@@ -2880,6 +3015,8 @@ function installHandlers() {
           placeholderModel: meta?.placeholderModel || '',
           api: isApi,
           custom: false,
+          enabled: !isApi || config?.enabled !== false,
+          models: Array.isArray(config?.models) ? config.models : [],
           test: connectionResults.get(id),
         };
       }),
@@ -2901,6 +3038,8 @@ function installHandlers() {
           placeholderModel: '模型 ID',
           api: true,
           custom: true,
+          enabled: config?.enabled !== false,
+          models: Array.isArray(config?.models) ? config.models : [],
           test: connectionResults.get(item.id),
         };
       }),
@@ -3499,9 +3638,14 @@ function installHandlers() {
       const nextList = customApiList().map(item => item.id === provider ? { ...item, label: nextLabel, protocol } : item);
       store.set('customApiProviders', nextList);
     }
-    store.saveConnection(provider, { base: url.href, model, secret, protocol }, endpointChanged);
+    const enabled = input?.enabled === undefined ? (previous?.enabled !== false) : Boolean(input.enabled);
+    const incomingModels = Array.isArray(input?.models)
+      ? [...new Set(input.models.map(m => clean(m, 240)).filter(Boolean))].slice(0, 60)
+      : (Array.isArray(previous?.models) ? previous.models : []);
+    if (model && !incomingModels.includes(model)) incomingModels.unshift(model);
+    store.saveConnection(provider, { base: url.href, model, secret, protocol, enabled, models: incomingModels }, endpointChanged);
     connectionResults.delete(provider);
-    if (endpointChanged) {
+    if (endpointChanged || previous?.enabled !== enabled) {
       publish();
       publishResearch();
     }
@@ -3524,8 +3668,12 @@ function installHandlers() {
     const id = 'custom:' + randomUUID().replaceAll('-', '').slice(0, 12);
     const key = clean(input?.key, 4000);
     const secret = key ? seal(key) : '';
+    const initModels = Array.isArray(input?.models)
+      ? [...new Set(input.models.map(m => clean(m, 240)).filter(Boolean))].slice(0, 60)
+      : [];
+    if (!initModels.includes(model)) initModels.unshift(model);
     store.set('customApiProviders', [...list, { id, label, protocol }]);
-    store.saveConnection(id, { base: url.href, model, secret, protocol }, false);
+    store.saveConnection(id, { base: url.href, model, secret, protocol, enabled: input?.enabled !== false, models: initModels }, false);
     schedulePaperAutomation();
     return id;
   });
@@ -3569,10 +3717,17 @@ function installHandlers() {
     connectionResults.delete(provider);
   });
   handle('settings:cli-models', workspace, (provider, options) => listCliModels(provider, options));
-  handle('settings:api-models', workspace, provider => {
+  handle('settings:api-models', workspace, (provider, draft) => {
     if (!isApiProvider(provider) || !knownProvider(provider)) throw new Error('请选择兼容 API。');
-    const config = configFor(provider);
-    if (!config) throw new Error('请先保存 API 配置。');
+    const saved = configFor(provider) || {};
+    const config = draft && typeof draft === 'object'
+      ? {
+          base: clean(draft.base, 1200) || saved.base || '',
+          key: clean(draft.key, 4000) || (draft.clearKey ? '' : saved.key || ''),
+          protocol: draft.protocol === 'anthropic' || draft.protocol === 'openai' ? draft.protocol : (saved.protocol || apiPresetMeta(provider)?.protocol || 'openai'),
+        }
+      : configFor(provider);
+    if (!config?.base) throw new Error('请先填写或保存 API 地址。');
     return listApiModels(provider, config);
   });
   handle('settings:test', workspace, async provider => {
@@ -3782,9 +3937,16 @@ function installHandlers() {
     const computerNote = isWork && computerEnabled()
       ? '「电脑操控」已开启：可读取分辨率/窗口/截屏，执行点击、滚轮、输入、快捷键与前置窗口前必须提交确认。'
       : '「电脑操控」当前关闭；如需操作桌面请提示用户在左侧工作栏开启。';
-    const systemRole = isWork
+    const qaChunks = store.papers.qaIndex.listAll();
+    const qaSnippets = qaChunks.length
+      ? retrievePaperQaSnippets({ chunks: qaChunks, query: message, maxChunks: 4, maxChars: 2800 })
+      : [];
+    const qaNote = qaSnippets.length
+      ? `\n\n【数据库中已解析并翻译的相关论文片段（回答时请引用页码）】\n${formatPaperQaContext(qaSnippets)}`
+      : '';
+    const systemRole = (isWork
       ? `你是 Sparkseed「工作」模式的成熟智能体助手。多步复杂任务先调用 plan_tasks 维护右侧计划清单；可协同使用工作目录文件/检索/命令工具（list_dir/read_file/write_file/edit_file/glob_files/grep_text/run_command）、网页正文读取（web_fetch）、本地 Stdio 与远程 StreamableHTTP MCP 服务、Sparkseed 应用控制工具，并遵循已启用的 SKILL.md 规范。${computerNote} 所有写入文件、执行命令、调用 MCP、操控桌面和修改应用设置的操作，都必须先提出并等待用户点击确认。回答使用清晰简洁的中文。`
-      : '你是 Sparkseed「对话」模式的直连 Agent 助手（与「思辨-灵感」追问流程完全独立）。你拥有 Sparkseed 应用的完整读取与设置修改权限：可以查看全局状态、外观、设置、技能与 MCP 服务；仅当用户明确提出修改要求时，才调用修改类工具提交变更建议，所有修改必须由用户点击确认卡片后才会真正生效。不要进行苏格拉底式连续追问，直接高效完成用户请求。回答使用清晰简洁的中文。';
+      : '你是 Sparkseed「对话」模式的直连 Agent 助手（与「思辨-灵感」追问流程完全独立）。你拥有 Sparkseed 应用的完整读取与设置修改权限：可以查看全局状态、外观、设置、技能与 MCP 服务；仅当用户明确提出修改要求时，才调用修改类工具提交变更建议，所有修改必须由用户点击确认卡片后才会真正生效。不要进行苏格拉底式连续追问，直接高效完成用户请求。回答使用清晰简洁的中文。') + qaNote;
 
     const emitEvent = payload => sendToMain('agent:event', { ...payload, runId, sessionId: session.id });
     emitEvent({ type: 'run_start', mode: session.mode, userMessage: userMsg, provider });

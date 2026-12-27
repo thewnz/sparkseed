@@ -250,6 +250,17 @@ export const Sidebar = memo(function Sidebar({
   openNotes,
   openGuide,
 }) {
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const onKey = event => {
+      if (event.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
+
   const waitingCount = useMemo(() => ideas.filter(row => {
     const last = row.discussion?.at(-1);
     return ['queued', 'running'].includes(row.status) || Boolean(last?.question && !last.answer);
@@ -376,5 +387,71 @@ export const Sidebar = memo(function Sidebar({
         </button>
       </Tooltip>
     </footer>
+
+    <button
+      type="button"
+      className="dock-item mobile-more-trigger"
+      aria-label="更多模块与设置"
+      aria-expanded={moreOpen}
+      aria-current={['tasks', 'studio', 'guide', 'settings', 'capture'].includes(mode) ? 'page' : undefined}
+      onClick={() => setMoreOpen(v => !v)}
+    >
+      <span className="dock-icon-frame">
+        <Icon name="more" />
+        {counts.attention > 0 && <em className="dock-status-dot" aria-hidden="true" />}
+      </span>
+      <span className="dock-label sidebar-label">更多</span>
+    </button>
+
+    {moreOpen && (
+      <div className="mobile-more-portal">
+        <button
+          type="button"
+          className="mobile-more-backdrop"
+          tabIndex={-1}
+          aria-label="关闭菜单"
+          onClick={() => setMoreOpen(false)}
+        />
+        <div className="mobile-more-sheet" role="dialog" aria-modal="true" aria-label="更多功能">
+          <div className="mobile-more-handle" aria-hidden="true" />
+          <header className="mobile-more-head">
+            <strong>全部工具</strong>
+            <button type="button" className="quiet icon-only-btn" aria-label="关闭" onClick={() => setMoreOpen(false)}>
+              <Icon name="close" />
+            </button>
+          </header>
+          <button type="button" className="primary mobile-more-cta" onClick={() => { setMoreOpen(false); openNew(); }}>
+            <Icon name="compose" />
+            <span>新建思辨</span>
+          </button>
+          <div className="mobile-more-grid">
+            <button type="button" className="mobile-more-tile" onClick={() => { setMoreOpen(false); quickCapture(false); }}>
+              <Icon name="bolt" />
+              <span>快速记录</span>
+            </button>
+            <button type="button" className="mobile-more-tile" data-active={mode === 'tasks' || undefined}
+              onClick={() => { setMoreOpen(false); openTasks(); }}>
+              <Icon name="queue" />
+              <span>后台任务{counts.attention > 0 ? ` (${counts.attention})` : ''}</span>
+            </button>
+            <button type="button" className="mobile-more-tile" data-active={mode === 'studio' || undefined}
+              onClick={() => { setMoreOpen(false); openStudio(); }}>
+              <Icon name="layers" />
+              <span>科研制图</span>
+            </button>
+            <button type="button" className="mobile-more-tile" data-active={mode === 'guide' || undefined}
+              onClick={() => { setMoreOpen(false); openGuide(); }}>
+              <Icon name="guide" />
+              <span>使用指南</span>
+            </button>
+            <button type="button" className="mobile-more-tile mobile-more-tile-wide" data-active={mode === 'settings' || undefined}
+              onClick={() => { setMoreOpen(false); openSettings(); }}>
+              <Icon name="preferences" />
+              <span>偏好设置 · API Key 与模型接入</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
   </aside>;
 });

@@ -104,6 +104,16 @@ export function BilingualReader({
   onTranslatePageBlocks,
   onRetranslateBlock,
   onTranslatePaper,
+  onTranslateFullIndex,
+  onAskPaper,
+  onJumpPage,
+  qaStatus = null,
+  onRetryFailed,
+  onExportDiagnostics,
+  failedCount = 0,
+  translationStats = null,
+  translationPrefs = null,
+  onUpdateTranslationPrefs,
   onStop,
   annotations,
   activeAnnotation,
@@ -129,7 +139,41 @@ export function BilingualReader({
   const [popoverError, setPopoverError] = useState('');
   const [transQuery, setTransQuery] = useState('');
   const [showTransSearch, setShowTransSearch] = useState(false);
+  const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
+  const [qaOpen, setQaOpen] = useState(false);
+  const [qaInput, setQaInput] = useState('');
+  const [qaBusy, setQaBusy] = useState(false);
+  const [qaError, setQaError] = useState('');
+  const [qaTurns, setQaTurns] = useState([]);
   const optionsMenuRef = useRef(null);
+  const rangeMenuRef = useRef(null);
+
+  async function submitPaperQuestion(promptText) {
+    const question = String(promptText ?? qaInput).trim();
+    if (!question || qaBusy || !onAskPaper) return;
+    setQaOpen(true);
+    setQaBusy(true);
+    setQaError('');
+    setQaInput('');
+    const historySnapshot = qaTurns.slice(-6).map(t => ({ role: t.role, content: t.content }));
+    setQaTurns(prev => [...prev, { id: `u-${Date.now()}`, role: 'user', content: question, citations: [] }]);
+    try {
+      const res = await onAskPaper(question, historySnapshot);
+      setQaTurns(prev => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: res?.answer || '未生成有效回答。',
+          citations: Array.isArray(res?.citations) ? res.citations : [],
+        },
+      ]);
+    } catch (err) {
+      setQaError(String(err?.message || err || '论文问答失败'));
+    } finally {
+      setQaBusy(false);
+    }
+  }
   const alignTimer = useRef(null);
 
   useEffect(() => () => {
@@ -227,6 +271,9 @@ export function BilingualReader({
       if (optionsMenuRef.current?.open && !optionsMenuRef.current.contains(event.target)) {
         optionsMenuRef.current.open = false;
       }
+      if (rangeMenuRef.current && !rangeMenuRef.current.contains(event.target)) {
+        setRangeMenuOpen(false);
+      }
     }
     window.addEventListener('pointerdown', onDocPointerDown);
     return () => window.removeEventListener('pointerdown', onDocPointerDown);
@@ -313,12 +360,79 @@ export function BilingualReader({
             onClick={() => setShowTransSearch(v => { if (v) setTransQuery(''); return !v; })}>
             <Icon name="search" />
           </button>
-          <button type="button" className="reader-translate-cta" title="逐段翻译当前页" disabled={Boolean(progress) || !canTranslate}
+          <button type="button" className="reader-translate-cta" title="逐段合并翻译当前页" disabled={Boolean(progress) || !canTranslate}
             onClick={() => { clearPickedTranslation(); onTranslatePageBlocks(page); }}>译本页</button>
+          {onTranslateFullIndex && !progress && (
+            <button type="button" className="quiet reader-full-index-btn"
+              title="一键翻译整篇论文并写入本地数据库，后续可直接用于 AI 问答"
+              disabled={!total || !canTranslate}
+              onClick={() => { clearPickedTranslation(); onTranslateFullIndex(0); }}>
+              {qaStatus?.indexedPages > 0 && qaStatus.indexedPages >= (total || qaStatus.pageCount)
+                ? `已入库 ${qaStatus.indexedPages}/${total || qaStatus.pageCount}`
+                : qaStatus?.indexedPages > 0
+                  ? `续译入库 ${qaStatus.indexedPages}/${total || qaStatus.pageCount}`
+                  : '译全文入库'}
+            </button>
+          )}
+          {onAskPaper && (
+            <button type="button" className="quiet reader-qa-trigger" aria-pressed={qaOpen}
+              title="基于数据库中已解析翻译的论文内容进行 AI 问答"
+              onClick={() => setQaOpen(v => !v)}>
+              <Icon name="discussion" />
+              <span>问答</span>
+            </button>
+          )}
+          {failedCount > 0 && !progress && onRetryFailed && (
+            <button type="button" className="quiet reader-retry-failed-btn" title="仅重试上次未完成的段落（不重复扣费）"
+              disabled={!canTranslate} onClick={() => onRetryFailed()}>
+              重试失败 ({failedCount})
+            </button>
+          )}
           {progress
             ? <button type="button" className="quiet" disabled={progress.stopping} onClick={onStop}>停止</button>
-            : <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total || !canTranslate}
-                onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>}
+            : translationPrefs ? (
+              <div className="reader-range-wrap" ref={rangeMenuRef}>
+                <button type="button" className="quiet" title="选择页数上限后批量翻译，避免过量消耗 Token"
+                  disabled={!total || !canTranslate}
+                  onClick={() => setRangeMenuOpen(v => !v)}>
+                  {translationPrefs.pageLimit > 0 ? `译前${Math.min(total || translationPrefs.pageLimit, translationPrefs.pageLimit)}页` : '译全文'}
+                </button>
+                {rangeMenuOpen && (
+                  <div className="reader-range-popover" role="menu" aria-label="选择翻译页数上限">
+                    <span className="reader-range-title">翻译范围（避免过量 Token）</span>
+                    {[3, 5, 10, 0].map(limit => {
+                      if (limit > 0 && total > 0 && limit >= total) return null;
+                      const label = limit === 0 ? `全部 ${total || ''} 页` : `前 ${limit} 页`;
+                      return (
+                        <button key={limit} type="button" role="menuitem" className="quiet"
+                          aria-pressed={translationPrefs.pageLimit === limit}
+                          onClick={() => {
+                            onUpdateTranslationPrefs?.({ pageLimit: limit });
+                            setRangeMenuOpen(false);
+                            clearPickedTranslation();
+                            onTranslatePaper(limit);
+                          }}>
+                          {label}
+                        </button>
+                      );
+                    })}
+                    <label className="reader-range-check">
+                      <input type="checkbox" checked={translationPrefs.skipReferences !== false}
+                        onChange={e => onUpdateTranslationPrefs?.({ skipReferences: e.target.checked })} />
+                      <span>自动跳过参考文献页</span>
+                    </label>
+                    <label className="reader-range-check">
+                      <input type="checkbox" checked={translationPrefs.autoRetry !== false}
+                        onChange={e => onUpdateTranslationPrefs?.({ autoRetry: e.target.checked })} />
+                      <span>弱网自动重试失败段</span>
+                    </label>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button type="button" className="quiet" title="逐页翻译整篇论文" disabled={!total || !canTranslate}
+                onClick={() => { clearPickedTranslation(); onTranslatePaper(); }}>译全文</button>
+            )}
           <details ref={optionsMenuRef} className="reader-trans-options"
             onKeyDown={event => {
               if (event.key === 'Escape' && event.currentTarget.open) {
@@ -354,6 +468,18 @@ export function BilingualReader({
                 <button type="button" className="quiet" onClick={() => changeTranslationFont(-1)} disabled={translationFont <= 12}>A-</button>
                 <button type="button" className="quiet" onClick={() => changeTranslationFont(1)} disabled={translationFont >= 22}>A+</button>
               </div>
+              {translationStats && (
+                <div className="reader-trans-stats" role="status">
+                  <span>请求 {translationStats.calls || 0} · 缓存 {translationStats.cacheHits || 0} · 跳过 {translationStats.skippedItems || 0}</span>
+                  <span>公式保护 {translationStats.formulasProtected || 0} · 术语匹配 {translationStats.glossaryMatches || 0}</span>
+                  <span>累计省约 {translationStats.estSavedTokens || 0} tokens</span>
+                  {onExportDiagnostics && (
+                    <button type="button" className="quiet" onClick={() => onExportDiagnostics()}>
+                      导出诊断
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </details>
         </div>
@@ -371,8 +497,81 @@ export function BilingualReader({
 
       {progress && (
         <p role="status" className="active-thinking-bar reader-progress-bar" aria-live="polite">
-          {progress.stopping ? '正在停止翻译…' : `正在逐段精排翻译 · ${progress.done} / ${progress.total}`}
+          {progress.stopping
+            ? '正在停止翻译…'
+            : progress.scope === 'full-index'
+              ? `${progress.message || '正在翻译全文并入库'}（${progress.done} / ${progress.total}）`
+              : `正在逐段精排翻译 · ${progress.done} / ${progress.total}`}
         </p>
+      )}
+
+      {qaOpen && onAskPaper && (
+        <section className="reader-qa-drawer" aria-label="论文 AI 问答">
+          <header className="reader-qa-head">
+            <div>
+              <strong>论文 AI 问答</strong>
+              <span className="reader-qa-badge">
+                {qaStatus?.indexedPages > 0
+                  ? `已索引 ${qaStatus.indexedPages}/${total || qaStatus.pageCount || qaStatus.indexedPages} 页双语`
+                  : '当前使用已解析原文（建议先点「译全文入库」）'}
+              </span>
+            </div>
+            <div className="reader-qa-head-actions">
+              {qaTurns.length > 0 && (
+                <button type="button" className="quiet" onClick={() => { setQaTurns([]); setQaError(''); }}>清空</button>
+              )}
+              <button type="button" className="quiet icon-only-btn" aria-label="收起论文问答" onClick={() => setQaOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </div>
+          </header>
+
+          {!qaTurns.length && (
+            <div className="reader-qa-starters">
+              {['总结本文核心方法与创新点', '列出主要实验结果与对比结论', '本文有哪些局限性或可改进之处'].map(q => (
+                <button key={q} type="button" className="filter-pill" disabled={qaBusy}
+                  onClick={() => void submitPaperQuestion(q)}>{q}</button>
+              ))}
+            </div>
+          )}
+
+          {qaTurns.length > 0 && (
+            <div className="reader-qa-stream">
+              {qaTurns.map(turn => (
+                <article key={turn.id} className="reader-qa-msg" data-role={turn.role}>
+                  <p>{turn.content}</p>
+                  {turn.citations?.length > 0 && (
+                    <div className="reader-qa-cites">
+                      {turn.citations.map(c => (
+                        <button key={`${turn.id}-${c.page}`} type="button" className="reader-cite-pill"
+                          title={c.excerpt}
+                          onClick={() => onJumpPage?.(c.page)}>
+                          p.{c.page}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              ))}
+              {qaBusy && <p className="reader-qa-thinking" role="status">正在检索已入库双语内容并生成回答…</p>}
+            </div>
+          )}
+
+          {qaError && <p className="error reader-qa-error" role="alert">{qaError}</p>}
+
+          <form className="reader-qa-form" onSubmit={e => { e.preventDefault(); void submitPaperQuestion(); }}>
+            <input
+              type="text"
+              value={qaInput}
+              disabled={qaBusy}
+              placeholder="针对整篇论文提问，回答会自动引用页码…"
+              onChange={e => setQaInput(e.target.value)}
+            />
+            <button type="submit" className="primary" disabled={qaBusy || !qaInput.trim()}>
+              {qaBusy ? '思考中' : '提问'}
+            </button>
+          </form>
+        </section>
       )}
 
       {pickedTranslation ? (

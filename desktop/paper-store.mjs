@@ -33,6 +33,13 @@ export function createPaperStore(db) {
       source_hash TEXT NOT NULL, text TEXT NOT NULL, updated TEXT NOT NULL,
       PRIMARY KEY (paper_id, page, block_id)
     );
+    CREATE TABLE IF NOT EXISTS paper_qa_chunks (
+      paper_id TEXT NOT NULL, page INTEGER NOT NULL,
+      source_text TEXT NOT NULL DEFAULT '', translated_text TEXT NOT NULL DEFAULT '',
+      updated TEXT NOT NULL,
+      PRIMARY KEY (paper_id, page)
+    );
+    CREATE INDEX IF NOT EXISTS idx_paper_qa_paper ON paper_qa_chunks(paper_id);
     CREATE TABLE IF NOT EXISTS paper_categories (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT,
       color TEXT NOT NULL DEFAULT '', created TEXT NOT NULL
@@ -653,6 +660,60 @@ export function createPaperStore(db) {
           .run(id, page, blockId, sourceHash, text, new Date().toISOString());
       },
     },
+    qaIndex: {
+      upsertPage(id, page, sourceText, translatedText) {
+        const pageNum = Number(page);
+        if (!id || !Number.isInteger(pageNum) || pageNum < 1) return;
+        const now = new Date().toISOString();
+        const existing = db.prepare('SELECT source_text, translated_text FROM paper_qa_chunks WHERE paper_id = ? AND page = ?').get(id, pageNum);
+        const nextSource = typeof sourceText === 'string' && sourceText.trim()
+          ? sourceText.trim()
+          : (existing?.source_text || '');
+        const nextTranslated = typeof translatedText === 'string' && translatedText.trim()
+          ? translatedText.trim()
+          : (existing?.translated_text || '');
+        if (!nextSource && !nextTranslated) return;
+        db.prepare(`INSERT INTO paper_qa_chunks (paper_id, page, source_text, translated_text, updated)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(paper_id, page) DO UPDATE SET source_text = excluded.source_text, translated_text = excluded.translated_text, updated = excluded.updated`)
+          .run(id, pageNum, nextSource, nextTranslated, now);
+      },
+      listByPaper(id) {
+        const rows = db.prepare(`
+          SELECT q.paper_id AS paperId, COALESCE(p.title, '') AS title, q.page, q.source_text AS sourceText, q.translated_text AS translatedText, q.updated
+          FROM paper_qa_chunks q
+          LEFT JOIN papers p ON p.id = q.paper_id
+          WHERE q.paper_id = ?
+          ORDER BY q.page
+        `).all(id);
+        return rows;
+      },
+      listAll() {
+        return db.prepare(`
+          SELECT q.paper_id AS paperId, COALESCE(p.title, '') AS title, q.page, q.source_text AS sourceText, q.translated_text AS translatedText, q.updated
+          FROM paper_qa_chunks q
+          LEFT JOIN papers p ON p.id = q.paper_id
+          ORDER BY p.imported DESC, q.page ASC
+        `).all();
+      },
+      status(id) {
+        const paper = db.prepare('SELECT page_count FROM papers WHERE id = ?').get(id);
+        const parsedRow = db.prepare('SELECT COUNT(*) AS cnt FROM paper_pages WHERE paper_id = ?').get(id);
+        const trRow = db.prepare('SELECT COUNT(DISTINCT page) AS cnt FROM paper_translations WHERE paper_id = ?').get(id);
+        const idxRow = db.prepare("SELECT COUNT(*) AS cnt, MAX(updated) AS updated FROM paper_qa_chunks WHERE paper_id = ? AND translated_text != ''").get(id);
+        const totalPages = Number(paper?.page_count) || Number(parsedRow?.cnt) || 0;
+        const indexedPages = Number(idxRow?.cnt) || 0;
+        return {
+          paperId: id,
+          pageCount: totalPages,
+          parsedPages: Number(parsedRow?.cnt) || 0,
+          translatedPages: Math.max(Number(trRow?.cnt) || 0, indexedPages),
+          indexedPages,
+          readyForQa: indexedPages > 0 || Number(parsedRow?.cnt) > 0,
+          updated: idxRow?.updated || null,
+        };
+      },
+    },
     search(id, query) {
       return db.prepare(`
         SELECT page, substr(text, max(1, instr(lower(text), lower(?)) - 36), 150) AS preview
@@ -666,7 +727,7 @@ export function createPaperStore(db) {
       if (!existing) throw new Error('论文不存在。');
       return runTx(() => {
         for (const table of [
-          'paper_pages', 'paper_translations', 'paper_block_translations',
+          'paper_pages', 'paper_translations', 'paper_block_translations', 'paper_qa_chunks',
           'paper_category_links', 'paper_annotations', 'paper_notes',
           'paper_triage', 'glossary_terms', 'paper_insights',
           'review_cards', 'citation_edges', 'citation_meta',

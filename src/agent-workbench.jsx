@@ -11,6 +11,7 @@ import { Icon } from './icons.jsx';
 import { FloatingPopover } from './ui/floating.jsx';
 import { notify } from './ui/toast.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import { isMobileRuntime } from './platform.mjs';
 import {
   ContextTokenMeter,
   ModelPickerPill,
@@ -305,8 +306,9 @@ function ApprovalDiffCard({ approval, busy, onDecide }) {
 }
 
 function McpServerModal({ initial, onClose, onSaved }) {
+  const mobile = isMobileRuntime();
   const dialogRef = useRef(null);
-  const [transport, setTransport] = useState(initial?.transport === 'http' ? 'http' : 'stdio');
+  const [transport, setTransport] = useState(mobile ? 'http' : (initial?.transport === 'http' ? 'http' : 'stdio'));
   const [name, setName] = useState(initial?.name || '');
   const [command, setCommand] = useState(initial?.command || 'npx');
   const [argsText, setArgsText] = useState(Array.isArray(initial?.args) ? initial.args.join(' ') : '');
@@ -390,7 +392,7 @@ function McpServerModal({ initial, onClose, onSaved }) {
         {!initial?.id && (
           <div className="awb-tpl-strip" role="group" aria-label="常用模板">
             <span className="awb-tpl-label">快速填充：</span>
-            {MCP_TEMPLATES.map(tpl => (
+            {MCP_TEMPLATES.filter(tpl => !mobile || tpl.transport === 'http').map(tpl => (
               <button key={tpl.id} type="button" className="awb-tpl-chip" onClick={() => applyTemplate(tpl)}>
                 {tpl.label}
               </button>
@@ -399,11 +401,11 @@ function McpServerModal({ initial, onClose, onSaved }) {
         )}
 
         <div className="awb-seg-row" role="tablist" aria-label="MCP 传输类型">
-          <button type="button" role="tab" aria-selected={transport === 'stdio'}
+          {!mobile && <button type="button" role="tab" aria-selected={transport === 'stdio'}
             className={transport === 'stdio' ? 'active' : ''} onClick={() => setTransport('stdio')}>
             <Icon name="terminal" />
             本地 Stdio
-          </button>
+          </button>}
           <button type="button" role="tab" aria-selected={transport === 'http'}
             className={transport === 'http' ? 'active' : ''} onClick={() => setTransport('http')}>
             <Icon name="web" />
@@ -561,7 +563,7 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
 
   // Narrow layouts have temporary panel choices. Preserve the desktop preferences.
   const hubRef = useRef(null);
-  const [layout, setLayout] = useState('wide');
+  const [layout, setLayout] = useState(() => (isMobileRuntime() && typeof window !== 'undefined' && window.innerWidth < 800 ? 'overlay' : 'wide'));
   const [panel, setPanel] = useState(null);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -1901,36 +1903,47 @@ export function AgentWorkbench({ wbMode = 'chat', onBusy, onTransfer, sessionCac
 
               {rightTab === 'env' && (
                 <div className="awb-overview-stack">
-                  <div className="awb-rail-section">
-                    <div className="awb-rail-head">
-                      <span>工作目录</span>
-                      <button type="button" className="quiet awb-link-xs" disabled={running} onClick={handlePickCwd}>选择目录</button>
+                  {isMobileRuntime() ? (
+                    <div className="awb-rail-section">
+                      <div className="awb-rail-head">
+                        <span>移动端运行模式</span>
+                      </div>
+                      <div className="awb-computer-card">
+                        <p>手机端与平板端仅通过 API Key 直连模型服务，不支持本机 CLI、本地磁盘目录挂载与桌面截屏操控。</p>
+                      </div>
                     </div>
-                    <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
-                      {activeSession?.cwd || '未绑定目录'}
+                  ) : <>
+                    <div className="awb-rail-section">
+                      <div className="awb-rail-head">
+                        <span>工作目录</span>
+                        <button type="button" className="quiet awb-link-xs" disabled={running} onClick={handlePickCwd}>选择目录</button>
+                      </div>
+                      <div className="awb-cwd-box" title={activeSession?.cwd || '未选择目录'}>
+                        {activeSession?.cwd || '未绑定目录'}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="awb-rail-section">
-                    <div className="awb-rail-head">
-                      <span>电脑操控</span>
-                      <button type="button" className={`awb-toggle-pill${computer.enabled ? ' is-on' : ''}`}
-                        disabled={computerBusy || computer.supported === false}
-                        onClick={handleToggleComputer}>
-                        <span className="awb-toggle-dot" aria-hidden="true" />
-                        {computer.enabled ? '已开启' : '已关闭'}
-                      </button>
-                    </div>
-                    <div className="awb-computer-card">
-                      <p>{computer.enabled ? '执行敏感操作前会弹出确认卡片' : '当前已关闭桌面操控权限'}</p>
-                      {computer.enabled && (
-                        <button type="button" className="quiet awb-link-xs" disabled={computerBusy}
-                          onClick={handleTestScreenshot}>
-                          <Icon name="eye" /><span>测试截屏</span>
+                    <div className="awb-rail-section">
+                      <div className="awb-rail-head">
+                        <span>电脑操控</span>
+                        <button type="button" className={`awb-toggle-pill${computer.enabled ? ' is-on' : ''}`}
+                          disabled={computerBusy || computer.supported === false}
+                          onClick={handleToggleComputer}>
+                          <span className="awb-toggle-dot" aria-hidden="true" />
+                          {computer.enabled ? '已开启' : '已关闭'}
                         </button>
-                      )}
+                      </div>
+                      <div className="awb-computer-card">
+                        <p>{computer.enabled ? '执行敏感操作前会弹出确认卡片' : '当前已关闭桌面操控权限'}</p>
+                        {computer.enabled && (
+                          <button type="button" className="quiet awb-link-xs" disabled={computerBusy}
+                            onClick={handleTestScreenshot}>
+                            <Icon name="eye" /><span>测试截屏</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </>}
 
                   <div className="awb-rail-section">
                     <div className="awb-rail-head">

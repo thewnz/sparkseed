@@ -13,6 +13,10 @@
   "scripts": {
     "start": "npm run build && electron .",
     "build": "vite build",
+    "dev:mobile": "vite --config vite.mobile.config.mjs",
+    "build:mobile": "vite build --config vite.mobile.config.mjs",
+    "preview:mobile": "vite preview --config vite.mobile.config.mjs",
+    "pack:mobile": "node scripts/pack-mobile.mjs",
     "test": "node --test",
     "pack:win": "node scripts/ensure-win-canvas.mjs && npm run build && electron-builder --win --dir",
     "dist:win": "node scripts/ensure-win-canvas.mjs && npm run build:release && electron-builder --win nsis --x64",

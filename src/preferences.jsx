@@ -6,7 +6,9 @@ import { SkillSettings } from './skill-settings.jsx';
 import { AutomationSettings } from './automation-settings.jsx';
 import { defaultOpenings, defaultTypeface, fontSizes, typefaces } from '../desktop/appearance.mjs';
 import { PrivacyLockSettings } from './ui/privacy-lock.jsx';
+import { ProviderSettingsWorkbench } from './ui/provider-settings.jsx';
 import { notify } from './ui/toast.jsx';
+import { filterMobileAgentEntries, isMobileRuntime } from './platform.mjs';
 
 const api = window.recorder;
 const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -248,18 +250,79 @@ const customTemplates = {
   ],
 };
 
-function NewCustomApiForm({ save, close }) {
+function ApiKeyField({ value, disabled, placeholder, autoFocus, onChange }) {
+  const [revealed, setRevealed] = useState(false);
+
+  async function handlePaste() {
+    try {
+      const text = (await api.readClipboard?.()) || '';
+      const trimmed = String(text).trim();
+      if (!trimmed) {
+        notify.info('剪贴板为空，请先复制 API Key 或直接长按粘贴');
+        return;
+      }
+      onChange(trimmed);
+      notify.success('已从剪贴板粘贴 API Key');
+    } catch {
+      notify.info('请直接长按输入框粘贴 API Key');
+    }
+  }
+
+  return <label>API Key
+    <div className="api-key-input-row">
+      <input
+        type={revealed ? 'text' : 'password'}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        inputMode="text"
+        disabled={disabled}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+      />
+      <button type="button" className="quiet api-key-aux-btn" disabled={disabled}
+        onClick={() => setRevealed(v => !v)} aria-pressed={revealed}>
+        {revealed ? '隐藏' : '显示'}
+      </button>
+      <button type="button" className="quiet api-key-aux-btn" disabled={disabled}
+        onClick={() => void handlePaste()}>
+        粘贴
+      </button>
+    </div>
+  </label>;
+}
+
+function NewCustomApiForm({ save, close, autoDefault = false }) {
+  const mobile = isMobileRuntime();
+  const formRef = useRef(null);
   const [form, setForm] = useState({ label: '', protocol: 'openai', base: '', model: '', key: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (mobile) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [mobile]);
   const field = key => ({ value: form[key], onChange: event => setForm(prev => ({ ...prev, [key]: event.target.value })) });
-  return <form className="api-form" onSubmit={async event => {
+  return <form ref={formRef} className="api-form" onSubmit={async event => {
     event.preventDefault();
     setBusy(true);
     setError('');
-    try { await api.addCustomApi(form); await save(); }
-    catch (err) { setError(errorText(err)); }
-    finally { setBusy(false); }
+    try {
+      const nextSettings = await api.addCustomApi(form);
+      if (autoDefault && nextSettings?.entries?.length) {
+        const added = nextSettings.entries.find(item => item.custom && item.label === form.label.trim() && item.ready)
+          || nextSettings.entries.find(item => item.custom && item.ready);
+        if (added) await api.setDefaultAgent(added.id);
+      }
+      notify.success(`已添加 ${form.label.trim() || '自定义服务'}`);
+      await save();
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg || '添加失败');
+    } finally { setBusy(false); }
   }}>
     <h3>添加自定义模型服务</h3>
     <p className="muted">兼容服务</p>
@@ -269,25 +332,34 @@ function NewCustomApiForm({ save, close }) {
         {item.label}
       </button>)}
     </div>
-    <label>服务名称<input required maxLength={60} autoFocus placeholder="服务名称" {...field('label')} /></label>
+    <label>服务名称<input required maxLength={60} autoFocus={!mobile} placeholder="服务名称" {...field('label')} /></label>
     <label>接口协议
       <select {...field('protocol')}>
         <option value="openai">OpenAI 兼容（/chat/completions）</option>
         <option value="anthropic">Anthropic 兼容（/messages）</option>
       </select>
     </label>
-    <label>API Base URL<input type="url" required placeholder="https://api.example.com/v1" {...field('base')} /></label>
-    <label>默认模型 ID<input required placeholder="模型 ID" {...field('model')} /></label>
-    <label>API Key<input type="password" autoComplete="off" placeholder="API Key" {...field('key')} /></label>
+    <label>API Base URL<input type="url" required autoCapitalize="none" autoCorrect="off" spellCheck={false}
+      placeholder="https://api.example.com/v1" {...field('base')} /></label>
+    <label>默认模型 ID<input required autoCapitalize="none" autoCorrect="off" spellCheck={false}
+      placeholder="模型 ID" {...field('model')} /></label>
+    <ApiKeyField
+      value={form.key}
+      disabled={busy}
+      placeholder="输入或粘贴 API Key"
+      onChange={val => setForm(prev => ({ ...prev, key: val }))}
+    />
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions">
       <button type="button" className="quiet" disabled={busy} onClick={close}>取消</button>
-      <button className="primary" disabled={busy}>{busy ? '正在添加…' : '添加并保存'}</button>
+      <button type="submit" className="primary" disabled={busy}>{busy ? '正在添加…' : '添加并保存'}</button>
     </div>
   </form>;
 }
 
-function ApiForm({ entry, save, close, onRemoveCustom }) {
+function ApiForm({ entry, save, close, onRemoveCustom, autoDefault = false }) {
+  const mobile = isMobileRuntime();
+  const formRef = useRef(null);
   const [form, setForm] = useState({
     label: entry.label,
     protocol: entry.protocol || 'openai',
@@ -300,6 +372,9 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (mobile) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [mobile, entry.id]);
+  useEffect(() => {
     if (!confirmDelete) return undefined;
     function cancel(event) {
       if (event.key === 'Escape') setConfirmDelete(false);
@@ -311,13 +386,25 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
   function field(key) {
     return { value: form[key], onChange: event => setForm(previous => ({ ...previous, [key]: event.target.value })) };
   }
-  return <form className="api-form" onSubmit={async event => {
+  return <form ref={formRef} className="api-form" onSubmit={async event => {
     event.preventDefault();
     setBusy(true);
     setError('');
-    try { await api.configureApi(entry.id, form); await save(); }
-    catch (err) { setError(errorText(err)); }
-    finally { setBusy(false); }
+    try {
+      const nextSettings = await api.configureApi(entry.id, form);
+      const savedEntry = nextSettings?.entries?.find(item => item.id === entry.id);
+      if (autoDefault && savedEntry?.ready) {
+        await api.setDefaultAgent(entry.id);
+        notify.success(`已保存并设为默认：${entry.label}`);
+      } else {
+        notify.success(`已保存 ${entry.label} 连接`);
+      }
+      await save();
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg || '保存失败');
+    } finally { setBusy(false); }
   }}>
     <h3>配置 {entry.label}</h3>
     {entry.campus
@@ -343,12 +430,18 @@ function ApiForm({ entry, save, close, onRemoveCustom }) {
         {item.label}
       </button>)}
     </div>}
-    <label>API Base URL<input type="url" autoFocus={!entry.base} required
+    <label>API Base URL<input type="url" autoFocus={!mobile && !entry.base} required
+      autoCapitalize="none" autoCorrect="off" spellCheck={false}
       placeholder={entry.placeholderBase || 'https://api.example.com/v1'} {...field('base')} /></label>
-    <label>默认模型 ID<input required
+    <label>默认模型 ID<input required autoCapitalize="none" autoCorrect="off" spellCheck={false}
       placeholder={entry.placeholderModel || '模型 ID'} {...field('model')} /></label>
-    <label>API Key<input type="password" autoComplete="off" disabled={form.clearKey} autoFocus={Boolean(entry.base) && !entry.hasKey}
-      placeholder={entry.hasKey ? '已保存' : 'API Key'} {...field('key')} /></label>
+    <ApiKeyField
+      value={form.key}
+      disabled={form.clearKey || busy}
+      autoFocus={!mobile && Boolean(entry.base) && !entry.hasKey}
+      placeholder={entry.hasKey ? '已保存（留空保留原密钥）' : '输入或粘贴 API Key'}
+      onChange={val => setForm(previous => ({ ...previous, key: val }))}
+    />
     {entry.hasKey && <label className="choice"><input type="checkbox" checked={form.clearKey}
       onChange={event => setForm({ ...form, clearKey: event.target.checked, key: '' })} />移除已保存的 API Key</label>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -571,10 +664,12 @@ function AgentSettings({ data, reload }) {
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
   }, [confirmRemoveId]);
-  const entry = data.entries.find(item => item.id === editing);
-  const modelEntry = data.entries.find(item => item.id === modelEditing);
+  const mobile = isMobileRuntime();
+  const visibleEntries = mobile ? filterMobileAgentEntries(data.entries) : data.entries;
+  const entry = visibleEntries.find(item => item.id === editing);
+  const modelEntry = visibleEntries.find(item => item.id === modelEditing);
   const isLocal = item => !item.api;
-  const userCustomIds = data.entries.filter(item => item.custom).map(item => item.id);
+  const userCustomIds = visibleEntries.filter(item => item.custom).map(item => item.id);
 
   const apiGroups = [
     { label: '校园网接入', ids: ['ahau-tokenshark'] },
@@ -582,7 +677,7 @@ function AgentSettings({ data, reload }) {
     { label: '自定义与本地服务', ids: ['custom', 'custom-anthropic', ...userCustomIds] },
   ];
 
-  const configuredApi = data.entries.filter(item => item.api && Boolean(item.ready));
+  const configuredApi = visibleEntries.filter(item => item.api && Boolean(item.ready));
   const statusText = item => pending[item.id] || item.test?.status === 'running' ? '测试中…'
     : item.test?.status === 'ready' ? '连接可用' : item.test?.status === 'failed' ? '部分未通过'
     : item.test?.status === 'cancelled' ? '测试已停止' : '已配置 · 待测试';
@@ -593,10 +688,15 @@ function AgentSettings({ data, reload }) {
     setPending(previous => ({ ...previous, [id]: true }));
     setError('');
     try {
-      await api.testConnection(id);
+      const result = await api.testConnection(id);
       await reload();
-    } catch (err) { setError(errorText(err)); }
-    finally { setPending(previous => ({ ...previous, [id]: false })); }
+      if (result?.status === 'ready') notify.success('API 连接与解析测试通过');
+      else if (result?.status === 'failed') notify.error(result.message || '连接诊断未通过');
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg);
+      notify.error(msg || '诊断测试失败');
+    } finally { setPending(previous => ({ ...previous, [id]: false })); }
   }
 
   async function choose(id) {
@@ -619,27 +719,28 @@ function AgentSettings({ data, reload }) {
     <div className="preference-title">
       <div>
         <h2>Agent 接入</h2>
+        {mobile && <p className="muted mobile-api-only-note">手机端与平板端不支持本机 CLI，仅保留 API Key 接入与解析。</p>}
       </div>
-      <button className="quiet icon-label" disabled={refreshing} onClick={async () => {
+      {!mobile && <button className="quiet icon-label" disabled={refreshing} onClick={async () => {
         setRefreshing(true);
         setError('');
         try { await reload(); } catch (err) { setError(errorText(err)); }
         finally { setRefreshing(false); }
-      }}><Icon name="refresh" />{refreshing ? '正在扫描…' : '扫描本机 CLI'}</button>
+      }}><Icon name="refresh" />{refreshing ? '正在扫描…' : '扫描本机 CLI'}</button>}
     </div>
 
     <div className="default-row">
       <div>
         <span>默认引擎</span>
-        <strong>{data.entries.find(item => item.id === data.provider)?.label || '本地记录'}</strong>
+        <strong>{visibleEntries.find(item => item.id === data.provider)?.label || '本地记录'}</strong>
       </div>
       {data.provider && <button className="quiet" disabled={switching} onClick={() => void choose('')}>本地记录</button>}
     </div>
 
-    <section className="preference-group connection-group">
+    {!mobile && <section className="preference-group connection-group">
       <h3>本机 CLI</h3>
       <div className="connection-grid">
-        {data.entries.filter(isLocal).map(item => <ConnectionCard key={item.id} entry={item}
+        {visibleEntries.filter(isLocal).map(item => <ConnectionCard key={item.id} entry={item}
           primary={data.provider === item.id} local pending={pending[item.id]}
           onTest={() => void test(item.id)} onStop={() => void api.stopConnectionTest(item.id).catch(() => {})}
           onDefault={() => void choose(item.id)} onEdit={() => setEditing(item.id)}
@@ -647,16 +748,16 @@ function AgentSettings({ data, reload }) {
       </div>
       {entry && isLocal(entry) && <CliModelForm key={entry.id} entry={entry} close={() => setEditing('')}
         save={async () => { await reload(); setEditing(''); }} />}
-    </section>
+    </section>}
 
     <section className="preference-group connection-group">
-      <h3>API 预设</h3>
+      <h3>{mobile ? 'API Key 服务接入' : 'API 预设'}</h3>
       <div className="api-picker">
         {apiGroups.map(group => (
           <div className="api-picker-group" key={group.label}>
             <span className="api-picker-label">{group.label}</span>
             <div className="api-chips">
-              {group.ids.map(id => data.entries.find(item => item.id === id)).filter(Boolean).map(item => (
+              {group.ids.map(id => visibleEntries.find(item => item.id === id)).filter(Boolean).map(item => (
                 <button key={item.id} type="button" className={item.campus ? 'api-chip campus-chip' : 'api-chip'}
                   data-active={editing === item.id || undefined}
                   data-configured={Boolean(item.ready) || undefined}
@@ -676,10 +777,10 @@ function AgentSettings({ data, reload }) {
         ))}
       </div>
 
-      {addingCustom && <NewCustomApiForm close={() => setAddingCustom(false)}
+      {addingCustom && <NewCustomApiForm autoDefault={mobile && !data.provider} close={() => setAddingCustom(false)}
         save={async () => { await reload(); setAddingCustom(false); }} />}
 
-      {entry && !isLocal(entry) && <ApiForm key={entry.id} entry={entry} close={() => setEditing('')}
+      {entry && !isLocal(entry) && <ApiForm key={entry.id} entry={entry} autoDefault={mobile && !data.provider} close={() => setEditing('')}
         onRemoveCustom={async id => {
           await api.removeCustomApi(id);
           if (editing === id) setEditing('');
@@ -695,6 +796,9 @@ function AgentSettings({ data, reload }) {
             <span className="api-configured-name">{item.label}{data.provider === item.id && <em>默认</em>}</span>
             <span className="api-configured-model" title={item.model}>{item.model}</span>
             <span className="api-configured-status" data-status={item.test?.status}>{statusText(item)}</span>
+            {item.test?.message && !pending[item.id] && item.test?.status !== 'running' && (
+              <p className="api-configured-diag" role="status">{item.test.message}</p>
+            )}
             <span className="api-configured-actions">
               {pending[item.id] || item.test?.status === 'running'
                 ? <button className="quiet" onClick={() => void api.stopConnectionTest(item.id).catch(() => {})}>停止</button>
@@ -890,7 +994,68 @@ function ReleaseSettings({ data }) {
   </form>;
 }
 
+function MobileBackupSection({ reload }) {
+  const [includeKeys, setIncludeKeys] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  async function handleExport() {
+    if (!api.exportBackup) return;
+    setBusy(true);
+    try {
+      const snapshot = await api.exportBackup({ includeApiKeys: includeKeys });
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sparkseed-mobile-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify.success('已导出本地 JSON 备份');
+    } catch (err) {
+      notify.error(errorText(err) || '导出失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleImport(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !api.importBackup) return;
+    setBusy(true);
+    try {
+      const parsed = JSON.parse(await file.text());
+      await api.importBackup(parsed);
+      await reload?.();
+      notify.success('备份已恢复到本地存储');
+    } catch (err) {
+      notify.error(errorText(err) || '备份文件无法解析');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="preference-group">
+    <h3>本地备份与迁移</h3>
+    <p className="muted">手机与平板数据保存在本机浏览器/App 隔离存储（IndexedDB）中，不含本机 CLI 配置。</p>
+    <label className="general-row">导出时包含 API Key
+      <input type="checkbox" checked={includeKeys} disabled={busy} onChange={e => setIncludeKeys(e.target.checked)} />
+    </label>
+    <div className="inline-actions">
+      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => void handleExport()}>
+        <Icon name="external" />导出 JSON 备份
+      </button>
+      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <Icon name="import" />导入 JSON 备份
+      </button>
+      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => void handleImport(e)} />
+    </div>
+  </section>;
+}
+
 function GeneralSettings({ data, reload, onLockWorkspace }) {
+  const mobile = isMobileRuntime();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -900,7 +1065,7 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       <h2>全局与存储</h2>
     </div>
 
-    <section className="preference-group">
+    {!mobile && <section className="preference-group">
       <h3>系统全局热键</h3>
       <label className="general-row">快速记录热键
         <select value={data.shortcutChoice} disabled={busy} onChange={async event => {
@@ -921,7 +1086,7 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       </label>
       {!data.shortcut && <p className="error" role="alert">当前快捷键被其他软件占用，请切换另一组组合键。</p>}
       <p className="muted">{data.voiceShortcut ? `语音记录：${data.voiceShortcut}` : '语音记录'}</p>
-    </section>
+    </section>}
 
     <section className="preference-group">
       <h3>后台自动初查</h3>
@@ -985,14 +1150,14 @@ function GeneralSettings({ data, reload, onLockWorkspace }) {
       <PrivacyLockSettings onLockNow={onLockWorkspace} />
     </section>
 
-    <section className="preference-group">
+    {!mobile && <section className="preference-group">
       <h3>关闭窗口</h3>
       <p className="muted">系统托盘</p>
-    </section>
+    </section>}
 
-    <ReleaseSettings data={data} />
+    {mobile ? <MobileBackupSection reload={reload} /> : <ReleaseSettings data={data} />}
 
-    {data.dataFolder && <section className="preference-group">
+    {!mobile && data.dataFolder && <section className="preference-group">
       <h3>数据目录</h3>
       <p className="settings-data-path">{data.dataFolder}</p>
       <button type="button" className="quiet icon-label" onClick={() => void api.openDataFolder().catch(err => {
@@ -1022,7 +1187,9 @@ export function Preferences({
   setSkillDraft,
   onLockWorkspace,
 }) {
-  const activeAgentLabel = data.entries.find(e => e.id === data.provider)?.label || '纯本地模式';
+  const mobile = isMobileRuntime();
+  const activeAgentLabel = (mobile ? filterMobileAgentEntries(data.entries) : data.entries)
+    .find(e => e.id === data.provider)?.label || (mobile ? 'API Key 未配置' : '纯本地模式');
   const scrollRef = useRef(null);
   const [navQuery, setNavQuery] = useState('');
   const navTerm = navQuery.trim().toLowerCase();
@@ -1088,7 +1255,7 @@ export function Preferences({
                 provider={data.provider} initialScope="studio"
                 onScopeChange={next => onSection(next === 'studio' ? 'studio-skills' : 'skills')} />
             : section === 'automation' ? <AutomationSettings />
-            : <AgentSettings data={data} reload={reload} />}
+            : <ProviderSettingsWorkbench data={data} reload={reload} />}
         </div>
       </div>
     </div>

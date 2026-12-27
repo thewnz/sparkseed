@@ -1,0 +1,881 @@
+/* ==========================================================================
+   Sparkseed Mobile & Pad Adaptive Stylesheet
+   Scope: activated on mobile.html (html[data-platform="mobile"])
+   Design contract:
+   - Pad (>= 720px): STRICTLY inherits Sparkseed's existing desktop layout
+     (only safe-area insets, touch-target comfort, hover-free visibility,
+     and iOS coarse-pointer zoom guard).
+   - Phone (<= 719px): Redesigned native mobile layout (5-tab bottom bar +
+     "更多" bottom sheet, clean single-row topbar, spacious cards, drill-down
+     provider settings, stacked bilingual reader with full-paper index & Q&A).
+   - ZERO backdrop-filter declarations (keeps repo invariant <= 12).
+   ========================================================================== */
+
+/* Desktop default: hide mobile-only "更多" tab trigger */
+.mobile-more-trigger,
+.mobile-more-portal {
+  display: none;
+}
+
+/* Reader translation range guard, retry-failed badge, and token stats */
+.reader-range-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.reader-range-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 48;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+
+.reader-range-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 2px 6px 4px;
+}
+
+.reader-range-popover > button {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 7px;
+}
+
+.reader-range-popover > button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+}
+
+.reader-range-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.reader-retry-failed-btn {
+  color: var(--warn, #9a5b13);
+  border-color: color-mix(in srgb, var(--warn, #9a5b13) 35%, transparent);
+}
+
+.reader-trans-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-platform="mobile"] {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --mobile-dock-height: 60px;
+  --mobile-topbar-height: 52px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-platform="mobile"],
+html[data-platform="mobile"] body,
+html[data-platform="mobile"] #root {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--canvas);
+}
+
+html[data-platform="mobile"] .workspace {
+  height: 100dvh;
+  min-height: 100dvh;
+}
+
+html[data-platform="mobile"] .workspace-topbar {
+  -webkit-app-region: no-drag;
+  padding-top: var(--safe-top);
+  padding-left: max(12px, var(--safe-left));
+  padding-right: max(12px, var(--safe-right));
+}
+
+html[data-platform="mobile"] .workspace-content,
+html[data-platform="mobile"] .preferences-scroll,
+html[data-platform="mobile"] .session-stream,
+html[data-platform="mobile"] .awb-stream-scroll,
+html[data-platform="mobile"] .paper-list-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Hide desktop-only keyboard shortcut hints on touch devices */
+html[data-platform="mobile"] .quick-capture-tips,
+html[data-platform="mobile"] .topbar-omni-search kbd,
+html[data-platform="mobile"] .command-palette-footer,
+html[data-platform="mobile"] .command-preview-hint {
+  display: none;
+}
+
+/* Keep hover-only actions visible & touch targets comfortable on coarse pointers */
+@media (hover: none), (pointer: coarse) {
+  html[data-platform="mobile"] .session-card-wrap .idea-record-actions,
+  html[data-platform="mobile"] .paper-card-actions,
+  html[data-platform="mobile"] .note-row-actions,
+  html[data-platform="mobile"] .reader-para-hover-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom on focused form fields */
+@media (pointer: coarse), (max-width: 719px) {
+  html[data-platform="mobile"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  html[data-platform="mobile"] textarea,
+  html[data-platform="mobile"] select {
+    font-size: 16px;
+  }
+}
+
+/* ==========================================================================
+   PAD (>= 720px): Inherit desktop layout with safe-area hygiene only
+   ========================================================================== */
+@media (min-width: 720px) {
+  html[data-platform="mobile"] .app-dock {
+    padding-bottom: max(12px, var(--safe-bottom));
+    padding-left: max(6px, var(--safe-left));
+  }
+
+  html[data-platform="mobile"] .workspace-stage {
+    padding-bottom: var(--safe-bottom);
+  }
+
+  /* Keep narrow Pad portrait sidebar filter chips cleanly wrapped without overlapping sort select */
+  html[data-platform="mobile"] .session-filter-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  html[data-platform="mobile"] .session-filter-row .chip-filter-bar {
+    flex: 1 1 auto;
+  }
+}
+
+/* ==========================================================================
+   PHONE (<= 719px): Redesigned Native Mobile Layout
+   ========================================================================== */
+@media (max-width: 719px) {
+  html[data-platform="mobile"] .workspace {
+    --dock-width: 0px;
+    --caption-height: calc(var(--mobile-topbar-height) + var(--safe-top));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      calc(var(--mobile-topbar-height) + var(--safe-top))
+      minmax(0, 1fr)
+      calc(var(--mobile-dock-height) + var(--safe-bottom));
+  }
+
+  /* Calm single-row mobile top bar */
+  html[data-platform="mobile"] .workspace-topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    min-height: calc(var(--mobile-topbar-height) + var(--safe-top));
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  html[data-platform="mobile"] .topbar-left,
+  html[data-platform="mobile"] .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  html[data-platform="mobile"] .topbar-nav-toggle,
+  html[data-platform="mobile"] .topbar-divider,
+  html[data-platform="mobile"] .topbar-pill,
+  html[data-platform="mobile"] .topbar-theme-btn span,
+  html[data-platform="mobile"] .brand-name {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .brand-lockup {
+    gap: 0;
+  }
+
+  html[data-platform="mobile"] .brand-mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  html[data-platform="mobile"] .topbar-context-pill {
+    font-size: 14px;
+    font-weight: 620;
+    color: var(--ink);
+    padding: 0 2px;
+    background: transparent;
+    border: 0;
+    white-space: nowrap;
+  }
+
+  html[data-platform="mobile"] .topbar-rail-trigger {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 12px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  html[data-platform="mobile"] .topbar-omni-search {
+    min-height: 36px;
+    width: 100%;
+    max-width: none;
+    justify-content: flex-start;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+  }
+
+  html[data-platform="mobile"] .conversation-modes {
+    max-width: 100%;
+    justify-self: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] .conversation-modes::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .topbar-theme-btn,
+  html[data-platform="mobile"] .topbar-lock-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 999px;
+    justify-content: center;
+  }
+
+  /* 5-tab Native Mobile Bottom Bar (对话 / 灵感 / 文献 / 笔记 / 更多) */
+  html[data-platform="mobile"] .app-dock {
+    grid-area: 3 / 1 / 4 / 2;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 4px;
+    padding: 4px max(8px, var(--safe-right)) max(6px, var(--safe-bottom)) max(8px, var(--safe-left));
+    border-top: 1px solid var(--line);
+    border-right: 0;
+    background: var(--paper);
+    overflow: visible;
+  }
+
+  /* Move Compose CTA, Tasks, Studio, Capture, Guide, Settings into "更多" sheet */
+  html[data-platform="mobile"] .dock-compose-cta,
+  html[data-platform="mobile"] .dock-utility-nav,
+  html[data-platform="mobile"] .dock-item.tasks-link,
+  html[data-platform="mobile"] .dock-item.studio-link {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .dock-primary-nav {
+    display: flex;
+    flex-direction: row;
+    flex: 4 1 0;
+    min-width: 0;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 2px;
+  }
+
+  html[data-platform="mobile"] .dock-item,
+  html[data-platform="mobile"] .mobile-more-trigger {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    min-height: 48px;
+    padding: 5px 4px;
+    border-radius: 12px;
+    border: 0;
+    gap: 3px;
+    color: var(--muted);
+    background: transparent;
+  }
+
+  html[data-platform="mobile"] .dock-item[aria-current="page"],
+  html[data-platform="mobile"] .mobile-more-trigger[aria-current="page"] {
+    color: var(--accent);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  html[data-platform="mobile"] .dock-item[aria-current="page"] .dock-icon-frame,
+  html[data-platform="mobile"] .mobile-more-trigger[aria-current="page"] .dock-icon-frame {
+    padding: 2px 14px;
+    border-radius: 999px;
+    background: var(--wash);
+    color: var(--accent);
+  }
+
+  html[data-platform="mobile"] .dock-item[aria-current="page"]::before {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .dock-icon-frame {
+    display: grid;
+    place-items: center;
+    padding: 2px 10px;
+    transition: background-color 0.14s ease;
+  }
+
+  html[data-platform="mobile"] .dock-icon-frame svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  html[data-platform="mobile"] .dock-label {
+    font-size: 12px;
+    font-weight: 550;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  /* "更多" Bottom Sheet */
+  html[data-platform="mobile"] .mobile-more-portal {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 56;
+  }
+
+  html[data-platform="mobile"] .mobile-more-backdrop {
+    position: fixed;
+    inset: 0;
+    border: 0;
+    background: rgb(0 0 0 / 0.36);
+  }
+
+  html[data-platform="mobile"] .mobile-more-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px max(16px, var(--safe-right)) max(18px, var(--safe-bottom)) max(16px, var(--safe-left));
+    border-radius: 18px 18px 0 0;
+    border-top: 1px solid var(--edge);
+    background: var(--paper);
+    box-shadow: var(--shadow-lg);
+    z-index: 57;
+  }
+
+  html[data-platform="mobile"] .mobile-more-handle {
+    width: 36px;
+    height: 4px;
+    margin: 0 auto;
+    border-radius: 999px;
+    background: var(--edge-strong);
+  }
+
+  html[data-platform="mobile"] .mobile-more-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  html[data-platform="mobile"] .mobile-more-head strong {
+    font-size: 15px;
+    font-weight: 620;
+    color: var(--ink);
+  }
+
+  html[data-platform="mobile"] .mobile-more-cta {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  html[data-platform="mobile"] .mobile-more-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .mobile-more-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface-subtle);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 540;
+    text-align: left;
+  }
+
+  html[data-platform="mobile"] .mobile-more-tile svg {
+    width: 18px;
+    height: 18px;
+    color: var(--accent);
+    flex: 0 0 auto;
+  }
+
+  html[data-platform="mobile"] .mobile-more-tile[data-active="true"] {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+    background: var(--wash);
+    color: var(--accent);
+  }
+
+  html[data-platform="mobile"] .mobile-more-tile-wide {
+    grid-column: 1 / -1;
+  }
+
+  /* Main workspace stage */
+  html[data-platform="mobile"] .workspace-stage {
+    grid-area: 2 / 1 / 3 / 2;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Slide-over Session Rail */
+  html[data-platform="mobile"] .session-rail {
+    position: fixed;
+    top: calc(var(--mobile-topbar-height) + var(--safe-top));
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom));
+    left: 0;
+    width: min(86vw, 320px);
+    z-index: 44;
+    background: var(--paper);
+    border-right: 1px solid var(--edge);
+    box-shadow: var(--shadow-lg);
+  }
+
+  html[data-platform="mobile"] .session-rail-backdrop {
+    position: fixed;
+    inset: calc(var(--mobile-topbar-height) + var(--safe-top)) 0 calc(var(--mobile-dock-height) + var(--safe-bottom)) 0;
+    z-index: 43;
+    background: rgb(0 0 0 / 0.34);
+    border: 0;
+  }
+
+  /* Launchpad / New Idea Home — spacious native mobile layout */
+  html[data-platform="mobile"] .launchpad-stage {
+    padding: 16px 14px 28px;
+    gap: 14px;
+  }
+
+  html[data-platform="mobile"] .launchpad-hero {
+    gap: 6px;
+  }
+
+  html[data-platform="mobile"] .launchpad-hero h1 {
+    font-size: 1.32rem;
+    line-height: 1.35;
+  }
+
+  html[data-platform="mobile"] .launchpad-pulse-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .launchpad-pulse-pill {
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 12px;
+  }
+
+  html[data-platform="mobile"] .studio-composer-box {
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  html[data-platform="mobile"] .composer-bottom-bar {
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .composer-tools > button {
+    min-height: 36px;
+    padding: 4px 10px;
+  }
+
+  html[data-platform="mobile"] .capture-actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  html[data-platform="mobile"] .cc-token-count {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .launchpad-starters-grid,
+  html[data-platform="mobile"] .launchpad-recent-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .launchpad-recent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-platform="mobile"] .starter-bento-card,
+  html[data-platform="mobile"] .recent-spark-card {
+    grid-column: auto;
+    min-height: 68px;
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+
+  /* Preferences: horizontal scrollable section pills + spacious single column */
+  html[data-platform="mobile"] .preferences-command-bar {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .preferences-command-bar h1 {
+    font-size: 16px;
+  }
+
+  html[data-platform="mobile"] .preferences-engine-pill {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .preferences-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 12px 24px;
+  }
+
+  html[data-platform="mobile"] .preferences-nav {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-radius: 12px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html[data-platform="mobile"] .preferences-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .preferences-nav-search,
+  html[data-platform="mobile"] .preferences-nav-group .paper-side-section-label {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .preferences-nav-group {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 4px;
+    flex: 0 0 auto;
+    width: auto;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  html[data-platform="mobile"] .preferences-nav button {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+  }
+
+  html[data-platform="mobile"] .preferences-content {
+    min-width: 0;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .theme-grid,
+  html[data-platform="mobile"] .accent-grid,
+  html[data-platform="mobile"] .typography-controls,
+  html[data-platform="mobile"] .connection-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-platform="mobile"] .openings-add-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* Agent Workbench: single-column full-width chat + slide-over drawers */
+  html[data-platform="mobile"] .agent-wb .awb-body,
+  html[data-platform="mobile"] .agent-wb .awb-hub-body,
+  html[data-platform="mobile"] .agent-wb[data-wb-mode="work"] .awb-body[data-left="open"][data-inspector="open"],
+  html[data-platform="mobile"] .agent-wb .awb-body[data-left="open"],
+  html[data-platform="mobile"] .agent-wb .awb-body[data-inspector="open"] {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .agent-wb .awb-stream-pane,
+  html[data-platform="mobile"] .agent-wb .awb-hub-center {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .agent-wb .awb-left-rail,
+  html[data-platform="mobile"] .agent-wb .awb-hub-left,
+  html[data-platform="mobile"] .agent-wb .awb-inspector,
+  html[data-platform="mobile"] .agent-wb .awb-hub-right {
+    position: fixed;
+    top: calc(var(--mobile-topbar-height) + var(--safe-top));
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom));
+    width: min(86vw, 320px);
+    z-index: 44;
+    background: var(--paper);
+    box-shadow: var(--shadow-lg);
+  }
+
+  html[data-platform="mobile"] .agent-wb .awb-left-rail,
+  html[data-platform="mobile"] .agent-wb .awb-hub-left {
+    left: 0;
+    border-right: 1px solid var(--edge);
+  }
+
+  html[data-platform="mobile"] .agent-wb .awb-inspector,
+  html[data-platform="mobile"] .agent-wb .awb-hub-right {
+    right: 0;
+    border-left: 1px solid var(--edge);
+  }
+
+  html[data-platform="mobile"] .awb-stream-scroll {
+    padding: 12px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  html[data-platform="mobile"] .awb-composer-foot,
+  html[data-platform="mobile"] .awb-composer-meta {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Notes Library: full-width editor + overlay drawers */
+  html[data-platform="mobile"] .notes-library-shell.vault-shell {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    min-width: 0;
+  }
+
+  html[data-platform="mobile"] .notes-library-shell .notes-rail {
+    position: fixed;
+    top: calc(var(--mobile-topbar-height) + var(--safe-top));
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom));
+    left: 0;
+    width: min(86vw, 310px);
+    flex: none;
+    z-index: 44;
+    background: var(--paper);
+    border-right: 1px solid var(--edge);
+    box-shadow: var(--shadow-lg);
+  }
+
+  html[data-platform="mobile"] .notes-library-shell .vault-inspector {
+    position: fixed;
+    top: calc(var(--mobile-topbar-height) + var(--safe-top));
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom));
+    right: 0;
+    width: min(86vw, 310px);
+    z-index: 44;
+    background: var(--paper);
+    border-left: 1px solid var(--edge);
+    box-shadow: var(--shadow-lg);
+  }
+
+  html[data-platform="mobile"] .notes-library-shell .notes-editor-pane,
+  html[data-platform="mobile"] .notes-library-shell .vault-editor-pane {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .notes-library-shell .vault-tabbar,
+  html[data-platform="mobile"] .notes-library-shell .notes-mode-switch {
+    flex-wrap: wrap;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  /* Paper Library & Bilingual Reader */
+  html[data-platform="mobile"] .paper-command-bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .paper-progress-meta,
+  html[data-platform="mobile"] .paper-bibtex-btn span {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .library-tabs {
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] .library-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .library-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 36px;
+  }
+
+  html[data-platform="mobile"] .paper-picker-overlay {
+    inset: calc(var(--mobile-topbar-height) + var(--safe-top)) 0 calc(var(--mobile-dock-height) + var(--safe-bottom)) 0;
+  }
+
+  html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] {
+    flex-direction: column;
+  }
+
+  html[data-platform="mobile"] .desk-reading-panes[data-view="parallel"] .desk-paper {
+    flex: 1 1 48% !important;
+    width: 100%;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  html[data-platform="mobile"] .reader-trans-head {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  html[data-platform="mobile"] .reader-trans-tools {
+    flex-wrap: wrap;
+    gap: 5px;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .reader-trans-tools > button,
+  html[data-platform="mobile"] .reader-range-wrap > button {
+    min-height: 36px;
+    padding: 0 9px;
+  }
+
+  html[data-platform="mobile"] .reader-qa-form {
+    gap: 6px;
+  }
+
+  html[data-platform="mobile"] .reader-qa-form button {
+    min-height: 40px;
+    padding: 0 14px;
+  }
+
+  html[data-platform="mobile"] .reader-article-stream {
+    padding: 12px;
+  }
+
+  /* Modals & Bottom-aligned Quick Capture */
+  html[data-platform="mobile"] .command-palette-dialog,
+  html[data-platform="mobile"] .awb-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 20px);
+    margin: auto;
+    border-radius: 14px;
+  }
+
+  html[data-platform="mobile"] .spotlight-capture-overlay {
+    padding: max(12px, var(--safe-top)) 10px max(12px, var(--safe-bottom));
+    align-items: flex-end;
+  }
+
+  html[data-platform="mobile"] .quick-capture-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+    border-radius: 18px;
+    overflow-y: auto;
+  }
+
+  html[data-platform="mobile"] .notes-library-shell,
+  html[data-platform="mobile"] .studio-page,
+  html[data-platform="mobile"] .card-library {
+    min-width: 0;
+    overflow-x: hidden;
+  }
+}
+
+/* Very narrow phones (<= 380px) */
+@media (max-width: 380px) {
+  html[data-platform="mobile"] .theme-grid,
+  html[data-platform="mobile"] .accent-grid,
+  html[data-platform="mobile"] .typography-controls,
+  html[data-platform="mobile"] .connection-grid,
+  html[data-platform="mobile"] .launchpad-starters-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

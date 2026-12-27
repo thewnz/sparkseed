@@ -2141,3 +2141,147 @@
 }
 .reading-slide small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reading-slide svg { width: 15px; height: 15px; }
+
+/* One-click Full-Paper DB Index & Bilingual Paper AI Q&A Drawer (3-platform sync) */
+.reader-full-index-btn {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--edge));
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.reader-qa-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.reader-qa-trigger[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+
+.reader-qa-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+
+.reader-qa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reader-qa-head > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reader-qa-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.reader-qa-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-qa-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.reader-qa-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reader-qa-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.reader-qa-msg {
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.reader-qa-msg[data-role="user"] {
+  align-self: flex-end;
+  max-width: 88%;
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
+}
+
+.reader-qa-msg p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reader-qa-cites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.reader-cite-pill {
+  min-height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: var(--wash);
+  color: var(--accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-qa-thinking,
+.reader-qa-error {
+  margin: 0;
+  font-size: 12px;
+}
+
+.reader-qa-form {
+  display: flex;
+  gap: 8px;
+}
+
+.reader-qa-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-qa-form button {
+  flex: 0 0 auto;
+}
