@@ -1035,15 +1035,41 @@ export function createMobileBridge(options = {}) {
       if (!res.ok || !json.ok) throw new Error(json.error || `连接桌面端失败（HTTP ${res.status}）`);
       return { ...json, url: parsed.origin, pin: parsed.pin };
     },
-    runLanSync: async (pairInput, pinInput = '') => {
-      const ping = await bridge.pingLanSync(pairInput, pinInput);
-      const headers = { 'X-Sparkseed-Pin': ping.pin, 'Content-Type': 'application/json', Accept: 'application/json' };
-      // 1. Pull desktop snapshot into Mobile IndexedDB (non-destructive merge)
-      const pullRes = await fetchImpl(`${ping.url}/api/lan-sync/export`, { method: 'GET', headers });
-      const pullJson = await pullRes.json().catch(() => ({}));
-      if (!pullRes.ok || !pullJson.ok) throw new Error(pullJson.error || '拉取电脑端数据失败。');
-      const incoming = pullJson.data || {};
-      const pulled = { ideas: 0, notes: 0, papers: 0 };
+    exportPeerSyncBundle: async () => {
+      const [ideas, notes, papers, trAll, qaAll, annAll, pNotesAll] = await Promise.all([
+        listIdeasRaw(),
+        store.get('notes', []),
+        listPapersRaw(),
+        readStructuredTranslations(),
+        readQaChunksMap(),
+        store.get('annotations', {}),
+        store.get('paperNotes', {}),
+      ]);
+      const paperTranslations = {};
+      const paperBlockTranslations = {};
+      for (const [pid, rec] of Object.entries(trAll || {})) {
+        if (rec?.pages && Object.keys(rec.pages).length) paperTranslations[pid] = rec.pages;
+        if (rec?.blocks && Object.keys(rec.blocks).length) paperBlockTranslations[pid] = rec.blocks;
+      }
+      return clone({
+        format: 'sparkseed-sync-v1',
+        exportedAt: nowIso(),
+        appVersion: APP_VERSION,
+        data: {
+          ideas: ideas.slice(0, 300),
+          notes: (Array.isArray(notes) ? notes : []).slice(0, 300),
+          papers: papers.slice(0, 200),
+          paperTranslations,
+          paperBlockTranslations,
+          paperQaChunks: qaAll || {},
+          paperAnnotations: annAll || {},
+          paperNotes: pNotesAll || {},
+        },
+      });
+    },
+    importPeerSyncBundle: async rawBundle => {
+      const incoming = rawBundle?.data && typeof rawBundle.data === 'object' ? rawBundle.data : (rawBundle || {});
+      const merged = { ideas: 0, notes: 0, papers: 0, translations: 0 };
 
       const curIdeas = await listIdeasRaw();
       const ideaIds = new Set(curIdeas.map(i => i.id));
@@ -1066,45 +1092,53 @@ export function createMobileBridge(options = {}) {
           ratings: row.ratings || {},
         });
         ideaBodies.add(body);
-        pulled.ideas += 1;
+        merged.ideas += 1;
       }
-      if (pulled.ideas > 0) await saveIdeasRaw(curIdeas);
+      if (merged.ideas > 0) await saveIdeasRaw(curIdeas);
 
       const curNotes = await store.get('notes', []);
-      const noteKeys = new Set((Array.isArray(curNotes) ? curNotes : []).map(n => `${String(n.title || '').trim()}\0${String(n.content || '').slice(0, 120)}`));
+      const safeNotes = Array.isArray(curNotes) ? curNotes : [];
+      const noteKeys = new Set(safeNotes.map(n => `${String(n.title || '').trim()}\0${String(n.content || '').slice(0, 120)}`));
       for (const n of Array.isArray(incoming.notes) ? incoming.notes : []) {
         const title = String(n?.title || '').trim();
         const content = String(n?.content || '');
         const key = `${title}\0${content.slice(0, 120)}`;
         if ((!title && !content.trim()) || noteKeys.has(key)) continue;
-        curNotes.unshift({
+        safeNotes.unshift({
           id: n.id || uid('note'),
-          title: title || '电脑端同步笔记',
+          title: title || '跨端同步笔记',
           content,
           format: n.format || 'md',
           created: n.created || nowIso(),
           updated: n.updated || nowIso(),
         });
         noteKeys.add(key);
-        pulled.notes += 1;
+        merged.notes += 1;
       }
-      if (pulled.notes > 0) {
-        await store.set('notes', curNotes);
+      if (merged.notes > 0) {
+        await store.set('notes', safeNotes);
         emit('notes:changed');
       }
 
       const curPapers = await listPapersRaw();
-      const paperTitles = new Set(curPapers.map(p => String(p.title || '').trim().toLowerCase()));
+      const paperByTitle = new Map(curPapers.map(p => [String(p.title || '').trim().toLowerCase(), p.id]));
+      const paperIdMap = new Map();
       for (const p of Array.isArray(incoming.papers) ? incoming.papers : []) {
         const title = String(p?.title || '').trim();
-        if (!title || paperTitles.has(title.toLowerCase())) continue;
+        if (!title) continue;
+        const key = title.toLowerCase();
+        if (paperByTitle.has(key)) {
+          if (p.id) paperIdMap.set(p.id, paperByTitle.get(key));
+          continue;
+        }
+        const localId = p.id || uid('paper');
         curPapers.unshift({
-          id: p.id || uid('paper'),
+          id: localId,
           filename: p.filename || `${title}.pdf`,
           title,
           author: String(p.author || ''),
           page_count: Number(p.page_count) || 0,
-          status: 'linked',
+          status: p.status === 'ready' ? 'ready' : 'linked',
           imported: p.imported || nowIso(),
           doi: String(p.doi || ''),
           arxiv_id: String(p.arxiv_id || ''),
@@ -1117,22 +1151,139 @@ export function createMobileBridge(options = {}) {
           read_status: p.read_status || 'unread',
           categoryIds: [],
         });
-        paperTitles.add(title.toLowerCase());
-        pulled.papers += 1;
+        paperByTitle.set(key, localId);
+        if (p.id) paperIdMap.set(p.id, localId);
+        merged.papers += 1;
       }
-      if (pulled.papers > 0) await savePapersRaw(curPapers);
+      if (merged.papers > 0) await savePapersRaw(curPapers);
 
-      // 2. Push mobile snapshot back to Desktop SQLite (non-destructive merge)
+      // Merge page translations, block translations, and QA chunks so papers never need re-translation
+      const trAll = await readStructuredTranslations();
+      const qaAll = await readQaChunksMap();
+      let trDirty = false;
+      let qaDirty = false;
+      const resolvePid = remotePid => paperIdMap.get(remotePid) || (curPapers.some(p => p.id === remotePid) ? remotePid : '');
+
+      const incomingPages = incoming.paperTranslations && typeof incoming.paperTranslations === 'object' ? incoming.paperTranslations : {};
+      for (const [remotePid, pageMap] of Object.entries(incomingPages)) {
+        const localPid = resolvePid(remotePid);
+        if (!localPid || !pageMap || typeof pageMap !== 'object') continue;
+        if (!trAll[localPid]) trAll[localPid] = { pages: {}, blocks: {} };
+        if (!qaAll[localPid]) qaAll[localPid] = {};
+        for (const [pageStr, trText] of Object.entries(pageMap)) {
+          const text = String(trText || '').trim();
+          if (!text || trAll[localPid].pages[pageStr]) continue;
+          trAll[localPid].pages[pageStr] = text;
+          trDirty = true;
+          merged.translations += 1;
+          if (!qaAll[localPid][pageStr]?.translatedText) {
+            qaAll[localPid][pageStr] = {
+              sourceText: qaAll[localPid][pageStr]?.sourceText || '',
+              translatedText: text,
+              updated: nowIso(),
+            };
+            qaDirty = true;
+          }
+        }
+      }
+
+      const incomingBlocks = incoming.paperBlockTranslations && typeof incoming.paperBlockTranslations === 'object' ? incoming.paperBlockTranslations : {};
+      for (const [remotePid, pagesObj] of Object.entries(incomingBlocks)) {
+        const localPid = resolvePid(remotePid);
+        if (!localPid || !pagesObj || typeof pagesObj !== 'object') continue;
+        if (!trAll[localPid]) trAll[localPid] = { pages: {}, blocks: {} };
+        for (const [pageStr, blkMap] of Object.entries(pagesObj)) {
+          if (!blkMap || typeof blkMap !== 'object') continue;
+          if (!trAll[localPid].blocks[pageStr]) trAll[localPid].blocks[pageStr] = {};
+          for (const [blockId, rec] of Object.entries(blkMap)) {
+            const text = String(rec?.text || '').trim();
+            if (!text || trAll[localPid].blocks[pageStr][blockId]?.text) continue;
+            trAll[localPid].blocks[pageStr][blockId] = {
+              text,
+              source_hash: rec?.source_hash || 'synced',
+              updated: rec?.updated || nowIso(),
+            };
+            trDirty = true;
+            merged.translations += 1;
+          }
+        }
+      }
+
+      const incomingQa = incoming.paperQaChunks && typeof incoming.paperQaChunks === 'object' ? incoming.paperQaChunks : {};
+      for (const [remotePid, pagesObj] of Object.entries(incomingQa)) {
+        const localPid = resolvePid(remotePid);
+        if (!localPid || !pagesObj || typeof pagesObj !== 'object') continue;
+        if (!qaAll[localPid]) qaAll[localPid] = {};
+        for (const [pageStr, chunk] of Object.entries(pagesObj)) {
+          if (!chunk || qaAll[localPid][pageStr]?.translatedText) continue;
+          if (chunk.sourceText || chunk.translatedText) {
+            qaAll[localPid][pageStr] = {
+              sourceText: String(chunk.sourceText || ''),
+              translatedText: String(chunk.translatedText || ''),
+              updated: chunk.updated || nowIso(),
+            };
+            qaDirty = true;
+          }
+        }
+      }
+
+      if (trDirty) await store.set('translationsV2', trAll);
+      if (qaDirty) await store.set('paperQaChunks', qaAll);
+
+      // Merge annotations & paper reading notes
+      const incomingAnn = incoming.paperAnnotations && typeof incoming.paperAnnotations === 'object' ? incoming.paperAnnotations : {};
+      if (Object.keys(incomingAnn).length) {
+        const annAll = await store.get('annotations', {});
+        let annDirty = false;
+        for (const [remotePid, list] of Object.entries(incomingAnn)) {
+          const localPid = resolvePid(remotePid);
+          if (!localPid || !Array.isArray(list)) continue;
+          const existing = Array.isArray(annAll[localPid]) ? annAll[localPid] : [];
+          const seenIds = new Set(existing.map(a => a.id));
+          for (const a of list) {
+            if (!a || (a.id && seenIds.has(a.id))) continue;
+            existing.push({ ...a, id: a.id || uid('ann') });
+            if (a.id) seenIds.add(a.id);
+            annDirty = true;
+          }
+          annAll[localPid] = existing;
+        }
+        if (annDirty) await store.set('annotations', annAll);
+      }
+
+      const incomingPNotes = incoming.paperNotes && typeof incoming.paperNotes === 'object' ? incoming.paperNotes : {};
+      if (Object.keys(incomingPNotes).length) {
+        const pNotesAll = await store.get('paperNotes', {});
+        let pnDirty = false;
+        for (const [remotePid, pn] of Object.entries(incomingPNotes)) {
+          const localPid = resolvePid(remotePid);
+          if (!localPid || !pn || pNotesAll[localPid]?.text) continue;
+          if (pn.text || pn.html) {
+            pNotesAll[localPid] = pn;
+            pnDirty = true;
+          }
+        }
+        if (pnDirty) await store.set('paperNotes', pNotesAll);
+      }
+
+      if (trDirty || qaDirty) emit('papers:changed');
+      return merged;
+    },
+    runLanSync: async (pairInput, pinInput = '') => {
+      const ping = await bridge.pingLanSync(pairInput, pinInput);
+      const headers = { 'X-Sparkseed-Pin': ping.pin, 'Content-Type': 'application/json', Accept: 'application/json' };
+      // 1. Pull desktop snapshot (ideas, notes, papers, translations, block translations, annotations) into Mobile IDB
+      const pullRes = await fetchImpl(`${ping.url}/api/lan-sync/export`, { method: 'GET', headers });
+      const pullJson = await pullRes.json().catch(() => ({}));
+      if (!pullRes.ok || !pullJson.ok) throw new Error(pullJson.error || '拉取电脑端数据失败。');
+      const pulled = await bridge.importPeerSyncBundle(pullJson.data || {});
+
+      // 2. Push mobile snapshot (including mobile-translated papers & notes) back to Desktop SQLite
+      const bundle = await bridge.exportPeerSyncBundle();
       const pushRes = await fetchImpl(`${ping.url}/api/lan-sync/import`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          data: {
-            ideas: curIdeas.slice(0, 300),
-            notes: (Array.isArray(curNotes) ? curNotes : []).slice(0, 300),
-            papers: curPapers.slice(0, 200),
-          },
-        }),
+        body: JSON.stringify({ data: bundle.data }),
       });
       const pushJson = await pushRes.json().catch(() => ({}));
       if (!pushRes.ok || !pushJson.ok) throw new Error(pushJson.error || '推送移动端数据到电脑失败。');
@@ -1143,7 +1294,7 @@ export function createMobileBridge(options = {}) {
         ok: true,
         deviceName: ping.deviceName || 'Sparkseed 桌面端',
         pulled,
-        pushed: pushJson.merged || { ideas: 0, notes: 0, papers: 0 },
+        pushed: pushJson.merged || { ideas: 0, notes: 0, papers: 0, translations: 0 },
         syncedAt,
       };
     },

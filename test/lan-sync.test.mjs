@@ -24,18 +24,36 @@ test('parsePairingInput supports sparkseed://, http://?pin=, and host:port + pin
 test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas, notes, and papers with PIN guard and idempotency', async () => {
   const desktopIdeas = [{ id: 'd-idea-1', body: 'Desktop idea about sparse attention', created: '2026-12-27T10:00:00Z' }];
   const desktopNotes = [{ id: 'd-note-1', title: 'Desktop Note', content: 'Method derivation', format: 'md' }];
-  const desktopPapers = [{ id: 'd-paper-1', title: 'Attention Is All You Need', year: 2017, venue: 'NeurIPS' }];
+  const desktopPapers = [{ id: 'd-paper-1', title: 'Attention Is All You Need', year: 2017, venue: 'NeurIPS', page_count: 2 }];
+  const desktopTranslations = {
+    'd-paper-1': { 1: '**核心发现**：我们提出复杂度为 $O(n \\log n)$ 的稀疏注意力机制 [1]。' },
+  };
+  const desktopBlockTranslations = {
+    'd-paper-1': { 1: { 'p1-b0': { text: '注意力机制即一切', source_hash: 'h1' } } },
+  };
+  const desktopAnnotations = {
+    'd-paper-1': [{ id: 'ann-1', page: 1, kind: 'highlight', target: 'translation', quote: '稀疏注意力机制', note: '关键创新' }],
+  };
 
   const server = createLanSyncServer({
     deviceName: 'Test-Desktop',
     appVersion: '0.8.0',
     getExportSnapshot: ({ summaryOnly } = {}) => (summaryOnly
       ? { counts: { ideas: desktopIdeas.length, notes: desktopNotes.length, papers: desktopPapers.length } }
-      : { counts: { ideas: desktopIdeas.length, notes: desktopNotes.length, papers: desktopPapers.length }, ideas: desktopIdeas, notes: desktopNotes, papers: desktopPapers }),
+      : {
+        counts: { ideas: desktopIdeas.length, notes: desktopNotes.length, papers: desktopPapers.length },
+        ideas: desktopIdeas,
+        notes: desktopNotes,
+        papers: desktopPapers,
+        paperTranslations: desktopTranslations,
+        paperBlockTranslations: desktopBlockTranslations,
+        paperAnnotations: desktopAnnotations,
+      }),
     applyImportSnapshot: incoming => {
       let ideas = 0;
       let notes = 0;
       let papers = 0;
+      let translations = 0;
       for (const i of incoming.ideas || []) {
         if (!desktopIdeas.some(d => d.body === i.body)) { desktopIdeas.push(i); ideas++; }
       }
@@ -45,51 +63,76 @@ test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas,
       for (const p of incoming.papers || []) {
         if (!desktopPapers.some(d => d.title === p.title)) { desktopPapers.push(p); papers++; }
       }
-      return { ideas, notes, papers };
+      for (const [pid, pageMap] of Object.entries(incoming.paperTranslations || {})) {
+        if (!desktopTranslations[pid]) desktopTranslations[pid] = {};
+        for (const [pg, txt] of Object.entries(pageMap || {})) {
+          if (!desktopTranslations[pid][pg]) { desktopTranslations[pid][pg] = txt; translations++; }
+        }
+      }
+      return { ideas, notes, papers, translations };
     },
   });
 
   const st = await server.start(0);
   try {
     const localPair = `sparkseed://127.0.0.1:${st.port}/${st.pin}`;
-    const storage = createMobileStorage({ memoryOnly: true });
-    const mobile = createMobileBridge({ storage, fetchImpl: globalThis.fetch });
+    const phone = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), fetchImpl: globalThis.fetch });
+    const pad = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), fetchImpl: globalThis.fetch });
 
-    // Seed mobile-only data
-    await mobile.create({ body: 'Mobile quick capture on train' });
-    await mobile.saveNote({ title: 'Mobile Reading Note', content: 'Key takeaway', format: 'md' });
+    // Seed phone-only data
+    await phone.create({ body: 'Mobile quick capture on train' });
+    await phone.saveNote({ title: 'Mobile Reading Note', content: 'Key takeaway', format: 'md' });
 
     // Wrong PIN must be rejected with 401
     await assert.rejects(
-      () => mobile.pingLanSync(`http://127.0.0.1:${st.port}`, '000000'),
+      () => phone.pingLanSync(`http://127.0.0.1:${st.port}`, '000000'),
       /配对码|401/
     );
 
-    // Bidirectional sync
-    const res1 = await mobile.runLanSync(localPair);
+    // 1. Desktop <-> Phone bidirectional LAN sync (includes translated paper, blocks & annotations!)
+    const res1 = await phone.runLanSync(localPair);
     assert.equal(res1.ok, true);
     assert.equal(res1.deviceName, 'Test-Desktop');
     assert.equal(res1.pulled.ideas, 1);
     assert.equal(res1.pulled.notes, 1);
     assert.equal(res1.pulled.papers, 1);
+    assert.ok(res1.pulled.translations >= 2, 'Phone must receive Desktop page + block translations without re-translating');
     assert.equal(res1.pushed.ideas, 1);
     assert.equal(res1.pushed.notes, 1);
 
-    // Desktop now has Mobile's idea & note
-    assert.ok(desktopIdeas.some(i => i.body === 'Mobile quick capture on train'));
-    assert.ok(desktopNotes.some(n => n.title === 'Mobile Reading Note'));
+    // Verify Phone has Desktop's translated paper, QA index, and annotation immediately
+    const phoneTr = await phone.listPaperTranslations('d-paper-1');
+    assert.match(phoneTr.translations[1] || '', /稀疏注意力机制/);
+    assert.equal(phoneTr.blocks[1]?.['p1-b0']?.text, '注意力机制即一切');
+    const phoneAnn = await phone.listAnnotations('d-paper-1');
+    assert.equal(phoneAnn.length, 1);
 
-    // Mobile now has Desktop's idea, note & paper
-    const mIdeas = await mobile.list();
-    const mPapers = await mobile.listPapers();
-    assert.ok(mIdeas.some(i => i.body === 'Desktop idea about sparse attention'));
-    assert.ok(mPapers.some(p => p.title === 'Attention Is All You Need'));
+    // 2. Phone <-> Pad direct sync package (NO PC required!)
+    const peerBundle = await phone.exportPeerSyncBundle();
+    assert.equal(peerBundle.format, 'sparkseed-sync-v1');
+    const padMerged = await pad.importPeerSyncBundle(peerBundle);
+    assert.equal(padMerged.ideas, 2);
+    assert.equal(padMerged.notes, 2);
+    assert.equal(padMerged.papers, 1);
+    assert.ok(padMerged.translations >= 2, 'Pad must receive translated paper from Phone without re-translating');
 
-    // Second sync is idempotent (0 duplicates)
-    const res2 = await mobile.runLanSync(localPair);
+    const padTr = await pad.listPaperTranslations('d-paper-1');
+    assert.match(padTr.translations[1] || '', /O\(n \\log n\)/);
+    assert.equal(padTr.blocks[1]?.['p1-b0']?.text, '注意力机制即一切');
+
+    // Second Phone -> Pad import is idempotent (0 duplicates)
+    const padMerged2 = await pad.importPeerSyncBundle(peerBundle);
+    assert.equal(padMerged2.ideas, 0);
+    assert.equal(padMerged2.notes, 0);
+    assert.equal(padMerged2.papers, 0);
+    assert.equal(padMerged2.translations, 0);
+
+    // Second Desktop <-> Phone LAN sync is idempotent (0 duplicates)
+    const res2 = await phone.runLanSync(localPair);
     assert.equal(res2.pulled.ideas, 0);
     assert.equal(res2.pulled.notes, 0);
     assert.equal(res2.pulled.papers, 0);
+    assert.equal(res2.pulled.translations, 0);
     assert.equal(res2.pushed.ideas, 0);
     assert.equal(res2.pushed.notes, 0);
   } finally {

@@ -399,6 +399,7 @@ function MobileLanSyncSection({ reload }) {
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [error, setError] = useState('');
+  const peerFileRef = useRef(null);
 
   useEffect(() => {
     let live = true;
@@ -439,9 +440,9 @@ function MobileLanSyncSection({ reload }) {
       const res = await api.runLanSync?.(pairInput, pinInput);
       const p = res?.pulled || {};
       const u = res?.pushed || {};
-      const msg = `同步完成（${res?.deviceName || '电脑端'}）：拉取 灵感+${p.ideas || 0} 笔记+${p.notes || 0} 文献+${p.papers || 0}；推送 灵感+${u.ideas || 0} 笔记+${u.notes || 0} 文献+${u.papers || 0}`;
+      const msg = `同步完成（${res?.deviceName || '电脑端'}）：拉取 灵感+${p.ideas || 0} 笔记+${p.notes || 0} 文献+${p.papers || 0} 译文+${p.translations || 0}；推送 灵感+${u.ideas || 0} 笔记+${u.notes || 0} 文献+${u.papers || 0} 译文+${u.translations || 0}`;
       setStatusMsg(msg);
-      notify.success('局域网双向同步完成');
+      notify.success('局域网双向同步完成（已译文献免重译）');
       await reload?.();
     } catch (err) {
       const msg = errorText(err);
@@ -452,9 +453,66 @@ function MobileLanSyncSection({ reload }) {
     }
   }
 
+  async function handleSharePeerBundle() {
+    if (!api.exportPeerSyncBundle) return;
+    setBusy(true);
+    setError('');
+    try {
+      const bundle = await api.exportPeerSyncBundle();
+      const jsonText = JSON.stringify(bundle);
+      const fileName = `sparkseed-sync-${new Date().toISOString().slice(0, 10)}.sparkseed-sync.json`;
+      const file = new File([jsonText], fileName, { type: 'application/json' });
+      if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] }) && navigator.share) {
+        await navigator.share({ title: 'Sparkseed 跨端同步包', text: '包含已翻译文献、译文、批注与笔记（免重译）', files: [file] });
+        setStatusMsg('已调用系统分享发送至手机 / 平板');
+        notify.success('已调起系统分享（隔空投送 / 附近分享）');
+      } else {
+        const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatusMsg(`已生成跨端同步包：${fileName}`);
+        notify.success('已导出跨端同步包，发送至平板或手机导入即可合并');
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        const msg = errorText(err);
+        setError(msg);
+        notify.error(msg);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleImportPeerBundle(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !api.importPeerSyncBundle) return;
+    setBusy(true);
+    setError('');
+    try {
+      const parsed = JSON.parse(await file.text());
+      const m = await api.importPeerSyncBundle(parsed);
+      const msg = `手机/平板直传合并完成：灵感+${m.ideas || 0} 笔记+${m.notes || 0} 文献+${m.papers || 0} 译文+${m.translations || 0}（已译文献免重译）`;
+      setStatusMsg(msg);
+      notify.success('跨端同步包合并成功');
+      await reload?.();
+    } catch (err) {
+      const msg = errorText(err) || '无法解析同步包文件';
+      setError(msg);
+      notify.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <form className="preference-group" onSubmit={e => void handleSync(e)}>
-    <h3>局域网互通（连接电脑端同步）</h3>
-    <p className="muted">在电脑端「偏好设置 → 全局与存储」开启局域网同步后，粘贴配对串或输入局域网地址与 6 位 PIN 即可双向合并数据。</p>
+    <h3>跨端互通（电脑 ↔ 手机 ↔ 平板）</h3>
+    <p className="muted">同 Wi-Fi 连接电脑端或手机/平板直传同步包，自动合并已翻译文献、译文、QA 索引、批注与笔记，无需重新翻译。</p>
     <label>电脑端配对串或局域网地址
       <input type="text" value={pairInput} disabled={busy}
         placeholder="sparkseed://192.168.1.10:43210/482916 或 192.168.1.10:43210"
@@ -470,8 +528,17 @@ function MobileLanSyncSection({ reload }) {
         测试连接
       </button>
       <button type="submit" className="primary icon-label" disabled={busy || !pairInput.trim()}>
-        <Icon name="refresh" />{busy ? '同步中…' : '立即双向同步'}
+        <Icon name="refresh" />{busy ? '同步中…' : 'Wi-Fi 双向同步'}
       </button>
+    </div>
+    <div className="inline-actions">
+      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => void handleSharePeerBundle()}>
+        <Icon name="external" />手机↔平板直传同步包
+      </button>
+      <button type="button" className="quiet icon-label" disabled={busy} onClick={() => peerFileRef.current?.click()}>
+        <Icon name="import" />导入同步包合并
+      </button>
+      <input ref={peerFileRef} type="file" accept=".json,application/json" hidden onChange={e => void handleImportPeerBundle(e)} />
     </div>
     {statusMsg && <p role="status" className="muted">{statusMsg}</p>}
     {error && <p className="error" role="alert">{error}</p>}

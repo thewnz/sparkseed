@@ -3299,11 +3299,26 @@ function installHandlers() {
         return { counts: { ideas: ideas.length, notes: notes.length, papers: papers.length } };
       }
       const paperTranslations = {};
+      const paperBlockTranslations = {};
+      const paperAnnotations = {};
+      const paperNotes = {};
       for (const p of papers.slice(0, 80)) {
         try {
           const tr = store.papers.translationsAll?.(p.id);
           if (tr?.translations && Object.keys(tr.translations).length) {
             paperTranslations[p.id] = tr.translations;
+          }
+          const blocks = store.papers.blockTranslations?.list?.(p.id);
+          if (blocks && Object.keys(blocks).length) {
+            paperBlockTranslations[p.id] = blocks;
+          }
+          const ann = store.papers.annotations?.list?.(p.id);
+          if (Array.isArray(ann) && ann.length) {
+            paperAnnotations[p.id] = ann;
+          }
+          const pn = store.papers.note?.get?.(p.id);
+          if (pn?.text || pn?.html) {
+            paperNotes[p.id] = pn;
           }
         } catch { /* skip */ }
       }
@@ -3313,12 +3328,16 @@ function installHandlers() {
         notes: notes.slice(0, 300),
         papers: papers.slice(0, 200),
         paperTranslations,
+        paperBlockTranslations,
+        paperAnnotations,
+        paperNotes,
       };
     },
     applyImportSnapshot: incoming => {
       let mergedIdeas = 0;
       let mergedNotes = 0;
       let mergedPapers = 0;
+      let mergedTranslations = 0;
       const existingIdeas = store.list();
       const existingIdeaIds = new Set(existingIdeas.map(i => i.id));
       const existingIdeaBodies = new Set(existingIdeas.map(i => String(i.body || '').trim()));
@@ -3351,14 +3370,20 @@ function installHandlers() {
           } catch { /* skip */ }
         }
       }
+      const paperIdMap = new Map();
       if (store.papers?.list && store.papers?.saveLinked) {
         const existingPapers = store.papers.list();
-        const paperTitles = new Set(existingPapers.map(p => String(p.title || '').trim().toLowerCase()));
+        const byTitle = new Map(existingPapers.map(p => [String(p.title || '').trim().toLowerCase(), p.id]));
         for (const p of Array.isArray(incoming?.papers) ? incoming.papers.slice(0, 200) : []) {
           const title = String(p?.title || '').trim();
-          if (!title || paperTitles.has(title.toLowerCase())) continue;
+          if (!title) continue;
+          const key = title.toLowerCase();
+          if (byTitle.has(key)) {
+            if (p.id) paperIdMap.set(p.id, byTitle.get(key));
+            continue;
+          }
           try {
-            store.papers.saveLinked({
+            const saved = store.papers.saveLinked({
               title,
               author: String(p?.author || ''),
               year: p?.year || null,
@@ -3369,15 +3394,59 @@ function installHandlers() {
               sourceUrl: String(p?.source_url || ''),
               pdfUrl: String(p?.pdf_url || ''),
             });
-            paperTitles.add(title.toLowerCase());
+            const localId = saved?.id || saved;
+            if (localId) {
+              byTitle.set(key, localId);
+              if (p.id) paperIdMap.set(p.id, localId);
+            }
             mergedPapers += 1;
           } catch { /* skip */ }
         }
       }
+      // Merge translated pages & block translations + QA index so desktop never re-translates mobile/pad work
+      const incomingTr = incoming?.paperTranslations && typeof incoming.paperTranslations === 'object' ? incoming.paperTranslations : {};
+      for (const [remotePid, pageMap] of Object.entries(incomingTr)) {
+        const localPid = paperIdMap.get(remotePid) || (store.papers?.get?.(remotePid) ? remotePid : '');
+        if (!localPid || !pageMap || typeof pageMap !== 'object') continue;
+        for (const [pageStr, trText] of Object.entries(pageMap)) {
+          const pageNum = Number(pageStr);
+          const text = String(trText || '').trim();
+          if (!Number.isInteger(pageNum) || pageNum < 1 || !text) continue;
+          try {
+            const src = store.papers.page?.(localPid, pageNum)?.text || '';
+            const hash = createHash('sha256').update('zh-CN\0').update(src || text).digest('hex');
+            if (!store.papers.translation?.(localPid, pageNum, hash)) {
+              store.papers.saveTranslation?.(localPid, pageNum, hash, text);
+              store.papers.qaIndex?.upsertPage?.(localPid, pageNum, src, text);
+              mergedTranslations += 1;
+            }
+          } catch { /* skip */ }
+        }
+      }
+      const incomingBlocks = incoming?.paperBlockTranslations && typeof incoming.paperBlockTranslations === 'object' ? incoming.paperBlockTranslations : {};
+      for (const [remotePid, pagesObj] of Object.entries(incomingBlocks)) {
+        const localPid = paperIdMap.get(remotePid) || (store.papers?.get?.(remotePid) ? remotePid : '');
+        if (!localPid || !pagesObj || typeof pagesObj !== 'object') continue;
+        for (const [pageStr, blkMap] of Object.entries(pagesObj)) {
+          const pageNum = Number(pageStr);
+          if (!Number.isInteger(pageNum) || pageNum < 1 || !blkMap || typeof blkMap !== 'object') continue;
+          for (const [blockId, rec] of Object.entries(blkMap)) {
+            const text = String(rec?.text || '').trim();
+            if (!text) continue;
+            try {
+              const existing = store.papers.blockTranslations?.get?.(localPid, pageNum, blockId);
+              if (!existing?.text) {
+                store.papers.blockTranslations?.save?.(localPid, pageNum, blockId, rec?.source_hash || 'synced', text);
+                mergedTranslations += 1;
+              }
+            } catch { /* skip */ }
+          }
+        }
+      }
       if (mergedIdeas > 0) sendToMain('ideas:changed');
       if (mergedNotes > 0) sendToMain('notes:changed');
-      if (mergedPapers > 0) sendToMain('papers:changed');
-      return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers };
+      if (mergedPapers > 0 || mergedTranslations > 0) sendToMain('papers:changed');
+      return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers, translations: mergedTranslations };
     },
   });
   app.once('before-quit', () => { void lanSync.stop().catch(() => {}); });
