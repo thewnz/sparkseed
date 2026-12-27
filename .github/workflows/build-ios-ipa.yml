@@ -1,15 +1,25 @@
 name: Build iOS IPA (unsigned, for sideloading)
 
-# Manual trigger only: Actions -> "Build iOS IPA" -> Run workflow.
-# Output: Sparkseed-Mobile-<version>-ios-unsigned.ipa as a workflow artifact.
+# Manual trigger: Actions -> "Build iOS IPA" -> Run workflow.
+# Output: Sparkseed-Mobile-<version>-ios-unsigned.ipa as a workflow artifact
+# (and optionally uploaded to the specified GitHub Release tag).
 # The IPA is UNSIGNED. Install it with AltStore / Sideloadly / TrollStore using your own
-# Apple ID (free ID works, but must be re-signed every 7 days), or re-sign it in Xcode.
+# Apple ID (free ID works, re-sign every 7 days), or re-sign it in Xcode.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag to attach the unsigned IPA to (e.g. v0.8.1)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
 
 jobs:
   ios:
-    runs-on: macos-14
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,25 +34,68 @@ jobs:
           npm ci
           npx cap add ios
           npx cap sync ios
+      - name: Configure iOS Info.plist (version, LAN sync, camera)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          PLIST="mobile/ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${VERSION}" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Sparkseed" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Sparkseed" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Sparkseed uses local network to sync papers and notes between your desktop, iPhone, and iPad.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Sparkseed uses the camera to scan LAN sync QR codes.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsLocalNetworking true" "$PLIST"
       - name: Archive without code signing
         working-directory: mobile/ios/App
+        shell: bash
         run: |
-          xcodebuild archive \
-            -project App.xcodeproj \
-            -scheme App \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Sparkseed.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-      - name: Package unsigned IPA
+          set -euo pipefail
+          if [ -d "App.xcworkspace" ]; then
+            if [ -f "Podfile" ] && [ ! -d "Pods" ]; then
+              pod install
+            fi
+            xcodebuild archive \
+              -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/Sparkseed.xcarchive" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          else
+            xcodebuild archive \
+              -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/Sparkseed.xcarchive" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          fi
+      - name: Package unsigned IPA & SHA-256
+        shell: bash
         run: |
+          set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
+          IPA_NAME="Sparkseed-Mobile-${VERSION}-ios-unsigned.ipa"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/Sparkseed.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sparkseed-Mobile-${VERSION}-ios-unsigned.ipa" Payload)
-          echo "IPA_NAME=Sparkseed-Mobile-${VERSION}-ios-unsigned.ipa" >> "$GITHUB_ENV"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/${IPA_NAME}" Payload)
+          shasum -a 256 "${IPA_NAME}" > "SHA256SUMS-ios.txt"
+          ls -lh "${IPA_NAME}"
+          cat SHA256SUMS-ios.txt
+          echo "IPA_NAME=${IPA_NAME}" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.IPA_NAME }}
-          path: ${{ env.IPA_NAME }}
+          path: |
+            ${{ env.IPA_NAME }}
+            SHA256SUMS-ios.txt
           retention-days: 30
+      - name: Attach unsigned IPA to GitHub Release (if release_tag provided)
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "${{ inputs.release_tag }}" "${{ env.IPA_NAME }}" SHA256SUMS-ios.txt --clobber
