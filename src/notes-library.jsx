@@ -296,7 +296,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [sortBy, setSortBy] = useState('updated');
-  const [viewMode, setViewMode] = useState(() => safeGet('sparkseed:notes-view-mode') || 'split');
+  const [viewMode, setViewMode] = useState(() => safeGet('sparkseed:notes-view-mode') || (typeof window !== 'undefined' && window.innerWidth <= 719 ? 'edit' : 'split'));
   const templateMenuRef = useRef(null);
   const [listCollapsed, setListCollapsed] = useState(() => safeGet('sparkseed:notes-list-collapsed') === 'true');
   const [inspectorCollapsed, setInspectorCollapsed] = useState(() => safeGet('sparkseed:notes-inspector-collapsed') === 'true');

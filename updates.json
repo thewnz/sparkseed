@@ -1,26 +1,14 @@
 {
-  "version": "0.7.6",
-  "publishedAt": "2026-12-27T12:36:56.033Z",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.6",
-  "notes": "三端同步升级 v0.7.6：修复手机端 18:9（360×720）全部模块重叠/裁切/对齐问题与科研制图列表崩溃；统一三端 Agent 接入工作台、一键全文翻译入库问答与首次启动 GitHub 点星引导。",
+  "version": "0.7.7",
+  "publishedAt": "2026-12-27T13:35:00.000Z",
+  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.7.7",
+  "notes": "三端同步升级 v0.7.7：优化界面切换流畅度（空闲预加载路由、精简移动端动效、消除通用选择器卡顿并启用离屏渲染优化）；逐屏修复 360×720 与 320×640 字体偏移、底栏胶囊居中、图标比例、贴底抽屉漏底及首页/笔记/LaTeX/在线检索 UX。",
   "assets": {
     "win32-x64": {
-      "name": "Sparkseed-0.7.6.exe",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6.exe",
-      "sha256": "992a3a4c4a2674e0eaf2157ff811fcaca24dcdd7430e2b6381fbe578eead6ddb",
-      "size": 171006687
-    },
-    "darwin-arm64": {
-      "name": "Sparkseed-0.7.6-mac-arm64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6-mac-arm64.dmg",
-      "sha256": "baa4fa17b8dce16cc162e04a271efa6c4110f82c3d47dbaa648a5c966fe5fe52",
-      "size": 173666066
-    },
-    "darwin-x64": {
-      "name": "Sparkseed-0.7.6-mac-x64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.6/Sparkseed-0.7.6-mac-x64.dmg",
-      "sha256": "538b0e580cbd9f68bf10578ea49b43d16d5afeeb8358905ee50ec58944e8b43a",
-      "size": 177288656
+      "name": "Sparkseed-0.7.7.exe",
+      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.7.7/Sparkseed-0.7.7.exe",
+      "sha256": "0f03328412a2a88a3526fb4782d40dcfebbd20d3a1351d349f9a6ef596ff704b",
+      "size": 171006812
     }
   }
 }

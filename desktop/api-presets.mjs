@@ -7,7 +7,7 @@ export const apiPresets = [
     model: '',
     protocol: 'openai',
     campus: true,
-    placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
+    placeholderBase: 'https://<校内 Token鲨 地址>/v1',
     placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
     hint: '需连接安徽农业大学校园网或校园 VPN。',
   },

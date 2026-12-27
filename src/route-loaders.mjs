@@ -24,6 +24,24 @@ export function prefetchRoute(key) {
   void loader().catch(() => { prefetched.delete(key); });
 }
 
+let primaryPrefetchScheduled = false;
+
+/** Silently warm lazy route chunks during browser idle time so tab switches (esp. on touch) never stall. */
+export function prefetchPrimaryRoutes() {
+  if (primaryPrefetchScheduled || typeof window === 'undefined') return;
+  primaryPrefetchScheduled = true;
+  const runBatch = keys => keys.forEach(key => prefetchRoute(key));
+  const scheduleIdle = typeof window.requestIdleCallback === 'function'
+    ? (cb, timeout) => window.requestIdleCallback(cb, { timeout })
+    : (cb, timeout) => setTimeout(cb, Math.min(timeout, 350));
+  scheduleIdle(() => {
+    runBatch(['library', 'papers', 'notes', 'agent', 'settings']);
+    scheduleIdle(() => {
+      runBatch(['tasks', 'studio', 'guide', 'command']);
+    }, 2400);
+  }, 1200);
+}
+
 export const LazyPreferences = lazy(loaders.settings);
 export const LazyIdeaLibrary = lazy(loaders.library);
 export const LazyPaperLibrary = lazy(loaders.papers);

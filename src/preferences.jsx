@@ -913,7 +913,7 @@ function ReleaseSettings({ data }) {
     finally { setChecking(false); }
   }}>
     <h3>版本检查与直连推送</h3>
-    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.6'} · 支持应用内直接下载并安装更新</p>
+    <p className="muted">当前客户端版本：v{data.appVersion || '0.7.7'} · 支持应用内直接下载并安装更新</p>
     <label className="general-row">启动时自动检查新版本
       <input type="checkbox" checked={autoCheck} disabled={checking || downloading} onChange={async event => {
         const checked = event.target.checked;
@@ -1209,19 +1209,26 @@ export function Preferences({
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
 
+  const navRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth > 719) return;
+    const activeBtn = navRef.current?.querySelector('button[aria-current="page"]');
+    activeBtn?.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+  }, [section]);
+
   return <div className="preferences control-center-shell">
     <header className="preferences-command-bar">
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="appearance" /></span>
         <h1>偏好设置</h1>
-        <span className="preferences-engine-pill">v{data.appVersion || '0.7.6'} · {activeAgentLabel}</span>
+        <span className="preferences-engine-pill">v{data.appVersion || '0.7.7'} · {activeAgentLabel}</span>
       </div>
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回工作区</button>
     </header>
 
     <div className="preferences-scroll" ref={scrollRef}>
       <div className="preferences-layout">
-        <nav aria-label="设置分类" className="preferences-nav">
+        <nav ref={navRef} aria-label="设置分类" className="preferences-nav">
           <label className="preferences-nav-search">
             <span className="visually-hidden">筛选设置分类</span>
             <Icon name="search" />

@@ -36,6 +36,7 @@ import './workspace-finish.css';
 import './research-surfaces.css';
 import {
   prefetchRoute,
+  prefetchPrimaryRoutes,
   ensureTypefaceLoaded,
   LazyPreferences,
   LazyIdeaLibrary,
@@ -1117,6 +1118,7 @@ function ResearchWorkspace({ appearance }) {
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('inbox');
   useWorkspaceMotion(mode);
+  useEffect(() => { prefetchPrimaryRoutes(); }, []);
   const [sessionRailOpen, setSessionRailOpen] = useState(() => {
     if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return false;
     return safeGet('sparkseed:session-rail') !== 'false';

@@ -1732,7 +1732,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
             <span className="studio-stage-symbol"><Icon name="layers" /></span>
             <h2>{failedRead === 'project' || failedRead === 'initial' ? '无法读取制图项目' :
               activeId || !shelf ? '正在加载…' : '科研制图'}</h2>
-            {!activeId && shelf && !failedRead && <p className="muted">选择作品类型新建项目，或拖入数据文件即刻生成科研图表</p>}
+            {!activeId && shelf && !failedRead && <p className="muted">选择作品类型新建项目，或拖入数据生成科研图表</p>}
             {(failedRead === 'project' || failedRead === 'initial') &&
               <button type="button" onClick={() => { setFailedRead(''); setRetry(value => value + 1); }}>重试读取</button>}
           </div>

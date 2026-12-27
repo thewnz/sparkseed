@@ -148,8 +148,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const [pdfNote, setPdfNote] = useState('');
   const [pdfZoom, setPdfZoom] = useState(1);
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [pane, setPane] = useState('split');
-  const [railOpen, setRailOpen] = useState(() => safeGet('sparkseed.latex.rail') !== 'false');
+  const [pane, setPane] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 719 ? 'source' : 'split'));
+  const [railOpen, setRailOpen] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 719 ? false : safeGet('sparkseed.latex.rail') !== 'false'));
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [writingMode, setWritingMode] = useState(() => {
     const saved = safeGet('sparkseed.latex.mode', 'simple');

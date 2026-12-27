@@ -832,7 +832,7 @@ const previewStubs = {
       { id: 'kimi', label: 'Kimi Code', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
       { id: 'agy', label: 'Antigravity CLI', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
       { id: 'ahau-tokenshark', label: '安农 Token鲨（校园网）', api: true, preset: false, campus: true, ready: false, installed: false, base: '', model: '', hasKey: false,
-        placeholderBase: 'https://<校内 Token鲨 地址>/v1（支持校园网 HTTPS 或校内 HTTP）',
+        placeholderBase: 'https://<校内 Token鲨 地址>/v1',
         placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
         hint: '需连接安徽农业大学校园网或校园 VPN 后使用。地址、模型与密钥均已预留空位，接入校园网后按实际分配填写即可，软件不会在后台自动探测。', test: null },
       { id: 'openai', label: 'OpenAI', api: true, preset: true, installed: false, base: 'https://api.openai.com/v1', model: 'gpt-4o', hasKey: false, test: null },

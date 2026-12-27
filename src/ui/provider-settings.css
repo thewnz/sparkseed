@@ -932,23 +932,59 @@
 
   .ps-directory {
     border-right: 0;
-    border-radius: var(--radius-md);
+    border-radius: 14px;
     border: 1px solid var(--line);
     background: var(--paper);
+    box-shadow: var(--card-rim), var(--shadow-xs);
+    overflow: hidden;
+  }
+
+  .ps-dir-scroll {
+    padding: 0;
+    gap: 0;
+  }
+
+  .ps-dir-group-title {
+    padding: 10px 14px 6px;
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ps-row-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 11px;
+    letter-spacing: -0.02em;
   }
 
   .ps-dir-row {
-    min-height: 54px;
-    padding: 9px 12px;
+    min-height: 58px;
+    padding: 10px 14px;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
   }
 
+  .ps-card-head > div:first-child {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+  }
+
+  .ps-sub-count {
+    margin-left: 0;
+  }
+
+  .ps-dir-row:last-child {
+    border-bottom: 0;
+  }
+
   .ps-detail-shell {
-    border-radius: var(--radius-md);
+    border-radius: 14px;
     border: 1px solid var(--line);
     background: var(--canvas);
-    overflow: visible;
+    box-shadow: var(--card-rim), var(--shadow-xs);
+    overflow: hidden;
   }
 
   .ps-detail-head {
@@ -974,7 +1010,7 @@
   }
 
   .ps-detail-body {
-    padding: 12px 12px 14px;
+    padding: 12px 12px 44px;
   }
 
   .ps-field-grid {
@@ -983,6 +1019,14 @@
 
   .ps-diag-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ps-aux-btn {
+    width: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
   }
 
   .ps-aux-btn span {

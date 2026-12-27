@@ -106,14 +106,16 @@
 
 @media (max-width: 719px) {
   .star-prompt-backdrop {
+    z-index: 95;
     align-items: flex-end;
-    padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+    padding: 16px 0 0;
   }
 
   .star-prompt-card {
     width: 100%;
-    padding: 22px 18px 18px;
-    border-radius: 18px;
+    padding: 24px 20px max(24px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 36px -12px rgb(0 0 0 / 0.30);
   }
 
   .star-prompt-actions {

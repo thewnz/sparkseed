@@ -199,14 +199,149 @@ html[data-platform="mobile"] .command-preview-hint {
       calc(var(--mobile-dock-height) + var(--safe-bottom));
   }
 
-  /* Calm single-row mobile top bar */
-  html[data-platform="mobile"] .workspace-topbar {
+  /* Targeted mobile scrollbar suppression (avoids universal * style-recalc penalty) */
+  html[data-platform="mobile"] :is(
+    .workspace-content,
+    .preferences-scroll,
+    .preferences-nav,
+    .session-stream,
+    .awb-stream-scroll,
+    .paper-list-scroll,
+    .launchpad-stage,
+    .library-grid,
+    .studio-page,
+    .guide-page,
+    .guide-topics,
+    .research-dashboard,
+    .latex-writing,
+    .ps-dir-scroll,
+    .ps-picker-list,
+    .conversation-modes,
+    .library-tabs,
+    .composer-tools,
+    .awb-composer-foot,
+    .notes-mode-switch,
+    .notes-rail-list,
+    .paper-detail-panel,
+    .desk-paper,
+    .scope-presets-bar,
+    .source-toggles,
+    .paper-search-shell,
+    .paper-library-shell,
+    .search-results,
+    .search-controls-stack
+  ) {
+    scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] :is(
+    .workspace-content,
+    .preferences-scroll,
+    .preferences-nav,
+    .session-stream,
+    .awb-stream-scroll,
+    .paper-list-scroll,
+    .launchpad-stage,
+    .library-grid,
+    .studio-page,
+    .guide-page,
+    .guide-topics,
+    .research-dashboard,
+    .latex-writing,
+    .ps-dir-scroll,
+    .ps-picker-list,
+    .conversation-modes,
+    .library-tabs,
+    .composer-tools,
+    .awb-composer-foot,
+    .notes-mode-switch,
+    .notes-rail-list,
+    .paper-detail-panel,
+    .desk-paper,
+    .scope-presets-bar,
+    .source-toggles,
+    .paper-search-shell,
+    .paper-library-shell,
+    .search-results,
+    .search-controls-stack
+  )::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  /* Eliminate heavy staggered route-switch keyframes on phones for instant tab switching */
+  html[data-platform="mobile"] :is(
+    .preferences,
+    .preferences-content,
+    .paper-library-shell,
+    .notes-library-shell,
+    .research-dashboard,
+    .studio-page,
+    .card-library,
+    .dossier-shell,
+    .agent-wb,
+    .guide-page,
+    .launchpad-hero,
+    .launchpad-pulse-strip,
+    .launchpad-stage .capture,
+    .launchpad-starters-grid > .starter-bento-card,
+    .launchpad-recent-strip,
+    .paper-rows > .paper-row,
+    .search-results > .search-result,
+    .work-list > .work-job,
+    .connection-grid > .connection-card,
+    .studio-bento-grid > .studio-start-option,
+    .dock-item[aria-current="page"] .dock-icon-frame
+  ) {
+    animation: none;
+  }
+
+  /* Skip layout & paint for off-screen flat list items on mobile */
+  html[data-platform="mobile"] :is(
+    .paper-row,
+    .search-result,
+    .work-job,
+    .ps-dir-row,
+    .awb-session-item
+  ) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 72px;
+  }
+
+  /* Loading fallback padding */
+  html[data-platform="mobile"] .workspace-route-loading {
+    padding: 24px 16px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  /* Normalize CJK weights on mobile so dense Chinese strokes never faux-bold clump */
+  html[data-platform="mobile"] :is(button, [role="tab"], .filter-pill, .mini-badge, .mini-tag, .ps-proto-badge, .ps-default-badge) {
+    font-weight: 500;
+  }
+
+  html[data-platform="mobile"] :is(h1, h2, h3, h4, .preference-group > legend) {
+    font-weight: 600;
+  }
+
+  html[data-platform="mobile"] :is(.notes-rail-title h2, .vault-note-header h1, .vault-note-header h2, .vault-empty-canvas h3) {
+    font-family: var(--font-ui);
+  }
+
+  /* Match desktop .workspace .workspace-topbar:has(.conversation-modes) specificity on 360px phones */
+  html[data-platform="mobile"] .workspace .workspace-topbar,
+  html[data-platform="mobile"] .workspace .workspace-topbar:has(.conversation-modes) {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: 6px;
+    padding-left: max(10px, var(--safe-left));
+    padding-right: max(10px, var(--safe-right));
     align-items: center;
     min-height: calc(var(--mobile-topbar-height) + var(--safe-top));
     border-bottom: 1px solid var(--line);
     background: var(--paper);
+    box-shadow: 0 1px 0 var(--line), 0 4px 14px -10px rgb(0 0 0 / 0.14);
+    z-index: 25;
   }
 
   html[data-platform="mobile"] .topbar-left,
@@ -227,16 +362,27 @@ html[data-platform="mobile"] .command-preview-hint {
 
   html[data-platform="mobile"] .brand-lockup {
     gap: 0;
+    flex: 0 0 auto;
   }
 
+  /* Fix: override desktop flex: 0 0 20px so 列表·0 never overlaps flame mark */
   html[data-platform="mobile"] .brand-mark {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    display: block;
+  }
+
+  html[data-platform="mobile"] .brand-mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
   }
 
   html[data-platform="mobile"] .topbar-context-pill {
     font-size: 14px;
-    font-weight: 620;
+    font-weight: 600;
     color: var(--ink);
     padding: 0 2px;
     background: transparent;
@@ -245,13 +391,14 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .topbar-rail-trigger {
-    min-height: 36px;
-    padding: 0 8px;
+    min-height: 30px;
+    padding: 0 7px;
     font-size: 12px;
     border-radius: 999px;
     background: var(--surface-subtle);
     border: 1px solid var(--line);
     white-space: nowrap;
+    flex: 0 0 auto;
   }
 
   html[data-platform="mobile"] .topbar-omni-search {
@@ -265,11 +412,33 @@ html[data-platform="mobile"] .command-preview-hint {
     border: 1px solid var(--line);
   }
 
-  html[data-platform="mobile"] .conversation-modes {
+  html[data-platform="mobile"] .workspace .conversation-modes {
     max-width: 100%;
     justify-self: center;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 11px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  html[data-platform="mobile"] .workspace .conversation-modes button {
+    border-radius: 8px;
+    padding: 0 8px;
+    min-height: 28px;
+    height: 28px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  html[data-platform="mobile"] .workspace .conversation-modes button[aria-pressed="true"],
+  html[data-platform="mobile"] .workspace .conversation-modes button[aria-selected="true"] {
+    background: var(--paper);
+    color: var(--accent);
+    box-shadow: var(--shadow-xs);
+    font-weight: 560;
   }
 
   html[data-platform="mobile"] .conversation-modes::-webkit-scrollbar {
@@ -278,8 +447,8 @@ html[data-platform="mobile"] .command-preview-hint {
 
   html[data-platform="mobile"] .topbar-theme-btn,
   html[data-platform="mobile"] .topbar-lock-btn {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 32px;
+    min-height: 32px;
     padding: 0;
     border-radius: 999px;
     justify-content: center;
@@ -292,11 +461,13 @@ html[data-platform="mobile"] .command-preview-hint {
     align-items: stretch;
     justify-content: space-around;
     gap: 4px;
-    padding: 4px max(8px, var(--safe-right)) max(6px, var(--safe-bottom)) max(8px, var(--safe-left));
+    padding: 5px max(8px, var(--safe-right)) max(7px, var(--safe-bottom)) max(8px, var(--safe-left));
     border-top: 1px solid var(--line);
     border-right: 0;
     background: var(--paper);
+    box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgb(0 0 0 / 0.16);
     overflow: visible;
+    z-index: 26;
   }
 
   /* Move Compose CTA, Tasks, Studio, Capture, Guide, Settings into "更多" sheet */
@@ -335,17 +506,18 @@ html[data-platform="mobile"] .command-preview-hint {
     background: transparent;
   }
 
+  html[data-platform="mobile"] .app-dock button.dock-item[aria-current="page"],
+  html[data-platform="mobile"] .app-dock button.mobile-more-trigger[aria-current="page"],
   html[data-platform="mobile"] .dock-item[aria-current="page"],
   html[data-platform="mobile"] .mobile-more-trigger[aria-current="page"] {
     color: var(--accent);
     background: transparent;
+    border-color: transparent;
     box-shadow: none;
   }
 
   html[data-platform="mobile"] .dock-item[aria-current="page"] .dock-icon-frame,
   html[data-platform="mobile"] .mobile-more-trigger[aria-current="page"] .dock-icon-frame {
-    padding: 2px 14px;
-    border-radius: 999px;
     background: var(--wash);
     color: var(--accent);
   }
@@ -354,22 +526,31 @@ html[data-platform="mobile"] .command-preview-hint {
     display: none;
   }
 
+  /* Fixed symmetric pill box eliminates desktop width:26px minus padding:28px icon shift */
   html[data-platform="mobile"] .dock-icon-frame {
-    display: grid;
-    place-items: center;
-    padding: 2px 10px;
-    transition: background-color 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 28px;
+    flex: 0 0 28px;
+    padding: 0;
+    border-radius: 999px;
+    background: transparent;
+    transition: background-color 0.14s ease, color 0.14s ease;
   }
 
   html[data-platform="mobile"] .dock-icon-frame svg {
     width: 20px;
     height: 20px;
+    flex-shrink: 0;
+    display: block;
   }
 
   html[data-platform="mobile"] .dock-label {
     font-size: 12px;
-    font-weight: 550;
-    line-height: 1.1;
+    font-weight: 500;
+    line-height: 1.2;
     white-space: nowrap;
   }
 
@@ -395,12 +576,13 @@ html[data-platform="mobile"] .command-preview-hint {
     bottom: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 10px max(16px, var(--safe-right)) max(18px, var(--safe-bottom)) max(16px, var(--safe-left));
-    border-radius: 18px 18px 0 0;
+    gap: 14px;
+    padding: 10px max(16px, var(--safe-right)) max(28px, calc(var(--safe-bottom) + 12px)) max(16px, var(--safe-left));
+    border-radius: 22px 22px 0 0;
     border-top: 1px solid var(--edge);
     background: var(--paper);
-    box-shadow: var(--shadow-lg);
+    box-shadow: 0 -12px 36px -12px rgb(0 0 0 / 0.28);
+    overscroll-behavior: contain;
     z-index: 57;
   }
 
@@ -425,13 +607,19 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .mobile-more-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
     min-height: 46px;
-    justify-content: center;
-    gap: 8px;
+    gap: 7px;
     border-radius: 12px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 560;
+  }
+
+  html[data-platform="mobile"] .mobile-more-cta svg {
+    flex-shrink: 0;
   }
 
   html[data-platform="mobile"] .mobile-more-grid {
@@ -508,52 +696,107 @@ html[data-platform="mobile"] .command-preview-hint {
     border: 0;
   }
 
-  /* Launchpad / New Idea Home — crisp 18:9 vertical rhythm (360×720 friendly) */
+  /* Polished Home / Launchpad — fits hero, 4-col pulse, composer, and ALL 4 starter cards above the fold on 360x720 */
   html[data-platform="mobile"] .launchpad-stage {
-    padding: 10px 12px 20px;
+    padding: 10px 14px 32px;
     gap: 10px;
+    scroll-padding-block-start: 16px;
   }
 
-  html[data-platform="mobile"] .launchpad-hero {
+  html[data-platform="mobile"] .workspace .launchpad-hero {
     gap: 4px;
+    align-items: center;
+    text-align: center;
   }
 
-  html[data-platform="mobile"] .orbit-print {
-    max-width: 56px;
-    max-height: 36px;
-    overflow: hidden;
+  html[data-platform="mobile"] .workspace .launchpad-hero .launchpad-eyebrow {
+    justify-content: center;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .workspace .launchpad-hero .launchpad-hero-quote-row {
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .workspace .launchpad-hero .launchpad-hero-quote-row h1 {
+    text-align: center;
+  }
+
+  html[data-platform="mobile"] .launchpad-hero .orbit-print {
+    display: none;
   }
 
   html[data-platform="mobile"] .launchpad-hero h1 {
     font-size: 1.15rem;
+    font-weight: 600;
     line-height: 1.28;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 
+  /* Compact single-row 4-column pulse bar saves ~38px above the fold */
   html[data-platform="mobile"] .launchpad-pulse-strip {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     width: 100%;
+    margin: 0;
   }
 
   html[data-platform="mobile"] .launchpad-pulse-pill {
-    justify-content: space-between;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
     width: 100%;
-    min-height: 38px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    font-size: 12.5px;
+    min-height: 50px;
+    padding: 6px 4px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: var(--card-rim), var(--shadow-xs);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  html[data-platform="mobile"] .launchpad-pulse-pill svg {
+    width: 14px;
+    height: 14px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  html[data-platform="mobile"] .launchpad-pulse-pill strong {
+    margin-left: 0;
+    font-size: 13.5px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--ink);
   }
 
   html[data-platform="mobile"] .studio-composer-box {
-    padding: 10px 12px;
-    gap: 8px;
-    border-radius: 14px;
+    padding: 10px 11px 9px;
+    gap: 7px;
+    border-radius: 16px;
+    border: 1px solid var(--edge);
+    background: var(--paper);
+    box-shadow: var(--card-rim), var(--shadow-sm);
+  }
+
+  html[data-platform="mobile"] .studio-composer-box:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--edge));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent), var(--card-rim), var(--shadow-md);
   }
 
   html[data-platform="mobile"] .studio-composer-box textarea {
-    min-height: 68px;
-    max-height: 140px;
+    min-height: 54px;
+    max-height: 132px;
     line-height: 1.45;
   }
 
@@ -598,14 +841,20 @@ html[data-platform="mobile"] .command-preview-hint {
 
   html[data-platform="mobile"] .capture-actions .cc-model-trigger {
     min-width: 0;
-    flex: 1 1 auto;
-    max-width: none;
+    flex: 0 1 auto;
+    max-width: 195px;
     height: 36px;
     min-height: 36px;
-    justify-content: space-between;
+    padding: 0 10px;
+    gap: 6px;
+    justify-content: flex-start;
   }
 
   html[data-platform="mobile"] .capture-actions .send-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     flex: 0 0 auto;
     height: 36px;
     min-height: 36px;
@@ -636,9 +885,35 @@ html[data-platform="mobile"] .command-preview-hint {
   html[data-platform="mobile"] .starter-bento-card,
   html[data-platform="mobile"] .recent-spark-card {
     grid-column: auto;
-    min-height: 58px;
-    border-radius: 11px;
-    padding: 9px 10px;
+    min-height: 54px;
+    border-radius: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: var(--card-rim), var(--shadow-xs);
+  }
+
+  html[data-platform="mobile"] .starter-bento-card .starter-card-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--wash);
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  html[data-platform="mobile"] .starter-bento-card strong {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  html[data-platform="mobile"] .starter-bento-card small {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  html[data-platform="mobile"] .starter-bento-card .starter-card-arrow {
+    display: none;
   }
 
   /* Idea Library — prevent heading & segmented view-switch overlap on 360px width */
@@ -665,7 +940,9 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .library-toolbar-actions .segmented-pills {
-    flex: 1 1 auto;
+    width: fit-content;
+    flex: 0 0 auto;
+    max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -676,17 +953,31 @@ html[data-platform="mobile"] .command-preview-hint {
 
   html[data-platform="mobile"] .library-toolbar-actions .segmented-pills button,
   html[data-platform="mobile"] .library-toolbar-actions .star-settings-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     flex: 0 0 auto;
     white-space: nowrap;
     padding: 0 10px;
     height: 32px;
     min-height: 32px;
-    align-items: center;
+    line-height: 1;
   }
 
   html[data-platform="mobile"] .library-toolbar-actions > button.primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     height: 32px;
     min-height: 32px;
+    padding: 0 11px;
+    line-height: 1;
+  }
+
+  html[data-platform="mobile"] .library-grid {
+    padding-bottom: 36px;
   }
 
   /* Preferences: horizontal scrollable section pills + spacious single column */
@@ -707,7 +998,7 @@ html[data-platform="mobile"] .command-preview-hint {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 12px 12px 24px;
+    padding: 12px 12px 44px;
   }
 
   html[data-platform="mobile"] .preferences-nav {
@@ -720,13 +1011,18 @@ html[data-platform="mobile"] .command-preview-hint {
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    padding: 6px 12px 6px 6px;
+    padding: 4px 16px 4px 4px;
     overflow-x: auto;
     overflow-y: hidden;
-    border-radius: 12px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: var(--shadow-xs);
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     scroll-padding-inline: 12px;
+    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
   }
 
   html[data-platform="mobile"] .preferences-nav::-webkit-scrollbar {
@@ -750,12 +1046,43 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .preferences-nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     flex: 0 0 auto;
     width: auto;
     white-space: nowrap;
     min-height: 36px;
     padding: 0 12px;
-    border-radius: 9px;
+    border-radius: 10px;
+    line-height: 1;
+  }
+
+  html[data-platform="mobile"] .preference-group {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  /* Move fieldset legend cleanly inside card so it never cuts across the top border */
+  html[data-platform="mobile"] .preference-group > legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+    margin: 0 0 8px;
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+
+  html[data-platform="mobile"] .accent-choice .swatch svg {
+    width: 11px;
+    height: 11px;
+    flex: 0 0 11px;
+  }
+
+  html[data-platform="mobile"] .theme-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   html[data-platform="mobile"] .preferences-content {
@@ -829,32 +1156,86 @@ html[data-platform="mobile"] .command-preview-hint {
     overflow-y: auto;
   }
 
-  html[data-platform="mobile"] .awb-empty-state,
-  html[data-platform="mobile"] .awb-welcome,
-  html[data-platform="mobile"] .awb-hub-empty {
-    padding: 4px 8px;
-    gap: 5px;
+  html[data-platform="mobile"] .awb-empty {
+    padding: 8px 6px 14px;
+    gap: 8px;
+    min-height: 0;
+    justify-content: flex-start;
+    opacity: 1;
+    animation: none;
+  }
+
+  html[data-platform="mobile"] .awb-empty .agent-print {
+    width: min(172px, 56%);
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+  }
+
+  html[data-platform="mobile"] .awb-empty .agent-print .orbit-print {
+    display: block;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: auto;
+    aspect-ratio: 320 / 140;
+    margin: 0 auto;
+  }
+
+  html[data-platform="mobile"] .awb-empty-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  html[data-platform="mobile"] .awb-empty h2 {
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  html[data-platform="mobile"] .awb-empty p {
+    font-size: 12.5px;
+    line-height: 1.45;
     margin: 0;
   }
 
+  html[data-platform="mobile"] .awb-starters {
+    gap: 6px;
+    margin-top: 2px;
+  }
+
   html[data-platform="mobile"] .awb-starter-btn {
-    padding: 6px 9px;
-    min-height: 42px;
-    gap: 4px;
+    padding: 7px 10px;
+    min-height: 44px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: var(--card-rim), var(--shadow-xs);
+    gap: 6px;
   }
 
   html[data-platform="mobile"] .awb-composer-wrap {
     flex: 0 0 auto;
     position: relative;
-    padding: 6px 10px 8px;
+    padding: 8px 12px 10px;
     background: var(--paper);
     border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 18px -14px rgb(0 0 0 / 0.14);
   }
 
   html[data-platform="mobile"] .awb-composer {
-    padding: 8px 10px;
-    gap: 6px;
-    border-radius: 14px;
+    padding: 9px 11px;
+    gap: 7px;
+    border-radius: 16px;
+    border: 1px solid var(--edge);
+    background: var(--surface-subtle);
+    box-shadow: none;
+  }
+
+  html[data-platform="mobile"] .awb-composer:focus-within {
+    background: var(--paper);
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--edge));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
   }
 
   html[data-platform="mobile"] .awb-composer textarea {
@@ -898,11 +1279,12 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .awb-composer .cc-model-trigger {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 140px;
+    flex: 1 1 auto;
+    min-width: 96px;
+    max-width: 160px;
     overflow: hidden;
-    padding: 0 8px;
+    padding: 0 7px;
+    gap: 4px;
   }
 
   html[data-platform="mobile"] .awb-composer .cc-model-trigger .cc-effort-badge {
@@ -911,7 +1293,7 @@ html[data-platform="mobile"] .command-preview-hint {
 
   html[data-platform="mobile"] .awb-composer .cc-effort-pill {
     flex: 0 0 auto;
-    padding: 0 7px;
+    padding: 0 6px;
     font-size: 12px;
     white-space: nowrap;
   }
@@ -967,6 +1349,17 @@ html[data-platform="mobile"] .command-preview-hint {
     overflow: visible;
   }
 
+  html[data-platform="mobile"] .notes-library-shell .vault-view-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 10px;
+    min-height: 30px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
   html[data-platform="mobile"] .notes-library-shell .notes-mode-switch {
     flex-wrap: nowrap;
     gap: 2px;
@@ -1007,6 +1400,19 @@ html[data-platform="mobile"] .command-preview-hint {
     border-bottom: 1px solid var(--line);
   }
 
+  html[data-platform="mobile"] .latex-rail-head {
+    padding: 8px 14px;
+  }
+
+  html[data-platform="mobile"] .latex-toolbar-main input {
+    font-weight: 500;
+  }
+
+  html[data-platform="mobile"] .latex-toolbar-main input::placeholder {
+    font-weight: 400;
+    color: var(--muted);
+  }
+
   html[data-platform="mobile"] .latex-writing[data-rail="collapsed"] .latex-rail {
     max-height: 44px;
   }
@@ -1043,7 +1449,40 @@ html[data-platform="mobile"] .command-preview-hint {
     white-space: nowrap;
   }
 
-  /* Studio (科研制图) — prevent 24px horizontal overflow of starter cards */
+  /* Studio (科研制图) — prevent 24px horizontal overflow & toolbar clip */
+  html[data-platform="mobile"] .studio-page {
+    padding-bottom: 36px;
+  }
+
+  html[data-platform="mobile"] .studio-page p {
+    text-wrap: balance;
+  }
+
+  html[data-platform="mobile"] .studio-command-bar {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 8px 12px;
+    gap: 6px;
+  }
+
+  html[data-platform="mobile"] .studio-command-left {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  html[data-platform="mobile"] .studio-command-bar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
   html[data-platform="mobile"] .studio-page .ant-grid-24 {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1083,10 +1522,26 @@ html[data-platform="mobile"] .command-preview-hint {
     scrollbar-width: none;
   }
 
-  html[data-platform="mobile"] .guide-command-bar .guide-sections button {
+  html[data-platform="mobile"] .guide-command-bar .guide-sections.segmented-pills > button.quiet {
     flex: 1 1 0;
     white-space: nowrap;
     min-height: 32px;
+    background: transparent;
+    border: 1px solid transparent;
+    box-shadow: none;
+    color: var(--muted);
+    transition: none;
+  }
+
+  html[data-platform="mobile"] .guide-command-bar .guide-sections.segmented-pills > button.quiet[aria-pressed="true"] {
+    background: var(--paper);
+    color: var(--ink);
+    border-color: var(--edge);
+    box-shadow: var(--shadow-xs);
+  }
+
+  html[data-platform="mobile"] .user-guide p {
+    font-family: var(--font-ui);
   }
 
   html[data-platform="mobile"] .guide-layout {
@@ -1107,18 +1562,91 @@ html[data-platform="mobile"] .command-preview-hint {
     overflow-x: auto;
     overflow-y: hidden;
     gap: 8px;
-    padding: 8px;
+    padding: 8px 18px 8px 8px;
     scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
   }
 
-  html[data-platform="mobile"] .guide-product-hero-actions,
-  html[data-platform="mobile"] .guide-actions-row {
+  html[data-platform="mobile"] .workspace .guide-page {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product,
+  html[data-platform="mobile"] .workspace .guide-product-heading {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding-inline: 12px;
+    gap: 16px;
+    overflow-x: hidden;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-journey {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product .guide-shortcuts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-emblem {
+    width: 96px;
+    align-self: center;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-lead {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 18px 16px;
+    gap: 14px;
+    box-sizing: border-box;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-hero-actions,
+  html[data-platform="mobile"] .workspace .guide-actions-row {
+    display: flex;
     flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
     gap: 8px;
   }
 
-  html[data-platform="mobile"] .guide-product button,
-  html[data-platform="mobile"] .guide-product a {
+  html[data-platform="mobile"] .workspace .guide-product-facts {
+    gap: 8px;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-facts li {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    display: inline-flex;
+    align-items: center;
+    line-height: 1.2;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-facts li::before {
+    margin-right: 6px;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product-hero-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+
+  html[data-platform="mobile"] .workspace .guide-product button,
+  html[data-platform="mobile"] .workspace .guide-product a {
     max-width: 100%;
     white-space: normal;
   }
@@ -1189,26 +1717,84 @@ html[data-platform="mobile"] .command-preview-hint {
   html[data-platform="mobile"] .skill-settings button,
   html[data-platform="mobile"] .skill-settings input[type="search"],
   html[data-platform="mobile"] .skill-settings input[type="text"] {
+    display: inline-flex;
     min-height: 38px;
     height: 38px;
     align-items: center;
+    gap: 5px;
   }
 
   html[data-platform="mobile"] .paper-library-toolbar .filter-pill,
   html[data-platform="mobile"] .paper-library-toolbar .ss-date-filter-trigger,
   html[data-platform="mobile"] .paper-library-toolbar select,
   html[data-platform="mobile"] .paper-sort-dir {
+    display: inline-flex;
     min-height: 34px;
     height: 34px;
     align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  html[data-platform="mobile"] .paper-sort-dir {
+    width: 34px;
+    min-width: 34px;
+    font-size: 15px;
+    padding: 0;
+  }
+
+  html[data-platform="mobile"] .research-dashboard {
+    padding-bottom: 44px;
+  }
+
+  html[data-platform="mobile"] .research-dashboard .summary-card,
+  html[data-platform="mobile"] .research-dashboard .dashboard-stat-card {
+    padding: 10px 12px;
+    gap: 4px;
+  }
+
+  html[data-platform="mobile"] .paper-list-scroll,
+  html[data-platform="mobile"] .search-results,
+  html[data-platform="mobile"] .latex-editor-pane {
+    padding-bottom: 36px;
+  }
+
+  html[data-platform="mobile"] .research-dashboard .segmented-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 0;
   }
 
   html[data-platform="mobile"] .research-dashboard .filter-pill,
   html[data-platform="mobile"] .research-dashboard .ss-date-filter-trigger,
   html[data-platform="mobile"] .research-dashboard .segmented-pills button {
-    min-height: 32px;
-    height: 32px;
+    display: inline-flex;
+    min-height: 34px;
+    height: 34px;
     align-items: center;
+    justify-content: center;
+    gap: 4px;
+    line-height: 1;
+  }
+
+  html[data-platform="mobile"] .task-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 4px;
+    line-height: 1;
+    border-radius: 999px;
+  }
+
+  html[data-platform="mobile"] .research-dashboard :is(.metric-label, .stat-label, .dashboard-stat-label) {
+    color: var(--ink-secondary);
   }
 
   /* Paper Library & Bilingual Reader */
@@ -1228,7 +1814,7 @@ html[data-platform="mobile"] .command-preview-hint {
     display: flex;
     width: 100%;
     gap: 2px;
-    padding: 3px;
+    padding: 3px 8px 3px 3px;
     overflow-x: auto;
     justify-content: space-between;
     scrollbar-width: none;
@@ -1239,12 +1825,110 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .library-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     flex: 1 1 auto;
     min-width: 0;
     white-space: nowrap;
     min-height: 34px;
-    padding: 0 7px;
+    padding: 0 12px;
     font-size: 12px;
+    line-height: 1;
+    transition: none;
+  }
+
+  html[data-platform="mobile"] .paper-command-bar .library-tabs > button[aria-pressed="false"],
+  html[data-platform="mobile"] .paper-command-bar .library-tabs > button[aria-selected="false"] {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--muted);
+  }
+
+  html[data-platform="mobile"] .paper-command-bar .library-tabs > button[aria-pressed="true"],
+  html[data-platform="mobile"] .paper-command-bar .library-tabs > button[aria-selected="true"] {
+    background: var(--paper);
+    border-color: var(--edge);
+    box-shadow: var(--shadow-xs);
+    color: var(--ink);
+  }
+
+  /* Online search scope presets — single-row horizontal scroll saves ~80px vertical height */
+  html[data-platform="mobile"] .source-toggles-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  html[data-platform="mobile"] .scope-presets-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-right: 16px;
+    mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+  }
+
+  html[data-platform="mobile"] .scope-presets-label {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .scope-presets-bar .filter-pill,
+  html[data-platform="mobile"] .scope-presets-count {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  html[data-platform="mobile"] .scope-presets-count {
+    border-color: transparent;
+    background: transparent;
+    padding-inline: 4px;
+  }
+
+  html[data-platform="mobile"] .source-toggles {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-right: 18px;
+    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+  }
+
+  html[data-platform="mobile"] .source-toggles > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  html[data-platform="mobile"] .scope-presets-bar .filter-pill[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+    background: var(--wash);
+    color: var(--accent);
+  }
+
+  html[data-platform="mobile"] .source-toggles-row :is(.pill-divider, .search-divider) {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .library-tabs button svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
   }
 
   html[data-platform="mobile"] .paper-library-toolbar {
@@ -1318,15 +2002,20 @@ html[data-platform="mobile"] .command-preview-hint {
   }
 
   html[data-platform="mobile"] .spotlight-capture-overlay {
-    padding: max(12px, var(--safe-top)) 10px max(12px, var(--safe-bottom));
+    padding: max(12px, var(--safe-top)) 0 0;
     align-items: flex-end;
+    z-index: 95;
   }
 
   html[data-platform="mobile"] .quick-capture-sheet {
     width: 100%;
     max-width: none;
-    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
-    border-radius: 18px;
+    max-height: calc(100dvh - var(--safe-top) - 12px);
+    padding-bottom: max(24px, calc(var(--safe-bottom) + 12px));
+    border-radius: 22px 22px 0 0;
+    border-top: 1px solid var(--edge);
+    box-shadow: 0 -12px 36px -12px rgb(0 0 0 / 0.28);
+    overscroll-behavior: contain;
     overflow-y: auto;
   }
 
@@ -1336,10 +2025,74 @@ html[data-platform="mobile"] .command-preview-hint {
     min-width: 0;
     overflow-x: hidden;
   }
+
+  /* Ensure scrollable drawers & overlays never chain scroll behind */
+  html[data-platform="mobile"] :is(.session-rail, .awb-left-rail, .awb-inspector, .notes-rail, .vault-inspector) {
+    overscroll-behavior: contain;
+  }
 }
 
-/* Very narrow phones (<= 380px) */
-@media (max-width: 380px) {
+/* Tactile native press feedback (flat media query for broad WebView compatibility) */
+@media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
+  html[data-platform="mobile"] :is(
+    .dock-item,
+    .mobile-more-trigger,
+    .mobile-more-tile,
+    .launchpad-pulse-pill,
+    .starter-bento-card,
+    .recent-spark-card,
+    .awb-starter-btn,
+    .paper-row,
+    .ps-dir-row
+  ) {
+    transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  html[data-platform="mobile"] :is(
+    .dock-item,
+    .mobile-more-trigger,
+    .mobile-more-tile,
+    .launchpad-pulse-pill,
+    .starter-bento-card,
+    .recent-spark-card,
+    .awb-starter-btn,
+    .paper-row,
+    .ps-dir-row
+  ):active:not(:disabled) {
+    transform: scale(0.975);
+  }
+}
+
+/* Ultra-narrow 320px phones: keep all 3 mode tabs and 5 composer tools unclipped */
+@media (max-width: 345px) {
+  html[data-platform="mobile"] .brand-lockup {
+    display: none;
+  }
+
+  html[data-platform="mobile"] .topbar-rail-trigger {
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  html[data-platform="mobile"] .workspace .conversation-modes button {
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  html[data-platform="mobile"] .composer-tools > button {
+    padding: 2px 4px;
+    gap: 2px;
+    font-size: 11.5px;
+  }
+
+  html[data-platform="mobile"] .composer-tools > button svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+/* Keep crisp 2-column grids on 360px phones; collapse only below 330px */
+@media (max-width: 330px) {
   html[data-platform="mobile"] .theme-grid,
   html[data-platform="mobile"] .accent-grid,
   html[data-platform="mobile"] .typography-controls,
