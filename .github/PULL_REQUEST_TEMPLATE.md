@@ -1,19 +1,8 @@
-## Summary / 改动说明
+## 变更说明 / Summary
 
-- Problem addressed:
-- Changes and scope:
+请简述本次提交解决的问题或新增的能力。
 
-## Evidence / 验证
-- [ ] I ran `npm test` or explained why it was not run.
-- [ ] I ran `npm run build` or explained why it was not run.
-- [ ] I added or updated regression tests as appropriate.
+## 贡献者许可协议确认 / CLA Confirmation
 
-Commands, actual results, and desktop/manual verification (OS and version):
-
-## Compatibility and risk / 兼容性与风险
-Describe changes to file access, SQLite, IPC, AI provider calls, dependencies, update behavior, or existing user data. State any migration or rollback steps. If not applicable, explain briefly.
-
-## Checklist
-- [ ] No credentials, private papers or local databases included.
-- [ ] Third-party licensing and attribution preserved.
-- [ ] Known limitations and untested cases disclosed.
+- [ ] 我已阅读并同意 [Sparkseed 贡献者许可协议（CLA.md）](../CLA.md) / I have read and agree to the Sparkseed Contributor License Agreement (`CLA.md`).
+- [ ] 已在本地通过 `npm test` 与 `npm run build` 验证。
