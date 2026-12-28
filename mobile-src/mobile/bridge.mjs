@@ -66,7 +66,7 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.10.4';
+const APP_VERSION = '0.10.5';
 const DEFAULT_MOBILE_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
 const updateChannelHooks = new WeakMap();
 const updateChannelEnabled = new WeakMap();

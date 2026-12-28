@@ -16,8 +16,9 @@ Sparkseed adopts an **Open Core** dual-licensing model:
 3. **Prior Releases**
    - Versions released prior to this license transition (up to `v0.8.1`) remain governed by the MIT License that accompanied those specific releases. This Open Core dual-licensing policy applies to all commits and releases from this point forward.
 
-4. **Commercial Licensing Inquiries**
+4. **Commercial Licensing Inquiries & Contributions**
    - For Commercial Licenses, Lab/University Team Editions, or custom enterprise agreements, please contact the maintainer via [GitHub](https://github.com/thewnz/sparkseed).
+   - External contributors submitting Pull Requests must agree to the [Contributor License Agreement (CLA.md)](CLA.md) so the copyright holder retains unified dual-licensing rights.
 
 ---
 
@@ -39,5 +40,6 @@ Sparkseed 采用 **Open Core（开放核心）** 双重许可模式：
 3. **历史版本说明**
    - 本次协议变更前已发布的历史版本（截至 `v0.8.1`）仍按其发布时随附的 MIT 协议生效；自本次提交及后续新版本起，统一适用 Open Core 双重许可。
 
-4. **商业授权联系**
+4. **商业授权联系与社区贡献**
    - 如需采购商业授权、课题组/实验室版或企业定制方案，请通过 [GitHub 仓库](https://github.com/thewnz/sparkseed) 联系项目维护者。
+   - 外部贡献者向本仓库提交 Pull Request 前须同意 [贡献者许可协议（CLA.md）](CLA.md)，以确保项目维护方保留完整的开源与商业双重授权权利。

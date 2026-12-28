@@ -1,36 +1,17 @@
-# Contributing to Sparkseed / 贡献指南
+# 参与贡献 / Contributing to Sparkseed
 
-Sparkseed is a local-first research workbench. Contributions that improve reproducibility, accessibility, privacy, reliability and research workflows are welcome.
+感谢您关注并参与 **Sparkseed（火种）** 的共建。
 
-## Getting started / 本地开发
+## 贡献者许可协议（CLA）
 
-Use Node.js 22 or later. Clone the repository and run:
+Sparkseed 采用 **Open Core 双重许可模式**（开源核心版遵循 `AGPL-3.0-or-later`，同时提供独立商业授权，详见 [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)）。
 
-```sh
-npm ci
-npm test
-npm run build
-npm start
-```
+为保证开源版与商业版之间的合法合规与清晰授权，所有外部提交在合入主分支前须确认同意 [CLA.md](CLA.md)（贡献者许可协议）。请在提交 Pull Request 时在描述中附上：
 
-Use a temporary workspace and synthetic or publicly licensed sample documents. Do not put personal papers, notes, local databases, API keys or model credentials in the repository.
+> `I have read and agree to the Sparkseed Contributor License Agreement (CLA.md).`
 
-## Reporting bugs / 报告问题
+## 提交建议
 
-For ordinary bugs, use [GitHub Issues](https://github.com/thewnz/sparkseed/issues). Include the app version, OS and architecture, steps to reproduce, expected and actual behavior, and a redacted error message or synthetic sample. For security issues, see [SECURITY.md](SECURITY.md).
-
-## Pull requests / 提交修改
-
-- Open an issue for substantial design changes; explain the problem before proposing a large rewrite.
-- Keep changes focused. Explain the user-visible behavior, affected modules and any migration or compatibility considerations.
-- Add regression tests for fixes and new behavior where feasible. Run `npm test` and `npm run build`; state what was actually run and any checks still needed. For desktop-specific changes, include the platform and manual test steps.
-- Preserve existing user data and rollback paths; document any changes to SQLite, IPC, file access, AI provider requests or the updater.
-- Respect the original licenses of dependencies, borrowed code and assets. Do not submit AI-generated material that you have no right to contribute.
-- A maintainer reviews changes before merging. Avoid claiming that an untested feature or platform works.
-
-## 中文简要流程
-
-1. 使用 Node.js 22+，执行 npm ci、npm test、npm run build；npm start 启动桌面应用。
-2. 普通问题提交 Issue，附版本、系统、复现步骤、预期与实际结果。安全问题按 SECURITY.md 处理。
-3. PR 保持小范围，说明改动、测试证据、数据兼容与风险；敏感数据使用脱敏或合成样例。
-4. 保留第三方许可，不上传密钥、真实个人文献或本地数据库。
+1. 提交前请确保 `npm test` 与 `npm run build` 全部通过。
+2. 请勿提交任何个人密钥、私人文献、本地数据库或临时构建产物。
+3. 重大功能改动建议先通过 Issue 沟通方案后再提交 PR。
