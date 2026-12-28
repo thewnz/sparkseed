@@ -361,7 +361,10 @@ export function normalizeApiConfigPatch(id, input = {}, existing = {}) {
     if (invalid) throw new Error(invalid);
   }
   const options = shark ? normalizeTokenSharkOptions(input.options === undefined ? existing.options : input.options) : null;
-  const key = clearKey ? '' : (incomingKey || existing.key || '');
+  const normBase = v => String(v || '').trim().replace(/#$/, '').trim().replace(/\/+$/, '');
+  const prevBase = normBase(existing.base ?? meta?.base ?? '');
+  const baseChanged = Boolean(prevBase && normBase(base) !== prevBase);
+  const key = clearKey ? '' : (incomingKey || (baseChanged ? '' : existing.key) || '');
   const enabled = input.enabled === undefined ? (existing.enabled !== false) : Boolean(input.enabled);
   const incomingModels = Array.isArray(input.models)
     ? [...new Set(input.models.map(m => String(m || '').trim()).filter(m => m && m.length <= 240))].slice(0, 60)

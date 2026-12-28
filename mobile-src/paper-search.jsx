@@ -3,6 +3,7 @@ import { readPageCache, writePageCache } from './page-cache.mjs';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
+import { isMobileRuntime } from './platform.mjs';
 import './paper-search.css';
 
 const api = window.recorder;
@@ -958,13 +959,15 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
             <Icon name="layers" />
             <span>{searchDepth === 'deep' ? '深度扩搜' : '标准扩搜'}</span>
           </button>
-          <button className="source-toggle browser-panel-toggle" type="button"
-            aria-pressed={showBrowserBar || browserState.open}
-            title="学术浏览器"
-            onClick={() => setShowBrowserBar(v => !v)}>
-            <Icon name="web" />
-            <span>学术浏览器{browserState.open ? ' · 已开' : ''}</span>
-          </button>
+          {!isMobileRuntime() && browserState.supported !== false && (
+            <button className="source-toggle browser-panel-toggle" type="button"
+              aria-pressed={showBrowserBar || browserState.open}
+              title="学术浏览器"
+              onClick={() => setShowBrowserBar(v => !v)}>
+              <Icon name="web" />
+              <span>学术浏览器{browserState.open ? ' · 已开' : ''}</span>
+            </button>
+          )}
           <span className="source-toggles-divider" aria-hidden="true" />
           {sources.map(([id, label, hint]) => {
             const st = statusMap.get(id);
@@ -1024,7 +1027,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
       </div>
     </div>
 
-    {showBrowserBar && (
+    {showBrowserBar && !isMobileRuntime() && browserState.supported !== false && (
       <section className="academic-browser-bar" aria-label="学术浏览器">
         <header className="browser-bar-head">
           <div className="browser-bar-title">

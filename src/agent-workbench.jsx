@@ -269,8 +269,12 @@ const MarkdownText = memo(function MarkdownText({ text = '' }) {
 
 function ApprovalDiffCard({ approval, busy, onDecide }) {
   const { approvalId, name, preview } = approval;
+  const [expanded, setExpanded] = useState(false);
   const facts = summarizeApprovalPreview(name, preview);
   const hasBefore = facts.before.length > 0;
+  const visibleBefore = expanded ? facts.before : facts.before.slice(0, 8);
+  const visibleAfter = expanded ? facts.after : facts.after.slice(0, 8);
+  const hiddenRows = (facts.before.length - visibleBefore.length) + (facts.after.length - visibleAfter.length);
   return (
     <div className="awb-approval-card" role="region" aria-label="待确认操作">
       <div className="awb-approval-head">
@@ -286,8 +290,8 @@ function ApprovalDiffCard({ approval, busy, onDecide }) {
           <div className="awb-approval-fact" data-kind="before">
             <span className="awb-diff-label">修改前</span>
             <dl>
-              {facts.before.map(row => (
-                <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+              {visibleBefore.map((row, idx) => (
+                <div key={`${row.label}-${idx}`}><dt>{row.label}</dt><dd style={expanded ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{expanded ? row.full : row.value}</dd></div>
               ))}
             </dl>
           </div>
@@ -295,12 +299,19 @@ function ApprovalDiffCard({ approval, busy, onDecide }) {
         <div className="awb-approval-fact" data-kind="after">
           <span className="awb-diff-label">{hasBefore ? '修改后' : '即将执行'}</span>
           <dl>
-            {facts.after.map(row => (
-              <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+            {visibleAfter.map((row, idx) => (
+              <div key={`${row.label}-${idx}`}><dt>{row.label}</dt><dd style={expanded ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{expanded ? row.full : row.value}</dd></div>
             ))}
           </dl>
         </div>
       </div>
+      {facts.truncated && (
+        <div className="awb-approval-expand">
+          <button type="button" className="quiet awb-btn-sm" onClick={() => setExpanded(v => !v)}>
+            {expanded ? '收起完整参数' : `展开完整参数${hiddenRows > 0 ? `（含其余 ${hiddenRows} 项）` : '（部分内容已折叠）'}`}
+          </button>
+        </div>
+      )}
       <div className="awb-approval-actions">
         <button type="button" className="primary awb-btn-sm" disabled={busy} onClick={() => onDecide(approvalId, true)}>
           <Icon name="check" />

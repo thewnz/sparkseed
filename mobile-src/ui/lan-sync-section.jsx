@@ -233,15 +233,27 @@ export function MobileLanSyncSection({ reload, onAccount }) {
   return <>
     <CloudSyncCard reload={reload} onAccount={onAccount} />
     <SettingsGroup title="局域网同步" description="和电脑连在同一个 Wi-Fi 下，就能直接互相合并灵感、笔记和文献。已经翻译过的文献不用重新翻译。">
-      {pendingLink && !locked && (
-        <div className="sync-confirm" role="region" aria-label="确认连接">
-          <p>收到一个来自电脑的连接请求。确认后才会开始同步。</p>
-          <div className="inline-actions">
-            <button type="button" className="primary" onClick={() => void sync({ link: pendingLink })}>确认并同步</button>
-            <button type="button" className="quiet" onClick={() => setPendingLink('')}>暂不</button>
+      {pendingLink && !locked && (() => {
+        let targetHost = '';
+        try {
+          const raw = String(pendingLink).trim();
+          const m = raw.match(/^sparkseed:\/\/([^/\s]+)/i);
+          targetHost = m ? m[1] : new URL(raw).host;
+        } catch { targetHost = ''; }
+        return (
+          <div className="sync-confirm" role="region" aria-label="确认连接">
+            <p>
+              收到一个来自局域网电脑的连接请求
+              {targetHost ? <>（目标地址：<strong>{targetHost}</strong>）</> : null}
+              。请核对目标地址为你自己的电脑后再确认同步。
+            </p>
+            <div className="inline-actions">
+              <button type="button" className="primary" onClick={() => void sync({ link: pendingLink })}>确认并同步</button>
+              <button type="button" className="quiet" onClick={() => setPendingLink('')}>暂不</button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {pairing && (
         <div className="sync-pairing" role="status" aria-live="polite">

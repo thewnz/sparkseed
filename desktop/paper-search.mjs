@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { classifyVenueTier, computeAuthorityScore } from './venue-tiers.mjs';
@@ -1439,11 +1440,24 @@ export function validateDownloadUrl(value) {
   return url.href;
 }
 
-export async function downloadPdf(value, { request = fetch, signal, maxBytes = 25 * 1024 * 1024 } = {}) {
+export async function downloadPdf(value, { request = fetch, signal, maxBytes = 25 * 1024 * 1024, lookupHost } = {}) {
   const effectiveSignal = signal || AbortSignal.timeout(30_000);
+  const resolveHost = lookupHost || (request === fetch ? (host => lookup(host, { all: true, verbatim: true })) : null);
+  const checkResolvedHost = async href => {
+    if (!resolveHost) return;
+    const host = new URL(href).hostname.replace(/^\[|\]$/g, '');
+    if (isIP(host)) return;
+    const records = await resolveHost(host);
+    for (const rec of Array.isArray(records) ? records : []) {
+      if (rec?.address && privateHost(rec.address)) {
+        throw new Error('不能从本机或私网地址下载。');
+      }
+    }
+  };
   let currentUrl = validateDownloadUrl(value);
   let response;
   for (let hops = 0; hops < 6; hops++) {
+    await checkResolvedHost(currentUrl);
     response = await request(currentUrl, requestOptions({
       signal: effectiveSignal,
       redirect: 'manual',

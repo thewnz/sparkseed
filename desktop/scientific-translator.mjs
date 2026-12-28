@@ -199,7 +199,7 @@ export function protectAcademicTokens(text, offset = 0) {
   return { text: masked, tokens };
 }
 
-const PLACEHOLDER_RE = /(?:⟦|【|\[|\(|（|〔|〚|\[\[)\s*([FCU])\s*(\d+)\s*(?:⟧|】|\]\)?|\)|）|〕|〛)/g;
+const PLACEHOLDER_RE = /(?:⟦|【|\[\[|\[|\(|（|〔|〚)\s*([FCU])\s*(\d+)\s*(?:⟧|】|\]\]|\]\)?|\)|）|〕|〛)/g;
 
 /**
  * Restores protected placeholders with BabelDOC-style tolerant self-healing:
@@ -438,7 +438,7 @@ export function validateTranslationQuality(source, translated, tokens = []) {
   if (srcLen > 40 && trLen > srcLen * 4.5 + 240) reasons.push('runaway_length');
   const srcCjk = (src.match(CJK_RE) || []).length;
   const trCjk = (restored.text.match(CJK_RE) || []).length;
-  if (srcLen > 80 && srcCjk === 0 && trCjk === 0 && (src.match(LATIN_WORD_RE) || []).length > 8) reasons.push('untranslated_prose');
+  if (srcLen >= 40 && srcCjk === 0 && trCjk === 0 && (src.match(LATIN_WORD_RE) || []).length >= 5) reasons.push('untranslated_prose');
   return { ...restored, ok: reasons.length === 0, reasons };
 }
 
@@ -560,7 +560,7 @@ export async function runAcademicTranslation(source, {
     const sanitized = sanitizeTranslationOutput(raw);
     if (!sanitized) throw new Error(emptyMessage);
     const restored = restoreAcademicTokens(sanitized, protectedPiece.tokens);
-    if (!restored.ok && missingPlaceholders.length === 0 && depth === 0) {
+    if (!restored.ok && missingPlaceholders.length === 0) {
       try {
         return await translatePiece(piece, depth, tail, restored.missing);
       } catch (err) {

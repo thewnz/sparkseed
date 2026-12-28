@@ -133,6 +133,35 @@
   gap: var(--space-100);
 }
 
+.studio-project-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+}
+
+.studio-project-trigger-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-project-version-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Floating UI Project Switcher Popover */
 .studio-project-popover {
   width: min(320px, calc(100vw - 24px));
@@ -1274,7 +1303,6 @@
   color: var(--muted);
 }
 
-.figure-proof,
 .studio-editor-column .studio-composer-footer {
   position: sticky;
   bottom: 0;
@@ -1283,6 +1311,13 @@
   padding-bottom: var(--space-200);
   border-top: 1px solid var(--line);
   z-index: var(--z-sticky);
+}
+
+.figure-proof {
+  background: var(--paper);
+  padding-top: var(--space-300);
+  padding-bottom: var(--space-200);
+  border-top: 1px solid var(--line);
 }
 
 .studio-generate-actions {

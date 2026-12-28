@@ -196,7 +196,9 @@ export async function runAgentTurn({
     steps.push(stepRecord);
     emit({ type: 'thought', stepIndex, thought: stepRecord.thought, count: parsed.toolCalls.length });
 
-    const callResults = await mapWithConcurrency(parsed.toolCalls, maxParallelToolCalls, async call => {
+    // Model-supplied ids may repeat; approvals and the UI key on these, so assign our own.
+    const calls = parsed.toolCalls.map((call, i) => ({ ...call, id: `call_${stepIndex}_${i}` }));
+    const callResults = await mapWithConcurrency(calls, maxParallelToolCalls, async call => {
       const startedAt = Date.now();
       if (signal?.aborted) {
         const record = { id: call.id, name: call.name, args: call.args, status: 'rejected', result: '用户已中断执行。', durationMs: 0 };

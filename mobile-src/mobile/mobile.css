@@ -2342,3 +2342,40 @@ html[data-platform="mobile"] .awb-stream-scroll {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Mobile phone UX polish: keep toasts above bottom dock, prevent wrapped toolbar trailing dividers,
+   keep studio figure-proof non-occluding, and avoid spurious focus ring on inactive bottom-nav buttons */
+@media (max-width: 719px) {
+  html[data-platform="mobile"] [data-sonner-toaster][data-y-position="bottom"] {
+    --mobile-offset-bottom: calc(var(--mobile-dock-height) + var(--safe-bottom) + 12px);
+    bottom: calc(var(--mobile-dock-height) + var(--safe-bottom) + 12px) !important;
+  }
+
+  html[data-platform="mobile"] .workspace .vault-format-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-height: none;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html[data-platform="mobile"] .workspace .vault-format-bar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  html[data-platform="mobile"] .workspace .vault-format-bar > * {
+    flex: 0 0 auto;
+  }
+
+  html[data-platform="mobile"] .studio-page .figure-proof {
+    position: static !important;
+  }
+
+  html[data-platform="mobile"] .app-dock .dock-item:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+  }
+}

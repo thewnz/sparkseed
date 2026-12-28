@@ -101,10 +101,23 @@ function previewSignIn(email) {
   previewCloud.signedIn = true;
   emitPreviewCloud();
 }
+if (new URLSearchParams(globalThis.location?.search || '').has('account')) previewSignIn('re***@example.com');
 const previewUsageStats = { enabled: true, noticed: !new URLSearchParams(globalThis.location?.search || '').has('usage') };
 const previewUsageListeners = new Set();
 async function previewAccountCall(action, payload = {}) {
   if (action === 'status') return structuredClone(previewAccount);
+  if (action === 'overview') {
+    const days = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86400000).toISOString().slice(0, 10), pages: [0, 4, 9, 0, 12, 6, 2][i % 7], added: i % 4 }));
+    return {
+      ideas: 36, notes: 18, papers: 42, annotations: 57, translatedPapers: 27, translatedPages: 318, translatedChars: 412600,
+      reading: { unread: 15, reading: 9, done: 18 }, days,
+      recent: [
+        { id: 'a', title: 'Attention Is All You Need', pages: 15, pageCount: 15, at: '' },
+        { id: 'b', title: 'Deep Residual Learning for Image Recognition', pages: 8, pageCount: 12, at: '' },
+        { id: 'c', title: 'Mamba: Linear-Time Sequence Modeling with Selective State Spaces', pages: 11, pageCount: 36, at: '' },
+      ],
+    };
+  }
   if (['sendCode', 'sendVerifyCode', 'sendBindCode'].includes(action)) return { ...emitPreviewAccount(), resendAfter: 60 };
   const maskMail = e => { const [name, host] = e.split('@'); return `${name.slice(0, 2)}***@${host}`; };
   if (action === 'loginEmail') { previewSignIn(maskMail(payload.email)); return { ...emitPreviewAccount(), created: true }; }

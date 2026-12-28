@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
@@ -19,6 +19,7 @@ import { buildContextTail, extractAutoTerminology, prepareSourceForTranslation, 
 import { createLanSyncServer } from './lan-sync.mjs';
 import { createCloudRelay } from './cloud-relay.mjs';
 import { createAccountClient } from './account-client.mjs';
+import { storeOverview } from './research-overview.mjs';
 import { createUsageStats } from './usage-stats.mjs';
 import { SYNCED_TRANSLATION, createSyncSnapshot } from './sync-snapshot.mjs';
 import { openStore } from './store.mjs';
@@ -3556,7 +3557,10 @@ function installHandlers() {
     onChange: status => sendToMain('account:changed', status),
   });
   handle('account:call', workspace, async (action, payload) => {
-    try { return { ok: true, value: await account.call(String(action || ''), payload) }; }
+    try {
+      if (action === 'overview') return { ok: true, value: storeOverview(store) };
+      return { ok: true, value: await account.call(String(action || ''), payload) };
+    }
     catch (error) { return { ok: false, error: error?.message || '账户操作没有完成，请稍后重试。', code: error?.code || '' }; }
   });
   const stats = createUsageStats({
@@ -4449,7 +4453,7 @@ function installHandlers() {
           onEvent: emitEvent,
           requestApproval: ({ id, name, args, preview }, sig) => new Promise(resolveApproval => {
             if (sig?.aborted) return resolveApproval(false);
-            const approvalId = `${runId}:${id}`;
+            const approvalId = `${runId}:${randomUUID()}`;
             const onAbort = () => {
               if (pendingApprovals.has(approvalId)) {
                 pendingApprovals.delete(approvalId);
@@ -4616,6 +4620,10 @@ else {
   });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(permission === 'clipboard-sanitized-write');
+    });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write');
     store = openStore(join(app.getPath('userData'), 'ideas.sqlite'));
     mcpHub = createMcpHub({
       listServers: () => store.agentWorkbench.listMcpServers({ includeSecrets: true }),

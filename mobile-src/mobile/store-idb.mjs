@@ -3,6 +3,25 @@ const DB_VERSION = 1;
 const STORE_KV = 'kv';
 const STORE_PDFS = 'pdfs';
 
+// Device identity, sessions and update trust never travel inside a backup.
+const PRIVATE_KEYS = new Set([
+  'lanSyncConfig', 'cloudSyncConfig', 'accountConfig', 'usageStatsConfig',
+  'updateSource', 'updateSequence', 'updatePrefs', 'autoCheckUpdates',
+]);
+const BACKUP_KEYS = new Set([
+  'agentSessions', 'annotations', 'apiConfigs', 'appearance', 'automaticResearch', 'automation', 'customApis',
+  'defaultProvider', 'evidence', 'glossary', 'ideaNotes', 'ideaRelations', 'ideas', 'insights', 'libraryView',
+  'mcpServers', 'memoryAuto', 'memoryEntries', 'memorySuggestions', 'notebook', 'notes', 'paperCategories',
+  'paperComparisons', 'paperNotes', 'paperPages', 'paperQaChunks', 'paperRatingConfig', 'papers', 'paperSearchConfig',
+  'plains', 'quizzes', 'readerLayout', 'researchNotifications', 'researchProfile', 'researchWork', 'sidebarWidth',
+  'skills', 'studioArtifacts', 'studioProjects', 'studioSettings', 'translationCache', 'translationFailures',
+  'translationsV2', 'triage',
+]);
+const isObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const safeId = id => id !== '__proto__' && id !== 'constructor' && id !== 'prototype';
+const endpoint = v => String(v || '').trim().replace(/#$/, '').trim().replace(/\/+$/, '');
+const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+
 function clone(value) {
   if (typeof structuredClone === 'function') {
     try { return structuredClone(value); } catch { /* fallback to JSON */ }
@@ -175,7 +194,7 @@ export function createMobileStorage(options = {}) {
     const keys = await getAllKeys();
     const data = {};
     for (const key of keys) {
-      if (key === 'lanSyncConfig' || key === 'cloudSyncConfig' || key === 'accountConfig' || key === 'usageStatsConfig') continue;
+      if (PRIVATE_KEYS.has(key) || !BACKUP_KEYS.has(key)) continue;
       if (!includeKeys && key === 'apiConfigs') {
         const raw = await get(key, {});
         data[key] = Object.fromEntries(
@@ -208,26 +227,60 @@ export function createMobileStorage(options = {}) {
     if (!snapshot || snapshot.format !== 'sparkseed-mobile-backup' || !snapshot.data || typeof snapshot.data !== 'object' || Array.isArray(snapshot.data)) {
       throw new Error('备份文件格式无效，请选择 Sparkseed 手机版导出的 JSON 备份。');
     }
+    const serializedLen = JSON.stringify(snapshot.data).length;
+    if (serializedLen > MAX_IMPORT_BYTES) {
+      throw new Error('备份文件体积过大（超过 50 MB 上限），已拒绝导入。');
+    }
     let count = 0;
+    const oldCustoms = await get('customApis', []);
+    const newCustoms = Array.isArray(snapshot.data.customApis) ? snapshot.data.customApis : oldCustoms;
+    const customBase = (list, id) => (Array.isArray(list) ? list.find(c => c?.id === id)?.base : '') || '';
+    const apiBase = (cfg, list, id) => endpoint(cfg?.base || customBase(list, id));
     for (const [key, value] of Object.entries(snapshot.data)) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype' || key === 'lanSyncConfig' || key === 'cloudSyncConfig' || key === 'accountConfig' || key === 'usageStatsConfig') continue;
-      if (key === 'apiConfigs' && !snapshot.includesApiKeys) {
-        const existing = await get('apiConfigs', {});
-        const merged = { ...(existing || {}) };
-        for (const [id, cfg] of Object.entries(value || {})) {
-          merged[id] = { ...(merged[id] || {}), ...cfg, key: merged[id]?.key || cfg?.key || '' };
+      if (!BACKUP_KEYS.has(key)) continue;
+      if (key === 'apiConfigs') {
+        const existing = isObject(await get('apiConfigs', {})) ? await get('apiConfigs', {}) : {};
+        const merged = snapshot.includesApiKeys ? {} : { ...existing };
+        for (const [id, cfg] of Object.entries(isObject(value) ? value : {})) {
+          if (!safeId(id) || !isObject(cfg)) continue;
+          const prev = Object.hasOwn(existing, id) && isObject(existing[id]) ? existing[id] : {};
+          const next = snapshot.includesApiKeys ? { ...cfg } : { ...prev, ...cfg };
+          // A saved key only stays with the endpoint it was entered for.
+          const same = apiBase(prev, oldCustoms, id) === apiBase(next, newCustoms, id);
+          const incoming = typeof cfg.key === 'string' ? cfg.key : '';
+          next.key = snapshot.includesApiKeys ? incoming : (same && prev.key) || incoming;
+          merged[id] = next;
         }
         await set(key, merged);
-      } else if (key === 'mcpServers' && !snapshot.includesApiKeys) {
+      } else if (key === 'customApis') {
+        const list = (Array.isArray(value) ? value : []).filter(c => isObject(c) && typeof c.id === 'string' && safeId(c.id));
+        if (!Object.hasOwn(snapshot.data, 'apiConfigs')) {
+          const existing = await get('apiConfigs', {});
+          let changed = false;
+          for (const [id, cfg] of Object.entries(isObject(existing) ? existing : {})) {
+            if (cfg?.key && apiBase(cfg, oldCustoms, id) !== apiBase(cfg, list, id)) { cfg.key = ''; changed = true; }
+          }
+          if (changed) await set('apiConfigs', existing);
+        }
+        await set(key, list);
+      } else if (key === 'mcpServers') {
         const existing = await get('mcpServers', []);
         const byId = new Map((Array.isArray(existing) ? existing : []).map(s => [s.id, s]));
-        const next = (Array.isArray(value) ? value : []).map(s => ({ ...s, token: s.token || byId.get(s.id)?.token || '' }));
+        const next = (Array.isArray(value) ? value : []).filter(isObject).map(s => {
+          const prev = byId.get(s.id);
+          const kept = !snapshot.includesApiKeys && prev && endpoint(prev.url) === endpoint(s.url) ? prev.token : '';
+          const token = (typeof s.token === 'string' && s.token) || kept || '';
+          return { ...s, transport: 'http', command: '', args: [], env: {}, token, hasToken: Boolean(token) };
+        });
         await set(key, next);
-      } else if (key === 'paperSearchConfig' && !snapshot.includesApiKeys) {
-        const existing = await get('paperSearchConfig', {});
-        const merged = { ...(existing || {}), ...(value || {}) };
-        for (const k of Object.keys(existing || {})) {
-          if (/key$/i.test(k) && !merged[k]) merged[k] = existing[k];
+      } else if (key === 'paperSearchConfig') {
+        const existing = isObject(await get('paperSearchConfig', {})) ? await get('paperSearchConfig', {}) : {};
+        const incoming = Object.fromEntries(Object.entries(isObject(value) ? value : {}).filter(([k]) => safeId(k)));
+        const merged = snapshot.includesApiKeys ? incoming : { ...existing, ...incoming };
+        if (!snapshot.includesApiKeys) {
+          for (const k of Object.keys(existing)) {
+            if (/key$/i.test(k) && !merged[k]) merged[k] = existing[k];
+          }
         }
         await set(key, merged);
       } else {

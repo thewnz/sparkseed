@@ -255,20 +255,30 @@ export function summarizeApprovalPreview(name, preview) {
     title: preview?.summary || meta.label,
     before: [],
     after: [],
+    truncated: false,
+  };
+  const pushRow = (bucket, label, raw, limit) => {
+    const full = typeof raw === 'string' ? raw : JSON.stringify(raw);
+    const value = clip(full, limit);
+    const isTruncated = value !== full;
+    if (isTruncated) summary.truncated = true;
+    bucket.push({ label, value, full, truncated: isTruncated });
   };
   const ingest = (bucket, value) => {
     if (value === null || value === undefined) return;
     if (typeof value === 'string') {
-      if (value.trim()) bucket.push({ label: '内容', value: clip(value, 260) });
+      if (value.trim()) pushRow(bucket, '内容', value, 260);
       return;
     }
     if (typeof value === 'object' && !Array.isArray(value)) {
-      for (const [k, v] of Object.entries(value).slice(0, 8)) {
-        if (!isEmpty(v)) bucket.push({ label: ARG_LABELS[k] || humanizeLooseName(k), value: clip(typeof v === 'string' ? v : JSON.stringify(v), 200) });
+      const entries = Object.entries(value).filter(([, v]) => !isEmpty(v));
+      if (entries.length > 8) summary.truncated = true;
+      for (const [k, v] of entries) {
+        pushRow(bucket, ARG_LABELS[k] || humanizeLooseName(k), v, 200);
       }
       return;
     }
-    bucket.push({ label: '内容', value: clip(value, 260) });
+    pushRow(bucket, '内容', value, 260);
   };
   ingest(summary.before, preview?.before);
   ingest(summary.after, preview?.after);

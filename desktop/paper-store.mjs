@@ -28,6 +28,7 @@ export function createPaperStore(db) {
     );
     CREATE TABLE IF NOT EXISTS paper_translations (
       paper_id TEXT NOT NULL, page INTEGER NOT NULL, source_key TEXT NOT NULL, text TEXT NOT NULL,
+      updated TEXT NOT NULL DEFAULT '',
       PRIMARY KEY (paper_id, page, source_key)
     );
     CREATE TABLE IF NOT EXISTS paper_block_translations (
@@ -110,6 +111,9 @@ export function createPaperStore(db) {
   if (!db.prepare('PRAGMA table_info(paper_annotations)').all().some(column => column.name === 'target')) {
     db.exec("ALTER TABLE paper_annotations ADD COLUMN target TEXT NOT NULL DEFAULT 'source'");
   }
+  if (!db.prepare('PRAGMA table_info(paper_translations)').all().some(column => column.name === 'updated')) {
+    db.exec("ALTER TABLE paper_translations ADD COLUMN updated TEXT NOT NULL DEFAULT ''");
+  }
   const columns = [
     ['doi', "TEXT NOT NULL DEFAULT ''"], ['arxiv_id', "TEXT NOT NULL DEFAULT ''"],
     ['year', 'INTEGER'], ['venue', "TEXT NOT NULL DEFAULT ''"],
@@ -182,6 +186,16 @@ export function createPaperStore(db) {
     byDoi: doi => /^10\.\d{4,9}\/\S+$/.test(doi || '') ? stmtByDoi.get(doi) : undefined,
     byArxiv: arxiv => arxiv ? stmtByArxiv.get(arxiv) : undefined,
     list: () => withCategories(stmtListPapers.all()),
+    overview() {
+      const chars = col => `length(replace(replace(replace(replace(${col}, ' ', ''), char(10), ''), char(13), ''), char(9), ''))`;
+      const rows = db.prepare(`
+        SELECT paper_id AS paperId, page, MAX(${chars('text')}) AS chars, MAX(updated) AS at FROM paper_translations GROUP BY paper_id, page
+        UNION ALL SELECT paper_id, page, SUM(${chars('text')}), MAX(updated) FROM paper_block_translations GROUP BY paper_id, page
+        UNION ALL SELECT paper_id, page, ${chars('translated_text')}, updated FROM paper_qa_chunks WHERE translated_text != ''
+      `).all();
+      const annotations = db.prepare('SELECT COUNT(*) AS n FROM paper_annotations WHERE deleted_at IS NULL').get().n;
+      return { rows, annotations: Number(annotations) || 0 };
+    },
     next: () => stmtNextQueued.get(),
     create({ id, hash, filename, title }) {
       db.prepare('INSERT INTO papers (id, sha256, filename, title, imported) VALUES (?, ?, ?, ?, ?)')
@@ -662,8 +676,8 @@ export function createPaperStore(db) {
           db.prepare("DELETE FROM paper_translations WHERE paper_id = ? AND page = ? AND source_key = 'synced'").run(id, page);
         }
       }
-      db.prepare('INSERT INTO paper_translations (paper_id, page, source_key, text) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-        .run(id, page, key, text);
+      db.prepare('INSERT INTO paper_translations (paper_id, page, source_key, text, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .run(id, page, key, text, new Date().toISOString());
     },
     blockTranslations: {
       list(id) {

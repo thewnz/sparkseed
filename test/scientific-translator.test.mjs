@@ -8,10 +8,12 @@ import {
   prepareSourceForTranslation,
   protectAcademicTokens,
   restoreAcademicTokens,
+  runAcademicTranslation,
   sanitizeTranslationOutput,
   selectMatchingTerms,
   validateTranslationQuality,
 } from '../desktop/scientific-translator.mjs';
+import { extractPageBlocks } from '../src/pdf-layout.mjs';
 import {
   protectInlineTokens,
   restoreInlineTokens,
@@ -95,4 +97,71 @@ test('scientific translator sanitizes reasoning tags/preambles, builds context-a
   assert.equal(mobRestored.ok, true);
   assert.ok(mobRestored.text.includes('α = 0.05'));
   assert.ok(mobRestored.text.includes('CO₂'));
+});
+
+test('scientific translator restores double-bracket [[F0]] cleanly, catches short untranslated English, and retries missing placeholders after bisection', async () => {
+  const { text: masked, tokens } = protectAcademicTokens('Loss $L(x) = x^2$ is small [1].');
+  const doubleBracket = masked.replace('⟦F0⟧', '[[F0]]').replace('⟦C1⟧', '[[C1]]');
+  const restored = restoreAcademicTokens(doubleBracket, tokens);
+  assert.equal(restored.ok, true);
+  assert.ok(!restored.text.includes(']]'));
+  assert.ok(!restored.text.includes('] ]'));
+  assert.ok(restored.text.includes('$L(x) = x^2$'));
+  assert.ok(restored.text.includes('[1]'));
+
+  const shortEcho = validateTranslationQuality(
+    'This method significantly improves accuracy across benchmarks.',
+    'This method significantly improves accuracy across benchmarks.',
+    [],
+  );
+  assert.equal(shortEcho.ok, false);
+  assert.ok(shortEcho.reasons.includes('untranslated_prose'));
+
+  // Simulate length-limit bisection (depth=1) followed by a dropped placeholder on first sub-chunk attempt
+  const longSrc = `${'First half discusses $E = mc^2$ in detail. '.repeat(6)}${'Second half evaluates [2] carefully. '.repeat(6)}`;
+  let calls = 0;
+  let sawRetryAfterBisect = false;
+  const out = await runAcademicTranslation(longSrc, {
+    maxChars: 1200,
+    buildPrompt: (text, { missingPlaceholders }) => {
+      if (missingPlaceholders?.length) sawRetryAfterBisect = true;
+      return `${missingPlaceholders?.length ? 'FIX:' : ''}${text}`;
+    },
+    request: async prompt => {
+      calls += 1;
+      if (calls === 1) throw new Error('触发输出长度上限');
+      if (calls === 2) return '第一部分讨论了能量关系。'; // drops ⟦F0⟧ at depth=1
+      return `译文：${prompt.replace(/^FIX:/, '')}`;
+    },
+  });
+  assert.equal(sawRetryAfterBisect, true);
+  assert.ok(out.includes('$E = mc^2$'));
+  assert.ok(out.includes('[2]'));
+});
+
+test('pdf-layout preserves narrow-gutter 2-column order, centered 2-line titles, and CJK column continuations', () => {
+  const viewport = { width: 600, height: 800, scale: 1 };
+  const item = (str, x, y, w, fs = 10) => ({
+    str,
+    width: w,
+    transform: [fs, 0, 0, fs, x, 800 - y],
+  });
+  // Centered 2-line title + narrow-gutter (9pt / 600 = 0.015) two-column body
+  const items = [
+    item('Attention Mechanisms for Long-Context Scientific', 72, 90, 456, 16),
+    item('Document Modeling', 228, 112, 144, 16),
+    // 6 rows of 2-column text with narrow gutter (left ends at 296, right starts at 305 -> gap 9/600 = 0.015)
+    ...[0, 1, 2, 3, 4, 5].flatMap(i => [
+      item(`Left column sentence line ${i} continues here without`, 48, 180 + i * 16, 248, 10),
+      item(`Right column paragraph line ${i} stays separate.`, 305, 180 + i * 16, 248, 10),
+    ]),
+  ];
+  const blocks = extractPageBlocks({ items }, viewport, 1);
+  assert.equal(blocks[0].kind, 'title');
+  assert.ok(blocks[0].text.includes('Document Modeling'), 'centered 2-line title should not split');
+  const bodyBlocks = blocks.filter(b => b.kind === 'paragraph');
+  assert.ok(bodyBlocks.length >= 2);
+  // Left column text must NOT be merged horizontally with right column text on the same line
+  assert.ok(!bodyBlocks[0].text.includes('Right column'), 'left column must not merge right column lines');
+  assert.ok(bodyBlocks.some(b => b.text.includes('Right column')));
 });

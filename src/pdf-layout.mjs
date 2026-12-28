@@ -144,6 +144,7 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
         if (g.fontSize > target.maxFont) {
           target.maxFont = g.fontSize;
           target.glyphH = g.h;
+          target.baseline = g.baseline;
         }
       } else {
         lines.push({ items: [g], x: g.x, right: g.x + g.w, y: g.y, bottom: g.y + g.h, baseline: g.baseline, glyphH: g.h, maxFont: g.fontSize });
@@ -156,6 +157,7 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       const buckets = new Map();
       let weightSum = 0;
       let gutterAt = -1;
+      let gutterDist = Infinity;
       for (let i = 0; i < line.items.length; i++) {
         const cur = line.items[i];
         const prev = line.items[i - 1];
@@ -165,7 +167,11 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
           const spaceGap = Math.min(0.003, Math.max(0.0012, cur.em * 0.16));
           if (gap > spaceGap && !text.endsWith(' ') && !cur.str.startsWith(' ')
             && !(cjkChar.test(text.at(-1)) && cjkChar.test(cur.str[0]))) text += ' ';
-          if (gap > 0.018 && prevR <= 0.56 && cur.x >= 0.44) gutterAt = (prevR + cur.x) / 2;
+          if (gap > 0.012 && prevR >= 0.36 && prevR <= 0.56 && cur.x >= 0.44 && cur.x <= 0.64) {
+            const mid = (prevR + cur.x) / 2;
+            const dist = Math.abs(mid - 0.5);
+            if (dist < gutterDist) { gutterDist = dist; gutterAt = mid; }
+          }
         }
         text += cur.str;
         const key = Math.round(cur.fontSize * 4) / 4;
@@ -229,7 +235,19 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       const rl = percentile(fullLines.filter(l => l.x > 0.48).map(l => l.x), 0.1);
       if (lr < rl) gutter = (lr + rl) / 2;
     }
-    const crossesGutter = l => l.gutterAt < 0 && l.x < gutter - 0.02 && l.right > gutter + 0.02;
+    const hasGutterGap = l => {
+      if (l.gutterAt >= 0) return true;
+      let leftMax = -1;
+      let rightMin = 2;
+      for (const g of l.items) {
+        const gr = g.x + g.w;
+        if (g.x < gutter && gr > gutter) return false;
+        if (gr <= gutter + 0.015) leftMax = Math.max(leftMax, gr);
+        if (g.x >= gutter - 0.015) rightMin = Math.min(rightMin, g.x);
+      }
+      return leftMax >= 0 && rightMin <= 1 && (rightMin - leftMax) > 0.01;
+    };
+    const crossesGutter = l => !hasGutterGap(l) && l.x < gutter - 0.02 && l.right > gutter + 0.02;
     const spans = fullLines.map(l => crossesGutter(l) && (l.w > 0.5 || l.items.some(g => g.x < gutter && g.x + g.w > gutter)));
 
     // Extend full-width bands over their trailing short line and caption-led regions.
@@ -303,7 +321,7 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
         kind = 'caption';
       } else if ((current.domFont >= bodyFont * 1.12 && text.length <= 105 && !sentenceEndPattern.test(text)) || (text.length <= 78 && headingPattern.test(text))) {
         kind = 'heading';
-      } else if (pageNumber === 1 && blocks.length <= 2 && blocks[0]?.kind === 'title' && !blocks.some(b => b.kind === 'heading') && current.y < 0.36 && text.length <= 320) {
+      } else if (pageNumber === 1 && blocks.length <= 2 && blocks[0]?.kind === 'title' && !blocks.some(b => b.kind === 'heading') && !(isTwoColumn && current.colId < 100 && text.length > 160) && current.y < 0.36 && text.length <= 320) {
         kind = 'author';
       } else if (listItemPattern.test(text)) {
         kind = 'list';
@@ -360,7 +378,10 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     }
 
     const vGap = line.y - current.bottom;
-    const colSwitch = line.colId !== current.colId || Math.abs(line.x - current.x) > 0.28 || vGap < -0.04;
+    const lineCenter = (line.x + line.right) / 2;
+    const curCenter = (current.x + current.right) / 2;
+    const horizJump = Math.abs(line.x - current.x) > 0.28 && Math.abs(lineCenter - curCenter) > 0.12;
+    const colSwitch = line.colId !== current.colId || horizJump || vGap < -0.04;
     const gapThreshold = Math.max(Math.max(current.lastH, line.h) * 0.72, stats.medianGap * 2.1 + 0.004);
     const largeGap = vGap > gapThreshold;
     const fontJump = Math.abs(line.domFont - current.domFont) > bodyFont * 0.2;
@@ -420,8 +441,8 @@ function mergeColumnContinuations(blocks) {
     const prev = out.at(-1);
     if (prev && prev.kind === 'paragraph' && block.kind === 'paragraph' && prev.column && block.column
       && !prev.role && !block.role && block.column.x > prev.column.x + 0.2
-      && block.bbox.y < prev.bbox.y && prev.text.length > 80 && !endsSentence(prev.text)
-      && /^[a-z(]/.test(block.text)) {
+      && block.bbox.y < prev.bbox.y && prev.text.length > 60 && !endsSentence(prev.text)
+      && (/^[a-z(,\u4e00-\u9fff]/.test(block.text) || (/[,\-—(]$/.test(prev.text) && !headingPattern.test(block.text) && !isCaption(block.text)))) {
       prev.text = joinLines([prev.text, block.text]);
       prev.continued = block.bbox;
       continue;

@@ -77,6 +77,14 @@ export function createLanClient({ store, fetchImpl, bridge, uid, nowIso, pollMs 
   const save = async cfg => { await store.set(KEY, cfg); return publicConfig(cfg); };
 
   async function request(url, { method = 'GET', headers = {}, body, timeout = 25_000 } = {}) {
+    let parsedUrl;
+    try { parsedUrl = new URL(url); } catch { throw failure('连接地址无效。', 'invalid-url'); }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw failure('只能连接同一网络里的电脑。', 'invalid-url');
+    }
+    if (!isPrivateLanHost(parsedUrl.hostname)) {
+      throw failure('只能连接同一网络里的电脑，已拒绝向公网地址发送请求。', 'invalid-host');
+    }
     const allHeaders = { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers };
     const payload = body ? JSON.stringify(body) : undefined;
     const native = nativeLanPlugin();
@@ -91,7 +99,7 @@ export function createLanClient({ store, fetchImpl, bridge, uid, nowIso, pollMs 
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
         try {
-          const res = await fetchImpl(url, { method, headers: allHeaders, body: payload, signal: ctrl?.signal });
+          const res = await fetchImpl(url, { method, headers: allHeaders, body: payload, signal: ctrl?.signal, redirect: 'error' });
           status = res.status;
           json = await res.json().catch(() => ({}));
         } finally {
@@ -154,11 +162,7 @@ export function createLanClient({ store, fetchImpl, bridge, uid, nowIso, pollMs 
     const headers = { 'X-Sparkseed-Token': computer.token };
     const attempt = async url => {
       if (computer.deviceId) {
-        let ok;
-        try { ok = await verifyComputer(computer, url); } catch (err) {
-          if (err.status === 401 && err.code === 'bad-pin') ok = url === computer.url;
-          else throw err;
-        }
+        const ok = await verifyComputer(computer, url);
         if (!ok) throw failure('没有认出这台电脑，请重新连接。', 'unreachable');
       }
       const info = await request(`${url}/api/lan-sync/ping`, { headers, timeout: 6_000 });

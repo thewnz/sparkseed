@@ -6,6 +6,7 @@ export function SparkToaster({ palette = 'light' }) {
     <Toaster
       theme={theme}
       position="bottom-right"
+      mobileOffset={{ bottom: 76, left: 12, right: 12 }}
       richColors
       closeButton
       duration={3200}

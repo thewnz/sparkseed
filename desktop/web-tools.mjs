@@ -2,6 +2,9 @@
 // Blocks private/metadata IPs (SSRF guard), strips HTML noise cleanly,
 // and enforces strict timeout & response size limits.
 
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+
 const MAX_FETCH_BYTES = 512_000;
 const MAX_RETURN_CHARS = 20_000;
 const MAX_REDIRECTS = 5;
@@ -112,8 +115,19 @@ export function createWebTools() {
         const initialLocal = false;
         const timeoutSignal = AbortSignal.timeout(12_000);
         const sig = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+        const checkDns = async urlObj => {
+          const host = urlObj.hostname.replace(/^\[|\]$/g, '');
+          if (isIP(host)) return;
+          const records = await lookup(host, { all: true, verbatim: true });
+          for (const rec of Array.isArray(records) ? records : []) {
+            if (rec?.address && isPrivateHost(rec.address)) {
+              throw new Error('安全限制：禁止访问或重定向至内网或元数据地址。');
+            }
+          }
+        };
         let res;
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+          await checkDns(currentUrl);
           res = await fetch(currentUrl.href, {
             signal: sig,
             redirect: 'manual',

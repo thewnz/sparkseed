@@ -5,6 +5,7 @@ import {
 import { createLanClient, deviceLabel } from './lan-client.mjs';
 import { createCloudRelay } from './cloud-relay.mjs';
 import { createAccountClient } from './account-client.mjs';
+import { buildResearchOverview, mobileTranslations } from './research-overview.mjs';
 import { createUsageStats } from './usage-stats.mjs';
 import { createMobileAutomation } from './automation.mjs';
 import { applyUpdateDecision, createUpdateScheduler, normalizeUpdatePrefs, parseUpdatePush, shouldPromptUpdate, updateKey } from './update-policy.mjs';
@@ -1070,7 +1071,14 @@ export function createMobileBridge(options = {}) {
     ...createLanClient({ store, fetchImpl, bridge: () => bridge, uid, nowIso }),
     cloudSyncCall: async (action, payload) => cloudRelay.call(String(action || ''), payload),
     onCloudSyncChanged: cb => cloudRelay.subscribe(cb),
-    accountCall: async (action, payload) => account.call(String(action || ''), payload),
+    accountCall: async (action, payload) => {
+      if (action !== 'overview') return account.call(String(action || ''), payload);
+      const [ideas, notes, papers, trAll, qaAll, annAll] = await Promise.all([
+        listIdeasRaw(), listNotesRaw(), listPapersRaw(), readStructuredTranslations(), readQaChunksMap(), store.get('annotations', {}),
+      ]);
+      const annotations = papers.reduce((n, p) => n + (Array.isArray(annAll?.[p.id]) ? annAll[p.id].length : 0), 0);
+      return buildResearchOverview({ ideas, notes, papers, translations: mobileTranslations(trAll, qaAll), annotations });
+    },
     onAccountChanged: cb => account.subscribe(cb),
     usageStatsCall: async (action, payload) => usageStats.call(String(action || ''), payload),
     onUsageStatsChanged: cb => usageStats.subscribe(cb),
@@ -1123,8 +1131,9 @@ export function createMobileBridge(options = {}) {
       const merged = { ideas: 0, notes: 0, papers: 0, translations: 0, annotations: 0 };
       const now = nowIso();
       const stamp = v => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : now);
+      const safeSyncId = v => typeof v === 'string' && v !== '__proto__' && v !== 'constructor' && v !== 'prototype';
       const freshId = (wanted, used, prefix) => {
-        const id = typeof wanted === 'string' && /^[\w-]{1,80}$/.test(wanted) && !used.has(wanted) ? wanted : uid(prefix);
+        const id = safeSyncId(wanted) && /^[\w-]{1,80}$/.test(wanted) && !used.has(wanted) ? wanted : uid(prefix);
         used.add(id);
         return id;
       };

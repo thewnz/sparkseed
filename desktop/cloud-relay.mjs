@@ -364,10 +364,12 @@ export function createCloudRelay({
   };
 
   async function keyFor(peerId, pub) {
-    const pinned = state.pins[peerId];
+    if (!safeKey(peerId) || typeof peerId !== 'string' || !peerId) throw failure('无法和另一台设备建立安全连接。', 'bad-key');
+    const pinned = Object.hasOwn(state.pins, peerId) ? state.pins[peerId] : '';
     if (pinned && pinned !== pub) throw failure('另一台设备的身份发生了变化，已停止同步。请在账户页退出那台设备后重新登录。', 'bad-key');
-    if (!pinned) { state.pins = Object.fromEntries([...Object.entries(state.pins).slice(-31), [peerId, pub]]); await persist(); }
+    if (!pinned) { state.pins = Object.fromEntries([...Object.entries(state.pins).filter(([k]) => safeKey(k)).slice(-31), [peerId, pub]]); await persist(); }
     const cacheKey = `${peerId}|${pub}`;
+    if (keys.size >= 32 && !keys.has(cacheKey)) keys.clear();
     if (!keys.has(cacheKey)) keys.set(cacheKey, await sharedKey(state.priv, pub, state.accountId, state.sessionId, peerId));
     return keys.get(cacheKey);
   }

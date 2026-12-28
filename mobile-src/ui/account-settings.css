@@ -1,23 +1,152 @@
-.control-center-shell .account-signin {
-  display: grid;
-  gap: 16px;
-  width: min(100%, 400px);
+.account-page {
+  container: account / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
 }
 
+.control-center-shell :is(.account-auth, .account-overview) :is(h3, h4, p, dl, dd, ul),
+.control-center-shell .account-page :is(dl, dd, .account-features, .account-warning) { margin: 0; }
+.control-center-shell .account-page ul { padding: 0; list-style: none; }
+
+/* Sign in */
+.control-center-shell .account-auth {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.control-center-shell .account-auth-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 20px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+
+.control-center-shell .account-emblem {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--action);
+  color: var(--action-ink);
+}
+.control-center-shell .account-emblem svg { width: 20px; height: 20px; }
+
+.control-center-shell .account-auth-intro h3 { font-family: var(--typeface); font-size: 18px; line-height: 1.4; font-weight: 620; color: var(--ink); }
+.control-center-shell .account-auth-intro > p { font-size: 13px; line-height: 1.6; color: var(--ink-secondary); }
+.control-center-shell .account-auth-intro ul { display: grid; gap: 16px; margin: 16px 0 24px; }
+.control-center-shell .account-auth-intro li { display: flex; align-items: flex-start; gap: 12px; }
+.control-center-shell .account-auth-intro li > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--accent);
+}
+.control-center-shell .account-auth-intro li svg { width: 16px; height: 16px; }
+.control-center-shell .account-auth-intro li div { display: grid; gap: 2px; min-width: 0; }
+.control-center-shell .account-auth-intro li strong { font-size: 13px; font-weight: 600; color: var(--ink); }
+.control-center-shell .account-auth-intro li small { font-size: 12px; line-height: 1.55; color: var(--muted); }
+.control-center-shell .account-auth-intro > .account-auth-foot { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+
+.control-center-shell .account-auth-main { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 24px; min-width: 0; }
+
 .control-center-shell .account-form { display: grid; gap: 12px; min-width: 0; }
-.control-center-shell .account-form > button[type="submit"] { justify-content: center; min-height: 38px; }
+.control-center-shell .account-signin { gap: 16px; }
+.control-center-shell .account-form-head { display: grid; gap: 4px; margin-bottom: 4px; }
+.control-center-shell .account-form-head h3 { font-size: 18px; line-height: 1.4; font-weight: 620; color: var(--ink); }
+.control-center-shell .account-form-head p { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.control-center-shell .account-form > button[type="submit"] { justify-content: center; min-height: 42px; font-size: 14px; }
+
+.control-center-shell .account-input { position: relative; display: block; }
+.control-center-shell .account-input > svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.control-center-shell .account-input input[type="email"] { width: 100%; min-height: 40px; padding-left: 36px; padding-right: 36px; font-size: 14px; }
+.control-center-shell .account-input-ok { position: absolute; right: 12px; top: 50%; display: grid; transform: translateY(-50%); color: var(--ok); pointer-events: none; }
+.control-center-shell .account-input-ok svg { width: 16px; height: 16px; }
+
+.control-center-shell .account-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.control-center-shell .account-send {
+  min-height: 28px;
+  padding: 0 8px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.control-center-shell .account-send:hover:not(:disabled) { background: var(--wash); }
+.control-center-shell .account-send:disabled { color: var(--muted); cursor: default; opacity: 0.8; }
+
+.control-center-shell .account-otp { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.control-center-shell .account-otp input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  outline: none;
+  cursor: text;
+}
+.control-center-shell .account-otp input::selection { background: transparent; }
+.control-center-shell .account-otp input:-webkit-autofill { -webkit-text-fill-color: transparent; transition: background-color 99999s; }
+.control-center-shell .account-otp i {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--surface-elevated, var(--paper));
+  color: var(--ink);
+  font-size: 20px;
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.control-center-shell .account-otp i[data-filled] { border-color: var(--edge-strong); }
+.control-center-shell .account-otp i[data-active] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.control-center-shell .account-otp[data-disabled] { opacity: 0.6; }
+
+.control-center-shell .account-page .account-sent { display: flex; align-items: flex-start; gap: 6px; margin-top: -4px; font-size: 12px; line-height: 1.55; color: var(--ok); overflow-wrap: anywhere; }
+.control-center-shell .account-sent svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 
 .control-center-shell .account-code-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .control-center-shell .account-code-row input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .control-center-shell .account-code-row button { flex: none; align-self: stretch; height: auto; margin: 0; min-width: 104px; min-height: 34px; justify-content: center; font-variant-numeric: tabular-nums; }
 
-.control-center-shell .account-form > .settings-field > input[type="email"] { width: 100%; }
 .control-center-shell .account-method { display: grid; gap: 12px; min-width: 0; }
 .control-center-shell .settings-group-head + .account-method > .settings-row { border-top: 0; padding-top: 0; min-height: 40px; }
 
 .control-center-shell .account-field-error { font-size: 12px; color: var(--error); }
 
-.control-center-shell .account-consent { display: grid; gap: 8px; }
+.control-center-shell .account-consent { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-subtle); }
+.control-center-shell .account-consent[data-warn] { border-color: var(--error-edge); background: var(--error-bg); }
 .control-center-shell .account-consent label { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.6; color: var(--ink-secondary); cursor: pointer; }
 .control-center-shell .account-consent input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
 .control-center-shell .account-consent .error { margin: 0; font-size: 12px; }
@@ -36,48 +165,177 @@
 .control-center-shell .account-empty { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; text-align: center; }
 .control-center-shell .account-empty svg { width: 24px; height: 24px; color: var(--muted); }
 .control-center-shell .account-empty strong { font-size: 14px; color: var(--ink); }
-.control-center-shell .account-empty p { max-width: 360px; margin: 0; font-size: 12px; line-height: 1.6; color: var(--ink-secondary); }
+.control-center-shell .account-empty p { max-width: 360px; font-size: 12px; line-height: 1.6; color: var(--ink-secondary); }
 
-.control-center-shell .account-profile { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+/* Profile */
+.control-center-shell .account-hero {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+}
 .control-center-shell .account-avatar {
   display: grid;
   place-items: center;
   flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 14%, var(--paper));
-  color: var(--accent);
-  font-size: 18px;
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+  background: var(--action);
+  color: var(--action-ink);
+  font-family: var(--typeface);
+  font-size: 24px;
   font-weight: 600;
 }
-.control-center-shell .account-profile-copy { display: grid; gap: 4px; flex: 1 1 180px; min-width: 0; }
-.control-center-shell .account-profile-copy strong { font-size: 15px; color: var(--ink); overflow-wrap: anywhere; }
-.control-center-shell .account-profile-copy > span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.control-center-shell .account-profile-copy { display: grid; gap: 4px; flex: 1 1 200px; min-width: 0; }
+.control-center-shell .account-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.control-center-shell .account-name strong { font-family: var(--typeface); font-size: 20px; line-height: 1.3; font-weight: 620; color: var(--ink); overflow-wrap: anywhere; }
+.control-center-shell .account-edit {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.control-center-shell .account-edit:hover { background: var(--hover); color: var(--ink); }
+.control-center-shell .account-edit svg { width: 14px; height: 14px; }
+.control-center-shell .account-profile-copy > span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.control-center-shell .account-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.control-center-shell .account-chips em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.control-center-shell .account-chips svg { width: 12px; height: 12px; color: var(--muted); }
+.control-center-shell .account-hero-action { flex: none; }
 .control-center-shell .account-rename { display: flex; flex-wrap: wrap; gap: 8px; }
 .control-center-shell .account-rename input { flex: 1 1 140px; min-width: 0; }
 
-.control-center-shell .account-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.control-center-shell .account-stats > div { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-subtle); min-width: 0; }
-.control-center-shell .account-stats dt { font-size: 12px; color: var(--muted); }
-.control-center-shell .account-stats dd { margin: 0; font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.control-center-shell .account-stats small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+/* Overview */
+.control-center-shell .account-overview { display: grid; gap: 12px; min-width: 0; }
+.control-center-shell .account-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 4px 4px 0; }
+.control-center-shell .account-section-head h3 { font-size: 14px; font-weight: 620; color: var(--ink); }
+.control-center-shell .account-section-head span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.control-center-shell .account-section-head svg { width: 12px; height: 12px; }
 
+.control-center-shell .account-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  min-width: 0;
+}
+.control-center-shell .account-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.control-center-shell .account-card-head h4 { font-size: 13px; font-weight: 600; color: var(--ink); }
+.control-center-shell .account-card-head p { margin-top: 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.control-center-shell .account-page .account-caption { font-size: 12px; line-height: 1.55; color: var(--muted); }
+
+.control-center-shell .account-translate { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; padding: 24px; }
+.control-center-shell .account-translate-main { display: grid; gap: 8px; min-width: 0; }
+.control-center-shell .account-kicker { font-size: 12px; font-weight: 560; color: var(--accent); }
+.control-center-shell .account-translate-main > strong { font-size: 40px; line-height: 1.1; font-weight: 620; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.control-center-shell .account-translate-main > strong small { margin-left: 6px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.control-center-shell .account-translate-main > p { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.control-center-shell .account-translate-side { display: grid; gap: 0; padding-left: 24px; border-left: 1px solid var(--line); }
+.control-center-shell .account-translate-side .account-metric { grid-template-columns: 1fr auto; align-items: baseline; padding: 10px 0; }
+.control-center-shell .account-translate-side .account-metric + .account-metric { border-top: 1px solid var(--line); }
+.control-center-shell .account-translate-side .account-metric dd { font-size: 16px; }
+
+.control-center-shell .account-meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 7%, transparent); overflow: hidden; }
+.control-center-shell .account-meter i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+.control-center-shell .account-metric { display: grid; gap: 4px; min-width: 0; }
+.control-center-shell .account-metric dt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.control-center-shell .account-metric dt svg { width: 14px; height: 14px; color: var(--accent); }
+.control-center-shell .account-metric dd { font-size: 20px; line-height: 1.3; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.control-center-shell .account-metric small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+
+.control-center-shell .account-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.control-center-shell .account-metrics > .account-metric { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); }
+.control-center-shell .account-metrics[data-flat] { gap: 8px; }
+.control-center-shell .account-metrics[data-flat] > .account-metric { padding: 12px; border: 0; border-radius: 10px; background: var(--surface-subtle); }
+.control-center-shell .account-metrics[data-flat] dd { font-size: 18px; }
+
+.control-center-shell .account-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--surface-subtle); }
+.control-center-shell .account-tabs button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.control-center-shell .account-tabs button[aria-pressed="true"] { background: var(--surface-elevated, var(--paper)); color: var(--ink); font-weight: 560; box-shadow: var(--shadow-xs); }
+
+.control-center-shell .account-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; height: 112px; border-bottom: 1px solid var(--line); }
+.control-center-shell .account-bars span { display: flex; align-items: flex-end; height: 100%; border-radius: 3px 3px 0 0; cursor: default; }
+.control-center-shell .account-bars span[data-hover] { background: var(--wash); }
+.control-center-shell .account-bars i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--accent) 78%, var(--paper)); }
+.control-center-shell .account-bars span[data-hover] i { background: var(--accent); }
+.control-center-shell .account-bars i[data-empty] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.control-center-shell .account-page .account-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: -4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.control-center-shell .account-split { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px; }
+.control-center-shell .account-stack { display: flex; gap: 2px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); overflow: hidden; }
+.control-center-shell .account-stack i { flex-basis: 0; min-width: 4px; }
+.control-center-shell .account-overview i[data-kind="done"] { background: var(--accent); }
+.control-center-shell .account-overview i[data-kind="reading"] { background: color-mix(in srgb, var(--accent) 45%, var(--paper)); }
+.control-center-shell .account-overview i[data-kind="unread"] { background: color-mix(in srgb, var(--ink) 16%, var(--paper)); }
+.control-center-shell .account-legend { display: grid; gap: 8px; }
+.control-center-shell .account-legend li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-secondary); }
+.control-center-shell .account-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.control-center-shell .account-legend span { flex: 1; }
+.control-center-shell .account-legend b { color: var(--ink); font-weight: 560; font-variant-numeric: tabular-nums; }
+
+.control-center-shell .account-recent { display: grid; gap: 12px; }
+.control-center-shell .account-recent li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; }
+.control-center-shell .account-recent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink); }
+.control-center-shell .account-recent small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.control-center-shell .account-recent .account-meter { grid-column: 1 / -1; height: 4px; }
+
+/* Cloud usage */
 .control-center-shell .account-quota { display: grid; gap: 8px; }
 .control-center-shell .account-quota > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 12px; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.control-center-shell .account-heat { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; }
+.control-center-shell .account-heat span { aspect-ratio: 1; border-radius: 3px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.control-center-shell .account-heat span[data-level="1"] { background: color-mix(in srgb, var(--accent) 22%, var(--paper)); }
+.control-center-shell .account-heat span[data-level="2"] { background: color-mix(in srgb, var(--accent) 45%, var(--paper)); }
+.control-center-shell .account-heat span[data-level="3"] { background: color-mix(in srgb, var(--accent) 70%, var(--paper)); }
+.control-center-shell .account-heat span[data-level="4"] { background: var(--accent); }
 
-.control-center-shell .account-chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; height: 64px; }
-.control-center-shell .account-chart span { display: flex; align-items: flex-end; border-radius: 3px; background: color-mix(in srgb, var(--ink) 5%, transparent); overflow: hidden; }
-.control-center-shell .account-chart span[data-active] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.control-center-shell .account-chart i { display: block; width: 100%; background: var(--accent); border-radius: 3px; }
-
-.control-center-shell .account-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; margin: 0; padding: 0; list-style: none; }
+.control-center-shell .account-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; }
 .control-center-shell .account-features li { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-secondary); }
 .control-center-shell .account-features b { color: var(--ink); font-weight: 560; font-variant-numeric: tabular-nums; }
 
 .control-center-shell .account-panel { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-subtle); }
 .control-center-shell .account-panel[data-danger] { border-color: color-mix(in srgb, var(--error) 30%, var(--line)); background: var(--error-bg, var(--surface-subtle)); }
-.control-center-shell .account-warning { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink); }
+.control-center-shell .account-warning { font-size: 13px; line-height: 1.6; color: var(--ink); }
+.control-center-shell .account-danger { color: var(--error); }
 
 .account-policy {
   width: min(560px, calc(100vw - 32px));
@@ -87,6 +345,7 @@
   border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 .account-policy[open] { display: flex; flex-direction: column; }
@@ -97,11 +356,47 @@
 .account-policy h4 { margin: 0 0 4px; font-size: 13px; }
 .account-policy p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ink-secondary); }
 
-@container preferences (max-width: 480px) {
-  .control-center-shell .account-signin { width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .control-center-shell .preferences-content > .account-page { animation: none; }
+  .control-center-shell .account-page > * { animation: settings-rise 320ms var(--settings-ease, ease-out) backwards; }
+  .control-center-shell .account-page > :nth-child(2) { animation-delay: 40ms; }
+  .control-center-shell .account-page > :nth-child(3) { animation-delay: 80ms; }
+  .control-center-shell .account-page > :nth-child(n + 4) { animation-delay: 120ms; }
+  .control-center-shell .account-bars i { transition: height 260ms ease; }
+  .control-center-shell .account-otp i { transition: border-color 120ms ease, box-shadow 120ms ease; }
+}
+
+@container account (max-width: 560px) {
+  .control-center-shell .account-auth { grid-template-columns: minmax(0, 1fr); }
+  .control-center-shell .account-auth-main { order: -1; padding: 20px 16px; }
+  .control-center-shell .account-auth-intro { padding: 20px 16px; border-right: 0; border-top: 1px solid var(--line); }
+  .control-center-shell .account-emblem { display: none; }
+  .control-center-shell .account-auth-intro ul { gap: 12px; margin: 8px 0 12px; }
+  .control-center-shell .account-translate { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  .control-center-shell .account-translate-side { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  .control-center-shell .account-translate-side .account-metric { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .control-center-shell .account-translate-side .account-metric + .account-metric { border-top: 0; }
+  .control-center-shell .account-split { grid-template-columns: minmax(0, 1fr); }
+  .control-center-shell .account-card, .control-center-shell .account-hero { padding: 16px; }
+}
+
+@container account (max-width: 480px) {
   .control-center-shell .account-code-row :is(input, button) { min-height: 40px; }
-  .control-center-shell .account-form > .settings-field > input[type="email"] { min-height: 40px; }
   .control-center-shell .account-form > button[type="submit"] { min-height: 44px; }
-  .control-center-shell .account-stats dd { font-size: 16px; }
-  .control-center-shell .account-stats > div { padding: 10px; }
+  .control-center-shell .account-otp { gap: 6px; }
+  .control-center-shell .account-otp i { height: 44px; font-size: 18px; }
+  .control-center-shell .account-avatar { width: 48px; height: 48px; border-radius: 10px; font-size: 20px; }
+  .control-center-shell .account-name strong { font-size: 18px; }
+  .control-center-shell .account-edit { width: 36px; height: 36px; min-height: 36px; }
+  .control-center-shell .account-hero-action { width: 100%; justify-content: center; min-height: 40px; }
+  .control-center-shell .account-metrics { gap: 8px; }
+  .control-center-shell .account-metrics > .account-metric { padding: 12px; border-radius: 10px; }
+  .control-center-shell .account-metric dd, .control-center-shell .account-metrics[data-flat] dd { font-size: 16px; }
+  .control-center-shell .account-bars { gap: 2px; height: 96px; }
+  .control-center-shell .account-heat { grid-template-columns: repeat(15, minmax(0, 1fr)); }
+  .control-center-shell .account-tabs button { min-height: 32px; }
+}
+
+@container preferences (max-width: 720px) {
+  .account-page { gap: 16px; }
 }

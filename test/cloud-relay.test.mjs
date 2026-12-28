@@ -111,6 +111,7 @@ test('account and relay modules are shared verbatim and point at the deployed se
     ['desktop/cloud-relay.mjs', 'mobile-src/mobile/cloud-relay.mjs'],
     ['desktop/account-client.mjs', 'mobile-src/mobile/account-client.mjs'],
     ['desktop/usage-stats.mjs', 'mobile-src/mobile/usage-stats.mjs'],
+    ['desktop/research-overview.mjs', 'mobile-src/mobile/research-overview.mjs'],
     ['src/ui/usage-stats.jsx', 'mobile-src/ui/usage-stats.jsx'],
     ['src/cloud-sync.mjs', 'mobile-src/cloud-sync.mjs'],
     ['src/account-policy.mjs', 'mobile-src/account-policy.mjs'],

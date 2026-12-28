@@ -584,20 +584,18 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  flex-wrap: nowrap;
+  gap: 6px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
 .session-filter-row .chip-filter-bar {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 2px;
-  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .session-filter-row .chip-filter-bar::-webkit-scrollbar {

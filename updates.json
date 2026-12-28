@@ -1,26 +1,26 @@
 {
-  "version": "0.9.0",
-  "publishedAt": "2026-12-28T11:32:50.295Z",
+  "version": "0.10.1",
+  "publishedAt": "2026-12-28T14:53:42.962Z",
   "downloadUrl": "https://47.111.94.122/sparkseed/download",
-  "notes": "Sparkseed v0.9.0：优化设置与指南界面、文献阅读与翻译、跨端同步和更新推送。",
+  "notes": "账户页研究统计、全栈安全加固、PDF 分段与科学翻译修复、桌面与移动端布局适配优化。",
   "assets": {
     "win32-x64": {
-      "name": "Sparkseed-0.9.0.exe",
-      "url": "https://47.111.94.122/sparkseed/releases/0.9.0/Sparkseed-0.9.0.exe",
-      "sha256": "012bcbbebac748314a0098746848620f28934ac5120d267899e0ea15ddf3abf2",
-      "size": 171235753
+      "name": "Sparkseed-0.10.1.exe",
+      "url": "https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-0.10.1.exe",
+      "sha256": "6ad29b4969bfde56e719d511a5a768c6e42bd1cf19a5b37fb68ec89a9e345e74",
+      "size": 171299098
     },
     "android-apk": {
-      "name": "Sparkseed-Mobile-0.9.0-android-debug.apk",
-      "url": "https://47.111.94.122/sparkseed/releases/0.9.0/Sparkseed-Mobile-0.9.0-android-debug.apk",
-      "sha256": "091a3abae050d387731f3b317ba875a0f8487d8f10261b586014fbcef433ef9a",
-      "size": 20963727
+      "name": "Sparkseed-Mobile-0.10.1-android-debug.apk",
+      "url": "https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-Mobile-0.10.1-android-debug.apk",
+      "sha256": "4d62ad956ef5d51112223e8d0c24134ac1e98f77429fb1beb3000b547129f268",
+      "size": 20929217
     },
     "mobile-pwa": {
-      "name": "Sparkseed-Mobile-0.9.0-PWA.zip",
-      "url": "https://47.111.94.122/sparkseed/releases/0.9.0/Sparkseed-Mobile-0.9.0-PWA.zip",
-      "sha256": "3f03119e7613568be6f32409b6d3076dfd73aa6538c922061611f8c90a88108d",
-      "size": 16404828
+      "name": "Sparkseed-Mobile-0.10.1-PWA.zip",
+      "url": "https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-Mobile-0.10.1-PWA.zip",
+      "sha256": "dc26235202cdca463f0ad0805487bbc3e600a5bce48009a829943e87eb0c499d",
+      "size": 16477895
     }
   }
 }
