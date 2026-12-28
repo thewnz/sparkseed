@@ -534,7 +534,7 @@ function cropCanvasRegion(canvas, cropX, cropY, cropW, cropH) {
     if (typeof ctx.getImageData === 'function' && off.width >= 16 && off.height >= 16) {
       const { data, width, height } = ctx.getImageData(0, 0, off.width, off.height);
       let minX = width, minY = height, maxX = -1, maxY = -1, ink = 0;
-      const step = width * height > 240000 ? 2 : 1;
+      const step = width * height > 120000 ? 3 : 2;
       for (let y = 0; y < height; y += step) {
         for (let x = 0; x < width; x += step) {
           const idx = (y * width + x) * 4;

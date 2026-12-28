@@ -15,7 +15,7 @@ import { createWebTools } from './web-tools.mjs';
 import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
 import { TOKENSHARK_BASE, TOKENSHARK_ID, isTokenShark, normalizeTokenSharkKey, normalizeTokenSharkOptions, validateTokenSharkOptions } from './tokenshark.mjs';
 import { buildPaperQaPrompt, extractCitedPages, formatPaperQaContext, isLikelyReferencePageText, retrievePaperQaSnippets, stitchPageBlockTranslations } from './paper-qa.mjs';
-import { buildContextTail, extractAutoTerminology, lookupBuiltinTranslation, prepareSourceForTranslation, shouldSkipAcademicTranslation, translationCacheKey } from './scientific-translator.mjs';
+import { buildContextTail, extractAutoTerminology, lookupBuiltinTranslation, prepareSourceForTranslation, runConcurrentPool, shouldSkipAcademicTranslation, translationCacheKey } from './scientific-translator.mjs';
 import { createLanSyncServer } from './lan-sync.mjs';
 import { createCloudRelay } from './cloud-relay.mjs';
 import { createAccountClient } from './account-client.mjs';
@@ -2766,7 +2766,7 @@ function installHandlers() {
     const prevSource = store.papers.page(id, page - 1)?.text;
     const lookup = text => store.papers.translation(id, page - 1, createHash('sha256').update('zh-CN\0').update(text).digest('hex'));
     const prev = prevSource ? (lookup(prevSource) || lookup(prevSource.trim()) || store.papers.translation(id, page - 1, SYNCED_TRANSLATION)) : '';
-    return buildContextTail(prev || stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page - 1)));
+    return buildContextTail(prev || stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page - 1)), 96);
   };
   handle('papers:translate-block', workspace, async input => {
     const id = clean(input?.id, 80);
@@ -2787,6 +2787,13 @@ function installHandlers() {
         indexBlockPage(id, page);
         return dictHit;
       }
+      const tmHit = store.papers.blockTranslations.findByHash(sourceHash)
+        || store.papers.blockTranslations.findByHash(translationCacheKey(source));
+      if (tmHit) {
+        store.papers.blockTranslations.save(id, page, blockId, sourceHash, tmHit);
+        indexBlockPage(id, page);
+        return tmHit;
+      }
     }
     const provider = store.setting('provider');
     if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始翻译。');
@@ -2801,7 +2808,7 @@ function installHandlers() {
         configFor(provider),
         source,
         appSignal(0, controller.signal),
-        skillGuidanceFor(store, 'reading', 900),
+        skillGuidanceFor(store, 'reading', 220),
         {
           glossary: glossaryForPaper(id, paper, 12), kind: clean(input?.kind, 24), force,
           contextTail: context, paperTitle: paper.title || '', autoRetry: input?.autoRetry !== false,
@@ -2850,7 +2857,10 @@ function installHandlers() {
       const kind = clean(blk?.kind, 24);
       const hash = blockHash(source);
       if (!force) {
-        const hit = byHash.get(hash) || byHash.get(translationCacheKey(source));
+        const hit = byHash.get(hash)
+          || byHash.get(translationCacheKey(source))
+          || store.papers.blockTranslations.findByHash(hash)
+          || store.papers.blockTranslations.findByHash(translationCacheKey(source));
         if (hit) {
           translated[blockId] = hit;
           cached += 1;
@@ -2892,7 +2902,7 @@ function installHandlers() {
     const entry = { controller, paperId: id };
     translations.set(request, entry);
     try {
-      const calls = await translatePaperBlocks(provider, configFor(provider), pending, appSignal(0, controller.signal), skillGuidanceFor(store, 'reading', 900), {
+      const calls = await translatePaperBlocks(provider, configFor(provider), pending, appSignal(0, controller.signal), skillGuidanceFor(store, 'reading', 220), {
         glossary: glossaryForPaper(id, paper, 12),
         paperTitle: paper.title || '',
         contextTail: pageContextBefore(id, page),
@@ -2936,7 +2946,9 @@ function installHandlers() {
     if (!source) return null;
     if (source.length > 24000) throw new Error('选区过长，请缩小选择范围。');
     const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
-    const saved = store.papers.translation(id, page, key) || (isSelection || input?.force === true ? null : store.papers.translation(id, page, SYNCED_TRANSLATION));
+    const saved = store.papers.translation(id, page, key)
+      || (isSelection || input?.force === true ? null : store.papers.translation(id, page, SYNCED_TRANSLATION))
+      || (input?.force === true ? null : store.papers.findTranslationByKey(key));
     if (saved || lookup) return saved || null;
     if (!request || [...translations.values()].some(item => item.paperId === id)) {
       throw new Error('这篇论文已有翻译任务在运行，请稍后再试。');
@@ -2953,7 +2965,7 @@ function installHandlers() {
         configFor(provider),
         source,
         appSignal(0, controller.signal),
-        skillGuidanceFor(store, 'reading', 900),
+        skillGuidanceFor(store, 'reading', 220),
         {
           glossary: glossaryForPaper(id, paper, 12), contextTail: isSelection ? '' : pageContextBefore(id, page),
           paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false,
@@ -2995,7 +3007,7 @@ function installHandlers() {
     let cached = 0;
     let skipped = 0;
     const failedPages = [];
-    const readingSkill = skillGuidanceFor(store, 'reading', 900);
+    const readingSkill = skillGuidanceFor(store, 'reading', 220);
     const fullGlossary = glossaryForPaper(id, paper, 14);
     let rollingPageContext = '';
     const emitProgress = (page, status, message = '') => {
@@ -3031,10 +3043,17 @@ function installHandlers() {
           emitProgress(page, 'running', `第 ${page} 页为参考文献页，已跳过翻译并保留原文索引`);
           continue;
         }
+        if (!force && shouldSkipAcademicTranslation(source, { skipReferences }).skip) {
+          skipped += 1;
+          done += 1;
+          store.papers.qaIndex.upsertPage(id, page, source, source);
+          emitProgress(page, 'running', `第 ${page} 页无需翻译，已跳过并保留原文索引`);
+          continue;
+        }
         const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
         const stitchedBlocks = !force ? stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page)) : '';
         const existing = !force
-          ? (store.papers.translation(id, page, key) || store.papers.translation(id, page, SYNCED_TRANSLATION) || stitchedBlocks || null)
+          ? (store.papers.translation(id, page, key) || store.papers.translation(id, page, SYNCED_TRANSLATION) || stitchedBlocks || store.papers.findTranslationByKey(key) || null)
           : null;
         if (existing) {
           store.papers.qaIndex.upsertPage(id, page, source, existing);
@@ -3046,38 +3065,31 @@ function installHandlers() {
         }
         pageQueue.push({ page, source, key });
       }
-      const workers = Math.max(1, Math.min(3, pageQueue.length));
-      let cursor = 0;
-      await Promise.all(Array.from({ length: workers }, async () => {
-        while (cursor < pageQueue.length && !quitting && !controller.signal.aborted) {
-          const job = pageQueue[cursor++];
-          if (!job) break;
-          const { page, source, key } = job;
-          try {
-            const text = await translatePaperText(
-              provider,
-              configFor(provider),
-              source.slice(0, 24000),
-              appSignal(0, controller.signal),
-              readingSkill,
-              { glossary: fullGlossary, contextTail: rollingPageContext, paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false }
-            );
-            if (quitting || controller.signal.aborted) break;
-            store.papers.saveTranslation(id, page, key, text);
-            usageStats?.translated(id);
-            store.papers.qaIndex.upsertPage(id, page, source, text);
-            rollingPageContext = buildContextTail(text);
-            done += 1;
-            emitProgress(page, 'running', `第 ${page} 页已翻译并写入数据库`);
-          } catch (err) {
-            if (quitting || controller.signal.aborted) break;
-            store.papers.qaIndex.upsertPage(id, page, source, '');
-            failedPages.push({ page, error: err?.message || '翻译失败' });
-            done += 1;
-            emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
-          }
+      await runConcurrentPool(pageQueue, 3, async ({ page, source, key }) => {
+        try {
+          const text = await translatePaperText(
+            provider,
+            configFor(provider),
+            source.slice(0, 24000),
+            appSignal(0, controller.signal),
+            readingSkill,
+            { glossary: fullGlossary, contextTail: rollingPageContext, paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false }
+          );
+          if (quitting || controller.signal.aborted) return;
+          store.papers.saveTranslation(id, page, key, text);
+          usageStats?.translated(id);
+          store.papers.qaIndex.upsertPage(id, page, source, text);
+          rollingPageContext = buildContextTail(text);
+          done += 1;
+          emitProgress(page, 'running', `第 ${page} 页已翻译并写入数据库`);
+        } catch (err) {
+          if (quitting || controller.signal.aborted) return;
+          store.papers.qaIndex.upsertPage(id, page, source, '');
+          failedPages.push({ page, error: err?.message || '翻译失败' });
+          done += 1;
+          emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
         }
-      }));
+      }, { signal: controller.signal, shouldStop: () => quitting });
       const status = store.papers.qaIndex.status(id);
       const stopped = controller.signal.aborted || quitting;
       emitProgress(done, stopped ? 'cancelled' : 'done', stopped ? '已停止全文入库' : `全文入库完成（已索引 ${status.indexedPages}/${status.pageCount} 页）`);

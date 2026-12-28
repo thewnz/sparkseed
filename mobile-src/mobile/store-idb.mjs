@@ -75,13 +75,20 @@ function idbRun(db, storeName, mode, operation) {
 export function createMobileStorage(options = {}) {
   const memoryKv = new Map();
   const memoryPdfs = new Map();
+  const kvCache = new Map();
+  const KV_CACHE_LIMIT = 24;
+  const cachePut = (key, val) => {
+    kvCache.delete(key);
+    if (kvCache.size >= KV_CACHE_LIMIT) kvCache.delete(kvCache.keys().next().value);
+    kvCache.set(key, val);
+  };
   const useMemoryOnly = options.memoryOnly === true || typeof indexedDB === 'undefined';
   let dbPromise = null;
 
   async function db() {
     if (useMemoryOnly) return null;
     if (!dbPromise) {
-      dbPromise = openIndexedDb(() => { dbPromise = null; }).catch(() => {
+      dbPromise = openIndexedDb(() => { dbPromise = null; kvCache.clear(); }).catch(() => {
         dbPromise = null;
         return null;
       });
@@ -90,13 +97,21 @@ export function createMobileStorage(options = {}) {
   }
 
   async function get(key, fallback = null) {
+    if (kvCache.has(key)) {
+      const hit = kvCache.get(key);
+      kvCache.delete(key);
+      kvCache.set(key, hit);
+      return clone(hit);
+    }
     const handle = await db();
     if (!handle) {
       return memoryKv.has(key) ? clone(memoryKv.get(key)) : clone(fallback);
     }
     try {
       const value = await idbRun(handle, STORE_KV, 'readonly', store => store.get(key));
-      return value === undefined ? clone(fallback) : value;
+      if (value === undefined) return clone(fallback);
+      cachePut(key, clone(value));
+      return value;
     } catch {
       return memoryKv.has(key) ? clone(memoryKv.get(key)) : clone(fallback);
     }
@@ -112,17 +127,20 @@ export function createMobileStorage(options = {}) {
     try {
       await idbRun(handle, STORE_KV, 'readwrite', store => store.put(value, key));
       memoryKv.delete(key);
+      cachePut(key, clone(value));
       return value;
     } catch (err) {
       if (err?.name === 'QuotaExceededError') throw err;
       const snapshot = clone(value);
       memoryKv.set(key, snapshot);
+      cachePut(key, snapshot);
       return snapshot;
     }
   }
 
   async function remove(key) {
     memoryKv.delete(key);
+    kvCache.delete(key);
     const handle = await db();
     if (!handle) return;
     try {

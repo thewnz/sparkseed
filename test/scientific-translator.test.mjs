@@ -5,14 +5,17 @@ import {
   buildAcademicTranslationPrompt,
   buildContextTail,
   BUILTIN_ACADEMIC_GLOSSARY,
+  createSerialQueue,
   extractAutoTerminology,
   lookupBuiltinTranslation,
+  parseTranslationBatch,
   polishTranslation,
   prepareSourceForTranslation,
   protectAcademicTokens,
   restoreAcademicTokens,
   runAcademicTranslation,
   runBlockBatches,
+  runConcurrentPool,
   sanitizeTranslationOutput,
   selectMatchingTerms,
   shouldSkipAcademicTranslation,
@@ -90,13 +93,13 @@ test('scientific translator sanitizes reasoning tags/preambles, builds context-a
     missingPlaceholders: ['⟦F0⟧'],
   });
   assert.match(prompt, /信达雅/);
-  assert.match(prompt, /术语对照/);
-  assert.match(prompt, /上文译文参考/);
-  assert.match(prompt, /重要修正/);
+  assert.match(prompt, /术语：/);
+  assert.match(prompt, /上文/);
+  assert.match(prompt, /修正/);
 
   const batchPrompt = buildAcademicBatchPrompt([{ text: 'Item 1 ⟦F0⟧' }], { contextTail: tail });
-  assert.match(batchPrompt, /JSON 字符串数组/);
-  assert.match(batchPrompt, /上文参考/);
+  assert.match(batchPrompt, /JSON\s*字符串数组/);
+  assert.match(batchPrompt, /上文/);
 
   // Verify mobile protectInlineTokens also protects bare PDF math & self-heals drift
   const mob = protectInlineTokens('We observe α = 0.05 and CO₂ flux [3].');
@@ -185,10 +188,12 @@ test('built-in academic dictionary, deduplication, concurrent worker pool, and m
   assert.ok(autoTerms.some(t => t.source === 'ablation study' && t.target === '消融实验'));
   assert.ok(autoTerms.some(t => t.source === 'fine-tuning' && t.target === '微调'));
 
-  // Math-safe polish preserves inline LaTeX commas/colons and fixes unbalanced **
-  const polished = polishTranslation('**核心结果：模型在 $f(x, y): a, b$ 上表现优异, 效果显著');
+  // Math-safe polish preserves inline LaTeX commas/colons and fixes unbalanced ** & duplicate punctuation
+  const polished = polishTranslation('**核心结果：模型在 $f(x, y): a, b$ 上表现优异, 效果显著 （见图 1） 。.');
   assert.ok(polished.includes('$f(x, y): a, b$'));
   assert.ok(polished.includes('优异，效果显著'));
+  assert.ok(polished.includes('（见图 1）'));
+  assert.ok(!polished.includes('。.'));
   assert.equal((polished.match(/\*\*/g) || []).length % 2, 0);
 
   // Concurrent worker pool + 0-token heading bypass + duplicate dedup
@@ -335,4 +340,114 @@ test('attachCroppedFigures crops vector figures/tables and absorbs embedded char
   assert.equal(shouldSkipAcademicTranslation('Model | 91.2%', { kind: 'table' }).skip, true);
   assert.equal(shouldSkipAcademicTranslation('Figure label', { kind: 'figure' }).skip, true);
   assert.equal(shouldSkipAcademicTranslation('Model comparison table', { kind: 'table', force: true }).skip, false);
+});
+
+test('aggressive token reduction: masks author-year citations, resolves theorem/proof patterns at 0 tokens, skips author/stat micro-blocks, and reuses desktop TM', () => {
+  // Parenthetical author-year citations masked into compact ⟦C*⟧ placeholders (saves both input and output tokens)
+  const src = 'Recent models (Vaswani et al., 2017; Devlin et al., 2019; Brown et al., 2020) scale well (e.g., Smith & Jones, 2023).';
+  const { text: masked, tokens } = protectAcademicTokens(src);
+  assert.equal(tokens.length, 2);
+  assert.ok(masked.includes('⟦C0⟧') && masked.includes('⟦C1⟧'));
+  assert.ok(!masked.includes('Vaswani'));
+  const restored = restoreAcademicTokens(`近期模型 ⟦C0⟧ 扩展性良好 ⟦C1⟧。`, tokens);
+  assert.equal(restored.ok, true);
+  assert.ok(restored.text.includes('(Vaswani et al., 2017; Devlin et al., 2019; Brown et al., 2020)'));
+  assert.ok(restored.text.includes('(e.g., Smith & Jones, 2023)'));
+
+  // Pattern-based 0-token academic lookup
+  assert.equal(lookupBuiltinTranslation('Theorem 1'), '定理 1');
+  assert.equal(lookupBuiltinTranslation('Proof of Lemma 2.1'), '引理 2.1 的证明');
+  assert.equal(lookupBuiltinTranslation('Section 3.2'), '第 3.2 节');
+  assert.equal(lookupBuiltinTranslation('Appendix A'), '附录 A');
+  assert.equal(lookupBuiltinTranslation('4.1 Quantitative Results'), '4.1 定量实验结果');
+
+  // Zero-token skip for author/affiliation blocks & stat/subfigure micro-labels
+  assert.equal(shouldSkipAcademicTranslation('Alice Zhang, Bob Li, Stanford University, alice@stanford.edu', { kind: 'author' }).skip, true);
+  assert.equal(shouldSkipAcademicTranslation('p < 0.001').skip, true);
+  assert.equal(shouldSkipAcademicTranslation('(a) Ours').skip, true);
+
+  // Desktop SQLite cross-paper Translation Memory (findByHash)
+  const store = openStore(':memory:');
+  try {
+    store.papers.create({ id: 'p1', hash: 'h1', filename: 'a.pdf', title: 'Paper A' });
+    store.papers.blockTranslations.save('p1', 1, 'p1-b0', 'shared-hash-123', '复用译文缓存');
+    assert.equal(store.papers.blockTranslations.findByHash('shared-hash-123'), '复用译文缓存');
+    assert.equal(store.papers.blockTranslations.findByHash('missing-hash'), null);
+  } finally {
+    store.close();
+  }
+});
+
+test('resilience: parseTranslationBatch repairs unescaped LaTeX backslashes & numbered lists, and runBlockBatches recovers from 429 rate limits', async () => {
+  // Unescaped LaTeX commands (\alpha, \frac, \beta, \text) inside JSON string array
+  const rawLatexJson = '["公式 $\\alpha + \\frac{1}{2}$ 与 \\beta 值", "使用 \\text{ReLU} 激活"]'.replace(/\\\\/g, '\\');
+  const parsedLatex = parseTranslationBatch(rawLatexJson, 2);
+  assert.ok(Array.isArray(parsedLatex) && parsedLatex.length === 2);
+  assert.ok(parsedLatex[0].includes('\\alpha') && parsedLatex[0].includes('\\frac{1}{2}'));
+  assert.ok(parsedLatex[1].includes('\\text{ReLU}'));
+
+  // Numbered list fallback when LLM skips JSON array syntax
+  const numbered = parseTranslationBatch('1. 第一段学术译文。\n2. 第二段学术译文。', 2);
+  assert.deepEqual(numbered, ['第一段学术译文。', '第二段学术译文。']);
+
+  // Numeric-keyed JSON object salvage when LLM returns {"0": "...", "1": "..."}
+  const objMap = parseTranslationBatch('{"1":"第二段","0":"第一段"}', 2);
+  assert.deepEqual(objMap, ['第一段', '第二段']);
+
+  // Code/CLI & copyright boilerplate blocks skip at 0 tokens unless force=true
+  assert.equal(shouldSkipAcademicTranslation('def forward(self, x):\n  return self.proj(x) + x').skip, true);
+  assert.equal(shouldSkipAcademicTranslation('python train.py --lr 1e-4 --batch-size 32').skip, true);
+  assert.equal(shouldSkipAcademicTranslation('© 2025 IEEE. Personal use is permitted, but republication requires IEEE permission.').skip, true);
+  assert.equal(shouldSkipAcademicTranslation('def forward(self, x):\n  return x', { force: true }).skip, false);
+
+  // Page-level cross-paper TM cache (findTranslationByKey)
+  const store = openStore(':memory:');
+  try {
+    store.papers.create({ id: 'p1', hash: 'h1', filename: 'a.pdf', title: 'Paper A' });
+    store.papers.saveTranslation('p1', 1, 'page-key-xyz', '整页复用译文');
+    assert.equal(store.papers.findTranslationByKey('page-key-xyz'), '整页复用译文');
+    assert.equal(store.papers.findTranslationByKey('synced'), null);
+  } finally {
+    store.close();
+  }
+
+  // Transient 429 rate limit must NOT abort runBlockBatches
+  let hits = 0;
+  const doneMap = new Map();
+  await runBlockBatches(
+    [
+      { id: 'b1', text: 'First paragraph describing a novel transformer architecture for graphs.' },
+      { id: 'b2', text: 'Second paragraph evaluating inference latency on edge hardware.' },
+    ],
+    {
+      concurrency: 2,
+      request: async () => {
+        hits += 1;
+        if (hits === 1) throw new Error('触发请求频率限制 (429)，请稍后重试。');
+        return JSON.stringify(['图神经网络新架构第一段。', '边缘设备推理延迟第二段。']);
+      },
+      buildPrompt: batch => JSON.stringify(batch.map(b => b.text)),
+      translateOne: async item => `单段恢复:${item.id}`,
+      onBatch: ({ done }) => { for (const d of done) doneMap.set(d.item.id, d.text); },
+    }
+  );
+  assert.equal(doneMap.size, 2);
+
+  // Shared concurrency pool & FIFO serial queue primitives
+  let active = 0;
+  let maxActive = 0;
+  const order = [];
+  const serialize = createSerialQueue();
+  await runConcurrentPool([1, 2, 3, 4, 5], 2, async n => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise(r => setTimeout(r, 4));
+    await serialize(async () => {
+      await new Promise(r => setTimeout(r, 2));
+      order.push(n);
+    });
+    active -= 1;
+  });
+  assert.equal(maxActive, 2);
+  assert.equal(order.length, 5);
 });

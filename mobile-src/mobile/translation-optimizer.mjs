@@ -14,6 +14,7 @@ import {
 } from '../../desktop/scientific-translator.mjs';
 
 export {
+  createSerialQueue,
   desktopBlockHash,
   extractAutoTerminology,
   isDesktopBlockHash,
@@ -29,6 +30,7 @@ export {
   retryWithBackoff,
   runAcademicTranslation,
   runBlockBatches,
+  runConcurrentPool,
   sanitizeTranslationOutput,
   translationCacheKey,
 } from '../../desktop/scientific-translator.mjs';
@@ -81,7 +83,7 @@ function formatGlossaryHint(terms) {
   return `术语:${terms.map(formatTerm).join(';')}\n`;
 }
 
-export const splitTranslationChunks = (source, maxChars = 2600) => splitSourceChunks(source, maxChars);
+export const splitTranslationChunks = (source, maxChars = 3200) => splitSourceChunks(source, maxChars);
 
 const KIND_HINTS = { title: '标题', heading: '小节标题', caption: '图表题注', author: '作者单位' };
 

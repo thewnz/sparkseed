@@ -207,6 +207,7 @@ export function openStore(path) {
         }
       });
     },
+    transaction: runTx,
     close: () => db.close(),
   };
 }

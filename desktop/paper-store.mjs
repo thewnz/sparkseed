@@ -32,11 +32,13 @@ export function createPaperStore(db) {
       updated TEXT NOT NULL DEFAULT '',
       PRIMARY KEY (paper_id, page, source_key)
     );
+    CREATE INDEX IF NOT EXISTS idx_paper_translations_key ON paper_translations(source_key);
     CREATE TABLE IF NOT EXISTS paper_block_translations (
       paper_id TEXT NOT NULL, page INTEGER NOT NULL, block_id TEXT NOT NULL,
       source_hash TEXT NOT NULL, text TEXT NOT NULL, updated TEXT NOT NULL,
       PRIMARY KEY (paper_id, page, block_id)
     );
+    CREATE INDEX IF NOT EXISTS idx_paper_block_translations_hash ON paper_block_translations(source_hash);
     CREATE TABLE IF NOT EXISTS paper_qa_chunks (
       paper_id TEXT NOT NULL, page INTEGER NOT NULL,
       source_text TEXT NOT NULL DEFAULT '', translated_text TEXT NOT NULL DEFAULT '',
@@ -98,6 +100,8 @@ export function createPaperStore(db) {
     CREATE INDEX IF NOT EXISTS idx_review_cards_paper_due ON review_cards(paper_id, due);
     CREATE INDEX IF NOT EXISTS idx_review_cards_due ON review_cards(due);
     CREATE INDEX IF NOT EXISTS idx_glossary_terms_paper ON glossary_terms(paper_id);
+    CREATE INDEX IF NOT EXISTS idx_paper_category_links_cat ON paper_category_links(category_id);
+    CREATE INDEX IF NOT EXISTS idx_papers_imported ON papers(imported DESC);
     CREATE TABLE IF NOT EXISTS citation_meta (
       paper_id TEXT PRIMARY KEY, reference_at TEXT, citation_at TEXT,
       reference_source TEXT NOT NULL DEFAULT '', citation_source TEXT NOT NULL DEFAULT '',
@@ -178,6 +182,13 @@ export function createPaperStore(db) {
     }
     return rows.map(row => ({ ...row, categoryIds: byPaper.get(row.id) || [] }));
   }
+  const stmtGetTranslation = db.prepare('SELECT text FROM paper_translations WHERE paper_id = ? AND page = ? AND source_key = ?');
+  const stmtFindTranslationByKey = db.prepare('SELECT text FROM paper_translations WHERE source_key = ? AND length(text) > 0 ORDER BY updated DESC LIMIT 1');
+  const stmtGetBlock = db.prepare('SELECT text, source_hash FROM paper_block_translations WHERE paper_id = ? AND page = ? AND block_id = ?');
+  const stmtFindBlockByHash = db.prepare('SELECT text FROM paper_block_translations WHERE source_hash = ? AND length(text) > 0 ORDER BY updated DESC LIMIT 1');
+  const stmtSaveBlock = db.prepare(`INSERT INTO paper_block_translations (paper_id, page, block_id, source_hash, text, updated)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(paper_id, page, block_id) DO UPDATE SET source_hash = excluded.source_hash, text = excluded.text, updated = excluded.updated`);
   return {
     get(id) {
       const row = stmtGetPaper.get(id);
@@ -657,7 +668,11 @@ export function createPaperStore(db) {
       db.prepare('INSERT OR REPLACE INTO paper_pages (paper_id, page, text) VALUES (?, ?, ?)').run(id, page, text);
     },
     page: (id, page) => db.prepare('SELECT page, text FROM paper_pages WHERE paper_id = ? AND page = ?').get(id, page),
-    translation: (id, page, key) => db.prepare('SELECT text FROM paper_translations WHERE paper_id = ? AND page = ? AND source_key = ?').get(id, page, key)?.text,
+    translation: (id, page, key) => stmtGetTranslation.get(id, page, key)?.text,
+    findTranslationByKey(sourceKey) {
+      if (!sourceKey || sourceKey === 'synced') return null;
+      return stmtFindTranslationByKey.get(sourceKey)?.text || null;
+    },
     translationsAll(id) {
       const pages = db.prepare('SELECT page, text FROM paper_pages WHERE paper_id = ? ORDER BY page').all(id);
       const rows = db.prepare('SELECT page, text FROM paper_translations WHERE paper_id = ? ORDER BY page, rowid DESC').all(id);
@@ -706,13 +721,14 @@ export function createPaperStore(db) {
         db.prepare('DELETE FROM paper_block_translations WHERE paper_id = ? AND page = ? AND block_id = ?').run(id, page, blockId);
       },
       get(id, page, blockId) {
-        return db.prepare('SELECT text, source_hash FROM paper_block_translations WHERE paper_id = ? AND page = ? AND block_id = ?').get(id, page, blockId);
+        return stmtGetBlock.get(id, page, blockId);
+      },
+      findByHash(sourceHash) {
+        if (!sourceHash) return null;
+        return stmtFindBlockByHash.get(sourceHash)?.text || null;
       },
       save(id, page, blockId, sourceHash, text) {
-        db.prepare(`INSERT INTO paper_block_translations (paper_id, page, block_id, source_hash, text, updated)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(paper_id, page, block_id) DO UPDATE SET source_hash = excluded.source_hash, text = excluded.text, updated = excluded.updated`)
-          .run(id, page, blockId, sourceHash, text, new Date().toISOString());
+        stmtSaveBlock.run(id, page, blockId, sourceHash, text, new Date().toISOString());
       },
     },
     qaIndex: {

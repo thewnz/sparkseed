@@ -70,7 +70,10 @@ export function createSyncSnapshot(getStore, notify = () => {}) {
     const store = storeOf();
     const data = incoming && typeof incoming === 'object' ? incoming : {};
     const merged = { ideas: 0, notes: 0, papers: 0, translations: 0, annotations: 0 };
+    const pendingEvents = [];
+    const deferNotify = (channel, payload) => pendingEvents.push([channel, payload]);
 
+    const runImport = () => {
     const existingIdeas = store.list();
     const ideaIds = new Map(existingIdeas.map(i => [i.id, i.id]));
     const ideaBodies = new Map(existingIdeas.map(i => [syncIdeaKey(i), i.id]));
@@ -226,7 +229,7 @@ export function createSyncSnapshot(getStore, notify = () => {}) {
           added = true;
         } catch { /* skip invalid */ }
       }
-      if (added) notify('annotations:changed', id);
+      if (added) deferNotify('annotations:changed', id);
     }
 
     for (const [remote, raw] of syncEntries(data.paperNotes)) {
@@ -237,11 +240,16 @@ export function createSyncSnapshot(getStore, notify = () => {}) {
       if (current.text || current.html) continue;
       try {
         store.papers.notes.save(id, next);
-        notify('paper-notes:changed', id);
+        deferNotify('paper-notes:changed', id);
         merged.annotations += 1;
       } catch { /* skip invalid */ }
     }
+    };
 
+    if (typeof store.transaction === 'function') store.transaction(runImport);
+    else runImport();
+
+    for (const [channel, payload] of pendingEvents) notify(channel, payload);
     if (merged.ideas) notify('ideas:changed');
     if (merged.notes) notify('notes:changed');
     if (merged.papers || merged.translations || merged.annotations) notify('papers:changed');

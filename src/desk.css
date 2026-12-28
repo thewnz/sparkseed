@@ -1230,8 +1230,10 @@
   cursor: zoom-in;
 }
 
-:root:is([data-palette="graphite"], [data-palette="black"]) .reader-figure-block img {
-  outline-color: oklch(1 0 0 / 0.1);
+:root:is([data-palette="graphite"], [data-palette="black"]) .reader-figure-block img,
+:root:is([data-palette="graphite"], [data-palette="black"]) .reader-figure-lightbox-inner img {
+  outline-color: oklch(1 0 0 / 0.14);
+  filter: brightness(0.94) contrast(1.02);
 }
 
 .reader-figure-block figcaption {
@@ -1432,7 +1434,9 @@
 
 .reader-figure-lightbox-inner img {
   max-width: 100%;
+  max-height: 74vh;
   height: auto;
+  object-fit: contain;
   border-radius: var(--radius-sm);
 }
 

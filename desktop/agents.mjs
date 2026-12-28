@@ -341,7 +341,8 @@ function agentError(name, diagnostic = '', config) {
   if (/not logged|not authenticated|unauthorized|authentication|login required|please sign in|run \/login|missing (?:credentials|api key)|invalid api key|\b401\b/i.test(diagnostic)) {
     return new Error(label + ' 认证失败。请检查登录或 API 凭据。');
   }
-  if (/rate.limit|quota|\b429\b/i.test(diagnostic)) return new Error(label + ' 达到额度或请求限制。稍后重试。');
+  if (/insufficient_quota|余额不足|欠费/i.test(diagnostic)) return new Error(label + ' 账户余额或配额不足，请检查计费后重试。');
+  if (/rate.limit|quota|\b429\b|too many requests/i.test(diagnostic)) return new Error(label + ' 触发请求频率限制 (429)，请稍后重试。');
   if (/forbidden|permission denied|\b403\b/i.test(diagnostic)) {
     return new Error(label + ' 的服务拒绝访问，请检查账户、网关和模型权限。');
   }
@@ -958,8 +959,9 @@ function stripReasoning(text) {
 function translationRequester(name, config, cancellation, autoRetry) {
   return prompt => autoRetry
     ? retryWithBackoff(() => requestAgent(name, config, prompt, cancellation), {
-      retries: 1, baseDelayMs: 800, signal: cancellation,
-      shouldRetry: (err, signal) => !signal?.aborted && /请求限制|连接模型服务失败|fetch failed/.test(String(err?.message || '')),
+      retries: 3,
+      baseDelayMs: 600,
+      signal: cancellation,
     })
     : requestAgent(name, config, prompt, cancellation);
 }
@@ -994,7 +996,7 @@ export function translatePaperBlocks(name, config, items, cancellation, skillNot
     glossary,
     contextTail: options.contextTail || '',
     signal: cancellation,
-    isTerminal: err => /认证失败|拒绝访问|额度|连接模型服务失败|模型不可用|找不到|请先填写|请先配置/.test(String(err?.message || ''))
+    isTerminal: err => /认证失败|拒绝访问|余额或配额不足|余额不足|欠费|insufficient_quota|连接模型服务失败|模型不可用|找不到|请先填写|请先配置/.test(String(err?.message || ''))
       || ['params', 'max_tokens', 'bad_request', 'not_found', 'method', 'url', 'ssl', 'nodes', 'server'].includes(err?.tokenShark),
     onBatch: options.onBatch,
   });
