@@ -132,6 +132,6 @@ sparkseed/
 - Due to mobile OS sandboxing, phone and tablet builds intentionally omit local CLIs, local disk directory mounting, and desktop computer control, keeping direct API-Key and remote HTTP MCP connections only.
 - macOS builds are currently unsigned; if Gatekeeper blocks first launch, run `xattr -cr /Applications/Sparkseed.app`.
 
-## License & Contributing
+## License (Open Core) & Contributing
 
-Sparkseed's original code is licensed under the [MIT License](LICENSE). Third-party components retain their original licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Sparkseed uses an **Open Core** dual-licensing model: the public core in this repository is licensed under [AGPL-3.0](LICENSE) for free personal research, academic use, and open-source auditing. Closed-source redistribution, commercial SaaS hosting without AGPL disclosure, and commercial add-ons or Lab/Team deployments require a Commercial License—see [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md). Third-party components retain their original licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

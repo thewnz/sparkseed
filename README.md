@@ -133,6 +133,6 @@ sparkseed/
 - 移动端与平板端因系统沙箱限制，仅保留 API Key 直连与远程 HTTP MCP，不包含本机 CLI、本地磁盘目录挂载与桌面操控。
 - macOS 安装包暂未经过 Apple 公证，首次打开如遇系统拦截，请在终端执行 `xattr -cr /Applications/Sparkseed.app` 后启动。
 
-## 开源许可与参与贡献
+## 开源许可（Open Core）与参与贡献
 
-Sparkseed 自有代码采用 [MIT License](LICENSE) 开源；第三方依赖及其许可声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。欢迎通过 Issue 与 Pull Request 参与改进，详见 [贡献指南](CONTRIBUTING.md) 与 [安全报告政策](SECURITY.md)。
+Sparkseed 采用 **Open Core（开放核心）** 双重许可模式：本仓库公开核心代码采用 [AGPL-3.0](LICENSE) 开源，供个人科研、高校师生与社区免费使用与审计；若用于闭源分发、商业 SaaS 封装或采购商业增值服务 / 课题组私有化部署，请参阅 [商业许可说明（LICENSE-COMMERCIAL.md）](LICENSE-COMMERCIAL.md)。第三方依赖及其许可声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。欢迎通过 Issue 与 Pull Request 参与改进，详见 [贡献指南](CONTRIBUTING.md) 与 [安全报告政策](SECURITY.md)。
