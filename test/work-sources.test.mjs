@@ -6,6 +6,10 @@ import { Later, WorkEffects } from '../desktop/work-effects.mjs';
 import { paperTriggerAction, recordPaperParsed } from '../desktop/work-sources.mjs';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function waitFor(check, timeout = 10000) {
+  const deadline = Date.now() + timeout;
+  while (!check() && Date.now() < deadline) await wait(20);
+}
 
 function readyPaper(store, id = 'paper-1', hash = 'a'.repeat(64)) {
   store.papers.create({ id, hash, filename: id + '.pdf', title: '测试论文' });
@@ -59,7 +63,7 @@ test('解析队列结束时把论文 ID 交给来源回调', async () => {
     const seen = [];
     const queue = createPaperQueue(papers, '.', id => seen.push(id));
     queue.run();
-    await wait(60);
+    await waitFor(() => seen.includes('p3'));
     queue.stop();
     assert.deepEqual(calls, [['p3', 'failed']]);
     assert.ok(seen.includes('p3'), '完成回调必须带上论文 ID');
@@ -98,7 +102,7 @@ test('触发副作用在未接入 Agent 时等待，关闭自动化时丢弃，�
 
     provider = 'codex';
     runner.kick();
-    await wait(60);
+    await waitFor(() => scheduled === 1 && store.work.effects.pending('paper-trigger') === 0);
     assert.equal(scheduled, 1);
     assert.equal(store.work.effects.pending('paper-trigger'), 0);
     assert.equal(store.automation.list().length, 1);
@@ -107,7 +111,7 @@ test('触发副作用在未接入 Agent 时等待，关闭自动化时丢弃，�
     mode = 'off';
     recordPaperParsed(store, readyPaper(store, 'paper-2', 'c'.repeat(64)));
     runner.kick();
-    await wait(60);
+    await waitFor(() => store.work.effects.pending('paper-trigger') === 0);
     assert.equal(store.work.effects.pending('paper-trigger'), 0);
     assert.equal(store.automation.list().length, 1);
   } finally {
