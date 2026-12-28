@@ -19,74 +19,6 @@
   display: none;
 }
 
-/* Reader translation range guard, retry-failed badge, and token stats */
-.reader-range-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.reader-range-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 48;
-  min-width: 210px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--edge);
-  background: var(--paper);
-  box-shadow: var(--shadow-lg);
-}
-
-.reader-range-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 2px 6px 4px;
-}
-
-.reader-range-popover > button {
-  justify-content: flex-start;
-  text-align: left;
-  min-height: 36px;
-  padding: 0 8px;
-  border-radius: 7px;
-}
-
-.reader-range-popover > button[aria-pressed="true"] {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
-}
-
-.reader-range-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.reader-retry-failed-btn {
-  color: var(--warn, #9a5b13);
-  border-color: color-mix(in srgb, var(--warn, #9a5b13) 35%, transparent);
-}
-
-.reader-trans-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 8px;
-  margin-top: 4px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 html[data-platform="mobile"] {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -141,8 +73,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
 
 /* Keep hover-only actions visible & suppress sticky hover tooltips on touch */
 @media (hover: none), (pointer: coarse) {
-  html[data-platform="mobile"] .session-card-wrap .idea-record-actions,
-  html[data-platform="mobile"] .reader-para-hover-tools {
+  html[data-platform="mobile"] .session-card-wrap .idea-record-actions {
     opacity: 1;
     pointer-events: auto;
   }
@@ -483,8 +414,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
     font-weight: 560;
   }
 
-  html[data-platform="mobile"] .topbar-theme-btn,
-  html[data-platform="mobile"] .topbar-lock-btn {
+  html[data-platform="mobile"] .topbar-theme-btn {
     min-width: 32px;
     min-height: 32px;
     padding: 0;
@@ -703,10 +633,6 @@ html[data-platform="mobile"] .awb-stream-scroll {
     border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
     background: var(--wash);
     color: var(--accent);
-  }
-
-  html[data-platform="mobile"] .mobile-more-tile-wide {
-    grid-column: 1 / -1;
   }
 
   /* Main workspace stage */
@@ -1050,9 +976,9 @@ html[data-platform="mobile"] .awb-stream-scroll {
     padding-bottom: 36px;
   }
 
-  /* Preferences: horizontal scrollable section pills + spacious single column */
+  /* Preferences: layout lives in preferences.css container queries */
   html[data-platform="mobile"] .preferences-command-bar {
-    padding: 10px 14px;
+    padding: 0 12px;
     gap: 8px;
   }
 
@@ -1060,111 +986,22 @@ html[data-platform="mobile"] .awb-stream-scroll {
     font-size: 16px;
   }
 
-  html[data-platform="mobile"] .preferences-engine-pill {
-    display: none;
-  }
-
-  html[data-platform="mobile"] .preferences-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 12px 44px;
+  html[data-platform="mobile"] .control-center-shell button.preferences-engine-pill {
+    max-width: 46vw;
+    overflow: hidden;
+    white-space: nowrap;
   }
 
   html[data-platform="mobile"] .preferences-nav {
-    position: static;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 6px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    padding: 4px 16px 4px 4px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-radius: 14px;
-    border: 1px solid var(--line);
-    background: var(--paper);
-    box-shadow: var(--shadow-xs);
     -webkit-overflow-scrolling: touch;
-    scroll-padding-inline: 12px;
-    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
-  }
-
-  html[data-platform="mobile"] .preferences-nav-search,
-  html[data-platform="mobile"] .preferences-nav-group .paper-side-section-label {
-    display: none;
-  }
-
-  html[data-platform="mobile"] .preferences-nav-group {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 4px;
-    flex: 0 0 auto;
-    width: auto;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  html[data-platform="mobile"] .preferences-nav button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    flex: 0 0 auto;
-    width: auto;
-    white-space: nowrap;
-    min-height: 36px;
-    padding: 0 12px;
-    border-radius: 10px;
-    line-height: 1;
-  }
-
-  html[data-platform="mobile"] .preference-group {
-    padding: 14px;
-    border-radius: 14px;
-  }
-
-  /* Move fieldset legend cleanly inside card so it never cuts across the top border */
-  html[data-platform="mobile"] .preference-group > legend {
-    float: left;
-    width: 100%;
-    padding: 0;
-    margin: 0 0 8px;
-    font-size: 14px;
-    line-height: 1.35;
-    color: var(--ink);
-  }
-
-  html[data-platform="mobile"] .accent-choice .swatch svg {
-    width: 11px;
-    height: 11px;
-    flex: 0 0 11px;
-  }
-
-  html[data-platform="mobile"] .theme-grid > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
   }
 
   html[data-platform="mobile"] .preferences-content {
     min-width: 0;
     width: 100%;
-  }
-
-  html[data-platform="mobile"] .theme-grid,
-  html[data-platform="mobile"] .accent-grid,
-  html[data-platform="mobile"] .typography-controls,
-  html[data-platform="mobile"] .connection-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  html[data-platform="mobile"] .openings-add-row {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   /* Agent Workbench: single-column full-width chat + slide-over drawers */
@@ -1492,6 +1329,67 @@ html[data-platform="mobile"] .awb-stream-scroll {
     white-space: nowrap;
   }
 
+  html[data-platform="mobile"] .latex-toolbar,
+  html[data-platform="mobile"] .latex-pdf-head,
+  html[data-platform="mobile"] .latex-snippets,
+  html[data-platform="mobile"] .latex-divergence-banner {
+    padding: 6px 12px;
+    gap: 6px;
+  }
+  html[data-platform="mobile"] .latex-toolbar-main {
+    flex-basis: 100%;
+    gap: 6px;
+  }
+  html[data-platform="mobile"] .latex-toolbar-main input {
+    flex: 1 1 96px;
+    max-width: none;
+  }
+  html[data-platform="mobile"] .latex-template-pill {
+    max-width: 140px;
+  }
+  html[data-platform="mobile"] .latex-template-pill > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-platform="mobile"] .latex-save-status {
+    order: 3;
+    margin-left: auto;
+  }
+  html[data-platform="mobile"] .latex-mode-switch {
+    order: 2;
+  }
+  html[data-platform="mobile"] .latex-toolbar-actions,
+  html[data-platform="mobile"] .latex-snippets {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  html[data-platform="mobile"] .latex-toolbar-actions > *,
+  html[data-platform="mobile"] .latex-snippets > *,
+  html[data-platform="mobile"] .latex-snippets-left > * {
+    flex: none;
+  }
+  html[data-platform="mobile"] .latex-snippets-left {
+    flex-wrap: nowrap;
+  }
+  html[data-platform="mobile"] .latex-pdf-toggle-btn {
+    order: -1;
+  }
+  html[data-platform="mobile"] .latex-divergence-actions button {
+    min-height: 30px;
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  html[data-platform="mobile"] .latex-pdf-scroll {
+    padding: 12px;
+  }
+  html[data-platform="mobile"] .latex-sheet {
+    padding: 20px 16px;
+  }
+
   /* Studio (科研制图) — prevent 24px horizontal overflow & toolbar clip */
   html[data-platform="mobile"] .studio-page {
     padding-bottom: 36px;
@@ -1540,16 +1438,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
     box-sizing: border-box;
   }
 
-  /* User Guide (使用指南) — prevent header overlap with topic pills */
-  html[data-platform="mobile"] .guide-command-bar {
-    height: auto;
-    min-height: 48px;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 10px 12px;
-    gap: 8px;
-  }
-
+  /* User Guide: shared narrow layout lives in user-guide.css */
   html[data-platform="mobile"] .guide-command-actions button {
     white-space: nowrap;
     flex: 0 0 auto;
@@ -1557,63 +1446,35 @@ html[data-platform="mobile"] .awb-stream-scroll {
     padding: 0 10px;
   }
 
-  html[data-platform="mobile"] .guide-command-bar .guide-sections {
-    order: 3;
-    flex: 1 1 100%;
-    width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  html[data-platform="mobile"] .guide-command-bar .guide-sections.segmented-pills > button.quiet {
-    flex: 1 1 0;
-    white-space: nowrap;
-    min-height: 32px;
-    background: transparent;
-    border: 1px solid transparent;
-    box-shadow: none;
-    color: var(--muted);
-    transition: none;
-  }
-
-  html[data-platform="mobile"] .guide-command-bar .guide-sections.segmented-pills > button.quiet[aria-pressed="true"] {
-    background: var(--paper);
-    color: var(--ink);
-    border-color: var(--edge);
-    box-shadow: var(--shadow-xs);
-  }
-
   html[data-platform="mobile"] .user-guide p {
     font-family: var(--font-ui);
-  }
-
-  html[data-platform="mobile"] .guide-layout {
-    display: flex;
-    flex-direction: column;
-    padding: 12px;
-    gap: 12px;
-  }
-
-  html[data-platform="mobile"] .guide-topics {
-    flex: 0 0 auto;
-    position: static;
-    width: 100%;
-    min-height: 50px;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    overflow-x: auto;
-    overflow-y: hidden;
-    gap: 8px;
-    padding: 8px 18px 8px 8px;
-    scrollbar-width: none;
-    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
   }
 
   html[data-platform="mobile"] .workspace .guide-page {
     overflow-y: auto;
     overflow-x: hidden;
+  }
+
+  html[data-platform="mobile"] .guide-layout {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: visible;
+  }
+
+  html[data-platform="mobile"] .guide-topics {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .guide-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin: 0 -12px -24px;
+    padding: 10px 12px;
+    background: var(--canvas);
   }
 
   html[data-platform="mobile"] .workspace .guide-product,
@@ -1629,17 +1490,12 @@ html[data-platform="mobile"] .awb-stream-scroll {
     overflow-x: hidden;
   }
 
-  html[data-platform="mobile"] .workspace .guide-product-journey {
+  html[data-platform="mobile"] .workspace .guide-product-heading { padding-inline: 0; }
+  html[data-platform="mobile"] .guide-shortcuts-block { display: none; }
+
+  html[data-platform="mobile"] .workspace .guide-product-journey,
+  html[data-platform="mobile"] .workspace .guide-feature-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  html[data-platform="mobile"] .workspace .guide-product .guide-shortcuts-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  html[data-platform="mobile"] .workspace .guide-product-emblem {
-    width: 96px;
-    align-self: center;
   }
 
   html[data-platform="mobile"] .workspace .guide-product-lead {
@@ -1649,13 +1505,12 @@ html[data-platform="mobile"] .awb-stream-scroll {
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    padding: 18px 16px;
+    padding: 16px;
     gap: 14px;
     box-sizing: border-box;
   }
 
-  html[data-platform="mobile"] .workspace .guide-product-hero-actions,
-  html[data-platform="mobile"] .workspace .guide-actions-row {
+  html[data-platform="mobile"] .workspace .guide-product-hero-actions {
     display: flex;
     flex-wrap: wrap;
     width: 100%;
@@ -1692,26 +1547,6 @@ html[data-platform="mobile"] .awb-stream-scroll {
   html[data-platform="mobile"] .workspace .guide-product a {
     max-width: 100%;
     white-space: normal;
-  }
-
-  html[data-platform="mobile"] .guide-topic-group {
-    flex: 0 0 auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  html[data-platform="mobile"] .guide-topic-group > span {
-    display: none;
-  }
-
-  html[data-platform="mobile"] .guide-topics button {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    min-height: 34px;
-    padding: 0 10px;
   }
 
   /* Quick Capture — crisp single-line buttons with legible disabled contrast */
@@ -1864,6 +1699,20 @@ html[data-platform="mobile"] .awb-stream-scroll {
     font-size: 12px;
     line-height: 1;
     transition: none;
+  }
+
+  html[data-platform="mobile"] .paper-command-bar .library-tabs {
+    padding: 3px;
+  }
+  html[data-platform="mobile"] .paper-command-bar .library-tabs > button {
+    flex: 1 0 auto;
+    min-width: max-content;
+    padding: 0 6px;
+  }
+  @media (max-width: 440px) {
+    html[data-platform="mobile"] .paper-command-bar .library-tabs > button > svg {
+      display: none;
+    }
   }
 
   html[data-platform="mobile"] .paper-command-bar .library-tabs > button[aria-pressed="false"],
@@ -2218,41 +2067,43 @@ html[data-platform="mobile"] .awb-stream-scroll {
     border-left: 0;
   }
 
-  /* Compact single-row scrollable translation toolbar (saves ~56px vertical height) */
+  /* Single-row translation toolbar */
   html[data-platform="mobile"] .translated-pane-head,
   html[data-platform="mobile"] .reader-trans-head {
     flex: 0 0 auto;
-    min-height: 40px;
+    min-height: 44px;
     flex-wrap: nowrap;
     gap: 6px;
-    padding: 5px 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    padding: 6px 10px;
+    overflow: visible;
   }
 
-  html[data-platform="mobile"] .translated-pane-head::-webkit-scrollbar,
-  html[data-platform="mobile"] .reader-trans-head::-webkit-scrollbar {
-    display: none;
-  }
-
-  html[data-platform="mobile"] .reader-trans-title h2 {
+  html[data-platform="mobile"] .reader-trans-title:has(h2) {
     display: none;
   }
 
   html[data-platform="mobile"] .reader-trans-tools {
+    flex: 1 1 auto;
     flex-wrap: nowrap;
-    gap: 5px;
-    width: auto;
-    flex: 0 0 auto;
+    gap: 4px;
+    width: 100%;
   }
 
   html[data-platform="mobile"] .reader-trans-tools > button,
   html[data-platform="mobile"] .reader-range-wrap > button,
   html[data-platform="mobile"] .reader-trans-options summary {
-    min-height: 30px;
-    padding: 0 9px;
+    min-height: 32px;
+    padding: 0 10px;
     flex: 0 0 auto;
   }
+
+  html[data-platform="mobile"] .reader-range-wrap > .reader-range-toggle { padding: 0 7px; }
+  html[data-platform="mobile"] .reader-range-popover { width: auto; padding: 12px; gap: 8px; }
+  html[data-platform="mobile"] .reader-range-grid > button { min-height: 40px; }
+  html[data-platform="mobile"] .reader-full-index-btn,
+  html[data-platform="mobile"] .reader-range-check { min-height: 40px; }
+  html[data-platform="mobile"] .reader-option-layout { display: none; }
+  html[data-platform="mobile"] .desk-font-stepper button { min-height: 36px; min-width: 44px; }
 
   html[data-platform="mobile"] .reader-trans-popover {
     position: fixed;
@@ -2275,9 +2126,23 @@ html[data-platform="mobile"] .awb-stream-scroll {
   }
 
   html[data-platform="mobile"] .reader-article-stream {
-    padding: 12px 12px 68px;
-    gap: 16px;
+    padding: 14px 16px 72px;
+    gap: 20px;
   }
+
+  html[data-platform="mobile"] .reader-inline-popover,
+  html[data-platform="mobile"] .reader-cite-popover {
+    left: 12px !important;
+    right: 12px;
+    width: auto;
+  }
+
+  html[data-platform="mobile"] .reader-qa-drawer {
+    flex: 0 0 auto;
+    padding: 10px 12px;
+  }
+
+  html[data-platform="mobile"] .reader-page-actions button { min-height: 30px; }
 
   /* Linked-only Paper dossier page on mobile */
   html[data-platform="mobile"] .linked-paper-page .paper-page.linked-paper {
@@ -2330,7 +2195,7 @@ html[data-platform="mobile"] .awb-stream-scroll {
     }
 
     html[data-platform="mobile"] .reader-article-stream {
-      padding: 14px 14px 76px;
+      padding: 16px 18px 80px;
     }
   }
 
@@ -2342,6 +2207,15 @@ html[data-platform="mobile"] .awb-stream-scroll {
     width: auto;
     max-width: none;
     z-index: 48;
+    max-height: 60dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html[data-platform="mobile"] .update-push-banner .update-push-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 40px;
   }
 
   html[data-platform="mobile"] .command-palette-dialog,
@@ -2421,6 +2295,14 @@ html[data-platform="mobile"] .awb-stream-scroll {
     display: none;
   }
 
+  html[data-platform="mobile"] .paper-command-bar .library-tabs > button {
+    padding: 0 3px;
+    gap: 2px;
+  }
+  html[data-platform="mobile"] .paper-command-actions .primary > span {
+    display: none;
+  }
+
   html[data-platform="mobile"] .desk-back span,
   html[data-platform="mobile"] .desk-panel-toggle span,
   html[data-platform="mobile"] .desk-attach span {
@@ -2456,10 +2338,6 @@ html[data-platform="mobile"] .awb-stream-scroll {
 
 /* Keep crisp 2-column grids on 360px phones; collapse only below 330px */
 @media (max-width: 330px) {
-  html[data-platform="mobile"] .theme-grid,
-  html[data-platform="mobile"] .accent-grid,
-  html[data-platform="mobile"] .typography-controls,
-  html[data-platform="mobile"] .connection-grid,
   html[data-platform="mobile"] .launchpad-starters-grid {
     grid-template-columns: minmax(0, 1fr);
   }

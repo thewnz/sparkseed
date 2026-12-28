@@ -1,11 +1,19 @@
-import { normalizeAppearance, resolveAppearance } from '../../desktop/appearance.mjs';
+import { annotationKey } from './sync-core.mjs';
+import { createLanClient } from './lan-client.mjs';
+import { createMobileAutomation } from './automation.mjs';
+import { applyUpdateDecision, createUpdateScheduler, normalizeUpdatePrefs, parseReleaseBodyPush, parseUpdatePush, shouldPromptUpdate, updateKey } from './update-policy.mjs';
+import { MAX_SIGNED_MANIFEST_BYTES, UPDATE_ORIGIN_MANIFEST, createUpdateChannel, isUpdateOrigin, verifySignedManifest } from './update-channel.mjs';
+import { normalizeAppearance, resolveAppearance } from './appearance.mjs';
 import { normalizeSidebarWidth } from '../../desktop/window-layout.mjs';
 import { confirmResearchQuestion } from '../research-question.mjs';
 import { isCliProviderId } from '../platform.mjs';
 import {
   assertMobileApiProvider,
   buildMobileProviderEntries,
+  checkMobileTokenSharkNetwork,
   createCustomApiId,
+  mobileTokenSharkWatch,
+  verifyMobileTokenShark,
   diagnoseMobileApi,
   generateMobileQuestion,
   isCustomApiId,
@@ -16,6 +24,7 @@ import {
   requestMobileJson,
   validateMobileApiUrl,
 } from './api-client.mjs';
+import { TOKENSHARK_BASE, TOKENSHARK_ID, normalizeTokenSharkKey, normalizeTokenSharkOptions } from './tokenshark.mjs';
 import { MOBILE_SEARCH_SOURCES, runMobilePaperSearch } from './paper-search.mjs';
 import { createMobileStorage } from './store-idb.mjs';
 import {
@@ -32,26 +41,26 @@ import {
   buildFailureRecord,
   buildSingleTranslationPrompt,
   createTranslationStats,
+  desktopBlockHash,
+  isDesktopBlockHash,
   estimateTokensRough,
   extractAutoTerminology,
   isReferenceHeavyPage,
-  isRetryableTranslationError,
   MAX_FAILURE_RECORDS_PER_DOC,
-  packTranslationBatches,
-  parseBatchTranslationArray,
   prepareSourceForTranslation,
-  protectInlineTokens,
-  restoreInlineTokens,
+  reflowSourceLines,
   retryWithBackoff,
-  sanitizeTranslationOutput,
-  selectMatchingTerms,
+  runAcademicTranslation,
+  runBlockBatches,
   shouldSkipTranslation,
-  splitTranslationChunks,
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.8.1';
-const DEFAULT_MOBILE_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
+const APP_VERSION = '0.9.0';
+const DEFAULT_MOBILE_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
+const GITHUB_MOBILE_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
+const updateChannelHooks = new WeakMap();
+const updateChannelEnabled = new WeakMap();
 const FALLBACK_GITHUB_RELEASE_API = 'https://api.github.com/repos/thewnz/sparkseed/releases/latest';
 const LEGACY_SINGLE_PROMPT_OVERHEAD = 120;
 const GLOBAL_CACHE_MAX_ENTRIES = 600;
@@ -83,7 +92,12 @@ function normalizeHttpsUrl(raw) {
   return u.href;
 }
 
-function pickMobileInstaller(manifest) {
+function githubDigest(asset) {
+  const digest = String(asset?.digest || '').replace(/^sha256:/i, '').toLowerCase();
+  return /^[a-f0-9]{64}$/.test(digest) ? { sha256: digest } : {};
+}
+
+function pickMobileInstaller(manifest, requireHash = false) {
   const assets = manifest?.assets;
   if (!assets || typeof assets !== 'object') return null;
   const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
@@ -92,12 +106,14 @@ function pickMobileInstaller(manifest) {
     ? (assets['android-apk'] || assets.android || assets['mobile-pwa'])
     : (assets['mobile-pwa'] || assets.pwa || assets['android-apk']);
   if (!candidate || typeof candidate !== 'object' || !candidate.url) return null;
+  const sha256 = typeof candidate.sha256 === 'string' ? candidate.sha256.trim().toLowerCase() : '';
+  if ((sha256 || requireHash) && !/^[a-f0-9]{64}$/.test(sha256)) return null;
   try {
     const url = normalizeHttpsUrl(candidate.url);
     return {
       name: String(candidate.name || (isAndroid ? 'Sparkseed-Mobile.apk' : 'Sparkseed-Mobile-PWA.zip')),
       url,
-      sha256: typeof candidate.sha256 === 'string' ? candidate.sha256.trim().toLowerCase() : '',
+      sha256,
       size: Number.isFinite(Number(candidate.size)) && Number(candidate.size) > 0 ? Math.floor(Number(candidate.size)) : 0,
       platform: isAndroid ? 'android-apk' : 'mobile-pwa',
     };
@@ -161,15 +177,6 @@ function defaultResearchProfile() {
   };
 }
 
-function defaultAutomation() {
-  return {
-    mode: 'record',
-    autoPlain: false,
-    autoQuiz: false,
-    rules: {},
-    jobs: [],
-  };
-}
 
 function detectSystemDark() {
   try {
@@ -213,6 +220,15 @@ export function createMobileBridge(options = {}) {
   const diagStates = {};
   const translationStats = createTranslationStats();
   let mobileUpdateState = { state: 'idle', version: APP_VERSION };
+  async function updateSnapshot() {
+    const prefs = normalizeUpdatePrefs(await store.get('updatePrefs', {}));
+    const release = mobileUpdateState.release;
+    return clone({
+      ...mobileUpdateState,
+      prompt: shouldPromptUpdate(release, prefs),
+      skipped: Boolean(release?.available && prefs.skipped === updateKey(release)),
+    });
+  }
 
   async function readTranslationCache() {
     const raw = await store.get('translationCache', {});
@@ -284,19 +300,8 @@ export function createMobileBridge(options = {}) {
     return raw && typeof raw === 'object' ? raw : {};
   }
 
-  async function saveBlockTranslationRecord(paperId, page, blockId, sourceHash, text) {
-    const all = await readStructuredTranslations();
-    if (!all[paperId]) all[paperId] = { pages: {}, blocks: {} };
-    if (!all[paperId].blocks) all[paperId].blocks = {};
-    if (!all[paperId].blocks[page]) all[paperId].blocks[page] = {};
-    all[paperId].blocks[page][blockId] = { text, source_hash: sourceHash, updated: nowIso() };
-    await store.set('translationsV2', all);
-    const stitched = stitchPageBlockTranslations(all[paperId].blocks[page]);
-    if (stitched) {
-      const pageMap = await store.get('paperPages', {});
-      const src = (pageMap[paperId] || []).find(p => p.page === Number(page))?.text || '';
-      await upsertQaChunk(paperId, page, src, stitched);
-    }
+  function saveBlockTranslationRecord(paperId, page, blockId, sourceHash, text) {
+    return saveBlockTranslationsBatch(paperId, page, [{ blockId, hash: sourceHash, text }]);
   }
 
   async function savePageTranslationRecord(paperId, page, sourceHash, text, sourceText = '') {
@@ -318,21 +323,8 @@ export function createMobileBridge(options = {}) {
     return raw && typeof raw === 'object' ? raw : {};
   }
 
-  async function upsertQaChunk(paperId, page, sourceText, translatedText) {
-    const pageNum = Number(page);
-    if (!paperId || !Number.isInteger(pageNum) || pageNum < 1) return;
-    const map = await readQaChunksMap();
-    if (!map[paperId]) map[paperId] = {};
-    const prev = map[paperId][pageNum] || {};
-    const nextSource = typeof sourceText === 'string' && sourceText.trim()
-      ? sourceText.trim()
-      : (prev.sourceText || '');
-    const nextTranslated = typeof translatedText === 'string' && translatedText.trim()
-      ? translatedText.trim()
-      : (prev.translatedText || '');
-    if (!nextSource && !nextTranslated) return;
-    map[paperId][pageNum] = { sourceText: nextSource, translatedText: nextTranslated, updated: nowIso() };
-    await store.set('paperQaChunks', map);
+  function upsertQaChunk(paperId, page, sourceText, translatedText) {
+    return upsertQaChunksBatch(paperId, [{ page, sourceText, translatedText }]);
   }
 
   async function buildQaChunkList(paperId = '') {
@@ -397,10 +389,17 @@ export function createMobileBridge(options = {}) {
     await store.set('translationFailures', map);
   }
 
-  async function clearTranslationFailureItem(paperId, page, blockId) {
+  function clearTranslationFailureItem(paperId, page, blockId) {
+    return clearTranslationFailureItems(paperId, page, [blockId]);
+  }
+
+  async function clearTranslationFailureItems(paperId, page, blockIds) {
+    if (!blockIds.length) return;
     const map = await readTranslationFailuresMap();
     const list = Array.isArray(map[paperId]) ? map[paperId] : [];
-    const next = list.filter(item => !(item.page === page && item.blockId === blockId));
+    if (!list.length) return;
+    const ids = new Set(blockIds);
+    const next = list.filter(item => !(item.page === page && ids.has(item.blockId)));
     if (next.length !== list.length) {
       map[paperId] = next;
       await store.set('translationFailures', map);
@@ -417,7 +416,39 @@ export function createMobileBridge(options = {}) {
     })).filter(t => t.term && t.translation && t.translation.length <= 20);
   }
 
-  async function translateSingleOptimized(text, { signal, force = false, skipReferences = true, kind = '', paperId = '', autoRetry = true } = {}) {
+  async function paperTranslationContext(paperId, seed = '') {
+    if (!paperId) return { glossary: extractAutoTerminology(seed.slice(0, 1800), 10), title: '' };
+    const [savedGlossary, papers] = await Promise.all([readGlossaryTermsForPaper(paperId), listPapersRaw()]);
+    const row = papers.find(p => p.id === paperId);
+    const autoTerms = extractAutoTerminology(`${row?.title || ''}\n${row?.abstract || ''}\n${seed.slice(0, 1800)}`, 10);
+    return { glossary: [...savedGlossary, ...autoTerms], title: row?.title || '' };
+  }
+
+  function mobileTranslationRequester(pid, config, signal, autoRetry, onCall) {
+    return prompt => {
+      const once = async attempt => {
+        if (attempt > 0) translationStats.retries += 1;
+        translationStats.calls += 1;
+        onCall?.();
+        translationStats.estInputTokens += estimateTokensRough(prompt);
+        // Omit max_tokens on OpenAI-compatible endpoints so reasoning tokens never truncate.
+        const raw = await requestMobileApi(pid, config, prompt, { signal, maxTokens: null, fetchImpl });
+        translationStats.estOutputTokens += estimateTokensRough(raw);
+        return raw;
+      };
+      return autoRetry ? retryWithBackoff(once, { retries: 2, baseDelayMs: 350, signal }) : once(0);
+    };
+  }
+
+  const countPrepared = (tokens, terms) => {
+    translationStats.formulasProtected += tokens;
+    translationStats.glossaryMatches += terms;
+  };
+
+  async function translateSingleOptimized(text, {
+    signal, force = false, skipReferences = true, kind = '', paperId = '', autoRetry = true,
+    contextTail = '', reflow = false, context = null, api = null, onCall,
+  } = {}) {
     const cleaned = prepareSourceForTranslation(text);
     const skipCheck = shouldSkipTranslation(cleaned, { force, skipReferences, kind });
     if (skipCheck.skip) {
@@ -430,88 +461,31 @@ export function createMobileBridge(options = {}) {
     if (!force) {
       const cache = await readTranslationCache();
       const hit = cache[hash];
-      if (hit?.text) {
+      if (hit?.text || inFlightTranslations.has(hash)) {
         translationStats.cacheHits += 1;
         translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
-        return hit.text;
-      }
-      if (inFlightTranslations.has(hash)) {
-        translationStats.cacheHits += 1;
-        translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
-        return inFlightTranslations.get(hash);
+        return hit?.text || inFlightTranslations.get(hash);
       }
     }
 
-    const [{ id: pid, config }, savedGlossary, papersForSeed] = await Promise.all([
-      resolveActiveApi(),
-      readGlossaryTermsForPaper(paperId),
-      paperId ? listPapersRaw() : Promise.resolve([]),
+    const [{ id: pid, config }, ctx] = await Promise.all([
+      api || resolveActiveApi(),
+      context || paperTranslationContext(paperId, cleaned),
     ]);
-    const activePaperRow = paperId ? papersForSeed.find(p => p.id === paperId) : null;
-    const autoTerms = extractAutoTerminology(`${activePaperRow?.title || ''}\n${activePaperRow?.abstract || ''}\n${cleaned.slice(0, 1800)}`, 10);
-    const glossaryTerms = [...savedGlossary, ...autoTerms];
 
     const run = (async () => {
-      const callChunk = async (piece, depth = 0, contextTail = '', missingPlaceholders = []) => {
-        const protectedChunk = protectInlineTokens(piece);
-        if (protectedChunk.tokens.length) {
-          translationStats.formulasProtected += protectedChunk.tokens.length;
-        }
-        const matchingTerms = selectMatchingTerms(glossaryTerms, piece);
-        if (matchingTerms.length) translationStats.glossaryMatches += matchingTerms.length;
-
-        const prompt = buildSingleTranslationPrompt(protectedChunk.text, matchingTerms, { contextTail, missingPlaceholders });
-        // Omit max_tokens on OpenAI-compatible endpoints (so reasoning tokens never truncate);
-        // Anthropic endpoints receive a generous 4096-8192 ceiling via buildApiRequest.
-        const callOnce = async attempt => {
-          if (attempt > 0) translationStats.retries += 1;
-          translationStats.calls += 1;
-          translationStats.estInputTokens += estimateTokensRough(prompt);
-          const raw = sanitizeTranslationOutput(await requestMobileApi(pid, config, prompt, { signal, maxTokens: null, fetchImpl }));
-          if (!raw) throw new Error('API 返回了空译文，可以重试。');
-          translationStats.estOutputTokens += estimateTokensRough(raw);
-          return raw;
-        };
-
-        let rawOut;
-        try {
-          rawOut = autoRetry
-            ? await retryWithBackoff(callOnce, { retries: 2, baseDelayMs: 350, signal })
-            : await callOnce(0);
-        } catch (err) {
-          // If output STILL hits length ceiling, automatically bisect and translate both halves
-          if (/长度上限/.test(err?.message || '') && piece.length > 180 && depth < 3) {
-            let cut = piece.lastIndexOf('\n', Math.floor(piece.length / 2));
-            if (cut < piece.length * 0.25) cut = piece.lastIndexOf('. ', Math.floor(piece.length / 2));
-            if (cut < piece.length * 0.25) cut = piece.lastIndexOf(' ', Math.floor(piece.length / 2));
-            if (cut < 40) cut = Math.floor(piece.length / 2);
-            const left = await callChunk(piece.slice(0, cut + 1).trim(), depth + 1, contextTail);
-            const right = await callChunk(piece.slice(cut + 1).trim(), depth + 1, buildContextTail(left));
-            return `${left}\n${right}`.trim();
-          }
-          throw err;
-        }
-
-        const restored = restoreInlineTokens(rawOut, protectedChunk.tokens);
-        if (!restored.ok && protectedChunk.tokens.length && missingPlaceholders.length === 0 && depth === 0) {
-          try {
-            return await callChunk(piece, depth, contextTail, restored.missing);
-          } catch {
-            return restored.text;
-          }
-        }
-        return restored.text;
-      };
-
-      const chunks = splitTranslationChunks(cleaned, 1800);
-      const outputs = [];
-      let rollingTail = '';
-      for (const chunk of chunks) {
-        const out = await callChunk(chunk, 0, rollingTail);
-        outputs.push(out);
-        rollingTail = buildContextTail(out);
-      }
-      const joined = outputs.join('\n\n');
+      const joined = await runAcademicTranslation(reflow ? reflowSourceLines(cleaned) : cleaned, {
+        request: mobileTranslationRequester(pid, config, signal, autoRetry, onCall),
+        buildPrompt: (masked, opts) => buildSingleTranslationPrompt(masked, opts.terms, { ...opts, kind }),
+        glossary: ctx.glossary,
+        contextTail,
+        termLimit: 8,
+        maxTarget: 36,
+        tailChars: 140,
+        signal,
+        emptyMessage: 'API 返回了空译文，可以重试。',
+        onPrepared: countPrepared,
+      });
       await putTranslationCache([[hash, joined]]);
       return joined;
     })();
@@ -561,6 +535,7 @@ export function createMobileBridge(options = {}) {
         protocol: cfg.protocol || entry.protocol,
         key: cfg.key || '',
         label: entry.label,
+        ...(entry.options ? { options: entry.options } : {}),
       },
     };
   }
@@ -606,7 +581,7 @@ export function createMobileBridge(options = {}) {
       dataFolder: '',
       updateSource: effectiveUpdateSource,
       defaultUpdateSource: DEFAULT_MOBILE_UPDATE_SOURCE,
-      updateState: clone(mobileUpdateState),
+      updateState: await updateSnapshot(),
     };
   }
 
@@ -696,8 +671,15 @@ export function createMobileBridge(options = {}) {
     };
     papers.unshift(record);
     await savePapersRaw(papers);
+    void automation.scan([record]).catch(() => {});
     return { duplicate: false, paper: record };
   }
+
+  const automation = createMobileAutomation({
+    store, bridge: () => bridge, uid, nowIso,
+    emit: state => emit('automation:changed', clone(state)),
+    hasModel: () => resolveActiveApi().then(() => true, () => false),
+  });
 
   const bridge = {
     platform: 'mobile',
@@ -883,6 +865,24 @@ export function createMobileBridge(options = {}) {
       return Boolean(ctrl);
     },
     onAgentDiagnostic: cb => on('agents:diagnostic', cb),
+    checkTokenSharkNetwork: async base => {
+      const configs = await store.get('apiConfigs', {});
+      return checkMobileTokenSharkNetwork(String(base || '').trim() || configs[TOKENSHARK_ID]?.base || TOKENSHARK_BASE, fetchImpl);
+    },
+    verifyTokenShark: async draft => {
+      const saved = (await store.get('apiConfigs', {}))[TOKENSHARK_ID] || {};
+      const base = String(draft?.base || '').trim() || saved.base || TOKENSHARK_BASE;
+      const originOf = value => { try { return new URL(String(value).replace(/#$/, '')).origin; } catch { return ''; } };
+      const sameOrigin = Boolean(saved.base) && originOf(saved.base) === originOf(base);
+      const key = normalizeTokenSharkKey(draft?.key) || (sameOrigin ? saved.key || '' : '');
+      return verifyMobileTokenShark({
+        base, key,
+        model: String(draft?.model || '').trim(),
+        protocol: saved.protocol || 'openai',
+        options: normalizeTokenSharkOptions(draft?.options === undefined ? saved.options : draft.options),
+      }, fetchImpl);
+    },
+    onTokenSharkOffline: cb => mobileTokenSharkWatch.subscribe(cb),
     setShortcut: async () => '',
     testNotification: async () => {
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -898,53 +898,94 @@ export function createMobileBridge(options = {}) {
       const url = normalizeHttpsUrl(rawUrl);
       if (typeof sourceArg === 'string' && sourceArg.trim()) {
         await store.set('updateSource', url === DEFAULT_MOBILE_UPDATE_SOURCE ? '' : url);
+        void updateChannelHooks.get(bridge)?.();
       }
-      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 10_000) : null;
       let manifest = null;
+      let signed = false;
       let lastErr = '';
-      const fetchJson = async targetUrl => {
-        const res = await fetchImpl(targetUrl, {
-          method: 'GET',
-          headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-          signal: ctrl?.signal,
-        });
-        if (!res?.ok) throw new Error(`HTTP ${res?.status || 0}`);
-        return await res.json();
-      };
-      try {
+      const fetchJson = async (targetUrl, timeoutMs = 10_000) => {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
         try {
-          manifest = await fetchJson(url);
-        } catch (primaryErr) {
-          lastErr = primaryErr?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : (primaryErr?.message || '无法连接主更新源');
-          if (url === DEFAULT_MOBILE_UPDATE_SOURCE && primaryErr?.name !== 'AbortError') {
-            try {
-              const gh = await fetchJson(FALLBACK_GITHUB_RELEASE_API);
-              const tag = String(gh?.tag_name || '').trim().replace(/^v/i, '');
-              if (parseSemverParts(tag)) {
-                const ghAssets = Array.isArray(gh?.assets) ? gh.assets : [];
-                const apk = ghAssets.find(a => /\.apk$/i.test(a?.name || ''));
-                const pwa = ghAssets.find(a => /PWA\.zip$/i.test(a?.name || ''));
-                manifest = {
-                  version: tag,
-                  downloadUrl: gh?.html_url || `https://github.com/thewnz/sparkseed/releases/tag/v${tag}`,
-                  notes: typeof gh?.body === 'string' ? gh.body.slice(0, 800) : '',
-                  assets: {
-                    ...(apk?.browser_download_url ? { 'android-apk': { name: apk.name, url: apk.browser_download_url, size: Number(apk.size) || 0 } } : {}),
-                    ...(pwa?.browser_download_url ? { 'mobile-pwa': { name: pwa.name, url: pwa.browser_download_url, size: Number(pwa.size) || 0 } } : {}),
-                  },
-                };
-              }
-            } catch { /* fallback failed too */ }
+          const res = await fetchImpl(targetUrl, {
+            method: 'GET',
+            ...(isUpdateOrigin(targetUrl)
+              ? { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'omit', redirect: 'error' }
+              : { headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' } }),
+            signal: ctrl?.signal,
+          });
+          if (!res?.ok) throw new Error(`HTTP ${res?.status || 0}`);
+          if (isUpdateOrigin(targetUrl) && typeof res.text === 'function') {
+            const text = await res.text();
+            if (text.length > MAX_SIGNED_MANIFEST_BYTES) throw new Error('更新清单过大。');
+            return JSON.parse(text);
           }
+          return await res.json();
+        } finally {
+          if (timer) clearTimeout(timer);
         }
-      } finally {
-        if (timer) clearTimeout(timer);
+      };
+      const hasVersion = value => Boolean(parseSemverParts(value?.version));
+      try {
+        if (isUpdateOrigin(url)) {
+          const seen = Number(await store.get('updateSequence', 0)) || 0;
+          const verified = await verifySignedManifest(await fetchJson(url, 6_000), {
+            ...(options.updatePublicKey ? { publicKey: options.updatePublicKey } : {}),
+            minSequence: seen,
+          });
+          if (!hasVersion(verified.manifest)) throw new Error('更新清单缺少有效的版本号。');
+          if (verified.sequence > seen) await store.set('updateSequence', verified.sequence);
+          manifest = verified.manifest;
+          signed = true;
+        } else {
+          manifest = await fetchJson(url);
+        }
+      } catch (primaryErr) {
+        lastErr = primaryErr?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : (primaryErr?.message || '无法连接主更新源');
+        if (url === DEFAULT_MOBILE_UPDATE_SOURCE) {
+          try {
+            const github = await fetchJson(GITHUB_MOBILE_UPDATE_SOURCE);
+            if (hasVersion(github)) manifest = github;
+          } catch { /* try the next fallback */ }
+        }
+        if (!manifest && (url === DEFAULT_MOBILE_UPDATE_SOURCE || url === GITHUB_MOBILE_UPDATE_SOURCE)) {
+          try {
+            const gh = await fetchJson(FALLBACK_GITHUB_RELEASE_API);
+            const tag = String(gh?.tag_name || '').trim().replace(/^v/i, '');
+            if (parseSemverParts(tag)) {
+              const ghAssets = Array.isArray(gh?.assets) ? gh.assets : [];
+              const apk = ghAssets.find(a => /\.apk$/i.test(a?.name || ''));
+              const pwa = ghAssets.find(a => /PWA\.zip$/i.test(a?.name || ''));
+              const fallback = parseReleaseBodyPush(gh?.body);
+              manifest = {
+                version: tag,
+                downloadUrl: gh?.html_url || `https://github.com/thewnz/sparkseed/releases/tag/v${tag}`,
+                notes: fallback.notes.slice(0, 800),
+                ...(fallback.push ? { push: fallback.push } : {}),
+                assets: {
+                  ...(apk?.browser_download_url ? { 'android-apk': { name: apk.name, url: apk.browser_download_url, size: Number(apk.size) || 0, ...githubDigest(apk) } } : {}),
+                  ...(pwa?.browser_download_url ? { 'mobile-pwa': { name: pwa.name, url: pwa.browser_download_url, size: Number(pwa.size) || 0, ...githubDigest(pwa) } } : {}),
+                },
+              };
+            }
+          } catch { /* fallback failed too */ }
+        }
+      }
+      if (signed && url === DEFAULT_MOBILE_UPDATE_SOURCE && compareSemver(manifest.version, APP_VERSION) <= 0) {
+        try {
+          const github = await fetchJson(GITHUB_MOBILE_UPDATE_SOURCE, 5_000);
+          if (hasVersion(github) && compareSemver(github.version, APP_VERSION) > 0) {
+            manifest = github;
+            signed = false;
+          }
+        } catch { /* keep the signed result */ }
       }
       if (!manifest) {
         const msg = lastErr.startsWith('HTTP ') ? `更新源暂不可用（${lastErr}）。` : (lastErr || '无法连接更新源，请检查网络或更新地址。');
-        mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
-        emit('updates:progress', clone(mobileUpdateState));
+        if (!mobileUpdateState.release?.available) {
+          mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
+          emit('updates:progress', await updateSnapshot());
+        }
         throw new Error(msg);
       }
       const latest = String(manifest?.version || '').trim().replace(/^v/i, '');
@@ -952,12 +993,13 @@ export function createMobileBridge(options = {}) {
       const cmp = compareSemver(latest, APP_VERSION);
       const status = cmp > 0 ? 'available' : cmp < 0 ? 'older' : 'current';
       const available = status === 'available';
-      const installer = available ? pickMobileInstaller(manifest) : null;
+      const installer = available ? pickMobileInstaller(manifest, signed) : null;
       let downloadUrl = '';
       if (available) {
         try { downloadUrl = normalizeHttpsUrl(manifest?.downloadUrl || 'https://github.com/thewnz/sparkseed/releases/latest'); }
         catch { downloadUrl = 'https://github.com/thewnz/sparkseed/releases/latest'; }
       }
+      const push = available ? parseUpdatePush(manifest?.push, { current: APP_VERSION, latest, platform: 'mobile' }) : null;
       const release = {
         current: APP_VERSION,
         latest,
@@ -968,21 +1010,35 @@ export function createMobileBridge(options = {}) {
           downloadUrl,
           notes: typeof manifest?.notes === 'string' ? manifest.notes.trim().slice(0, 1000) : '',
           ...(installer ? { installer } : {}),
+          ...(push ? { push } : {}),
         } : {}),
       };
       mobileUpdateState = available
         ? { state: 'available', version: latest, release }
         : { state: 'idle', version: APP_VERSION, release };
-      emit('updates:progress', clone(mobileUpdateState));
-      if (available) emit('updates:available', clone(release));
+      const snapshot = await updateSnapshot();
+      emit('updates:progress', snapshot);
+      if (available && snapshot.prompt) emit('updates:available', clone(release));
       return clone(release);
     },
     clearReleaseSource: async () => {
       await store.set('updateSource', '');
+      void updateChannelHooks.get(bridge)?.();
       return DEFAULT_MOBILE_UPDATE_SOURCE;
     },
-    setAutoCheckUpdates: async enabled => { await store.set('autoCheckUpdates', Boolean(enabled)); },
-    getUpdateStatus: async () => clone(mobileUpdateState),
+    setAutoCheckUpdates: async enabled => {
+      await store.set('autoCheckUpdates', Boolean(enabled));
+      void updateChannelHooks.get(bridge)?.();
+      return Boolean(enabled);
+    },
+    getUpdateStatus: updateSnapshot,
+    decideUpdate: async action => {
+      const prefs = await store.get('updatePrefs', {});
+      await store.set('updatePrefs', applyUpdateDecision(prefs, mobileUpdateState.release, action));
+      const snapshot = await updateSnapshot();
+      emit('updates:progress', snapshot);
+      return snapshot;
+    },
     downloadReleaseUpdate: async () => {
       const release = mobileUpdateState?.release;
       const targetUrl = release?.installer?.url || release?.downloadUrl;
@@ -990,8 +1046,9 @@ export function createMobileBridge(options = {}) {
       openExternal(targetUrl);
       const next = { ...mobileUpdateState, state: 'available' };
       mobileUpdateState = next;
-      emit('updates:progress', clone(next));
-      return clone(next);
+      const snapshot = await updateSnapshot();
+      emit('updates:progress', snapshot);
+      return snapshot;
     },
     cancelReleaseDownload: async () => false,
     installReleaseUpdate: async () => {
@@ -1003,51 +1060,13 @@ export function createMobileBridge(options = {}) {
     onUpdateProgress: cb => on('updates:progress', cb),
     onUpdateAvailable: cb => on('updates:available', cb),
     getLanSyncStatus: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
-    startLanSync: async () => { throw new Error('请在电脑端开启局域网同步服务，手机端直接连接配对码即可。'); },
+    startLanSync: async () => { throw new Error('请在电脑上开启跨端同步，再在这里选择电脑。'); },
     stopLanSync: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
     rotateLanSyncPin: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
-    getLanSyncConfig: async () => clone(await store.get('lanSyncConfig', { url: '', lastSyncAt: null, lastDevice: '' })),
-    pingLanSync: async (pairInput, pinInput = '') => {
-      const parsed = (() => {
-        const text = String(pairInput || '').trim();
-        let hostPort = '';
-        let pin = String(pinInput || '').trim();
-        const m = text.match(/^sparkseed:\/\/([^/\s]+)\/(\d{6})$/i);
-        if (m) { hostPort = m[1]; pin = m[2]; }
-        else if (/^https?:\/\//i.test(text)) {
-          const u = new URL(text);
-          hostPort = u.host;
-          if (u.searchParams.get('pin')) pin = u.searchParams.get('pin').trim();
-        } else {
-          const parts = text.split(/\s+/);
-          hostPort = parts[0] || '';
-          if (parts[1] && /^\d{6}$/.test(parts[1])) pin = parts[1];
-        }
-        const normalizedHost = hostPort.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-        const withPort = /:\d+$/.test(normalizedHost) ? normalizedHost : `${normalizedHost}:43210`;
-        const origin = new URL(`http://${withPort}`).origin;
-        if (!/^\d{6}$/.test(pin)) throw new Error('请输入 6 位数字配对码（PIN）。');
-        return { origin, pin };
-      })();
-      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 6_000) : null;
-      let res;
-      try {
-        res = await fetchImpl(`${parsed.origin}/api/lan-sync/ping`, {
-          method: 'GET',
-          headers: { 'X-Sparkseed-Pin': parsed.pin, Accept: 'application/json' },
-          signal: ctrl?.signal,
-        });
-      } catch (err) {
-        if (err?.name === 'AbortError') throw new Error('连接桌面端超时，请确认手机与电脑在同一 Wi-Fi 下且电脑端已开启局域网同步。');
-        throw new Error('无法连接桌面端，请核对局域网地址或检查防火墙设置。');
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.ok) throw new Error(json.error || `连接桌面端失败（HTTP ${res.status}）`);
-      return { ...json, url: parsed.origin, pin: parsed.pin };
-    },
+    configureLanSync: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
+    respondLanSyncRequest: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
+    onLanSyncChanged: () => () => {},
+    ...createLanClient({ store, fetchImpl, bridge: () => bridge, uid, nowIso }),
     exportPeerSyncBundle: async () => {
       const [ideas, notes, papers, trAll, qaAll, annAll, pNotesAll] = await Promise.all([
         listIdeasRaw(),
@@ -1213,7 +1232,7 @@ export function createMobileBridge(options = {}) {
             if (!text || trAll[localPid].blocks[pageStr][blockId]?.text) continue;
             trAll[localPid].blocks[pageStr][blockId] = {
               text,
-              source_hash: rec?.source_hash || 'synced',
+              source_hash: rec?.source_hash || rec?.sourceHash || 'synced',
               updated: rec?.updated || nowIso(),
             };
             trDirty = true;
@@ -1253,10 +1272,12 @@ export function createMobileBridge(options = {}) {
           if (!localPid || !Array.isArray(list)) continue;
           const existing = Array.isArray(annAll[localPid]) ? annAll[localPid] : [];
           const seenIds = new Set(existing.map(a => a.id));
+          const seenKeys = new Set(existing.map(annotationKey));
           for (const a of list) {
-            if (!a || (a.id && seenIds.has(a.id))) continue;
+            if (!a || (a.id && seenIds.has(a.id)) || seenKeys.has(annotationKey(a))) continue;
             existing.push({ ...a, id: a.id || uid('ann') });
             if (a.id) seenIds.add(a.id);
+            seenKeys.add(annotationKey(a));
             annDirty = true;
           }
           annAll[localPid] = existing;
@@ -1282,48 +1303,7 @@ export function createMobileBridge(options = {}) {
       if (trDirty || qaDirty) emit('papers:changed');
       return merged;
     },
-    runLanSync: async (pairInput, pinInput = '') => {
-      const ping = await bridge.pingLanSync(pairInput, pinInput);
-      const headers = { 'X-Sparkseed-Pin': ping.pin, 'Content-Type': 'application/json', Accept: 'application/json' };
-      const fetchWithTimeout = async (url, init, ms = 25_000) => {
-        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
-        try {
-          return await fetchImpl(url, { ...init, signal: ctrl?.signal });
-        } catch (err) {
-          if (err?.name === 'AbortError') throw new Error('局域网同步传输超时，请确认 Wi-Fi 连接稳定后重试。');
-          throw err;
-        } finally {
-          if (timer) clearTimeout(timer);
-        }
-      };
-      // 1. Pull desktop snapshot (ideas, notes, papers, translations, block translations, annotations) into Mobile IDB
-      const pullRes = await fetchWithTimeout(`${ping.url}/api/lan-sync/export`, { method: 'GET', headers });
-      const pullJson = await pullRes.json().catch(() => ({}));
-      if (!pullRes.ok || !pullJson.ok) throw new Error(pullJson.error || '拉取电脑端数据失败。');
-      const pulled = await bridge.importPeerSyncBundle(pullJson.data || {});
-
-      // 2. Push mobile snapshot (including mobile-translated papers & notes) back to Desktop SQLite
-      const bundle = await bridge.exportPeerSyncBundle();
-      const pushRes = await fetchWithTimeout(`${ping.url}/api/lan-sync/import`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ data: bundle.data }),
-      });
-      const pushJson = await pushRes.json().catch(() => ({}));
-      if (!pushRes.ok || !pushJson.ok) throw new Error(pushJson.error || '推送移动端数据到电脑失败。');
-
-      const syncedAt = nowIso();
-      await store.set('lanSyncConfig', { url: ping.url, lastSyncAt: syncedAt, lastDevice: ping.deviceName || 'Sparkseed 桌面端' });
-      return {
-        ok: true,
-        deviceName: ping.deviceName || 'Sparkseed 桌面端',
-        pulled,
-        pushed: pushJson.merged || { ideas: 0, notes: 0, papers: 0, translations: 0 },
-        syncedAt,
-      };
-    },
-    openDataFolder: async () => { throw new Error('手机端请使用「偏好设置 → 全局与存储」中的 JSON 备份导出。'); },
+    openDataFolder: async () => { throw new Error('手机端请使用「偏好设置 → 通用与数据」中的 JSON 备份导出。'); },
 
     /* ---------------- Ideas & Socratic Discussion ---------------- */
     onChanged: cb => on('ideas:changed', cb),
@@ -2249,7 +2229,7 @@ export function createMobileBridge(options = {}) {
       if (!force) {
         const all = await readStructuredTranslations();
         const saved = all[paperId]?.blocks?.[page]?.[blockId];
-        if (saved?.text && saved.source_hash === sourceHash) {
+        if (saved?.text && (saved.source_hash === sourceHash || (isDesktopBlockHash(saved.source_hash) && saved.source_hash === await desktopBlockHash(source)))) {
           translationStats.cacheHits += 1;
           translationStats.estSavedTokens += estimateTokensRough(source) + LEGACY_SINGLE_PROMPT_OVERHEAD;
           return saved.text;
@@ -2267,6 +2247,7 @@ export function createMobileBridge(options = {}) {
           kind,
           paperId,
           autoRetry,
+          contextTail: typeof input.context === 'string' ? buildContextTail(input.context) : '',
         });
         if (ctrl.signal.aborted) return null;
         await saveBlockTranslationRecord(paperId, page, blockId, sourceHash, translated);
@@ -2307,19 +2288,20 @@ export function createMobileBridge(options = {}) {
       activeTranslationControllers.set(reqId, ctrl);
 
       try {
-        const [all, globalCache, glossaryTerms] = await Promise.all([
-          readStructuredTranslations(),
-          readTranslationCache(),
-          readGlossaryTermsForPaper(paperId),
-        ]);
+        const [all, globalCache] = await Promise.all([readStructuredTranslations(), readTranslationCache()]);
         const savedPageBlocks = all[paperId]?.blocks?.[page] || {};
+        const savedByHash = new Map();
+        for (const rec of Object.values(savedPageBlocks)) if (rec?.text && rec.source_hash) savedByHash.set(rec.source_hash, rec.text);
+        const hasDesktopHashes = [...savedByHash.keys()].some(isDesktopBlockHash);
         const results = {};
         const failed = [];
         const pending = [];
         const seenInBatch = new Map();
+        const liveIds = new Set();
         let skipped = 0;
         let cached = 0;
         let calls = 0;
+        const countCall = () => { calls += 1; };
 
         const preSaveEntries = [];
         for (const blk of blocks) {
@@ -2327,25 +2309,28 @@ export function createMobileBridge(options = {}) {
           const rawText = String(blk?.text ?? blk?.source ?? '').trim().slice(0, 8000);
           const kind = String(blk?.kind || '').trim();
           if (!blockId || !rawText) continue;
+          liveIds.add(blockId);
           const cleaned = prepareSourceForTranslation(rawText);
           const hash = translationCacheKey(cleaned, 'zh-CN');
 
-          if (!force && savedPageBlocks[blockId]?.text && savedPageBlocks[blockId].source_hash === hash) {
-            results[blockId] = savedPageBlocks[blockId].text;
+          const syncedHit = !force && hasDesktopHashes && !savedByHash.has(hash) ? savedByHash.get(await desktopBlockHash(rawText)) : '';
+          if (!force && (savedByHash.has(hash) || syncedHit)) {
+            const text = savedByHash.get(hash) || syncedHit;
+            results[blockId] = text;
             cached += 1;
             translationStats.cacheHits += 1;
             translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
+            if (savedPageBlocks[blockId]?.source_hash !== hash) preSaveEntries.push({ blockId, hash, text });
             continue;
           }
 
-          const skipCheck = shouldSkipTranslation(cleaned, { force, skipReferences, kind });
+          const skipCheck = shouldSkipTranslation(cleaned, { force, skipReferences, kind, role: blk?.role });
           if (skipCheck.skip) {
             results[blockId] = cleaned;
             skipped += 1;
             translationStats.skippedItems += 1;
             translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
             preSaveEntries.push({ blockId, hash, text: cleaned });
-            await clearTranslationFailureItem(paperId, page, blockId);
             continue;
           }
 
@@ -2356,7 +2341,6 @@ export function createMobileBridge(options = {}) {
             translationStats.cacheHits += 1;
             translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
             preSaveEntries.push({ blockId, hash, text });
-            await clearTranslationFailureItem(paperId, page, blockId);
             continue;
           }
 
@@ -2371,8 +2355,14 @@ export function createMobileBridge(options = {}) {
           seenInBatch.set(hash, [{ blockId, hash }]);
           pending.push({ id: blockId, hash, kind, text: cleaned });
         }
+        const staleIds = Object.keys(savedPageBlocks).filter(blockId => !liveIds.has(blockId));
+        if (staleIds.length) {
+          for (const blockId of staleIds) delete savedPageBlocks[blockId];
+          await store.set('translationsV2', all);
+        }
         if (preSaveEntries.length) {
           await saveBlockTranslationsBatch(paperId, page, preSaveEntries);
+          await clearTranslationFailureItems(paperId, page, preSaveEntries.map(e => e.blockId));
         }
 
         if (Object.keys(results).length) {
@@ -2380,155 +2370,54 @@ export function createMobileBridge(options = {}) {
         }
 
         if (pending.length) {
-          const { id: pid, config } = await resolveActiveApi();
-          const batches = packTranslationBatches(pending, { maxBatchChars: 2200, maxItems: 10 });
-
-          for (const batch of batches) {
-            if (ctrl.signal.aborted) break;
-            const batchUpdates = {};
-            const batchSaveEntries = [];
-            const batchCacheEntries = [];
-
-            if (batch.length === 1) {
-              const item = batch[0];
-              try {
-                const text = await translateSingleOptimized(item.text, {
-                  signal: ctrl.signal, force: true, skipReferences, kind: item.kind, paperId, autoRetry,
-                });
-                calls += 1;
-                batchCacheEntries.push([item.hash, text]);
+          const api = await resolveActiveApi();
+          const context = await paperTranslationContext(paperId, pending.map(p => p.text).join('\n'));
+          const prevPage = all[paperId]?.pages?.[page - 1]?.text || stitchPageBlockTranslations(all[paperId]?.blocks?.[page - 1] || {});
+          await runBlockBatches(pending, {
+            request: mobileTranslationRequester(api.id, api.config, ctrl.signal, autoRetry, countCall),
+            buildPrompt: (batch, opts) => buildBatchTranslationPrompt(batch, opts.terms, { ...opts, paperTitle: context.title }),
+            translateOne: (item, contextTail) => translateSingleOptimized(item.text, {
+              signal: ctrl.signal, force: true, skipReferences, kind: item.kind, paperId, autoRetry,
+              contextTail, context, api, onCall: countCall,
+            }),
+            glossary: context.glossary,
+            contextTail: buildContextTail(prevPage),
+            termLimit: 8,
+            maxTarget: 36,
+            tailChars: 140,
+            signal: ctrl.signal,
+            onPrepared: (tokens, terms, size) => {
+              countPrepared(tokens, terms);
+              translationStats.estSavedTokens += Math.max(0, (size - 1) * LEGACY_SINGLE_PROMPT_OVERHEAD);
+            },
+            onBatch: async ({ done, failed: misses, batched }) => {
+              translationStats.batchedItems += batched;
+              const updates = {};
+              const saveEntries = [];
+              const cacheEntries = [];
+              for (const { item, text } of done) {
+                cacheEntries.push([item.hash, text]);
                 for (const dup of seenInBatch.get(item.hash) || []) {
-                  results[dup.blockId] = text;
-                  batchUpdates[dup.blockId] = text;
-                  batchSaveEntries.push({ blockId: dup.blockId, hash: dup.hash, text });
-                  await clearTranslationFailureItem(paperId, page, dup.blockId);
+                  results[dup.blockId] = updates[dup.blockId] = text;
+                  saveEntries.push({ blockId: dup.blockId, hash: dup.hash, text });
                 }
-              } catch (err) {
-                if (ctrl.signal.aborted) break;
-                failed.push({ blockId: item.id, page, reason: err?.message || '翻译失败' });
-                translationStats.failedItems += 1;
-                await recordTranslationFailure({ paperId, page, blockId: item.id, reason: err?.message || '翻译失败', attempts: autoRetry ? 3 : 1 });
               }
-            } else {
-              // Mask formulas & URLs/DOIs before sending the batch
-              const protectedItems = batch.map(item => {
-                const p = protectInlineTokens(item.text);
-                if (p.tokens.length) translationStats.formulasProtected += p.tokens.length;
-                return { ...item, maskedText: p.text, tokens: p.tokens };
-              });
-              const joinedOriginal = batch.map(b => b.text).join('\n');
-              const matchingTerms = selectMatchingTerms(glossaryTerms, joinedOriginal);
-              if (matchingTerms.length) translationStats.glossaryMatches += matchingTerms.length;
-
-              const prompt = buildBatchTranslationPrompt(
-                protectedItems.map(p => ({ id: p.id, text: p.maskedText })),
-                matchingTerms,
-              );
-              translationStats.estSavedTokens += Math.max(0, (batch.length - 1) * LEGACY_SINGLE_PROMPT_OVERHEAD);
-
-              let parsed = null;
-              let terminalError = null;
-              try {
-                const callBatch = async attempt => {
-                  if (attempt > 0) translationStats.retries += 1;
-                  translationStats.calls += 1;
-                  calls += 1;
-                  translationStats.estInputTokens += estimateTokensRough(prompt);
-                  const rawReply = await requestMobileApi(pid, config, prompt, { signal: ctrl.signal, maxTokens: null, fetchImpl });
-                  translationStats.estOutputTokens += estimateTokensRough(rawReply);
-                  return rawReply;
-                };
-                const rawReply = autoRetry
-                  ? await retryWithBackoff(callBatch, { retries: 2, baseDelayMs: 350, signal: ctrl.signal })
-                  : await callBatch(0);
-                parsed = parseBatchTranslationArray(rawReply, batch.length);
-              } catch (err) {
-                if (ctrl.signal.aborted) break;
-                if (!isRetryableTranslationError(err, ctrl.signal)) {
-                  terminalError = err;
-                }
-                parsed = null;
-              }
-
-              if (terminalError) {
-                for (const item of batch) {
-                  failed.push({ blockId: item.id, page, reason: terminalError?.message || '翻译失败' });
+              for (const { item, reason } of misses) {
+                for (const dup of seenInBatch.get(item.hash) || []) {
+                  failed.push({ blockId: dup.blockId, page, reason });
                   translationStats.failedItems += 1;
-                  await recordTranslationFailure({ paperId, page, blockId: item.id, reason: terminalError?.message || '翻译失败', attempts: 1 });
-                }
-                throw terminalError;
-              } else if (parsed) {
-                translationStats.batchedItems += batch.length;
-                for (let i = 0; i < protectedItems.length; i++) {
-                  const item = protectedItems[i];
-                  const candidate = typeof parsed[i] === 'string' ? parsed[i].trim() : '';
-                  if (!candidate) {
-                    failed.push({ blockId: item.id, page, reason: '模型返回空译文' });
-                    translationStats.failedItems += 1;
-                    await recordTranslationFailure({ paperId, page, blockId: item.id, reason: '模型返回空译文', attempts: 1 });
-                    continue;
-                  }
-                  const restored = restoreInlineTokens(candidate, item.tokens);
-                  let trText = restored.text;
-                  let validRestore = restored.ok;
-                  if (!restored.ok && item.tokens.length) {
-                    try {
-                      trText = await translateSingleOptimized(item.text, {
-                        signal: ctrl.signal, force: true, skipReferences, kind: item.kind, paperId, autoRetry,
-                      });
-                      calls += 1;
-                      validRestore = true;
-                    } catch {
-                      validRestore = false;
-                    }
-                  }
-                  if (!validRestore) {
-                    failed.push({ blockId: item.id, page, reason: '公式占位符未完整恢复' });
-                    translationStats.failedItems += 1;
-                    await recordTranslationFailure({ paperId, page, blockId: item.id, reason: '公式占位符未完整恢复', attempts: 1 });
-                    continue;
-                  }
-                  batchCacheEntries.push([item.hash, trText]);
-                  for (const dup of seenInBatch.get(item.hash) || []) {
-                    results[dup.blockId] = trText;
-                    batchUpdates[dup.blockId] = trText;
-                    batchSaveEntries.push({ blockId: dup.blockId, hash: dup.hash, text: trText });
-                    await clearTranslationFailureItem(paperId, page, dup.blockId);
-                  }
-                }
-              } else {
-                // Fallback only on failed/malformed batch: isolate per-block errors so good blocks still succeed
-                for (const item of batch) {
-                  if (ctrl.signal.aborted) break;
-                  try {
-                    const trText = await translateSingleOptimized(item.text, {
-                      signal: ctrl.signal, force: true, skipReferences, kind: item.kind, paperId, autoRetry,
-                    });
-                    calls += 1;
-                    batchCacheEntries.push([item.hash, trText]);
-                    for (const dup of seenInBatch.get(item.hash) || []) {
-                      results[dup.blockId] = trText;
-                      batchUpdates[dup.blockId] = trText;
-                      batchSaveEntries.push({ blockId: dup.blockId, hash: dup.hash, text: trText });
-                      await clearTranslationFailureItem(paperId, page, dup.blockId);
-                    }
-                  } catch (err) {
-                    if (ctrl.signal.aborted) break;
-                    failed.push({ blockId: item.id, page, reason: err?.message || '翻译失败' });
-                    translationStats.failedItems += 1;
-                    await recordTranslationFailure({ paperId, page, blockId: item.id, reason: err?.message || '翻译失败', attempts: autoRetry ? 3 : 1 });
-                  }
+                  await recordTranslationFailure({ paperId, page, blockId: dup.blockId, reason, attempts: autoRetry ? 3 : 1 });
                 }
               }
-            }
-
-            if (batchSaveEntries.length) await saveBlockTranslationsBatch(paperId, page, batchSaveEntries);
-            if (batchCacheEntries.length) await putTranslationCache(batchCacheEntries);
-            if (Object.keys(batchUpdates).length) {
-              emit('translation:batch', { paperId, page, request: reqId, blocks: clone(batchUpdates) });
-            }
-            emit('translation:stats', { ...translationStats });
-          }
+              if (saveEntries.length) {
+                await saveBlockTranslationsBatch(paperId, page, saveEntries);
+                await putTranslationCache(cacheEntries);
+                await clearTranslationFailureItems(paperId, page, saveEntries.map(e => e.blockId));
+                emit('translation:batch', { paperId, page, request: reqId, blocks: clone(updates) });
+              }
+              emit('translation:stats', { ...translationStats });
+            },
+          });
         }
 
         emit('translation:stats', { ...translationStats });
@@ -2565,7 +2454,7 @@ export function createMobileBridge(options = {}) {
       const hash = translationCacheKey(source, 'zh-CN');
       const all = await readStructuredTranslations();
       const savedPage = !isSelection ? all[paperId]?.pages?.[page] : null;
-      if (savedPage?.text && savedPage.source_hash === hash) {
+      if (savedPage?.text && savedPage.source_hash === hash && input.force !== true) {
         return savedPage.text;
       }
       if (lookup) {
@@ -2574,7 +2463,7 @@ export function createMobileBridge(options = {}) {
       }
 
       // Skip full reference pages automatically during full-page/paper translation to save thousands of tokens
-      if (!isSelection && input.force !== true && isReferenceHeavyPage(source)) {
+      if (!isSelection && input.force !== true && input.skipReferences !== false && isReferenceHeavyPage(source)) {
         translationStats.skippedItems += 1;
         translationStats.estSavedTokens += estimateTokensRough(source) + LEGACY_SINGLE_PROMPT_OVERHEAD;
         const msg = '（已跳过参考文献页以节省 Token；如需翻译请划选具体条目。）';
@@ -2588,7 +2477,11 @@ export function createMobileBridge(options = {}) {
         const text = await translateSingleOptimized(source, {
           signal: ctrl.signal,
           force: input.force === true,
-          skipReferences: !isSelection,
+          skipReferences: !isSelection && input.skipReferences !== false,
+          paperId,
+          autoRetry: input.autoRetry !== false,
+          reflow: true,
+          contextTail: isSelection ? '' : buildContextTail(all[paperId]?.pages?.[page - 1]?.text || ''),
         });
         if (ctrl.signal.aborted) return null;
         if (!isSelection) {
@@ -2613,7 +2506,7 @@ export function createMobileBridge(options = {}) {
       const papers = await listPapersRaw();
       const paper = papers.find(p => p.id === paperId);
       if (!paper) throw new Error('论文不存在。');
-      await resolveActiveApi();
+      const api = await resolveActiveApi();
 
       const ctrl = new AbortController();
       activeTranslationControllers.get(reqId)?.abort();
@@ -2635,9 +2528,13 @@ export function createMobileBridge(options = {}) {
 
       try {
         emitProgress(0, 'running', `准备解析并翻译全文（共 ${targetTotal} 页）`);
+        const pageText = new Map(pages.map(p => [Number(p.page), p.text]));
+        const savedPages = (await readStructuredTranslations())[paperId]?.pages || {};
+        const context = await paperTranslationContext(paperId, String(pageText.get(1) || ''));
+        let rolling = '';
         for (let page = 1; page <= targetTotal; page++) {
           if (ctrl.signal.aborted) break;
-          const source = String(pages.find(p => p.page === page)?.text || '').trim();
+          const source = String(pageText.get(page) || '').trim();
           if (!source) {
             skipped += 1;
             done += 1;
@@ -2652,10 +2549,10 @@ export function createMobileBridge(options = {}) {
             continue;
           }
           const hash = translationCacheKey(source, 'zh-CN');
-          const all = await readStructuredTranslations();
-          const saved = !force ? all[paperId]?.pages?.[page] : null;
+          const saved = !force ? savedPages[page] : null;
           if (saved?.text && saved.source_hash === hash) {
             await upsertQaChunk(paperId, page, source, saved.text);
+            rolling = buildContextTail(saved.text);
             cached += 1;
             done += 1;
             emitProgress(page, 'running', `第 ${page} 页命中本地数据库缓存`);
@@ -2664,8 +2561,10 @@ export function createMobileBridge(options = {}) {
           try {
             const text = await translateSingleOptimized(source.slice(0, 24000), {
               signal: ctrl.signal, force, skipReferences, paperId, autoRetry: input.autoRetry !== false,
+              contextTail: rolling, reflow: true, context, api,
             });
             if (ctrl.signal.aborted) break;
+            rolling = buildContextTail(text);
             await savePageTranslationRecord(paperId, page, hash, text, source);
             done += 1;
             emitProgress(page, 'running', `第 ${page} 页已翻译并写入本地数据库`);
@@ -2899,19 +2798,7 @@ export function createMobileBridge(options = {}) {
     applyMemoryConsolidation: async () => clone(await store.get('memoryEntries', [])),
     onMemoryChanged: cb => on('memory:changed', cb),
 
-    getAutomation: async () => clone(await store.get('automation', defaultAutomation())),
-    saveAutomation: async input => {
-      const current = await store.get('automation', defaultAutomation());
-      const next = { ...defaultAutomation(), ...(current || {}), ...(input || {}) };
-      await store.set('automation', next);
-      emit('automation:changed', next);
-      return clone(next);
-    },
-    scanAutomation: async () => bridge.getAutomation(),
-    approveAutomation: async () => bridge.getAutomation(),
-    retryAutomation: async () => bridge.getAutomation(),
-    dismissAutomation: async () => bridge.getAutomation(),
-    onAutomationChanged: cb => on('automation:changed', cb),
+    ...automation.methods,    onAutomationChanged: cb => on('automation:changed', cb),
 
     listSkills: async () => clone(await store.get('skills', [])),
     findSkills: async () => [],
@@ -3315,6 +3202,10 @@ export function createMobileBridge(options = {}) {
     listMcpServerTools: async id => bridge.diagnoseMcpServer(id),
   };
 
+  updateChannelEnabled.set(bridge, async () => {
+    const [auto, source] = await Promise.all([store.get('autoCheckUpdates', true), store.get('updateSource', '')]);
+    return auto !== false && !(typeof source === 'string' && source.trim());
+  });
   return bridge;
 }
 
@@ -3328,11 +3219,34 @@ export function installMobileBridge(options = {}) {
   if (typeof window !== 'undefined') {
     window.recorder = bridge;
     if (options.disableAutoUpdateCheck !== true) {
-      setTimeout(() => {
-        void bridge.getSettings()
-          .then(s => { if (s?.autoCheckUpdates !== false) return bridge.checkRelease(); return null; })
-          .catch(() => {});
-      }, 3500);
+      const scheduler = createUpdateScheduler({
+        initialDelayMs: 3500,
+        check: async () => {
+          const settings = await bridge.getSettings();
+          if (settings?.autoCheckUpdates !== false) await bridge.checkRelease();
+        },
+      });
+      scheduler.start();
+      const hidden = () => typeof document !== 'undefined' && document.hidden;
+      // CapacitorHttp proxies fetch; the WebView's own fetch streams the push channel directly.
+      const streamFetch = options.updateStreamFetch || options.fetchImpl
+        || ((...args) => (window.CapacitorWebFetch || window.fetch).apply(window, args));
+      const channel = createUpdateChannel({ request: streamFetch, onChange: () => scheduler.notify() });
+      const syncChannel = async () => {
+        try {
+          const enabled = await updateChannelEnabled.get(bridge)() && !hidden();
+          if (enabled) channel.start();
+          else channel.stop();
+        } catch { /* periodic checks remain as backup */ }
+      };
+      updateChannelHooks.set(bridge, syncChannel);
+      void syncChannel();
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          void syncChannel();
+          if (!document.hidden) scheduler.resume();
+        });
+      }
     }
   }
   return bridge;

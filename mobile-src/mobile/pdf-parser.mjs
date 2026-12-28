@@ -1,5 +1,6 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
+import { extractPageBlocks } from '../pdf-layout.mjs';
 
 const MAX_EXTRACTED_PAGES = 120;
 
@@ -62,12 +63,16 @@ export async function parseMobilePdfBytes(bytes, filename = 'document.pdf') {
 
     const pages = [];
     const limit = Math.min(pageCount, MAX_EXTRACTED_PAGES);
+    let parsedTitle = '';
     for (let i = 1; i <= limit; i++) {
       let page = null;
       try {
         page = await doc.getPage(i);
         const tc = await page.getTextContent();
-        pages.push({ page: i, text: itemsToLines(tc.items) });
+        const blocks = extractPageBlocks(tc, page.getViewport({ scale: 1 }), i);
+        if (i === 1) parsedTitle = blocks.find(b => b.kind === 'title')?.text || '';
+        const text = blocks.length ? blocks.map(b => b.text).join('\n\n') : itemsToLines(tc.items);
+        pages.push({ page: i, text: text.slice(0, 24000) });
       } catch {
         pages.push({ page: i, text: '' });
       } finally {
@@ -78,7 +83,7 @@ export async function parseMobilePdfBytes(bytes, filename = 'document.pdf') {
     const fallbackTitle = String(filename || '未命名文献.pdf').replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
     const hasText = pages.some(p => p.text.length > 0);
     return {
-      title: title || fallbackTitle || '未命名文献',
+      title: (title && !/^(?:untitled|microsoft word|document\d*|.*\.(?:pdf|docx?|tex|dvi))$/i.test(title) ? title : '') || parsedTitle || fallbackTitle || '未命名文献',
       author,
       pageCount,
       truncated: pageCount > MAX_EXTRACTED_PAGES,

@@ -1,9 +1,9 @@
+import { errorText } from './ui-utils.mjs';
 import { Progress } from '@base-ui/react/progress';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const fields = [
   ['type', 'C1 · 论文体裁', '论文体裁'],
   ['context', 'C2 · 理论脉络', '理论脉络'],

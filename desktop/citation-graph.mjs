@@ -41,8 +41,6 @@ const shortId = value => {
 };
 const header = { 'User-Agent': USER_AGENT, Accept: 'application/json' };
 const requestOptions = (signal, extra = {}) => ({ signal, redirect: 'error', headers: header, ...extra });
-const clamp = (value, max) => normalizeText(value).slice(0, max);
-
 export function workKey(input = {}) {
   const doi = doiOf(input.doi || input.DOI || '');
   if (doi) return 'doi:' + doi;

@@ -391,15 +391,6 @@
   white-space: normal;
 }
 
-.studio-drawio-notice {
-  margin: 0;
-  padding: var(--space-200) var(--space-400);
-  border-top: 1px solid var(--line);
-  background: var(--canvas);
-  color: var(--ink-secondary);
-  font-size: max(12px, 0.8rem);
-}
-
 .studio-drawio-danger {
   color: var(--error);
   background: var(--error-bg);

@@ -1,17 +1,54 @@
+import { errorText } from './ui-utils.mjs';
+import { readPageCache, writePageCache } from './page-cache.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { SortableChipList } from './ui/sortable-dnd.jsx';
 import { notify } from './ui/toast.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const rowDiffers = values => values.length > 1 && values.some(value => String(value || '—') !== String(values[0] || '—'));
+
+const previewRows = [
+  ['年份', paper => paper.year ? String(paper.year) : '—'],
+  ['出处', paper => paper.venue || '—'],
+  ['作者', paper => paper.author ? String(paper.author).trim().slice(0, 80) : '—'],
+  ['你的评分', paper => paper.rating ? '★'.repeat(paper.rating) : '未评分'],
+  ['阅读状态', paper => ({ unread: '未读', reading: '在读', done: '已读' })[paper.read_status] || '未读'],
+  ['被引次数', paper => {
+    const count = paper.citationCount ?? paper.citation_count;
+    return Number.isFinite(count) ? String(count) : '—';
+  }],
+];
+
+/** Builds the metadata table from papers already on screen while the saved comparison loads. */
+function previewComparison(selected, previous) {
+  const before = (previous?.papers || []).map(paper => paper.id);
+  const reordered = before.length === selected.length && selected.every(paper => before.includes(paper.id));
+  if (reordered) {
+    const order = selected.map(paper => before.indexOf(paper.id));
+    const remap = list => (list || []).map(row => ({ ...row, values: order.map(index => row.values[index]) }));
+    return { ...previous, papers: order.map(index => previous.papers[index]), metadata: remap(previous.metadata), rows: remap(previous.rows) };
+  }
+  return {
+    papers: selected.map(paper => ({ id: paper.id, title: paper.title, year: paper.year })),
+    metadata: previewRows.map(([label, map]) => ({ label, values: selected.map(map) })),
+    rows: [],
+    generated: false,
+    notice: '元数据对比',
+  };
+}
+
+const setKey = ids => 'compare-set:' + [...ids].sort().join('|');
+function rememberComparison(key, ids, value) {
+  writePageCache('compare:' + key, value);
+  writePageCache(setKey(ids), value);
+}
 
 export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, onSearch, onImport }) {
   const [localSelected, setLocalSelected] = useState([]);
   const selected = selectedIds ?? localSelected;
   const setSelected = onSelectedChange ?? setLocalSelected;
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(() => readPageCache('compare:' + selected.join('|'), null));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -40,7 +77,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     const request = ++version.current;
     const isNewSelection = prevKey.current !== selectionKey;
     prevKey.current = selectionKey;
-    if (isNewSelection) { setBusy('load'); setResult(null); }
+    if (isNewSelection) { setBusy('load'); setResult(previous => readPageCache('compare:' + selectionKey) || previous); }
     else setBusy(current => current || 'load');
     setError('');
     const timer = window.setTimeout(() => {
@@ -50,6 +87,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
       setError('读取对比结果超时，请重试。');
     }, 20000);
     void api.comparePapers(selected).then(value => {
+      if (value) rememberComparison(selectionKey, selected, value);
       if (request === version.current) setResult(value);
     }, reason => {
       if (request === version.current) { setError(errorText(reason)); setResult(null); }
@@ -83,6 +121,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     setError('');
     try {
       const next = await api.comparePapers(selected, { generate: true });
+      if (next) rememberComparison(selectionKey, selected, next);
       if (request === version.current) setResult(next);
     } catch (reason) {
       if (request === version.current) setError(errorText(reason));
@@ -91,12 +130,21 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
     }
   }
 
-  const columns = result?.papers || [];
-  const metaRows = result?.metadata || [];
-  const agentRows = result?.rows || [];
+  const shown = useMemo(() => {
+    if (selectedPapers.length < 2) return null;
+    const cached = readPageCache('compare:' + selectionKey);
+    if (cached) return cached;
+    const ids = (result?.papers || []).map(paper => paper.id).join('|');
+    if (result && ids === selectedPapers.map(paper => paper.id).join('|')) return result;
+    if (error && !busy) return result;
+    return previewComparison(selectedPapers, readPageCache(setKey(selectedPapers.map(paper => paper.id))) || result);
+  }, [result, selectedPapers, selectionKey, error, busy]);
+  const columns = shown?.papers || [];
+  const metaRows = shown?.metadata || [];
+  const agentRows = shown?.rows || [];
 
   function buildMarkdownLines() {
-    if (!result || !columns.length) return [];
+    if (!shown || !columns.length) return [];
     const escapeCell = text => String(text || '—').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
     const head = ['维度', ...columns.map(col => escapeCell(col.title))];
     const sep = head.map(() => '---');
@@ -190,21 +238,21 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
           <h2>跨篇对比</h2>
         </div>
         <div className="inline-actions">
-          {result && <button type="button" className="quiet icon-label" onClick={() => void copyMarkdown()}>
+          {shown && <button type="button" className="quiet icon-label" onClick={() => void copyMarkdown()}>
             <Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制 Markdown' : '复制表格'}
           </button>}
-          {result && <button type="button" className="quiet icon-label" disabled={savingNote} onClick={() => void saveToNotes()}>
+          {shown && <button type="button" className="quiet icon-label" disabled={savingNote} onClick={() => void saveToNotes()}>
             <Icon name={savedNote ? 'check' : 'document'} />{savingNote ? '正在保存…' : savedNote ? '已存入笔记库' : '存入笔记库'}
           </button>}
           <button type="button" className="primary icon-label" disabled={selected.length < 2 || Boolean(busy)}
             onClick={() => void generate()}>
-            <Icon name="socratic" />{busy === 'generate' ? '正在生成…' : result?.generated ? '重新生成' : '生成对比'}
+            <Icon name="socratic" />{busy === 'generate' ? '正在生成…' : shown?.generated ? '重新生成' : '生成对比'}
           </button>
         </div>
       </header>
 
       {error && <p className="error" role="alert">{error} <button type="button" className="quiet" onClick={() => setRetry(value => value + 1)}>重新读取</button></p>}
-      {busy === 'generate' && <p className="muted" role="status">正在生成对比…</p>}
+      {busy === 'generate' && <p className="visually-hidden" role="status">正在生成对比…</p>}
 
       {selectedPapers.length >= 2 && (
         <div className="compare-order-bar" aria-label="拖拽调整对比列顺序">
@@ -228,7 +276,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
       )}
 
       {selected.length < 2
-        ? <div className="compare-empty page-empty-state">
+        ? <div key="empty" className="compare-empty page-empty-state">
             <Icon name="split" />
             <h3>{papers.length < 2 ? '文献不足，至少需要 2 篇' : '选择 2–4 篇文献开始对比'}</h3>
             <p className="muted">{papers.length < 2 ? '先在线检索或导入 PDF 文献，再生成多维对比矩阵。' : '在左侧勾选需要比较的文献，即可对照元数据并生成深度方法维度对比。'}</p>
@@ -237,13 +285,7 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
               {onImport && <button type="button" className="quiet icon-label" onClick={onImport}><Icon name="import" />导入 PDF</button>}
             </div>}
           </div>
-        : busy === 'load' && !result ? <div className="compare-loading" role="status">
-            <p className="muted">正在读取已保存的对比矩阵…</p>
-            <div className="compare-skeleton" aria-hidden="true">
-              {selected.map(id => <span key={id}>{papers.find(paper => paper.id === id)?.title || '文献'}</span>)}
-            </div>
-          </div>
-        : result && <div className="compare-table-wrap">
+        : shown && <div key="table" className="compare-table-wrap">
             <table className="compare-table">
               <caption className="visually-hidden">{columns.map(paper => paper.title).join('、')} 的跨篇对比</caption>
               <thead><tr>
@@ -270,10 +312,10 @@ export function PaperCompare({ papers, onOpen, selectedIds, onSelectedChange, on
                 </>}
               </tbody>
             </table>
-            {result.notice && <p className="muted compare-notice">{result.notice}</p>}
-            {result.updated && result.generated && Number.isFinite(Date.parse(result.updated)) && <p className="compare-stamp">
-              {result.model ? '由 ' + result.model + ' 生成 · ' : ''}
-              {new Date(result.updated).toLocaleString('zh-CN')}
+            {shown.notice && <p className="muted compare-notice">{shown.notice}</p>}
+            {shown.updated && shown.generated && Number.isFinite(Date.parse(shown.updated)) && <p className="compare-stamp">
+              {shown.model ? '由 ' + shown.model + ' 生成 · ' : ''}
+              {new Date(shown.updated).toLocaleString('zh-CN')}
             </p>}
           </div>}
     </section>

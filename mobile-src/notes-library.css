@@ -434,10 +434,6 @@
   box-shadow: var(--card-rim), var(--shadow-sm);
   min-height: 360px;
 }
-.vault-latex-code-preview {
-  font-size: 12.5px;
-  line-height: 1.65;
-}
 .vault-format-switch {
   flex: none;
   white-space: nowrap;

@@ -3,17 +3,21 @@ import 'katex/dist/katex.min.css';
 
 // Matches display math ($$...$$, \[...\]), inline math (\(...\), $...$),
 // inline code (`...`), bold (**...**), italic (*...*), and numeric citations ([12]).
-const RICH_TOKEN_RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![\s\d.,]+(?:\s|$))[^$\n]{1,220}?(?<!\s)\$|`[^`\n]{1,120}`|\*\*[^*\n]{1,180}\*\*|\*[^*\n]{1,120}\*|\[\d{1,3}\])/g;
+const RICH_TOKEN_RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![\s\d.,]+(?:\s|$))[^$\n]{1,220}?(?<!\s)\$|`[^`\n]{1,120}`|\*\*[^*\n]{1,180}\*\*|(?<![\w*])\*(?![\s*])[^*\n]{1,120}?(?<!\s)\*(?![\w*])|\[\d{1,3}(?:\s*[,，、]\s*\d{1,3})*\])/g;
 
 const KATEX_CACHE = new Map();
-const KATEX_CACHE_LIMIT = 256;
+const KATEX_CACHE_LIMIT = 512;
 
 function renderKatexHtml(rawExpr, displayMode) {
   const expr = rawExpr.trim();
   if (!expr) return '';
   const cacheKey = `${displayMode ? 'D' : 'I'}:${expr}`;
   const cached = KATEX_CACHE.get(cacheKey);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    KATEX_CACHE.delete(cacheKey);
+    KATEX_CACHE.set(cacheKey, cached);
+    return cached;
+  }
   try {
     const html = katex.renderToString(expr, {
       displayMode,
@@ -42,7 +46,6 @@ export function renderRichAcademicChunk(chunk, keyPrefix, refMap, onCiteClick) {
   if (!chunk) return null;
   if (!/[$\\`*\[]/.test(chunk)) return chunk;
 
-  const hasRefs = Boolean(refMap && Object.keys(refMap).length > 0);
   const out = [];
   let cursor = 0;
   let idx = 0;
@@ -82,19 +85,27 @@ export function renderRichAcademicChunk(chunk, keyPrefix, refMap, onCiteClick) {
       out.push(<strong key={key} className="reader-inline-strong">{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
       out.push(<em key={key} className="reader-inline-em">{token.slice(1, -1)}</em>);
-    } else if (hasRefs && /^\[\d{1,3}\]$/.test(token)) {
-      const num = token.slice(1, -1);
-      if (refMap[num]) {
+    } else if (refMap && token.startsWith('[')) {
+      const parts = token.split(/(\d+)/);
+      const nums = parts.filter((_, i) => i % 2 === 1);
+      const chip = (num, label, k) => (
+        <button
+          key={k}
+          type="button"
+          className="reader-cite-chip"
+          title={refMap[num]}
+          onClick={e => { e.stopPropagation(); onCiteClick?.(num, refMap[num], e.currentTarget); }}
+        >
+          {label}
+        </button>
+      );
+      if (nums.length === 1 && refMap[nums[0]]) {
+        out.push(chip(nums[0], token, key));
+      } else if (nums.length > 1 && nums.some(n => refMap[n])) {
         out.push(
-          <button
-            key={key}
-            type="button"
-            className="reader-cite-chip"
-            title={refMap[num]}
-            onClick={e => { e.stopPropagation(); onCiteClick?.(num, refMap[num], e.currentTarget); }}
-          >
-            {token}
-          </button>
+          <span key={key} className="reader-cite-group">
+            {parts.map((part, i) => (i % 2 === 1 && refMap[part] ? chip(part, part, i) : part))}
+          </span>
         );
       } else {
         out.push(token);

@@ -1,9 +1,9 @@
+import { errorText } from './ui-utils.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ReviewCalendar } from './ui/date-filter.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const ratings = [
   ['again', '重来', '1'],
   ['hard', '较难', '2'],

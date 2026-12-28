@@ -4,29 +4,64 @@
 
 const headingPattern = /^(?:abstract|introduction|related\s+work|background|preliminaries|method(?:s|ology)?|approach|architecture|experiments?|evaluation|results?|discussion|limitations?|conclusion(?:s)?|acknowledg(?:e)?ments?|references|bibliography|appendix|broader\s+impact|ethics\s+statement|摘要|引言|绪论|相关工作|方法|实验|结果|讨论|结论|参考文献|附录|(?:\d+(?:\.\d+){0,2}\.?|[IVX]+\.)\s+[A-Z\u4e00-\u9fa5].{1,78})$/i;
 const captionPattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm|Listing|图|表|算法)\s*\d+[a-z]?[\s:：.\-—]/i;
+const captionReferencePattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm)\s*\d+[a-z]?\s+(?:shows?|illustrates?|presents?|reports?|summari[sz]es?|compares?|demonstrates?|depicts?|lists?|is|are|and|in|of|we)\b/i;
 const listItemPattern = /^(?:[•◦▪▫▸►–—-]\s+|\(\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})\s*\)\s+|\d{1,2}[.)]\s+(?=[A-Z\u4e00-\u9fa5]))/i;
+const referenceStartPattern = /^\[\d{1,3}\]\s*\S/;
 const runningBoilerplatePattern = /^(?:\d{1,4}|(?:preprint|under\s+review|published\s+as\s+a\s+conference\s+paper|proceedings\s+of|accepted\s+at|copyright|©|arxiv:\d{4}\.\d+).*)$/i;
 const formulaHintPattern = /(?:=|∑|∫|∏|≈|≤|≥|∈|∀|∃|→|⇒|⇔|∂|∇|α|β|γ|Δ|θ|λ|σ|ω|ℝ|ℕ|ℤ|𝔼|softmax|argmin|argmax|log\s*p|\(\d+(?:\.\d+)?\)\s*$)/;
 const equationNumberEndPattern = /\(\d+(?:\.\d+)?\)\s*$/;
 const sentenceEndPattern = /[.!?。！？:：；;]\s*(?:["”’)\]]|\[\d+(?:[,;\s–-]+\d+)*\])*\s*$/;
+const abbreviationEndPattern = /(?:\b(?:e\.g|i\.e|et al|Fig|Figs|Eq|Eqs|Sec|Tab|vs|cf|approx|No|Dr|Prof|Mr|Ms|resp|Ref|Refs)|\b[A-Z])\.$/;
+const cjkChar = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/;
+const compoundPrefix = /(?:^|[\s(])(?:self|cross|well|high|low|long|short|large|small|real|end|fine|open|closed|one|two|three|zero|few|data|model|task|time|user|human|domain|language|learning|knowledge|graph|image|text|code|attention|transformer|neural|deep|machine|so|all|full|half|single|double|state)-$/i;
+const compoundSuffix = /^(?:based|aware|level|scale|term|wise|free|like|driven|specific|oriented|related|dependent|independent|agnostic|efficient|friendly|shot|step|layer|order|dimensional|modal|task|agent|domain|lingual|grained|to|of|the|in|on|off|up|out|by|for|art|end|time|world|class|type|style|only|first|last|known|defined|supervised|trained|training|tuning|tuned|learning|attention|state|space|valued|weighted|aligned|constrained|guided|enhanced|augmented|induced|invariant|equivariant|robust|optimal|convex|parametric|stationary|negative|positive|zero|trivial|uniform|smooth)\b/i;
+
+const isCaption = text => captionPattern.test(text) && !captionReferencePattern.test(text);
+const endsSentence = text => sentenceEndPattern.test(text) && !abbreviationEndPattern.test(text);
+
+function joinLines(lines) {
+  let out = '';
+  for (const line of lines) {
+    if (!out) { out = line; continue; }
+    const prevEnd = out.at(-1);
+    const nextStart = line[0];
+    if (prevEnd === '-' && /[A-Za-z]-$/.test(out) && /^[a-z]/.test(line)) {
+      const tail = out.slice(-24);
+      const keepHyphen = compoundPrefix.test(tail) || compoundSuffix.test(line) || /[A-Za-z]+-[A-Za-z]+-$/.test(tail);
+      out = keepHyphen ? out + line : out.slice(0, -1) + line;
+    } else if (prevEnd === '-' && /[A-Za-z0-9]-$/.test(out) && /^[A-Za-z0-9]/.test(line)) {
+      out += line;
+    } else if (cjkChar.test(prevEnd) && cjkChar.test(nextStart)) {
+      out += line;
+    } else {
+      out += ' ' + line;
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
 
 function isFormulaLine(line, colLeft, colRight) {
   const text = line.text;
   if (!text || text.length > 160) return false;
-  if (captionPattern.test(text) || headingPattern.test(text)) return false;
   const hasEqNum = equationNumberEndPattern.test(text);
   const hasMath = formulaHintPattern.test(text);
   if (!hasEqNum && !hasMath) return false;
+  if (captionPattern.test(text) || headingPattern.test(text)) return false;
   const words = text.match(/[A-Za-z]{4,}/g) || [];
   const mathChars = (text.match(/[=≈≠≤≥<>∈∉⊂⊃∑∏∫∂∇±×÷→⇒⇔^_{}()[\]|α-ωΑ-ΩΔℝℕℤℚ𝔼]/g) || []).length;
   const mathRatio = mathChars / Math.max(1, text.length);
   const colW = Math.max(0.15, colRight - colLeft);
   const centered = line.x > colLeft + colW * 0.08 && (line.x + line.w) < colRight - colW * 0.08;
-  if (hasEqNum && (hasMath || mathRatio >= 0.08) && words.length <= 6) return true;
+  if (hasEqNum && mathRatio >= 0.08 && words.length <= 6) return true;
   if (centered && hasMath && words.length <= 4 && mathRatio >= 0.1) return true;
   if (mathRatio >= 0.22 && words.length <= 3) return true;
   return false;
 }
+
+const percentile = (values, p) => {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length * p)];
+};
 
 /**
  * Extracts structured, reading-order semantic blocks with normalized [0..1] bboxes
@@ -35,6 +70,7 @@ function isFormulaLine(line, colLeft, colRight) {
 export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
   const width = viewport?.width || 1;
   const height = viewport?.height || 1;
+  const scale = viewport?.scale || 1;
   const rawItems = Array.isArray(textContent?.items) ? textContent.items : [];
 
   const glyphs = [];
@@ -43,196 +79,227 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     if (!str.trim()) continue;
     const t = item.transform;
     if (!Array.isArray(t) || t.length < 6) continue;
+    // Skip vertically rotated margin watermarks (e.g., arXiv stamp along left edge)
     const horiz = Math.hypot(t[0], t[1]);
     if (Math.abs(t[1]) > Math.abs(t[0]) * 0.7 && horiz > 0) continue;
 
     const [vx, vy] = viewport.convertToViewportPoint
       ? viewport.convertToViewportPoint(t[4], t[5])
       : [t[4], height - t[5]];
-    const fontSize = Math.max(4, Math.hypot(t[2], t[3]) * (viewport.scale || 1));
-    const itemWidth = Math.max(2, (item.width || 0) * (viewport.scale || 1));
+    // Measure in PDF units so segmentation is independent of the zoom level.
+    const fontSize = Math.max(4, Math.hypot(t[2], t[3]));
+    const unitW = width / scale;
+    const unitH = height / scale;
+    const itemWidth = Math.max(2, item.width || 0);
     const x = Math.max(0, Math.min(1, vx / width));
-    const y = Math.max(0, Math.min(1, (vy - fontSize * 0.85) / height));
-    const w = Math.max(0.002, Math.min(1 - x, itemWidth / width));
-    const h = Math.max(0.005, Math.min(1 - y, (fontSize * 1.15) / height));
+    const baseline = vy / height;
+    const y = Math.max(0, Math.min(1, baseline - (fontSize * 0.85) / unitH));
+    const w = Math.max(0.002, Math.min(1 - x, itemWidth / unitW));
+    const h = Math.max(0.005, Math.min(1 - y, (fontSize * 1.15) / unitH));
 
     const trimmed = str.trim();
+    // Filter running headers, page numbers, conference footers in extreme top/bottom margins
     if ((y < 0.036 || y > 0.952) && trimmed.length <= 72) continue;
     if ((y < 0.056 || y > 0.932) && trimmed.length <= 96 && runningBoilerplatePattern.test(trimmed)) continue;
 
-    glyphs.push({ str, x, y, w, h, fontSize, fontName: item.fontName || '' });
+    glyphs.push({ str, x, y, w, h, baseline, fontSize, em: fontSize / unitW });
   }
 
   if (!glyphs.length) return [];
 
-  const sizes = glyphs.map(g => g.fontSize).sort((a, b) => a - b);
-  const bodyFont = sizes[Math.floor(sizes.length * 0.5)] || 10;
+  // Body font size weighted by character count for heading/title heuristics
+  const fontWeights = new Map();
+  let totalChars = 0;
+  for (const g of glyphs) {
+    const key = Math.round(g.fontSize * 4) / 4;
+    const n = g.str.length;
+    fontWeights.set(key, (fontWeights.get(key) || 0) + n);
+    totalChars += n;
+  }
+  let bodyFont = 10;
+  let accChars = 0;
+  for (const [size, n] of [...fontWeights].sort((a, b) => a[0] - b[0])) {
+    accChars += n;
+    if (accChars >= totalChars * 0.5) { bodyFont = size; break; }
+  }
 
+  // Build visual lines from a glyph subset
   function buildLines(subset, colId = 0) {
     if (!subset.length) return [];
-    const sorted = [...subset].sort((a, b) =>
-      Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.55 ? a.x - b.x : a.y - b.y
-    );
+    const sorted = subset.slice().sort((a, b) => a.baseline - b.baseline || a.x - b.x);
     const lines = [];
     for (const g of sorted) {
-      const prev = lines.at(-1);
-      if (prev && Math.abs(g.y - prev.y) < Math.max(prev.h, g.h) * 0.62) {
-        prev.items.push(g);
-        prev.x = Math.min(prev.x, g.x);
-        prev.right = Math.max(prev.right, g.x + g.w);
-        prev.y = Math.min(prev.y, g.y);
-        prev.bottom = Math.max(prev.bottom, g.y + g.h);
-        prev.h = prev.bottom - prev.y;
-        prev.maxFont = Math.max(prev.maxFont, g.fontSize);
+      let target = null;
+      for (let i = lines.length - 1; i >= 0 && i >= lines.length - 3; i--) {
+        const line = lines[i];
+        const tol = Math.max(line.glyphH, g.h) * 0.5;
+        if (Math.abs(g.baseline - line.baseline) < tol) { target = line; break; }
+      }
+      if (target) {
+        target.items.push(g);
+        target.x = Math.min(target.x, g.x);
+        target.right = Math.max(target.right, g.x + g.w);
+        target.y = Math.min(target.y, g.y);
+        target.bottom = Math.max(target.bottom, g.y + g.h);
+        if (g.fontSize > target.maxFont) {
+          target.maxFont = g.fontSize;
+          target.glyphH = g.h;
+        }
       } else {
-        lines.push({
-          items: [g],
-          x: g.x,
-          right: g.x + g.w,
-          y: g.y,
-          bottom: g.y + g.h,
-          h: g.h,
-          maxFont: g.fontSize,
-        });
+        lines.push({ items: [g], x: g.x, right: g.x + g.w, y: g.y, bottom: g.y + g.h, baseline: g.baseline, glyphH: g.h, maxFont: g.fontSize });
       }
     }
+    lines.sort((a, b) => a.baseline - b.baseline);
     return lines.map(line => {
       line.items.sort((a, b) => a.x - b.x);
       let text = '';
-      const fontBuckets = [];
+      const buckets = new Map();
+      let weightSum = 0;
+      let gutterAt = -1;
       for (let i = 0; i < line.items.length; i++) {
         const cur = line.items[i];
         const prev = line.items[i - 1];
         if (prev) {
-          const gap = cur.x - (prev.x + prev.w);
-          const needsSpace = gap > 0.003 && !text.endsWith(' ') && !cur.str.startsWith(' ');
-          if (needsSpace) text += ' ';
+          const prevR = prev.x + prev.w;
+          const gap = cur.x - prevR;
+          const spaceGap = Math.min(0.003, Math.max(0.0012, cur.em * 0.16));
+          if (gap > spaceGap && !text.endsWith(' ') && !cur.str.startsWith(' ')
+            && !(cjkChar.test(text.at(-1)) && cjkChar.test(cur.str[0]))) text += ' ';
+          if (gap > 0.018 && prevR <= 0.56 && cur.x >= 0.44) gutterAt = (prevR + cur.x) / 2;
         }
         text += cur.str;
-        fontBuckets.push({ size: cur.fontSize, weight: Math.max(1, cur.str.trim().length) });
+        const key = Math.round(cur.fontSize * 4) / 4;
+        const weight = Math.max(1, cur.str.trim().length);
+        buckets.set(key, (buckets.get(key) || 0) + weight);
+        weightSum += weight;
       }
-      fontBuckets.sort((a, b) => a.size - b.size);
-      const totalWeight = fontBuckets.reduce((s, b) => s + b.weight, 0);
-      let acc = 0;
       let domFont = line.maxFont;
-      for (const b of fontBuckets) {
-        acc += b.weight;
-        if (acc >= totalWeight * 0.5) { domFont = b.size; break; }
+      if (buckets.size > 1) {
+        let acc = 0;
+        for (const [size, weight] of [...buckets].sort((a, b) => a[0] - b[0])) {
+          acc += weight;
+          if (acc >= weightSum * 0.5) { domFont = size; break; }
+        }
+      } else {
+        domFont = line.items[0].fontSize;
       }
-      const hasCenterGutter = line.items.some((cur, idx) => {
-        if (idx === 0) return false;
-        const prev = line.items[idx - 1];
-        const prevR = prev.x + prev.w;
-        const gap = cur.x - prevR;
-        return gap > 0.045 && prevR <= 0.53 && cur.x >= 0.47;
-      });
       return {
         text: text.replace(/\s+/g, ' ').trim(),
+        items: line.items,
         x: line.x,
         right: line.right,
         y: line.y,
         w: Math.max(0.01, line.right - line.x),
-        h: Math.max(0.008, line.h),
+        h: Math.max(0.008, line.bottom - line.y),
         bottom: line.bottom,
         maxFont: line.maxFont,
         domFont,
         colId,
-        hasCenterGutter,
+        gutterAt,
       };
     }).filter(l => l.text);
   }
 
-  let leftOnly = 0;
-  let rightOnly = 0;
-  let crossing = 0;
-  for (const g of glyphs) {
-    if (g.y < 0.22 && pageNumber === 1) continue;
-    const r = g.x + g.w;
-    if (r < 0.495) leftOnly++;
-    else if (g.x > 0.505) rightOnly++;
-    else if (g.x < 0.45 && r > 0.55) crossing++;
+  // Detect 2-column layout from line-level gutters, robust to word-level PDF items.
+  const fullLines = buildLines(glyphs, 0);
+  const gutterXs = [];
+  let leftLines = 0;
+  let rightLines = 0;
+  let spanLines = 0;
+  for (const l of fullLines) {
+    if (l.y < 0.22 && pageNumber === 1 && l.x < 0.4 && l.right > 0.6 && l.gutterAt < 0) continue;
+    if (l.gutterAt >= 0) gutterXs.push(l.gutterAt);
+    else if (l.right < 0.52) leftLines++;
+    else if (l.x > 0.48) rightLines++;
+    else if (l.x < 0.45 && l.right > 0.55) spanLines++;
   }
-  const isTwoColumn = leftOnly >= 6 && rightOnly >= 6 && crossing < Math.min(leftOnly, rightOnly) * 0.35;
+  const columnEvidence = gutterXs.length + Math.min(leftLines, rightLines);
+  const isTwoColumn = columnEvidence >= 5 && spanLines < columnEvidence * 0.6 + (pageNumber === 1 ? 6 : 0)
+    && (gutterXs.length >= 3 || (leftLines >= 5 && rightLines >= 5));
 
+  // Band-aware XY-Cut ordering: preserves reading order even with mid-page full-width figures/tables/equations
   let orderedLines = [];
   if (!isTwoColumn) {
-    orderedLines = buildLines(glyphs, 0);
+    orderedLines = fullLines;
   } else {
-    const rawFullLines = buildLines(glyphs, 0);
-    const fullSpanBands = [];
-    for (const l of rawFullLines) {
-      if (!l.hasCenterGutter && l.x < 0.43 && l.right > 0.57 && l.w > 0.50) {
-        const lastBand = fullSpanBands.at(-1);
-        if (lastBand && l.y - lastBand.bottom < Math.max(l.h, 0.025) * 1.8) {
-          lastBand.bottom = Math.max(lastBand.bottom, l.bottom);
-          lastBand.lines.push(l);
-        } else {
-          fullSpanBands.push({ y: l.y, bottom: l.bottom, lines: [l] });
-        }
-      }
+    let gutter = 0.5;
+    if (gutterXs.length) gutter = percentile(gutterXs, 0.5);
+    else if (leftLines && rightLines) {
+      const lr = percentile(fullLines.filter(l => l.right < 0.52).map(l => l.right), 0.9);
+      const rl = percentile(fullLines.filter(l => l.x > 0.48).map(l => l.x), 0.1);
+      if (lr < rl) gutter = (lr + rl) / 2;
+    }
+    const crossesGutter = l => l.gutterAt < 0 && l.x < gutter - 0.02 && l.right > gutter + 0.02;
+    const spans = fullLines.map(l => crossesGutter(l) && (l.w > 0.5 || l.items.some(g => g.x < gutter && g.x + g.w > gutter)));
+
+    // Extend full-width bands over their trailing short line and caption-led regions.
+    for (let i = 0; i < fullLines.length; i++) {
+      if (!spans[i]) continue;
+      const l = fullLines[i];
+      const next = fullLines[i + 1];
+      if (next && !spans[i + 1] && next.gutterAt < 0 && Math.abs(next.x - l.x) < 0.02
+        && next.y - l.bottom < l.h * 0.8 && Math.abs(next.domFont - l.domFont) < bodyFont * 0.15
+        && !endsSentence(l.text) && !headingPattern.test(next.text)) spans[i + 1] = true;
     }
 
-    let cursorY = -0.01;
-    const processColumnRegion = (minY, maxY, bandIdx) => {
-      const regionGlyphs = glyphs.filter(g => g.y >= minY && g.y < maxY);
-      if (!regionGlyphs.length) return;
+    let bandIdx = 0;
+    let pending = [];
+    const flushColumns = () => {
+      if (!pending.length) return;
       const leftG = [];
       const rightG = [];
-      for (const g of regionGlyphs) {
-        if (g.x + g.w * 0.5 < 0.5) leftG.push(g);
-        else rightG.push(g);
-      }
-      orderedLines.push(...buildLines(leftG, bandIdx * 2 + 1));
-      orderedLines.push(...buildLines(rightG, bandIdx * 2 + 2));
+      for (const l of pending) for (const g of l.items) (g.x + g.w * 0.5 < gutter ? leftG : rightG).push(g);
+      orderedLines.push(...buildLines(leftG, bandIdx * 2 + 1), ...buildLines(rightG, bandIdx * 2 + 2));
+      pending = [];
+      bandIdx++;
     };
-
-    fullSpanBands.forEach((band, idx) => {
-      processColumnRegion(cursorY, band.y - 0.002, idx);
-      orderedLines.push(...band.lines.map(l => ({ ...l, colId: 100 + idx })));
-      cursorY = band.bottom + 0.002;
+    let spanId = 100;
+    fullLines.forEach((l, i) => {
+      if (spans[i]) {
+        if (pending.length) { flushColumns(); spanId++; }
+        orderedLines.push({ ...l, colId: spanId });
+      } else {
+        pending.push(l);
+      }
     });
-    processColumnRegion(cursorY, 1.05, fullSpanBands.length);
+    flushColumns();
   }
 
+  // Compute per-column left/right margins and typical line spacing for accurate indent & short-line detection
   const colBounds = new Map();
   for (const l of orderedLines) {
-    const cur = colBounds.get(l.colId) || { lefts: [], rights: [], gaps: [], prevBottom: null };
+    let cur = colBounds.get(l.colId);
+    if (!cur) colBounds.set(l.colId, cur = { lefts: [], rights: [], gaps: [], prevBottom: null });
     cur.lefts.push(l.x);
     cur.rights.push(l.right);
     if (cur.prevBottom !== null) {
       const g = l.y - cur.prevBottom;
       if (g > -0.002 && g < 0.03) cur.gaps.push(g);
     }
-    cur.prevBottom = l.bottom;
-    colBounds.set(l.colId, cur);
+    cur.prevBottom = l.y + l.h;
   }
   const colStats = new Map();
-  for (const [cid, data] of colBounds.entries()) {
-    const sortedL = [...data.lefts].sort((a, b) => a - b);
-    const sortedR = [...data.rights].sort((a, b) => a - b);
-    const sortedG = [...data.gaps].sort((a, b) => a - b);
-    const colLeft = sortedL[Math.floor(sortedL.length * 0.15)] ?? 0.05;
-    const colRight = sortedR[Math.floor(sortedR.length * 0.85)] ?? 0.95;
-    const medianGap = sortedG[Math.floor(sortedG.length * 0.5)] ?? 0.004;
+  for (const [cid, data] of colBounds) {
+    const colLeft = percentile(data.lefts, 0.15) ?? 0.05;
+    const colRight = percentile(data.rights, 0.85) ?? 0.95;
+    const medianGap = percentile(data.gaps, 0.5) ?? 0.004;
     colStats.set(cid, { colLeft, colRight, colW: Math.max(0.15, colRight - colLeft), medianGap });
   }
 
+  // Group adjacent lines into semantic paragraphs / headings / captions / lists / formulas
   const blocks = [];
   let current = null;
 
   function flush() {
     if (!current) return;
-    const text = current.lines.join(' ')
-      .replace(/([a-zA-Z])-\s+([a-zA-Z])/g, '$1$2')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const text = joinLines(current.lines);
     if (text) {
       let kind = 'paragraph';
       if (current.isFormula) {
         kind = 'formula';
       } else if (pageNumber === 1 && blocks.length === 0 && current.domFont >= bodyFont * 1.22 && text.length <= 200) {
         kind = 'title';
-      } else if (captionPattern.test(text)) {
+      } else if (isCaption(text)) {
         kind = 'caption';
       } else if ((current.domFont >= bodyFont * 1.12 && text.length <= 105 && !sentenceEndPattern.test(text)) || (text.length <= 78 && headingPattern.test(text))) {
         kind = 'heading';
@@ -240,12 +307,12 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
         kind = 'author';
       } else if (listItemPattern.test(text)) {
         kind = 'list';
-      } else if (current.lines.length <= 3 && text.length <= 150 && formulaHintPattern.test(text) && (text.match(/[a-zA-Z]{4,}/g) || []).length <= 4) {
+      } else if (current.lines.length <= 3 && text.length <= 150 && formulaHintPattern.test(text) && (text.match(/[a-zA-Z]{4,}/g) || []).length <= 4 && !cjkChar.test(text)) {
         kind = 'formula';
       }
       const bx = Math.max(0, current.x - 0.006);
       const by = Math.max(0, current.y - 0.004);
-      blocks.push({
+      const block = {
         id: `p${pageNumber}-b${blocks.length}`,
         page: pageNumber,
         kind,
@@ -256,29 +323,39 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
           w: Math.max(0, Math.min(1 - bx, current.right - current.x + 0.012)),
           h: Math.max(0, Math.min(1 - by, current.bottom - current.y + 0.008)),
         },
-      });
+      };
+      if (kind === 'paragraph' && current.isReference) block.role = 'reference';
+      if (isTwoColumn && current.colId < 100) {
+        const stats = colStats.get(current.colId);
+        if (stats) block.column = { x: stats.colLeft, w: stats.colW };
+      }
+      blocks.push(block);
     }
     current = null;
   }
 
+  const startBlock = (line, isFormula) => ({
+    lines: [line.text],
+    x: line.x,
+    right: line.right,
+    lastRight: line.right,
+    y: line.y,
+    bottom: line.bottom,
+    lastH: line.h,
+    domFont: line.domFont,
+    colId: line.colId,
+    isFormula,
+    isReference: referenceStartPattern.test(line.text),
+    isList: listItemPattern.test(line.text),
+    isCaption: isCaption(line.text),
+  });
+
   for (const line of orderedLines) {
-    const stats = colStats.get(line.colId) || { colLeft: 0.05, colRight: 0.95, colW: 0.9, medianGap: 0.004 };
+    const stats = colStats.get(line.colId);
     const lineFormula = isFormulaLine(line, stats.colLeft, stats.colRight);
 
     if (!current) {
-      current = {
-        lines: [line.text],
-        x: line.x,
-        right: line.right,
-        lastRight: line.right,
-        y: line.y,
-        bottom: line.bottom,
-        lastH: line.h,
-        maxFont: line.maxFont,
-        domFont: line.domFont,
-        colId: line.colId,
-        isFormula: lineFormula,
-      };
+      current = startBlock(line, lineFormula);
       continue;
     }
 
@@ -288,14 +365,22 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     const largeGap = vGap > gapThreshold;
     const fontJump = Math.abs(line.domFont - current.domFont) > bodyFont * 0.2;
     const startsHeading = line.text.length <= 78 && headingPattern.test(line.text);
-    const startsCaption = captionPattern.test(line.text);
+    const startsCaption = isCaption(line.text);
     const startsList = listItemPattern.test(line.text);
-    const prevText = current.lines.at(-1) || '';
-    const prevWasHeading = current.lines.length <= 2 && current.lines.join(' ').length <= 78 && headingPattern.test(current.lines.join(' '));
+    const prevText = current.lines.at(-1);
+    const startsReference = referenceStartPattern.test(line.text) && (current.isReference || endsSentence(prevText));
+    const head = current.lines.length <= 2 ? current.lines.join(' ') : '';
+    const prevWasHeading = head !== '' && head.length <= 78 && headingPattern.test(head);
     const formulaBoundary = lineFormula !== current.isFormula;
 
-    const indentedStart = (line.x - stats.colLeft) > Math.max(0.014, stats.colW * 0.032) && sentenceEndPattern.test(prevText);
-    const shortEndedPrev = (stats.colRight - current.lastRight) > Math.max(0.06, stats.colW * 0.16) && sentenceEndPattern.test(prevText);
+    const prevEnded = endsSentence(prevText);
+    const hanging = current.isReference || current.isList;
+    const indentMin = Math.max(0.014, stats.colW * 0.032);
+    // Academic paragraph boundary detection: first-line indent OR short sentence-ending line
+    const indentedStart = !hanging && !current.isCaption && (line.x - stats.colLeft) > indentMin && prevEnded;
+    const shortEndedPrev = !hanging && (stats.colRight - current.lastRight) > Math.max(0.06, stats.colW * 0.16) && prevEnded;
+    const listEnded = current.isList && line.x < current.x - 0.004 && prevEnded;
+    const captionEnded = current.isCaption && prevEnded && vGap > Math.max(0.006, stats.medianGap * 1.6);
 
     if (
       colSwitch
@@ -304,25 +389,16 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       || startsHeading
       || startsCaption
       || startsList
+      || startsReference
       || prevWasHeading
       || formulaBoundary
       || indentedStart
       || shortEndedPrev
+      || listEnded
+      || captionEnded
     ) {
       flush();
-      current = {
-        lines: [line.text],
-        x: line.x,
-        right: line.right,
-        lastRight: line.right,
-        y: line.y,
-        bottom: line.bottom,
-        lastH: line.h,
-        maxFont: line.maxFont,
-        domFont: line.domFont,
-        colId: line.colId,
-        isFormula: lineFormula,
-      };
+      current = startBlock(line, lineFormula);
     } else {
       current.lines.push(line.text);
       current.x = Math.min(current.x, line.x);
@@ -330,34 +406,69 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       current.lastRight = line.right;
       current.bottom = Math.max(current.bottom, line.bottom);
       current.lastH = line.h;
-      current.maxFont = Math.max(current.maxFont, line.maxFont);
     }
   }
   flush();
 
-  return blocks;
+  return mergeColumnContinuations(blocks);
 }
 
+// Rejoin a paragraph that flows from the bottom of one column into the top of the next.
+function mergeColumnContinuations(blocks) {
+  const out = [];
+  for (const block of blocks) {
+    const prev = out.at(-1);
+    if (prev && prev.kind === 'paragraph' && block.kind === 'paragraph' && prev.column && block.column
+      && !prev.role && !block.role && block.column.x > prev.column.x + 0.2
+      && block.bbox.y < prev.bbox.y && prev.text.length > 80 && !endsSentence(prev.text)
+      && /^[a-z(]/.test(block.text)) {
+      prev.text = joinLines([prev.text, block.text]);
+      prev.continued = block.bbox;
+      continue;
+    }
+    out.push(block);
+  }
+  if (out.length !== blocks.length) out.forEach((b, i) => { b.id = `p${b.page}-b${i}`; });
+  return out;
+}
+
+/**
+ * Detects visual figure/table regions directly above or below caption blocks on a rendered PDF canvas
+ * and crops them cleanly as JPEG data URLs so Translation & Reflow views preserve figures in-place.
+ */
 export function attachCroppedFigures(blocks, canvas) {
   if (!canvas || !canvas.width || !canvas.height || !blocks?.length) return blocks;
   const result = [];
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
     if (block.kind === 'caption') {
-      const isTable = /^(?:Table|Tab\.|表)\b/i.test(block.text);
-      const prev = blocks[i - 1];
-      const next = blocks[i + 1];
+      const isTable = /^(?:Table|Tab\.|表)/i.test(block.text);
+      const col = block.column;
+      const cropX = col ? Math.max(0, col.x - 0.012) : 0.04;
+      const cropW = col ? Math.min(1 - cropX, col.w + 0.024) : 0.92;
+      const overlaps = other => other && other.bbox.x < cropX + cropW && other.bbox.x + other.bbox.w > cropX;
       let cropY = null;
       let cropH = null;
       if (!isTable) {
-        const topLimit = prev && prev.bbox.y + prev.bbox.h < block.bbox.y - 0.05 ? prev.bbox.y + prev.bbox.h + 0.008 : Math.max(0.04, block.bbox.y - 0.34);
+        let above = null;
+        for (const other of blocks) {
+          if (other === block || !overlaps(other)) continue;
+          const bottom = other.bbox.y + other.bbox.h;
+          if (bottom <= block.bbox.y + 0.004 && (!above || bottom > above)) above = bottom;
+        }
+        const topLimit = above !== null ? above + 0.008 : Math.max(0.04, block.bbox.y - 0.34);
         const gap = block.bbox.y - topLimit;
-        if (gap >= 0.08 && gap <= 0.55) {
+        if (gap >= 0.08 && gap <= 0.62) {
           cropY = topLimit;
           cropH = gap - 0.006;
         }
       } else {
-        const bottomLimit = next && next.bbox.y > block.bbox.y + block.bbox.h + 0.05 ? next.bbox.y - 0.008 : Math.min(0.95, block.bbox.y + block.bbox.h + 0.32);
+        let below = null;
+        for (const other of blocks) {
+          if (other === block || !overlaps(other)) continue;
+          if (other.bbox.y >= block.bbox.y + block.bbox.h - 0.004 && (below === null || other.bbox.y < below)) below = other.bbox.y;
+        }
+        const bottomLimit = below !== null ? below - 0.008 : Math.min(0.95, block.bbox.y + block.bbox.h + 0.32);
         const gap = bottomLimit - (block.bbox.y + block.bbox.h);
         if (gap >= 0.07 && gap <= 0.52) {
           cropY = block.bbox.y + block.bbox.h + 0.006;
@@ -366,10 +477,9 @@ export function attachCroppedFigures(blocks, canvas) {
       }
       if (cropY !== null && cropH !== null && cropH > 0.05) {
         try {
-          const padX = 0.04;
-          const sx = Math.max(0, Math.min(canvas.width - 1, Math.floor(padX * canvas.width)));
+          const sx = Math.max(0, Math.min(canvas.width - 1, Math.floor(cropX * canvas.width)));
           const sy = Math.max(0, Math.min(canvas.height - 1, Math.floor(cropY * canvas.height)));
-          const sw = Math.max(1, Math.min(canvas.width - sx, Math.floor((1 - padX * 2) * canvas.width)));
+          const sw = Math.max(1, Math.min(canvas.width - sx, Math.floor(cropW * canvas.width)));
           const sh = Math.max(1, Math.min(canvas.height - sy, Math.floor(cropH * canvas.height)));
           const off = document.createElement('canvas');
           const scale = Math.min(1, 960 / sw);
@@ -384,27 +494,18 @@ export function attachCroppedFigures(blocks, canvas) {
           ctx.fillRect(0, 0, off.width, off.height);
           ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, off.width, off.height);
           const imageUrl = off.toDataURL('image/jpeg', 0.86);
-          if (!isTable) {
-            result.push({
-              id: `${block.id}-fig`,
-              page: block.page,
-              kind: 'figure',
-              imageUrl,
-              caption: block.text,
-              bbox: { x: padX, y: cropY, w: 1 - padX * 2, h: cropH },
-            });
-          }
-          result.push(block);
-          if (isTable) {
-            result.push({
-              id: `${block.id}-tbl`,
-              page: block.page,
-              kind: 'figure',
-              imageUrl,
-              caption: block.text,
-              bbox: { x: padX, y: cropY, w: 1 - padX * 2, h: cropH },
-            });
-          }
+          off.width = 0;
+          off.height = 0;
+          const figure = {
+            id: `${block.id}-${isTable ? 'tbl' : 'fig'}`,
+            page: block.page,
+            kind: 'figure',
+            imageUrl,
+            caption: block.text,
+            bbox: { x: cropX, y: cropY, w: cropW, h: cropH },
+          };
+          if (isTable) result.push(block, figure);
+          else result.push(figure, block);
           continue;
         } catch { /* ignore crop errors */ }
       }
@@ -414,6 +515,10 @@ export function attachCroppedFigures(blocks, canvas) {
   return result;
 }
 
+/**
+ * Aligns a legacy whole-page translation string onto structured page blocks so previously
+ * translated pages immediately benefit from bbox hover sync and structured bilingual typesetting.
+ */
 export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
   const paras = String(legacyText || '').split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
   const textBlocks = blocks.filter(b => b.kind !== 'figure');
@@ -423,44 +528,71 @@ export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
     textBlocks.forEach((b, i) => { map[b.id] = paras[i]; });
     return map;
   }
-  const totalSrc = textBlocks.reduce((s, b) => s + Math.max(10, b.text.length), 0);
   const fullTr = paras.join('\n\n');
+  // Candidate cut points: paragraph breaks are preferred, sentence ends are the fallback.
+  const paraCuts = [];
+  for (let i = fullTr.indexOf('\n\n'); i >= 0; i = fullTr.indexOf('\n\n', i + 2)) paraCuts.push(i + 2);
+  const sentCuts = [];
+  for (const m of fullTr.matchAll(/[。！？；!?][”’」』）)]*|\.\s/g)) sentCuts.push(m.index + m[0].length);
+
+  const nearest = (cuts, target, min, window) => {
+    let lo = 0;
+    let hi = cuts.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cuts[mid] < target) lo = mid + 1; else hi = mid; }
+    let best = -1;
+    for (const c of [cuts[lo - 1], cuts[lo]]) {
+      if (c === undefined || c <= min || Math.abs(c - target) > window) continue;
+      if (best < 0 || Math.abs(c - target) < Math.abs(best - target)) best = c;
+    }
+    return best;
+  };
+
+  let remainingSrc = textBlocks.reduce((s, b) => s + Math.max(10, b.text.length), 0);
   let cursor = 0;
   for (let i = 0; i < textBlocks.length; i++) {
     const b = textBlocks[i];
     if (i === textBlocks.length - 1) {
       map[b.id] = fullTr.slice(cursor).trim();
-    } else {
-      const share = Math.round((Math.max(10, b.text.length) / totalSrc) * fullTr.length);
-      let cut = Math.min(fullTr.length, cursor + share);
-      const nextBreak = fullTr.indexOf('\n\n', cut);
-      const prevBreak = fullTr.lastIndexOf('\n\n', cut);
-      if (nextBreak > cursor && nextBreak - cut < 140) cut = nextBreak + 2;
-      else if (prevBreak > cursor && cut - prevBreak < 140) cut = prevBreak + 2;
-      else {
-        const sentEnd = fullTr.indexOf('。', cut);
-        if (sentEnd > cursor && sentEnd - cut < 90) cut = sentEnd + 1;
-      }
-      map[b.id] = fullTr.slice(cursor, cut).trim();
-      cursor = cut;
+      break;
     }
+    const weight = Math.max(10, b.text.length);
+    const share = Math.round((weight / remainingSrc) * (fullTr.length - cursor));
+    remainingSrc -= weight;
+    const target = Math.min(fullTr.length, cursor + share);
+    const window = Math.max(24, Math.min(140, share * 0.45));
+    let cut = nearest(paraCuts, target, cursor, window);
+    if (cut < 0) cut = nearest(sentCuts, target, cursor, Math.max(16, Math.min(90, share * 0.35)));
+    if (cut < 0) cut = target;
+    map[b.id] = fullTr.slice(cursor, cut).trim();
+    cursor = cut;
   }
   return map;
 }
 
+/** Extracts numbered [1] ... references from page blocks for inline citation hover previews. */
 export function extractReferenceMap(blocksByPage = {}) {
   const refs = {};
   let inRefs = false;
+  let lastRef = '';
   const pages = Object.keys(blocksByPage).map(Number).sort((a, b) => a - b);
   for (const p of pages) {
     for (const block of blocksByPage[p] || []) {
-      if (block.kind === 'heading' && /^(?:references|bibliography|参考文献)/i.test(block.text)) {
-        inRefs = true;
+      if (block.kind === 'figure' || !block.text) continue;
+      if (block.kind === 'heading') {
+        if (/^(?:\d+\.?\s*)?(?:references|bibliography|参考文献)/i.test(block.text)) { inRefs = true; lastRef = ''; continue; }
+        if (inRefs && /^(?:[A-Z\d.]*\s*)?(?:appendix|supplementary|附录)/i.test(block.text)) { inRefs = false; continue; }
+      }
+      if (!inRefs) continue;
+      const entries = [...block.text.matchAll(/(?:^|\s)\[(\d{1,3})\]\s*/g)];
+      if (!entries.length) {
+        if (lastRef && refs[lastRef].length < 320) refs[lastRef] = `${refs[lastRef]} ${block.text}`.slice(0, 320);
         continue;
       }
-      if (!inRefs || block.kind === 'figure') continue;
-      const m = block.text.match(/^\[(\d{1,3})\]\s*(.+)$/);
-      if (m) refs[m[1]] = m[2].slice(0, 320);
+      entries.forEach((m, idx) => {
+        const end = idx + 1 < entries.length ? entries[idx + 1].index : block.text.length;
+        const body = block.text.slice(m.index + m[0].length, end).trim();
+        if (body) { refs[m[1]] = body.slice(0, 320); lastRef = m[1]; }
+      });
     }
   }
   return refs;

@@ -1,11 +1,10 @@
+import { errorText } from './ui-utils.mjs';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
 function DeleteIdeaDialog({ title, deleting, deleteError, onCancel, onConfirm }) {
   const id = useId();
   const dialog = useRef(null);

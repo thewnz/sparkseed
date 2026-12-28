@@ -6,7 +6,7 @@ const root = join(import.meta.dirname, '..');
 const outDir = join(root, 'artifacts', 'style-benchmark');
 mkdirSync(outDir, { recursive: true });
 const ink = '#1f2328', muted = '#4f555b', line = '#c6cbd0';
-const blue = '#2f5f8f', ochre = '#a45f32', green = '#4c7358';
+const blue = '#2f5f8f', ochre = '#a45f32';
 
 const wrap = inner => `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="280" viewBox="0 0 320 280" font-family="Arial, Helvetica, sans-serif" fill="${ink}"><rect width="320" height="280" fill="#ffffff"/>${inner}</svg>`;
 const heat = (x, y, cols, rows, cell, hue) => Array.from({ length: rows }, (_, r) =>

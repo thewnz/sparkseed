@@ -5,8 +5,7 @@ import { Icon } from './icons.jsx';
 import { useIdeaRelations } from './research-work.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
 
-const initial = { x: 0, y: 0, scale: 1 };
-export const initialStarView = { camera: initial, selectedId: '' };
+import { initialStarCamera as initial } from './star-state.mjs';
 const minZoom = .65;
 const maxZoom = 2.4;
 const panKeys = { ArrowLeft: [38, 0], ArrowRight: [-38, 0], ArrowUp: [0, 38], ArrowDown: [0, -38] };

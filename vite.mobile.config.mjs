@@ -34,7 +34,7 @@ export default defineConfig({
           if (id.includes('react-day-picker') || id.includes('date-fns')) return 'vendor-calendar';
           if (id.includes('embla-carousel')) return 'vendor-carousel';
           if (id.includes('@number-flow') || id.includes('number-flow')) return 'vendor-numberflow';
-          if (id.includes('cmdk') || id.includes('sonner') || id.includes('@floating-ui') || id.includes('input-otp') || id.includes('react-dropzone')) {
+          if (id.includes('cmdk') || id.includes('sonner') || id.includes('@floating-ui') || id.includes('react-dropzone')) {
             return 'vendor-ui';
           }
           if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\')) {

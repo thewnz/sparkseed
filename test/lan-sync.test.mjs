@@ -144,6 +144,46 @@ test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas,
     assert.equal(res2.pulled.translations, 0);
     assert.equal(res2.pushed.ideas, 0);
     assert.equal(res2.pushed.notes, 0);
+    const faviconRes = await fetch(`http://127.0.0.1:${st.port}/favicon.ico?pin=${st.pin}`);
+    assert.equal(faviconRes.status, 204);
+
+    const paired = await fetch(`http://127.0.0.1:${st.port}/api/lan-sync/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Sparkseed-Pin': st.pin },
+      body: JSON.stringify({ clientId: 'phone-a', name: '测试手机' }),
+    }).then(r => r.json());
+    assert.equal(paired.ok, true);
+    assert.match(paired.token || '', /.+/) ;
+
+    const scoped = createLanSyncServer({
+      deviceName: 'Scope-Desktop',
+      appVersion: '0.8.0',
+      loadState: () => ({ scopes: ['ideas', 'notes'], devices: [], history: [] }),
+      saveState: () => {},
+      getExportSnapshot: ({ scopes } = {}) => ({
+        ideas: [{ id: 'x', body: 'idea' }],
+        notes: [],
+        papers: [{ id: 'p', title: 'Paper' }],
+        counts: { ideas: 1, notes: 0, papers: 1 },
+        scopes,
+      }),
+      applyImportSnapshot: () => ({ ideas: 0, notes: 0, papers: 0 }),
+    });
+    const scopedSt = await scoped.start(0);
+  try {
+    const exportRes = await fetch(`http://127.0.0.1:${scopedSt.port}/api/lan-sync/export?scope=ideas&pin=${scopedSt.pin}`, {
+      headers: { 'X-Sparkseed-Pin': scopedSt.pin },
+    }).then(r => r.json());
+    assert.equal(exportRes.ok, true);
+    assert.equal(exportRes.data.papers.length, 0);
+  } finally {
+    await scoped.stop();
+  }
+
+    const tokenRes = await fetch(`http://127.0.0.1:${st.port}/api/lan-sync/ping`, {
+      headers: { 'X-Sparkseed-Token': paired.token },
+    }).then(r => r.json());
+    assert.equal(tokenRes.ok, true);
   } finally {
     await server.stop();
   }

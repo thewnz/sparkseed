@@ -849,22 +849,6 @@
   }
 }
 
-.search-sources-status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  font-size: max(12px, 0.76rem);
-  color: var(--muted);
-}
-
-.search-sources-status [data-status="ok"] {
-  color: var(--ok);
-}
-
-.search-sources-status [data-status="error"] {
-  color: var(--error);
-}
-
 .search-results {
   display: flex;
   flex-direction: column;
@@ -1157,16 +1141,6 @@
   font-size: max(12px, 0.92rem);
   color: var(--ink);
   overflow-wrap: anywhere;
-}
-
-.linked-paper-next ol {
-  margin: 0;
-  padding-left: 1.2em;
-  display: grid;
-  gap: 6px;
-  color: var(--ink-secondary);
-  font-size: max(12px, 0.92rem);
-  line-height: 1.55;
 }
 
 @media (max-width: 860px) {

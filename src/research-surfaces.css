@@ -58,11 +58,6 @@
 /* Agent conversation and source excerpts */
 .agent-print { width: min(190px, 65%); margin: 0 auto; }
 .agent-print svg { width: 100%; }
-.agent-byline {
-  display: flex; align-items: center; gap: 7px; margin-bottom: 9px;
-  font-size: 12px; font-weight: 650; color: var(--accent);
-}
-.agent-byline svg { width: 17px; height: 17px; }
 .workspace .awb-session-list .awb-session-item {
   border-radius: 12px; padding: 11px 12px; gap: 5px;
 }

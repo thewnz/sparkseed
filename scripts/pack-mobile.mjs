@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const VERSION = pkg.version || '0.7.5';
+const VERSION = pkg.version || '0.9.0';
 const DIST_MOBILE = join(ROOT, 'dist-mobile');
 const OUT_ROOT = join(ROOT, '安装包', `Sparkseed-Mobile-${VERSION}`);
 const BUNDLE_NAME = `Sparkseed-Mobile-${VERSION}-PWA`;
@@ -57,7 +57,7 @@ const guideText = `Sparkseed 手机端与平板端（Pad）测试包 v${VERSION}
 - 手机与平板端仅保留 API Key 接入与解析方式（不包含本机 CLI）。
 - 请在「设置 → Agent 接入」中填写 OpenAI / Anthropic / DeepSeek / 通义千问 / 智谱 GLM / 校园网或自定义 API Key。
 - 文献翻译已支持：公式占位保护、零 Token 跳过非正文/公式/参考文献、批量合并翻译、按批术语注入、弱网自动重试与页数上限管控。
-- 若部分 API 服务商限制纯浏览器 CORS 跨域请求，请使用仓库内 .github/workflows/build-mobile-apk.yml 构建原生 Android APK（内置原生网络栈，无 CORS 限制）。
+- 若部分 API 服务商限制纯浏览器 CORS 跨域请求，请从 GitHub Releases 下载原生 Android APK 或 iOS 安装包（内置原生网络栈，无 CORS 限制）。
 `;
 writeFileSync(join(BUNDLE_DIR, '手机端测试说明.txt'), guideText.replace(/\n/g, '\r\n'), 'utf8');
 

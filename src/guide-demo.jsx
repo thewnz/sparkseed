@@ -451,7 +451,7 @@ function DemoScreen({ name, state: s, action, typed }) {
         </div>;
     case 'agent':
       return <>
-        {tabs(control('Agent 接入', 'agent', s.tab ? 'selected' : undefined), control('外观与排版'), control('全局与存储'))}
+        {tabs(control('Agent 接入', 'agent', s.tab ? 'selected' : undefined), control('外观与排版'), control('通用与数据'))}
         {s.model ? <div className="demo-panel"><strong>Codex CLI 模型</strong>
           {field('模型', '', '模型')}{bar(control('取消'), control('保存模型', null, 'primary'))}</div>
           : s.tab ? <div className="demo-panel"><div className="demo-row"><strong>Codex CLI</strong>
@@ -493,24 +493,29 @@ const duration = { click: 2400, drag: 2900, type: 3000, wait: 2200 };
 const typingStart = 760;
 const typingDuration = 1480;
 
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function GuideDemo({ id, autoPlay = true }) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(() => autoPlay && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [playing, setPlaying] = useState(() => autoPlay && !reducedMotion());
   const [started, setStarted] = useState(playing);
+  const [visible, setVisible] = useState(true);
   const [typed, setTyped] = useState('');
+  const root = useRef(null);
   const screen = useRef(null);
   const pointer = useRef(null);
   const progressBar = useRef(null);
+  const lastPoint = useRef(null);
   const steps = guideScenes[id] || guideScenes.journey;
   const [name, state, action] = steps[Math.min(index, steps.length - 1)];
   const [icon, page] = screens[name];
   const last = index === steps.length - 1;
   const actionAt = useRef(0);
+  const running = playing && visible;
 
   const lastAutoPlayRef = useRef(false);
   useEffect(() => {
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (autoPlay && !lastAutoPlayRef.current && !reduced && !last) {
+    if (autoPlay && !lastAutoPlayRef.current && !reducedMotion() && !last) {
       setStarted(true);
       setPlaying(true);
     } else if (!autoPlay) {
@@ -528,24 +533,34 @@ export function GuideDemo({ id, autoPlay = true }) {
   }, []);
 
   useEffect(() => {
+    if (typeof IntersectionObserver !== 'function' || !root.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.2 });
+    observer.observe(root.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const bar = progressBar.current;
-    if (!playing || last) {
-      if (bar) bar.style.setProperty('--demo-progress', last ? '1' : String((index + 1) / steps.length));
-      return;
+    const paint = value => { if (bar) bar.style.transform = `scaleX(${value})`; };
+    if (last || !started) {
+      paint(last ? 1 : (index + 1) / steps.length);
+      return undefined;
     }
+    const total = duration[action.kind];
+    paint((index + Math.min(1, actionAt.current / total)) / steps.length);
+    if (!running) return undefined;
     let frame;
     let previous;
-    const total = duration[action.kind];
     const tick = now => {
       if (document.hidden) {
         previous = now;
         frame = requestAnimationFrame(tick);
         return;
       }
-      if (previous !== undefined) actionAt.current += now - previous;
+      if (previous !== undefined) actionAt.current += Math.min(now - previous, 100);
       previous = now;
       const stepPct = Math.max(0, Math.min(1, actionAt.current / total));
-      if (bar) bar.style.setProperty('--demo-progress', String((index + stepPct) / steps.length));
+      paint((index + stepPct) / steps.length);
       if (actionAt.current >= total) {
         actionAt.current = 0;
         setTyped('');
@@ -561,13 +576,17 @@ export function GuideDemo({ id, autoPlay = true }) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [action, index, last, playing, steps.length]);
+  }, [action, index, last, running, started, steps.length]);
 
   useLayoutEffect(() => {
     const area = screen.current;
     const target = area?.querySelector('[data-target="true"]');
     const cursor = pointer.current;
-    if (!target || !cursor) return;
+    if (!target || !cursor) {
+      lastPoint.current = null;
+      return undefined;
+    }
+    const from = lastPoint.current;
     const locate = () => {
       const bounds = area.getBoundingClientRect();
       const parts = target.getClientRects();
@@ -575,10 +594,18 @@ export function GuideDemo({ id, autoPlay = true }) {
       const final = parts[parts.length - 1];
       if (!first || !final) return;
       const drag = action.kind === 'drag';
-      cursor.style.left = (drag ? first.left - bounds.left : final.left - bounds.left + final.width * 0.55) + 'px';
-      cursor.style.top = (first.top - bounds.top + first.height * 0.65) + 'px';
+      const x = drag ? first.left - bounds.left : final.left - bounds.left + final.width * 0.55;
+      const y = first.top - bounds.top + first.height * 0.65;
+      cursor.style.left = x + 'px';
+      cursor.style.top = y + 'px';
+      cursor.style.setProperty('--demo-from-x', (from ? from.x - x : -34) + 'px');
+      cursor.style.setProperty('--demo-from-y', (from ? from.y - y : -20) + 'px');
+      cursor.style.setProperty('--demo-from-o', from ? '1' : '0');
       cursor.style.setProperty('--demo-drag-x', final.right - first.left + 'px');
       cursor.style.setProperty('--demo-drag-y', final.top - first.top + 'px');
+      lastPoint.current = drag
+        ? { x: x + final.right - first.left, y: y + final.top - first.top }
+        : { x, y };
     };
     locate();
     const resize = new ResizeObserver(locate);
@@ -586,13 +613,14 @@ export function GuideDemo({ id, autoPlay = true }) {
     resize.observe(target);
     document.fonts?.ready.then(() => { if (cursor.isConnected) locate(); }).catch(() => {});
     return () => resize.disconnect();
-  }, [action]);
+  }, [action, started]);
 
   function choose(next) {
     setPlaying(false);
     setStarted(false);
     setIndex(next);
     actionAt.current = 0;
+    lastPoint.current = null;
     setTyped('');
   }
   function toggle() {
@@ -601,7 +629,7 @@ export function GuideDemo({ id, autoPlay = true }) {
     setPlaying(last || !playing);
   }
 
-  return <div className="guide-demo" data-playing={playing}>
+  return <div className="guide-demo" data-playing={running} ref={root}>
     <div className="guide-demo-window">
       <header>
         <Icon name={icon} />
@@ -610,15 +638,16 @@ export function GuideDemo({ id, autoPlay = true }) {
         <i className="guide-demo-progress-track" ref={progressBar} aria-hidden="true" />
       </header>
       <div className="guide-demo-screen" ref={screen} data-action={action.kind} data-started={started}>
-        <div className="demo-screen-stage" key={'screen-' + index}>
+        <div className="demo-screen-stage" key={name}>
           <DemoScreen name={name} state={state} action={action} typed={started ? typed : action.text} />
         </div>
-        {action.target && <div className="guide-demo-pointer-target" data-action={action.kind} ref={pointer} key={'pointer-' + index} aria-hidden="true">
+        {action.target && <div className="guide-demo-pointer-target" data-action={action.kind} ref={pointer} key={'pointer-' + index} aria-hidden="true"
+          style={steps[index + 1]?.[2].target ? { '--demo-to-o': 1 } : undefined}>
           <span className="guide-demo-pointer" /><i className="guide-demo-click" />
         </div>}
       </div>
     </div>
-    <p className="guide-demo-caption">
+    <p className="guide-demo-caption" key={'caption-' + index}>
       <strong>{actionLabels[action.kind]}{action.target ? ' · ' + action.target : ''}</strong>
       <span>{action.caption}</span>
     </p>
@@ -631,7 +660,7 @@ export function GuideDemo({ id, autoPlay = true }) {
         {steps.map(([, , step], position) => <button key={position} type="button" className="quiet"
           aria-pressed={index === position} data-complete={position < index || undefined}
           aria-label={`第 ${position + 1} 步 · ${step.target || step.caption}`}
-          title={step.caption} onClick={() => choose(position)}>{position + 1}</button>)}
+          title={step.caption} onClick={() => choose(position)}><span>{position + 1}</span></button>)}
       </div>
     </div>
   </div>;

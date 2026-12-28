@@ -1,19 +1,34 @@
-import { Meter } from '@base-ui/react/meter';
 import { MotionSwitch } from './ui/motion-switch.jsx';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ideaDates, ideaTitle } from './idea-text.mjs';
 import { workKinds, workStages, workStates } from './research-work.jsx';
 import { workStageGroup, workStageLabel } from '../desktop/work-stage.mjs';
 import { mandateLabel, policyNoticeText } from './work-labels.mjs';
-import { Icon as SharedIcon } from './icons.jsx';
+import { Icon } from './icons.jsx';
 import { ResearchTaskDelete } from './research-task-delete.jsx';
 import { MetricNumber } from './ui/metric-number.jsx';
 import { DateRangeFilter } from './ui/date-filter.jsx';
 import { notify } from './ui/toast.jsx';
+import { errorText } from './ui-utils.mjs';
+import { hasPageCache, readPageCache, useCachedState, warmPageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
+import './task-board.css';
 
-function Icon({ name }) {
-  const glyph = name === 'tasks' ? 'queue' : name === 'papers' ? 'document' : name;
-  return <SharedIcon name={glyph} />;
+export function warmPage() {
+  return Promise.all([
+    warmPageCache('tasks', () => window.recorder.researchDashboard()),
+    warmPageCache('task-health', () => window.recorder.workHealth?.()),
+  ]);
+}
+
+function openingFilter(rows, ideas) {
+  if (!rows || !ideas.length) return '';
+  const ids = new Set(ideas.map(idea => idea.id));
+  const seen = new Set(rows.filter(row => ids.has(row.idea_id)).map(groupOf));
+  if (seen.has('attention')) return 'attention';
+  if (seen.has('active')) return 'active';
+  if (seen.has('ready')) return 'ready';
+  return 'attention';
 }
 
 const groups = [
@@ -23,10 +38,19 @@ const groups = [
   { id: 'all', label: '全部任务', empty: '暂无任务' },
 ];
 
+const kinds = [
+  { id: 'initial', icon: 'search' },
+  { id: 'deep', icon: 'document' },
+  { id: 'synthesis', icon: 'stars' },
+];
+const kindIcon = Object.fromEntries(kinds.map(k => [k.id, k.icon]));
+
 const stageOrder = ['plan', 'search', 'read', 'review'];
-const pipelineLabels = { plan: '范围', search: '检索', read: '正文', review: '证据' };
 const groupOf = row => workStageGroup(row.workStage);
 const stageText = row => workStageLabel(row.workStage) || workStates[row.status] || row.status;
+const toneOf = row => (row.status === 'failed' ? 'error'
+  : row.status === 'waiting' || row.status === 'paused' ? 'warn'
+    : groupOf(row) === 'ready' ? 'ok' : 'info');
 
 function openActionLabel(row) {
   if (row.status === 'waiting') return '确认问题';
@@ -47,39 +71,45 @@ function inDateRange(value, range) {
   return ts <= toEnd;
 }
 
-function JobPipelineTrack({ job, detailed = false }) {
-  if (job.kind === 'synthesis') {
-    const done = job.status === 'ready';
-    return <div className="job-pipeline-mini" data-detailed={detailed || undefined} aria-label="任务阶段管线">
-      <span className="pipeline-step" data-state={done ? 'done' : 'active'}>整理</span>
-      <span className="pipeline-step" data-state={done ? 'done' : ''}>关联</span>
-      <span className="pipeline-step" data-state={done ? 'done' : ''}>记忆</span>
-    </div>;
-  }
-  const currentIdx = stageOrder.indexOf(job.stage);
-  const doneAll = job.status === 'ready';
-  return <div className="job-pipeline-mini" data-detailed={detailed || undefined} aria-label="任务阶段管线">
-    {stageOrder.map((key, idx) => {
-      const state = doneAll || (currentIdx > idx) ? 'done' : currentIdx === idx ? 'active' : '';
-      return <span key={key} className="pipeline-step" data-state={state} title={workStages[key]}>
-        <span aria-hidden="true">{pipelineLabels[key]}</span>
-        <span className="visually-hidden">{workStages[key]}</span>
-      </span>;
+const formatDate = value => value && Number.isFinite(Date.parse(value)) ? ideaDates.format(new Date(value)) : '';
+const findingText = item => (typeof item === 'string' ? item : item?.claim || item?.summary || item?.title || '');
+
+function summaryLine(row) {
+  if (groupOf(row) === 'attention' && row.attention?.question) return row.attention.question;
+  if (row.status === 'running' && workStages[row.stage]) return `正在处理：${workStages[row.stage]}`;
+  return row.summary || row.question || '';
+}
+
+function JobProgress({ job }) {
+  const done = job.status === 'ready';
+  const steps = job.kind === 'synthesis' ? ['整理', '关联', '记忆'] : stageOrder.map(key => workStages[key]);
+  const current = job.kind === 'synthesis' ? 0 : stageOrder.indexOf(job.stage);
+  return <ol className="tb-progress" aria-label="任务进度">
+    {steps.map((label, idx) => {
+      const state = done || current > idx ? 'done' : current === idx ? 'active' : 'todo';
+      return <li key={label} data-state={state} aria-current={state === 'active' ? 'step' : undefined}>
+        <i aria-hidden="true" />{label}
+      </li>;
     })}
-  </div>;
+  </ol>;
+}
+
+function Status({ row }) {
+  return <span className="tb-status" data-tone={toneOf(row)}><i aria-hidden="true" />{stageText(row)}</span>;
 }
 
 export function ResearchDashboard({ ideas, entries, openJob }) {
-  const [rows, setRows] = useState(null);
+  const [rows, setRows] = useCachedState('tasks', null);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('attention');
+  const [initialFilter] = useState(() => (hasPageCache('tasks') ? openingFilter(readPageCache('tasks'), ideas) : ''));
+  const [filter, setFilter] = useState(initialFilter || 'attention');
   const [kindFilter, setKindFilter] = useState('all');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [dateRange, setDateRange] = useState(undefined);
-  const [selectedId, setSelectedId] = useState('');
-  const [viewMode, setViewMode] = useState('split');
-  const [health, setHealth] = useState(null);
+  const [expandedId, setExpandedId] = useState('');
+  const [viewMode, setViewMode] = useState('list');
+  const [health, setHealth] = useCachedState('task-health', null);
   const filters = useRef(null);
 
   const problems = health?.effects?.filter(row => row.state === 'error') || [];
@@ -100,7 +130,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
           setError('');
         }
       } catch (err) {
-        if (live && version === request) setError(String(err?.message || err || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
+        if (live && version === request) setError(errorText(err));
       }
     }
     const unsubscribe = window.recorder.onResearchWorkChanged(() => void reload());
@@ -111,16 +141,18 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
   const byId = useMemo(() => new Map(ideas.map(idea => [idea.id, idea])), [ideas]);
   const available = useMemo(() => rows?.filter(row => byId.has(row.idea_id)) || null, [rows, byId]);
 
-  const counts = useMemo(() => ({
-    attention: available?.filter(row => groupOf(row) === 'attention').length || 0,
-    active: available?.filter(row => groupOf(row) === 'active').length || 0,
-    ready: available?.filter(row => groupOf(row) === 'ready').length || 0,
-    all: available?.length || 0,
-  }), [available]);
+  const counts = useMemo(() => {
+    const next = { attention: 0, active: 0, ready: 0, all: available?.length || 0, initial: 0, deep: 0, synthesis: 0 };
+    for (const row of available || []) {
+      next[groupOf(row)] += 1;
+      if (row.kind in next) next[row.kind] += 1;
+    }
+    return next;
+  }, [available]);
 
   // Auto-switch from 'attention' to 'active' or 'ready' on initial load if attention is empty
-  const autoSwitched = useRef(false);
-  useEffect(() => {
+  const autoSwitched = useRef(Boolean(initialFilter));
+  useLayoutEffect(() => {
     if (!autoSwitched.current && available && ideas.length > 0) {
       autoSwitched.current = true;
       if (counts.attention === 0 && counts.active > 0) setFilter('active');
@@ -142,50 +174,12 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
     });
   }, [available, filter, kindFilter, dateRange, deferredQuery, byId]);
 
-  const selectedJob = useMemo(() => {
-    if (!visible?.length) return null;
-    return visible.find(row => row.id === selectedId) || visible[0];
-  }, [visible, selectedId]);
-
-  useEffect(() => {
-    if (!visible?.length) {
-      if (selectedId) setSelectedId('');
-      return;
-    }
-    if (!visible.some(row => row.id === selectedId)) {
-      setSelectedId(visible[0].id);
-    }
-  }, [visible, selectedId]);
-
-  const initialCount = available?.filter(row => row.kind === 'initial').length || 0;
-  const deepCount = available?.filter(row => row.kind === 'deep').length || 0;
-  const synthesisCount = available?.filter(row => row.kind === 'synthesis').length || 0;
-  const isActive = kind => available?.some(row => row.kind === kind && groupOf(row) === 'active');
-  const initialActive = isActive('initial');
-  const deepActive = isActive('deep');
-  const finishedByKind = useMemo(() => {
-    const totals = new Map();
-    for (const row of available || []) {
-      if (groupOf(row) === 'ready') totals.set(row.kind, (totals.get(row.kind) || 0) + 1);
-    }
-    return totals;
-  }, [available]);
-  const workers = [
-    { id: 'router', icon: 'radar', title: '任务总览', count: counts.all,
-      meta: counts.attention ? `${counts.attention} 项待确认` : '待命', active: counts.active > 0 || counts.attention > 0 },
-    { id: 'initial', icon: 'search', title: '文献初查', count: initialCount,
-      meta: initialActive ? '检索中' : '待命', active: initialActive },
-    { id: 'deep', icon: 'papers', title: '文献深查', count: deepCount,
-      meta: deepActive ? '核验中' : '待命', active: deepActive },
-    { id: 'synthesis', icon: 'stars', title: '研究整理', count: synthesisCount,
-      meta: problems.length ? `异常 ${problems.length}` : '待命', active: isActive('synthesis') },
-  ];
-
+  const refined = kindFilter !== 'all' || Boolean(query.trim()) || Boolean(dateRange?.from);
   const providerLabelOf = row => entries.find(item => item.id === row.provider)?.label || row.provider || '未指定模型';
-  const formatDate = value => value && Number.isFinite(Date.parse(value)) ? ideaDates.format(new Date(value)) : '—';
+  const titleOf = row => ideaTitle(byId.get(row.idea_id));
+  const open = row => openJob({ ideaId: row.idea_id, jobId: row.id });
 
-  function resetFilters() {
-    setFilter('all');
+  function clearRefinements() {
     setKindFilter('all');
     setQuery('');
     setDateRange(undefined);
@@ -196,15 +190,21 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
     filters.current?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
 
-  return <section className="research-dashboard mission-control-page">
+  const removeButton = row => <ResearchTaskDelete
+    job={row}
+    title={(workKinds[row.kind] || row.kind) + ' · ' + (row.question || titleOf(row))}
+    onDeleted={handleDeleted}
+  />;
+
+  return <section className="research-dashboard mission-control-page task-board">
     <header className="dashboard-command-bar">
       <div className="dashboard-brand">
-        <span className="dashboard-brand-icon"><Icon name="tasks" /></span>
+        <span className="dashboard-brand-icon"><Icon name="queue" /></span>
         <h1>后台任务</h1>
-        <span className="dashboard-health-pill" data-state={problems.length ? 'error' : 'ok'}>
+        {problems.length > 0 && <span className="dashboard-health-pill" data-state="error">
           <i className="health-dot" aria-hidden="true" />
-          {problems.length ? `队列异常 (${problems.length})` : '运行正常'}
-        </span>
+          队列异常 ({problems.length})
+        </span>}
       </div>
       <MotionSwitch className="library-views segmented-pills" role="group" aria-label="研究任务状态" ref={filters}>
         {groups.map(item => <button type="button" className="quiet" key={item.id} aria-pressed={filter === item.id}
@@ -215,230 +215,108 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
       </MotionSwitch>
     </header>
 
-    <div className="dashboard-body">
-      <div className="superagent-workers-strip ant-grid-24" role="group" aria-label="按任务类型筛选">
-        {workers.map(worker => <button key={worker.id} type="button" className="superagent-worker-card col-span-6"
-          data-active={worker.active || undefined}
-          aria-pressed={worker.id === 'router' ? kindFilter === 'all' : kindFilter === worker.id}
-          onClick={() => setKindFilter(worker.id === 'router' || kindFilter === worker.id ? 'all' : worker.id)}>
-          <span className="worker-card-head">
-            <span className="worker-icon-well"><Icon name={worker.icon} /></span>
-            <strong>{worker.title}</strong>
-            <i className="worker-dot" aria-hidden="true" />
-          </span>
-          <span className="worker-card-stats">
-            <strong><MetricNumber value={worker.count} /></strong>
-            <small>{worker.meta}</small>
-          </span>
-          <TaskMeter done={worker.id === 'router' ? counts.ready : finishedByKind.get(worker.id) || 0} total={worker.count} />
-        </button>)}
-      </div>
-
-      <div className="dashboard-findbar">
+    <div className="dashboard-body tb-body">
+      <div className="dashboard-findbar tb-toolbar">
         <div className="search-input-box dashboard-search">
           <Icon name="search" />
           <input type="search" value={query} maxLength={120} placeholder="搜索任务"
             aria-label="搜索任务" onChange={event => setQuery(event.target.value)} />
           {query && <button type="button" className="quiet" aria-label="清空任务搜索"
-            onClick={event => { event.currentTarget.previousElementSibling.focus(); setQuery(''); }}><SharedIcon name="close" /></button>}
+            onClick={event => { event.currentTarget.previousElementSibling.focus(); setQuery(''); }}><Icon name="close" /></button>}
         </div>
+        <select className="tb-kind" aria-label="按任务类型筛选" value={kindFilter} onChange={event => setKindFilter(event.target.value)}>
+          <option value="all">全部类型</option>
+          {kinds.map(kind => <option key={kind.id} value={kind.id}>{workKinds[kind.id]}（{counts[kind.id]}）</option>)}
+        </select>
         <DateRangeFilter range={dateRange} onChange={setDateRange} label="创建日期" />
-        <MotionSwitch className="segmented-pills dashboard-view-switch" role="group" aria-label="任务视图">
-          <button type="button" className="quiet icon-label" aria-pressed={viewMode === 'split'} onClick={() => setViewMode('split')}>
-            <Icon name="list" />清单
-          </button>
-          <button type="button" className="quiet icon-label" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')}>
-            <Icon name="table" />表格
-          </button>
-        </MotionSwitch>
-        <span className="library-result-count" role="status">
-          显示 <MetricNumber value={visible?.length ?? 0} /> / <MetricNumber value={counts.all} /> 项
-        </span>
-        {(filter !== 'all' || kindFilter !== 'all' || query.trim() || Boolean(dateRange?.from)) &&
-          <button type="button" className="quiet" onClick={resetFilters}>重置筛选</button>}
+        {refined && <button type="button" className="tb-clear" onClick={clearRefinements}>清除筛选</button>}
+        <span className="tb-count" role="status">{visible ? `${visible.length} 项` : ''}</span>
+        <button type="button" className="tb-view" aria-pressed={viewMode === 'table'}
+          aria-label="表格视图" title={viewMode === 'table' ? '切换为清单' : '切换为表格'}
+          onClick={() => setViewMode(mode => (mode === 'table' ? 'list' : 'table'))}>
+          <Icon name="table" />
+        </button>
       </div>
 
       {error && <p className="error" role="alert">{error}</p>}
       {problems.length > 0 && <p className="error" role="alert">
         后台队列异常：{problems.map(row => row.kind + '（' + (row.error || '等待重试') + '）').join('；')}
       </p>}
-      {rows === null && !error && <p role="status" className="muted">正在读取任务…</p>}
+      {rows === null && !error && <PageSkeleton label="正在准备任务" />}
 
       {visible?.length === 0 && <div className="page-empty-state">
         <Icon name="radar" />
-        <h2>{kindFilter !== 'all' || query.trim() || Boolean(dateRange?.from) ? '没有匹配的任务' : '后台任务'}</h2>
-        <p className="muted">{group.empty}</p>
-        {counts.all > 0 && <button type="button" className="quiet" onClick={resetFilters}>查看全部 {counts.all} 项任务</button>}
+        <h2>{refined ? '没有匹配的任务' : group.empty}</h2>
+        <p className="muted">{refined ? '换个关键词，或清除筛选条件。' : '需要你确认或查看的研究任务会显示在这里。'}</p>
+        {counts.all > 0 && <button type="button" className="quiet" onClick={() => { clearRefinements(); setFilter('all'); }}>查看全部 {counts.all} 项任务</button>}
       </div>}
 
-      {visible && visible.length > 0 && viewMode === 'split' && (
-        <div className="dashboard-split ant-grid-24">
-          <div className="dashboard-queue-panel col-span-14" role="list" aria-label="任务队列">
-            {visible.map(row => {
-              const isSelected = selectedJob?.id === row.id;
-              return <button
-                key={row.id}
-                type="button"
-                role="listitem"
-                className="dashboard-queue-row"
-                data-selected={isSelected || undefined}
-                data-stage-group={groupOf(row)}
-                aria-current={isSelected ? 'true' : undefined}
-                onClick={() => setSelectedId(row.id)}
-              >
-                <span className="queue-row-top">
-                  <span className="queue-status-dot" data-status={row.status} aria-hidden="true" />
-                  <span className="mini-tag">{workKinds[row.kind]}</span>
-                  <strong className="queue-row-title">{ideaTitle(byId.get(row.idea_id))}</strong>
-                  <span className="status-pill" data-status={row.status}>{stageText(row)}</span>
-                </span>
-                <span className="queue-row-bottom">
-                  <JobPipelineTrack job={row} />
-                  <span className="queue-row-meta muted">
-                    {providerLabelOf(row)} · {formatDate(row.created)}
+      {visible?.length > 0 && viewMode === 'list' && (
+        <ul className="tb-list" aria-label="任务队列">
+          {visible.map(row => {
+            const expanded = expandedId === row.id;
+            const line = summaryLine(row);
+            const findings = (row.findings || []).map(findingText).filter(Boolean).slice(0, 5);
+            const detailId = `tb-detail-${row.id}`;
+            return <li key={row.id} className="tb-item" data-expanded={expanded || undefined}>
+              <div className="tb-row">
+                <button type="button" className="tb-main" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined}
+                  onClick={() => setExpandedId(expanded ? '' : row.id)}>
+                  <span className="tb-icon" data-tone={toneOf(row)} aria-hidden="true"><Icon name={kindIcon[row.kind] || 'queue'} /></span>
+                  <span className="tb-copy">
+                    <strong>{titleOf(row)}</strong>
+                    {line && !(expanded && (line === row.summary || line === row.question)) && <span className="tb-line" data-tone={groupOf(row) === 'attention' ? toneOf(row) : undefined}>{line}</span>}
+                    <span className="tb-meta">{[workKinds[row.kind], formatDate(row.created)].filter(Boolean).join(' · ')}</span>
                   </span>
-                </span>
-                {row.attention?.question && row.status === 'waiting' && (
-                  <span className="queue-row-cue">
-                    <Icon name="notice" />
-                    <span>待确认 · {row.attention.question}</span>
-                  </span>
-                )}
-              </button>;
-            })}
-          </div>
-
-          {selectedJob && (
-            <aside className="dashboard-inspector-panel col-span-10" aria-label="任务详情">
-              <header className="inspector-header">
-                <div className="inspector-badges">
-                  <span className="mini-tag accent">{workKinds[selectedJob.kind]}</span>
-                  {selectedJob.mandate && <span className="mini-tag">{mandateLabel(selectedJob.mandate)}</span>}
-                  <span className="status-pill" data-status={selectedJob.status}>{stageText(selectedJob)}</span>
-                </div>
-                <h2 className="inspector-title">{ideaTitle(byId.get(selectedJob.idea_id))}</h2>
-              </header>
-
-              <JobPipelineTrack job={selectedJob} detailed />
-
-              {selectedJob.attention?.question && selectedJob.status === 'waiting' && (
-                <div className="job-attention-callout">
-                  <Icon name="notice" />
-                  <span><strong>待确认</strong>{selectedJob.attention.question}</span>
-                </div>
-              )}
-
-              {selectedJob.policyNotice && (
-                <p className="muted work-policy-notice" role="status">{policyNoticeText(selectedJob.policyNotice)}</p>
-              )}
-
-              {selectedJob.question && (
-                <div className="inspector-section">
-                  <span className="inspector-section-label">查证问题</span>
-                  <p className="inspector-question">{selectedJob.question}</p>
-                </div>
-              )}
-
-              {(selectedJob.summary || selectedJob.findings?.length > 0) && (
-                <div className="inspector-summary-block">
-                  <span className="inspector-section-label">结果摘要</span>
-                  {selectedJob.summary && <p className="inspector-summary-copy">{selectedJob.summary}</p>}
-                  {selectedJob.findings?.length > 0 && (
-                    <ul className="inspector-findings-list">
-                      {selectedJob.findings.slice(0, 5).map((item, idx) => (
-                        <li key={idx}>{typeof item === 'string' ? item : item?.claim || item?.summary || item?.title || ''}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              <dl className="inspector-meta-list">
-                <div>
-                  <dt>执行引擎</dt>
-                  <dd>{providerLabelOf(selectedJob)}</dd>
-                </div>
-                <div>
-                  <dt>文献数</dt>
-                  <dd>{selectedJob.paper_count !== null && selectedJob.paper_count !== undefined ? `${selectedJob.paper_count} 篇` : '—'}</dd>
-                </div>
-                <div>
-                  <dt>创建时间</dt>
-                  <dd>
-                    {selectedJob.created && Number.isFinite(Date.parse(selectedJob.created))
-                      ? <time dateTime={selectedJob.created}>{ideaDates.format(new Date(selectedJob.created))}</time>
-                      : '—'}
-                  </dd>
-                </div>
-              </dl>
-
-              {selectedJob.error && <p className="error" role="alert">{selectedJob.error}</p>}
-
-              <footer className="inspector-actions-footer">
-                <button
-                  type="button"
-                  className={selectedJob.status === 'waiting' ? 'primary icon-label' : 'quiet icon-label'}
-                  onClick={() => openJob({ ideaId: selectedJob.idea_id, jobId: selectedJob.id })}
-                >
-                  {openActionLabel(selectedJob)}
-                  <Icon name="forward" />
+                  <Status row={row} />
+                  <Icon name="chevronDown" className="tb-chevron" />
                 </button>
-                <ResearchTaskDelete
-                  job={selectedJob}
-                  title={(workKinds[selectedJob.kind] || selectedJob.kind) + ' · ' + (selectedJob.question || ideaTitle(byId.get(selectedJob.idea_id)))}
-                  onDeleted={handleDeleted}
-                />
-              </footer>
-            </aside>
-          )}
-        </div>
+                <button type="button" className={row.status === 'waiting' ? 'primary tb-open' : 'quiet tb-open'} onClick={() => open(row)}>
+                  {openActionLabel(row)}
+                </button>
+              </div>
+
+              {expanded && <div className="tb-detail" id={detailId}>
+                <JobProgress job={row} />
+                {row.question && <div className="tb-block"><h3>查证问题</h3><p>{row.question}</p></div>}
+                {(row.summary || findings.length > 0) && <div className="tb-block">
+                  <h3>结果摘要</h3>
+                  {row.summary && <p>{row.summary}</p>}
+                  {findings.length > 0 && <ul>{findings.map((text, idx) => <li key={idx}>{text}</li>)}</ul>}
+                </div>}
+                {row.error && <p className="error" role="alert">{row.error}</p>}
+                {row.policyNotice && <p className="tb-note" role="status">{policyNoticeText(row.policyNotice)}</p>}
+                <footer className="tb-foot">
+                  <span>{[
+                    `模型 ${providerLabelOf(row)}`,
+                    row.paper_count != null ? `${row.paper_count} 篇文献` : '',
+                    row.mandate && !row.policyNotice ? mandateLabel(row.mandate) : '',
+                  ].filter(Boolean).join(' · ')}</span>
+                  {removeButton(row)}
+                </footer>
+              </div>}
+            </li>;
+          })}
+        </ul>
       )}
 
-      {visible && visible.length > 0 && viewMode === 'table' && (
-        <div className="dashboard-table-wrap">
-          <table className="dashboard-table">
+      {visible?.length > 0 && viewMode === 'table' && (
+        <div className="tb-table-wrap">
+          <table className="tb-table">
             <thead>
-              <tr>
-                <th>类型</th>
-                <th>主题</th>
-                <th>阶段</th>
-                <th>状态</th>
-                <th>引擎与时间</th>
-                <th>操作</th>
-              </tr>
+              <tr><th>主题</th><th>类型</th><th>状态</th><th>创建时间</th><th><span className="visually-hidden">操作</span></th></tr>
             </thead>
             <tbody>
               {visible.map(row => (
-                <tr key={row.id} data-selected={selectedJob?.id === row.id || undefined} onClick={() => setSelectedId(row.id)}>
-                  <td><span className="mini-tag">{workKinds[row.kind]}</span></td>
-                  <td className="dashboard-table-title">
-                    <strong>{ideaTitle(byId.get(row.idea_id))}</strong>
-                    {row.attention?.question && row.status === 'waiting' && (
-                      <span className="muted dashboard-table-sub">待确认 · {row.attention.question}</span>
-                    )}
-                  </td>
-                  <td><JobPipelineTrack job={row} /></td>
-                  <td><span className="status-pill" data-status={row.status}>{stageText(row)}</span></td>
-                  <td className="muted dashboard-table-meta">
-                    <span>{providerLabelOf(row)}</span>
-                    <span> · </span>
-                    <span>{formatDate(row.created)}</span>
-                  </td>
-                  <td className="dashboard-table-actions" onClick={event => event.stopPropagation()}>
-                    <div className="inline-actions">
-                      <button
-                        type="button"
-                        className={row.status === 'waiting' ? 'primary icon-label' : 'quiet icon-label'}
-                        onClick={() => openJob({ ideaId: row.idea_id, jobId: row.id })}
-                      >
-                        {openActionLabel(row)}
-                        <Icon name="forward" />
-                      </button>
-                      <ResearchTaskDelete
-                        job={row}
-                        title={(workKinds[row.kind] || row.kind) + ' · ' + (row.question || ideaTitle(byId.get(row.idea_id)))}
-                        onDeleted={handleDeleted}
-                      />
+                <tr key={row.id}>
+                  <td className="tb-table-title">{titleOf(row)}</td>
+                  <td>{workKinds[row.kind]}</td>
+                  <td><Status row={row} /></td>
+                  <td className="tb-muted">{formatDate(row.created) || '—'}</td>
+                  <td>
+                    <div className="tb-table-actions">
+                      <button type="button" className={row.status === 'waiting' ? 'primary' : 'quiet'} onClick={() => open(row)}>{openActionLabel(row)}</button>
+                      {removeButton(row)}
                     </div>
                   </td>
                 </tr>
@@ -449,13 +327,4 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
       )}
     </div>
   </section>;
-}
-
-function TaskMeter({ done, total }) {
-  return <Meter.Root render={<span />} className="task-meter" value={done} max={total || 1} aria-label="已完成任务">
-    <Meter.Track render={<span />} className="task-meter-track">
-      <Meter.Indicator render={<span />} className="task-meter-fill" />
-    </Meter.Track>
-    <span>{total ? '已完成 ' + done + '/' + total : '暂无任务'}</span>
-  </Meter.Root>;
 }

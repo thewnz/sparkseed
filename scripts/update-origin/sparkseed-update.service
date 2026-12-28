@@ -1,0 +1,37 @@
+[Unit]
+Description=Sparkseed update origin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sparkseed-update
+Group=sparkseed-update
+WorkingDirectory=/opt/sparkseed-update
+ExecStart=/opt/node22/bin/node /opt/sparkseed-update/server.mjs serve
+Environment=PORT=3030
+Environment=SPARKSEED_UPDATE_SOCKET=/run/sparkseed-update/admin.sock
+Environment=SPARKSEED_UPDATE_PUBLIC_KEY=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6XkCxE+zvdZDD2F551FJ7cz/xWFl6d2zqokD7mqz7cdewMH8jTDL7QoZaqZMWE2Jh4LDhuUmk+YPtj7DhdFqAw==
+StateDirectory=sparkseed-update
+StateDirectoryMode=0700
+RuntimeDirectory=sparkseed-update
+RuntimeDirectoryMode=0700
+UMask=0077
+MemoryMax=128M
+CPUQuota=30%
+LimitNOFILE=2048
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

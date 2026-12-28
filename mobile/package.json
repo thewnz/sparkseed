@@ -1,6 +1,6 @@
 {
   "name": "sparkseed-mobile-shell",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "description": "Capacitor native shell for Sparkseed mobile & tablet (API-Key-Only)",
   "scripts": {

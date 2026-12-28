@@ -1,8 +1,10 @@
+import { errorText } from './ui-utils.mjs';
 import { MotionSwitch } from './ui/motion-switch.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { extractPdfPageBlocks, PdfOutline, PdfPage, usePdf } from './pdf-reader.jsx';
 import { alignLegacyTranslationToBlocks } from './pdf-layout.mjs';
+import { needsReconcile, reconcileBlockTranslations } from './translation-sync.mjs';
 import { BilingualReader } from './bilingual-reader.jsx';
 import { PaperAnnotations } from './paper-annotations.jsx';
 import { PaperNote } from './paper-note.jsx';
@@ -18,7 +20,6 @@ import './reader.css';
 import './desk.css';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const colors = { highlight: '#e6b93d', underline: '#5a96d6', note: '#4ea87b', question: '#a57bc9', bookmark: '#c4962c' };
 const deckTabs = [
   ['triage', '速读', 'history'],
@@ -293,6 +294,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   const splitDrag = useRef(null);
   const panesRef = useRef(null);
   const blocksByPageRef = useRef({});
+  const reconciled = useRef(new Map());
   const excerptTranslateSeq = useRef(0);
   const [glossaryVersion, setGlossaryVersion] = useState(0);
   const [glossaryFocus, setGlossaryFocus] = useState(0);
@@ -396,6 +398,11 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     });
     const offBatch = api.onTranslationBatch?.(event => {
       if (!current || !event || event.paperId !== paper.id || !event.blocks) return;
+      const job = active.current;
+      if (job?.scope === 'page-blocks' && job.request === event.request) {
+        for (const id of Object.keys(event.blocks)) job.seen?.add(id);
+        setProgress(prev => prev && job.seen ? { ...prev, done: Math.min(prev.total, job.seen.size) } : prev);
+      }
       setBlockTranslations(prev => {
         const nextPage = { ...(prev[event.page] || {}) };
         for (const [blockId, text] of Object.entries(event.blocks)) {
@@ -522,6 +529,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
             [item.page]: { ...(prev[item.page] || {}), [blk.id]: { text } },
           }));
         }
+        if (!api.getTranslationFailures) setFailedBlocks(prev => prev.filter(row => row !== item));
         retried += 1;
         setProgress({ scope: 'page', done: retried + skipped, total: failedBlocks.length });
       }
@@ -601,12 +609,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }
 
   function handlePageBlocks(pageNumber, blocks) {
-    setBlocksByPage(prev => {
-      if (prev[pageNumber] === blocks) return prev;
-      const next = { ...prev, [pageNumber]: blocks };
-      blocksByPageRef.current = next;
-      return next;
-    });
+    if (blocksByPageRef.current[pageNumber] === blocks) return;
+    blocksByPageRef.current = { ...blocksByPageRef.current, [pageNumber]: blocks };
+    setBlocksByPage(blocksByPageRef.current);
   }
 
   useEffect(() => {
@@ -614,13 +619,26 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }, [blocksByPage]);
 
   useEffect(() => {
+    let live = true;
+    for (const [pageKey, blocks] of Object.entries(blocksByPage)) {
+      const saved = blockTranslations[pageKey];
+      if (!needsReconcile(saved) || reconciled.current.get(pageKey)?.saved === saved && reconciled.current.get(pageKey)?.blocks === blocks) continue;
+      void reconcileBlockTranslations(blocks, saved).then(next => {
+        if (!live) return;
+        reconciled.current.set(pageKey, { saved: next || saved, blocks });
+        if (next) setBlockTranslations(prev => prev[pageKey] === saved ? { ...prev, [pageKey]: next } : prev);
+      });
+    }
+    return () => { live = false; };
+  }, [blocksByPage, blockTranslations]);
+
+  useEffect(() => {
     if (!pdf || total < 1) return;
     if (readingView !== 'reflow' && readingView !== 'translated') return;
     let live = true;
-    const start = Math.max(1, page - 2);
-    const end = Math.min(total, page + 2);
+    const order = [page, page + 1, page + 2, page - 1, page + 3, page - 2].filter(n => n >= 1 && n <= total);
     void (async () => {
-      for (let pageNumber = start; pageNumber <= end; pageNumber += 1) {
+      for (const pageNumber of order) {
         if (!live) return;
         if (blocksByPageRef.current[pageNumber]?.length) continue;
         try {
@@ -632,6 +650,16 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     })();
     return () => { live = false; };
   }, [pdf, page, total, readingView]);
+
+  function previousBlockTranslation(pageNumber, blockId) {
+    const blocks = blocksByPageRef.current[pageNumber] || [];
+    const saved = blockTranslations[pageNumber] || {};
+    for (let i = blocks.findIndex(b => b.id === blockId) - 1; i >= 0; i--) {
+      const text = saved[blocks[i].id]?.text;
+      if (text) return text.slice(-240);
+    }
+    return '';
+  }
 
   async function translateBlock(pageNumber, block, force = false) {
     if (!block?.text || busyBlockId || active.current) return;
@@ -646,6 +674,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         source: block.text,
         force,
         autoRetry: trPrefs.autoRetry,
+        context: previousBlockTranslation(pageNumber, block.id),
       });
       if (mounted.current && text) {
         setBlockTranslations(prev => ({
@@ -662,14 +691,22 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     }
   }
 
-  async function translatePageBlocks(pageNumber) {
-    const blocks = (blocksByPage[pageNumber] || []).filter(b => b.kind !== 'figure' && b.text?.trim());
+  async function translatePageBlocks(pageNumber, force = false) {
+    let pageBlocks = blocksByPageRef.current[pageNumber] || [];
+    if (!pageBlocks.length && pdf && !active.current) {
+      try {
+        pageBlocks = await extractPdfPageBlocks(pdf, pageNumber);
+        if (!mounted.current) return;
+        if (pageBlocks.length) handlePageBlocks(pageNumber, pageBlocks);
+      } catch { pageBlocks = []; }
+    }
+    const blocks = pageBlocks.filter(b => b.kind !== 'figure' && b.text?.trim());
     if (!blocks.length) {
       await translate('page', undefined, pageNumber);
       return;
     }
     if (active.current) return;
-    const job = { stopped: false, request: '', scope: 'page-blocks' };
+    const job = { stopped: false, request: '', scope: 'page-blocks', seen: new Set() };
     active.current = job;
     setError('');
     setProgress({ scope: 'page', done: 0, total: blocks.length });
@@ -679,8 +716,8 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         const batchRes = await api.translatePaperBlocksBatch({
           id: paper.id,
           page: pageNumber,
-          blocks: blocks.map(blk => ({ id: blk.id, text: blk.text, kind: blk.kind || '' })),
-          force: false,
+          blocks: blocks.map(blk => ({ id: blk.id, text: blk.text, kind: blk.kind || '', role: blk.role || '' })),
+          force,
           skipReferences: trPrefs.skipReferences,
           autoRetry: trPrefs.autoRetry,
           request: job.request,
@@ -697,6 +734,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
           });
         }
         await refreshTranslationMeta();
+        if (!api.getTranslationFailures && mounted.current) {
+          setFailedBlocks(prev => [...prev.filter(item => item.page !== pageNumber), ...(batchRes?.failed || [])]);
+        }
         setProgress({ scope: 'page', done: blocks.length, total: blocks.length });
         const parts = [`本页翻译完成 · ${batchRes?.calls || 0} 次请求`];
         if (batchRes?.cached) parts.push(`缓存 ${batchRes.cached}`);
@@ -716,8 +756,9 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
           id: paper.id,
           page: pageNumber,
           blockId: blk.id,
+          kind: blk.kind || '',
           source: blk.text,
-          force: false,
+          force,
           request: job.request,
         });
         if (!mounted.current || job.stopped) break;
@@ -1394,7 +1435,7 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               </button>)}
             </div> : <p className="muted">暂无标注</p>
           ) : (outline.length ? <PdfOutline pdf={pdf} items={outline} onPage={p => go(p, '', true)} />
-            : <p className="muted">{pdf ? '暂无目录' : '正在加载目录…'}</p>)}
+            : pdf ? <p className="muted">暂无目录</p> : <p className="muted delayed-reveal">正在准备目录…</p>)}
         </aside>}
 
         <div ref={panesRef} className="desk-reading-panes" data-view={readingView} data-layout={translationLayout} data-translation-first={translationFirst}>
@@ -1501,12 +1542,14 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
               busyBlockId={busyBlockId}
               activeBlock={activeBlock}
               onHoverBlock={setActiveBlock}
-              onTranslatePageBlocks={p => void translatePageBlocks(p)}
+              onTranslatePageBlocks={(p, force) => void translatePageBlocks(p, force === true)}
               onRetranslateBlock={(p, blk, force) => void translateBlock(p, blk, force)}
               onTranslatePaper={limit => void translate('paper', undefined, undefined, limit)}
               onTranslateFullIndex={limit => void translateFullAndIndex(limit)}
               onAskPaper={askPaperQa}
               onJumpPage={handleJumpPage}
+              onVisiblePage={handleScrollPageChange}
+              jumpSeq={jumpSeq}
               qaStatus={qaStatus}
               onRetryFailed={() => void retryFailedBlocks()}
               onExportDiagnostics={api.exportTranslationDiagnostics ? () => void exportDiagnostics() : undefined}

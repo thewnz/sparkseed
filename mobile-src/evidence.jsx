@@ -1,11 +1,12 @@
+import { errorText } from './ui-utils.mjs';
+import { hasPageCache, readPageCache, writePageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import './evidence.css';
 
 const api = window.recorder;
 const relations = { pending: '待核实', support: '支持', counter: '反例' };
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
 function LinkForm({ link, busy, submit, cancel }) {
   return <form className="evidence-form evidence-subform" onSubmit={event => {
     event.preventDefault();
@@ -50,7 +51,7 @@ export function EvidenceConfirmation({ claim, paper, selection, cancel, save }) 
 export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, onOpen }) {
   const seedText = typeof selectedText === 'string' ? selectedText : selectedText?.text || '';
   const seedSeq = typeof selectedText === 'string' ? selectedText : selectedText?.seq || 0;
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(() => readPageCache('evidence:' + ideaId, []));
   const [text, setText] = useState(seedText);
   const [claimQuery, setClaimQuery] = useState('');
   const [editing, setEditing] = useState('');
@@ -63,7 +64,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   const copiedTimer = useRef(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !hasPageCache('evidence:' + ideaId));
   const ideaIdRef = useRef(ideaId);
   ideaIdRef.current = ideaId;
 
@@ -113,12 +114,15 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
   useEffect(() => {
     if (!visible) return;
     let active = true;
-    setLoading(true);
+    const cached = readPageCache('evidence:' + ideaId);
+    if (cached) setRows(cached);
+    setLoading(!cached);
     setError('');
     (async () => {
       try {
         const result = await api.listEvidence(ideaId);
         const list = Array.isArray(result) ? result : Array.isArray(result?.claims) ? result.claims : [];
+        writePageCache('evidence:' + ideaId, list);
         if (active) setRows(list);
       } catch (failure) { if (active) setError(errorText(failure)); }
       finally { if (active) setLoading(false); }
@@ -136,7 +140,9 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
       done?.();
       const updated = await api.listEvidence(reqIdeaId);
       if (ideaIdRef.current !== reqIdeaId) return;
-      setRows(Array.isArray(updated) ? updated : Array.isArray(updated?.claims) ? updated.claims : []);
+      const list = Array.isArray(updated) ? updated : Array.isArray(updated?.claims) ? updated.claims : [];
+      writePageCache('evidence:' + reqIdeaId, list);
+      setRows(list);
     } catch (failure) { if (ideaIdRef.current === reqIdeaId) setError(errorText(failure)); }
     finally { if (ideaIdRef.current === reqIdeaId) setBusy(false); }
   }
@@ -266,7 +272,7 @@ export function EvidencePanel({ ideaId, visible, selectedText, onClose, onBind, 
       {error && <p className="error evidence-error-banner" role="alert">{error}</p>}
 
       <div className="evidence-claims-scroll">
-        {loading ? <p className="muted evidence-status-note" role="status">正在读取证据链…</p> :
+        {loading ? <PageSkeleton variant="panel" label="正在准备证据链" rows={2} /> :
           !rows.length ? <div className="workbench-empty-card">
             <Icon name="shield" />
             <strong>证据台</strong>

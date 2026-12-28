@@ -123,14 +123,13 @@ test('src/icons.jsx 使用 lucide-react 统一线宽且无 fillOpacity / Sparkle
   assert.deepEqual(missing, [], `存在未在 src/icons.jsx 定义的图标键: ${missing.join('; ')}`);
 });
 
-test('全部 10 项现代 UI 原语库均已在 src/ 中接入', () => {
+test('全部 9 项现代 UI 原语库均已在 src/ 中接入', () => {
   const jsFiles = walkFiles(SRC_DIR, name => /\.(js|jsx|mjs)$/.test(name));
   const corpus = jsFiles.map(file => readFileSync(file, 'utf8')).join('\n');
 
   const requiredPackages = [
     'sonner',
     'cmdk',
-    'input-otp',
     '@number-flow/react',
     'embla-carousel-react',
     '@dnd-kit/core',

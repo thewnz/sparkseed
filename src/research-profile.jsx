@@ -1,28 +1,30 @@
+import { errorText } from './ui-utils.mjs';
+import { hasPageCache, useCachedState, warmPageCache, writePageCache } from './page-cache.mjs';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { researchLimits } from '../desktop/research-limits.mjs';
 import { memoryKindLabels } from '../desktop/memory-summary.mjs';
 import { Icon } from './icons.jsx';
+import { SettingsIntro } from './ui/settings-kit.jsx';
 import { safeSessionGet, safeSessionSet } from './safe-storage.mjs';
 
 const api = window.recorder;
 const modules = {
   soul: {
-    title: '准则', label: '准则', icon: 'soul',
-    description: '准则',
+    title: '准则', label: '协作方式', icon: 'soul',
+    description: '约定 Agent 的交流风格、提问方式与证据标准。',
     guidance: '准则',
-    placeholder: '准则',
+    placeholder: '例如：先给结论，再列出可核对的原文依据。',
   },
   memory: {
     title: '记忆', label: '研究背景', icon: 'memory',
-    description: '研究背景',
-    guidance: '研究背景',
-    placeholder: '研究背景',
+    description: '记录研究方向、常用方法与长期约束。',
+    guidance: '写下研究问题、常用数据与方法和长期约束。',
+    placeholder: '例如：研究小样本时间序列预测，关注可解释性。',
   },
 };
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
 const formatDate = date => date && Number.isFinite(Date.parse(date)) ? dateTime.format(new Date(date)) : '初始内容';
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const directionQuestions = [
   ['目前的研究重点', ['模型与算法', '数据与采样', '评估与可靠性', '系统与效率']],
   ['当前最需要弄清楚的事', ['最相近的工作', '方法的适用条件', '已有反例与局限', '可复用的方法']],
@@ -104,7 +106,7 @@ function EditWarning({ module, cancel, proceed }) {
 
 function MemoryEntries({ openIdea }) {
   const [editing, setEditing] = useState(null);
-  const [entries, setEntries] = useState([]);
+  const [entries, setEntries] = useCachedState('memory-entries', () => []);
   const [statusFilter, setStatusFilter] = useState('active');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -226,8 +228,8 @@ function MemoryEntries({ openIdea }) {
 }
 
 function AgentSummaries({ openIdea }) {
-  const [rows, setRows] = useState([]);
-  const [auto, setAuto] = useState(true);
+  const [rows, setRows] = useCachedState('memory-summaries', () => []);
+  const [auto, setAuto] = useCachedState('memory-auto', true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
@@ -284,7 +286,7 @@ function AgentSummaries({ openIdea }) {
 function LearnedProfile({ openIdea }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useCachedState('learned-research', () => []);
   useEffect(() => {
     let live = true;
     let seq = 0;
@@ -319,11 +321,27 @@ function LearnedProfile({ openIdea }) {
   </section>;
 }
 
+const summarize = (rows, suggestions) => ({
+  active: rows.filter(item => item.status === 'active').length,
+  total: rows.length,
+  pending: suggestions.filter(item => item.status === 'pending').length,
+});
+
+export function warmResearchProfile() {
+  return Promise.all([
+    warmPageCache('research-profile', () => api.getResearchProfile()),
+    warmPageCache('memory-entries', () => api.listMemoryEntries?.()),
+    warmPageCache('memory-summaries', () => api.listMemorySummaries?.()),
+  ]).then(([, rows, suggestions]) => {
+    if (rows && suggestions && !hasPageCache('memory-summary')) writePageCache('memory-summary', summarize(rows, suggestions));
+  });
+}
+
 export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   const [section, setSection] = useState('');
   const [pendingSection, setPendingSection] = useState('');
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useCachedState('research-profile', null);
+  const [loading, setLoading] = useState(() => !hasPageCache('research-profile'));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -336,7 +354,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   const limit = researchLimits[section];
 
   const [memoryTab, setMemoryTab] = useState('doc');
-  const [memorySummary, setMemorySummary] = useState({ active: 0, total: 0, pending: 0 });
+  const [memorySummary, setMemorySummary] = useCachedState('memory-summary', () => ({ active: 0, total: 0, pending: 0 }));
   useEffect(() => {
     let live = true;
     let version = 0;
@@ -350,11 +368,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
         ]);
         if (!live || request !== version) return;
         setProfile(value);
-        setMemorySummary({
-          active: rows.filter(item => item.status === 'active').length,
-          total: rows.length,
-          pending: suggestions.filter(item => item.status === 'pending').length,
-        });
+        setMemorySummary(summarize(rows, suggestions));
       } catch (error) {
         if (live && request === version) setError(errorText(error));
       } finally {
@@ -415,9 +429,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
   }
 
   if (!section) return <section className="research-settings research-overview" aria-label="研究记忆" key="overview">
-    <div className="preference-section-intro">
-      <h2>研究记忆</h2>
-    </div>
+    <SettingsIntro title="研究记忆" description="让 Agent 记住你的研究背景与协作偏好。" />
     <div className="research-profile-pulse">
       <span>生效记忆 <strong>{memorySummary.active}</strong> / {memorySummary.total} 条</span>
       <span data-pending={memorySummary.pending > 0}>待审建议 <strong>{memorySummary.pending}</strong> 条</span>
@@ -440,7 +452,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
           <span className="research-module-desc">{preview ? (preview + ((doc?.text || '').trim().length > 76 ? '…' : '')) : item.description}</span>
           <span className="research-module-foot">
             <span>{formatDate(doc?.savedAt)}</span>
-            <span>{id === 'soul' ? '准则' : '记忆'}</span>
+            <span className="research-module-open">查看<Icon name="chevronRight" /></span>
           </span>
         </button>;
       })}
@@ -477,7 +489,7 @@ export function ResearchProfileSettings({ drafts, setDrafts, openIdea }) {
         edit([draft?.text.trim() || document?.text.trim(), text].filter(Boolean).join('\n\n').slice(0, limit));
         setDirection(false);
       }} />
-      : <button className="quiet icon-label" type="button" onClick={() => setDirection(true)}><Icon name="compose" />研究方向</button>)}
+      : <button className="quiet icon-label" type="button" onClick={() => setDirection(true)}><Icon name="compose" />用问卷补充研究方向</button>)}
     {memoryTab === 'doc' && document && <form className="research-document" onSubmit={save}>
       <header className="research-document-header">
         <div><h3>{meta.label}</h3><p>{meta.description}</p></div>

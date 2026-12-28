@@ -14,6 +14,15 @@ on:
         description: 'Short Chinese release notes shown in-app for auto-update'
         required: false
         default: ''
+      push_level:
+        description: 'In-app push level for this release'
+        type: choice
+        options: [none, pushed, required]
+        default: none
+      push_message:
+        description: 'Short Chinese message shown in the update prompt'
+        required: false
+        default: ''
       push_updates_manifest:
         description: 'Commit updated updates.json to main so existing clients receive direct push'
         type: boolean
@@ -137,6 +146,9 @@ jobs:
       - name: Generate verified updates.json manifest
         id: manifest
         shell: bash
+        env:
+          PUSH_LEVEL: ${{ inputs.push_level || 'none' }}
+          PUSH_MESSAGE: ${{ inputs.push_message || '' }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "push" ]; then
@@ -152,6 +164,9 @@ jobs:
             node scripts/generate-updates-manifest.mjs --version "${VERSION}" --repo "${GITHUB_REPOSITORY}" --notes "${NOTES}" --artifacts-dir release-assets/win --artifacts-dir release-assets/mac --output updates.json
           else
             node scripts/generate-updates-manifest.mjs --version "${VERSION}" --repo "${GITHUB_REPOSITORY}" --artifacts-dir release-assets/win --artifacts-dir release-assets/mac --output updates.json
+          fi
+          if [ "${PUSH_LEVEL}" != "none" ]; then
+            node scripts/generate-updates-manifest.mjs --push-only --push "${PUSH_LEVEL}" --push-message "${PUSH_MESSAGE}" --output updates.json
           fi
           cat updates.json
 

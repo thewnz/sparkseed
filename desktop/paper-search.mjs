@@ -1172,9 +1172,7 @@ function identity(row) {
   return 'title:' + slug(row.title) + '|' + (row.year || '');
 }
 
-function ranking(row) {
-  return computeAuthorityScore(row);
-}
+const zhCompare = new Intl.Collator('zh-CN').compare;
 
 export function mergeResults(rows) {
   const found = new Map();
@@ -1222,11 +1220,14 @@ export function mergeResults(rows) {
       sources: [...new Set([...(previous.sources || []), ...(item.sources || [])])],
     });
   }
-  return [...found.values()].sort((first, second) =>
-    ranking(second) - ranking(first) ||
-    (second.citationCount || 0) - (first.citationCount || 0) ||
-    (second.year || 0) - (first.year || 0) ||
-    first.title.localeCompare(second.title, 'zh-CN'));
+  return [...found.values()]
+    .map(row => ({ row, score: computeAuthorityScore(row) }))
+    .sort((a, b) =>
+      b.score - a.score ||
+      (b.row.citationCount || 0) - (a.row.citationCount || 0) ||
+      (b.row.year || 0) - (a.row.year || 0) ||
+      zhCompare(a.row.title, b.row.title))
+    .map(item => item.row);
 }
 
 export function withTimeout(promise, ms, message) {

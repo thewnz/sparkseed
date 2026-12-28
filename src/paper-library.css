@@ -1074,16 +1074,8 @@
   vertical-align: middle;
 }
 
-.paper-table .table-favorite {
-  width: 40px;
-}
-
 .paper-table :is(th, td):first-child {
   padding-inline: 7px;
-}
-
-.paper-table .table-action {
-  width: 56px;
 }
 
 .paper-table thead th {
@@ -1946,10 +1938,21 @@
   }
 }
 
+@container workspace (min-width: 1180px) {
+  /* Keep the view tabs anchored while the side actions change between tabs. */
+  .paper-command-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  }
+  .paper-command-leading { overflow: hidden; }
+  .paper-command-actions { justify-self: end; }
+}
+
 @container workspace (max-width: 840px) {
   .paper-command-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(38px, auto) auto;
     grid-template-areas:
       "lead actions"
       "tabs tabs";

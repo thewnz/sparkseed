@@ -69,7 +69,7 @@ export function PaperSidebar({
   ratingConfig,
   onRatingConfig,
 }) {
-  const [expanded, setExpanded] = useState(() => new Set());
+  const [expanded, setExpanded] = useState(() => new Set(categories.filter(category => !category.parentId).map(category => category.id)));
   const [editing, setEditing] = useState(null);
   const [dragOverId, setDragOverId] = useState('');
   const [error, setError] = useState('');
@@ -98,6 +98,7 @@ export function PaperSidebar({
 
   useEffect(() => {
     setExpanded(previous => {
+      if (categories.every(category => category.parentId || previous.has(category.id))) return previous;
       const next = new Set(previous);
       for (const category of categories) if (!category.parentId) next.add(category.id);
       return next;

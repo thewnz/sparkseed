@@ -91,6 +91,13 @@ import {
   Workflow,
   X,
   Zap,
+  Laptop,
+  Smartphone,
+  Wifi,
+  Bell,
+  Clock,
+  CircleCheck,
+  CircleAlert,
 } from 'lucide-react';
 
 // Precision monoline Lucide icon registry (1.6px optical stroke, zero duotone fills).
@@ -192,6 +199,13 @@ export const ICONS = {
   more: MoreHorizontal,
   thumbsUp: ThumbsUp,
   thumbsDown: ThumbsDown,
+  laptop: Laptop,
+  phone: Smartphone,
+  wifi: Wifi,
+  bell: Bell,
+  clock: Clock,
+  done: CircleCheck,
+  alert: CircleAlert,
 };
 
 export function Icon({ name, className, size }) {

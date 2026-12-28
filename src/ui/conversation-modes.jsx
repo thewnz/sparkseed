@@ -1,5 +1,7 @@
-import { lazy, Suspense } from 'react';
-const MotionSwitch = lazy(() => import('./motion-switch.jsx').then(module => ({ default: module.MotionSwitch })));
+import { Suspense } from 'react';
+import { preloadable } from '../page-cache.mjs';
+import { prefetchProps } from '../route-loaders.mjs';
+const MotionSwitch = preloadable(() => import('./motion-switch.jsx').then(module => ({ default: module.MotionSwitch })));
 import { Icon } from '../icons.jsx';
 
 const modes = [
@@ -13,6 +15,7 @@ export function ConversationModes({ value, onChange, busy }) {
       <button key={id} type="button" aria-pressed={value === id}
         disabled={busy && value !== id}
         title={busy && value !== id ? '请先停止当前任务或等待完成' : description}
+        {...(id === 'think' ? null : prefetchProps('agent'))}
         onClick={() => { if (id !== value && !busy) onChange(id); }}>
         <Icon name={icon} />{label}
       </button>);

@@ -438,9 +438,11 @@ function compareNullableDesc(a, b, tieBreak) {
   return tieBreak();
 }
 
+const zhCompare = new Intl.Collator('zh-CN').compare;
+
 export function sortPapers(results, sortKey = 'relevance', aiRankMap = null) {
   const list = [...(Array.isArray(results) ? results : [])];
-  const byTitle = (a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN');
+  const byTitle = (a, b) => zhCompare(String(a.title || ''), String(b.title || ''));
   const byRel = (a, b) => compareNullableDesc(
     Number.isFinite(a.relevanceScore) ? a.relevanceScore : null,
     Number.isFinite(b.relevanceScore) ? b.relevanceScore : null,

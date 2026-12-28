@@ -1,8 +1,8 @@
+import { errorText } from './ui-utils.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const criticalGroups = [
   ['批判四问', [['who', '谁在提出该主张？'], ['why', '动机与出发点是什么？'], ['evidence', '核心实验依据是什么？'], ['holds', '推导与证据站得住吗？']]],
   ['综合五问', [['consensus', '领域共识是什么？'], ['debate', '核心争议点在哪里？'], ['method', '偏理论、定性还是定量？'], ['ignored', '哪些边界情境被忽略？'], ['mine', '对我的课题有何启发？']]],

@@ -19,6 +19,17 @@ export function openStore(path) {
     try { mkdirSync(dirname(path), { recursive: true }); } catch {}
   }
   const db = new DatabaseSync(path);
+  const prepare = db.prepare.bind(db);
+  const statements = new Map();
+  db.prepare = sql => {
+    let statement = statements.get(sql);
+    if (!statement) {
+      statement = prepare(sql);
+      if (statements.size >= 512) statements.delete(statements.keys().next().value);
+      statements.set(sql, statement);
+    }
+    return statement;
+  };
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;

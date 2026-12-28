@@ -1,4 +1,5 @@
 // 供应商与模型能力推断：视觉输入、图像生成、推理型。未知模型按纯文本处理，可被设置覆盖。
+import { isTokenShark, tokenSharkModelInfo, tokenSharkSupportsVision } from './tokenshark.mjs';
 
 const visionModel = /(gpt-4o|gpt-4\.1|gpt-5|^o[3-9]|claude|gemini|qwen[\w.-]*vl|glm-4v|glm-4\.5v|doubao[\w.-]*vision|deepseek[\w.-]*vl|kimi-latest|moonshot-v1-vision|step-1[ov]|yi-vision|pixtral|grok-2-vision|ernie[\w.-]*vl|llama-4|vision|multimodal|internvl|llava|minimax-m3|minimax-vl)/i;
 const imageModel = /(gpt-image|dall-e|image-01|minimax-h\d|hailuo|seedream|flux|imagen)/i;
@@ -8,6 +9,14 @@ const imageProviders = new Set(['openai', 'minimax', 'minimax-image']);
 
 export function detectCapability(provider, model = '', overrides = {}) {
   const override = overrides?.[provider] || {};
+  if (isTokenShark(provider)) {
+    const info = tokenSharkModelInfo(model);
+    return {
+      vision: override.vision ?? (tokenSharkSupportsVision(model) || visionModel.test(String(model))),
+      imageApi: override.imageApi ?? false,
+      reasoning: override.reasoning ?? (Boolean(info?.tags.includes('推理')) || reasoningModel.test(String(model))),
+    };
+  }
   return {
     vision: override.vision ?? (visionProviders.has(provider) || visionModel.test(String(model))),
     imageApi: override.imageApi ?? (imageProviders.has(provider) || imageModel.test(String(model))),

@@ -1,3 +1,4 @@
+import { errorText } from './ui-utils.mjs';
 import { AnimatedShinyText } from './ui/animated-shiny-text.jsx';
 import { FigureZoom } from './ui/figure-zoom.jsx';
 import { MotionSwitch } from './ui/motion-switch.jsx';
@@ -22,10 +23,11 @@ import { SparkCarousel } from './ui/carousel.jsx';
 import { FloatingPopover, Tooltip } from './ui/floating.jsx';
 import { MetricNumber } from './ui/metric-number.jsx';
 import { SparkDropzone } from './ui/dropzone.jsx';
+import { readPageCache, warmPageCache, writePageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
 import './studio.css';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const typeLabel = { figure: '科研绘图', slides: '演示文稿' };
 const versionLabel = { ...typeLabel, image: '配图', figure: '科研图', concept: 'PNG 示意图' };
 const modeIcon = { figure: 'stars', slides: 'document', image: 'media' };
@@ -441,7 +443,7 @@ function ProjectPicker({ projects, activeId, choose, create, generating, loading
         >
           <Icon name="layers" />
           <span className="studio-project-trigger-title">
-            {currentItem ? currentItem.title : loading ? '正在读取项目…' : projects.length ? '选择制图项目' : '暂无项目'}
+            {currentItem ? currentItem.title : loading ? '制图项目' : projects.length ? '选择制图项目' : '暂无项目'}
           </span>
           {currentItem && <span className="studio-project-version-pill">
             <MetricNumber value={Number(currentItem.versionCount) || 0} />
@@ -583,16 +585,47 @@ function SuperAgentBar({ settings, entries = [], active, onConfigure, onCancel, 
   </div>;
 }
 
+function openingProject(shelf) {
+  const saved = safeGet(storedProject);
+  return shelf?.projects.find(item => item.id === saved)?.id || shelf?.projects.find(item => !item.archived)?.id || '';
+}
+
+function openingVersion(project) {
+  const draft = draftStore.getSnapshot()[project.id]?.draft || project.draft;
+  const mode = draft.type === 'slides' ? 'slides' : 'figure';
+  return (project.versions || []).find(item => mode === 'figure' ? item.type !== 'slides' : item.type === mode)?.id;
+}
+
+export async function warmPage() {
+  const [shelf] = await Promise.all([
+    warmPageCache('studio-shelf', () => api.listStudioProjects()),
+    warmPageCache('studio-settings', () => api.getStudioSettings()),
+  ]);
+  const id = openingProject(shelf);
+  if (!id) return;
+  const project = await warmPageCache('studio-project', () => api.getStudioProject(id));
+  const versionId = project?.id === id ? openingVersion(project) : '';
+  if (versionId) await warmPageCache('studio-artifact', () => api.getStudioArtifact(versionId));
+}
+
 export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
-  const [shelf, setShelf] = useState(null);
-  const [activeId, setActiveId] = useState('');
-  const [project, setProject] = useState(null);
+  const [seed] = useState(() => {
+    const shelf = readPageCache('studio-shelf', null);
+    const activeId = openingProject(shelf);
+    const cached = readPageCache('studio-project', null);
+    const project = activeId && cached?.id === activeId ? cached : null;
+    const artifact = project ? readPageCache('studio-artifact', null) : null;
+    return { shelf, activeId, project, artifact };
+  });
+  const [shelf, setShelf] = useState(seed.shelf);
+  const [activeId, setActiveId] = useState(seed.activeId);
+  const [project, setProject] = useState(seed.project);
   const [version, setVersion] = useState('');
-  const [artifact, setArtifact] = useState(null);
+  const [artifact, setArtifact] = useState(seed.artifact);
   const [workflowPreview, setWorkflowPreview] = useState(null);
   const [liveDataPreview, setLiveDataPreview] = useState(null);
   const [canvasZoom, setCanvasZoom] = useState(1);
-  const [settings, setSettings] = useState(null);
+  const [settings, setSettings] = useState(() => readPageCache('studio-settings', null));
   const [dialog, setDialog] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [expanded, setExpanded] = useState(false);
@@ -601,7 +634,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const [visionRefine, setVisionRefine] = useState(true);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
-  const [destination, setDestination] = useState('');
+  const [destination, setDestination] = useState(() => (seed.project && ideas.some(item => item.id === seed.project.draft.ideaId) ? seed.project.draft.ideaId : ''));
   const [figureFormat, setFigureFormat] = useState('svg');
   const drafts = useSyncExternalStore(draftStore.subscribe, draftStore.getSnapshot);
   const [historyVisible, setHistoryVisible] = useState(false);
@@ -617,7 +650,11 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
   const previewToggle = useRef(null);
   const promptInput = useRef(null);
   const canvas = useRef(null);
-  const activeProject = useRef('');
+  const activeProject = useRef(seed.activeId);
+  useEffect(() => { if (shelf) writePageCache('studio-shelf', shelf); }, [shelf]);
+  useEffect(() => { if (settings) writePageCache('studio-settings', settings); }, [settings]);
+  useEffect(() => { if (project) writePageCache('studio-project', project); }, [project]);
+  useEffect(() => { if (artifact) writePageCache('studio-artifact', artifact); }, [artifact]);
   const copyTimer = useRef(null);
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
 
@@ -678,8 +715,7 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
       if (!active) return;
       setShelf(result);
       setSettings(config);
-      const saved = safeGet(storedProject);
-      activeProject.current = result.projects.find(item => item.id === saved)?.id || result.projects.find(item => !item.archived)?.id || '';
+      activeProject.current = openingProject(result);
       setActiveId(activeProject.current);
     }, failure => { if (active) { setFailedRead('initial'); notify.error(errorText(failure) || '读取制图项目失败'); } });
     return () => { active = false; };
@@ -1419,10 +1455,11 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
                     ? <div className="studio-stage-zoom" style={{ '--studio-zoom': canvasZoom }}>
                         <ArtifactPreview key={displayArtifact.id} artifact={displayArtifact} filmstrip={mode === 'slides'} allowZoom />
                       </div>
+                    : versionId && failedRead !== 'artifact' ? <PageSkeleton variant="canvas" label="正在准备作品" rows={1} />
                     : <div className="studio-stage-empty">
                           {!versionId && !generatingHere ? <PreviewPlaceholder mode={mode} pictureType={illustration ? 'illustration' : pictureType} /> :
                             <span className="studio-stage-symbol"><Icon name={generatingHere ? 'layers' : modeIcon[mode]} /></span>}
-                          <p>{failedRead === 'artifact' ? '无法读取此作品版本' : versionId ? '正在加载…' : generatingHere ? <AnimatedShinyText>正在绘制…</AnimatedShinyText> : '画布'}</p>
+                          <p>{failedRead === 'artifact' ? '无法读取此作品版本' : generatingHere ? <AnimatedShinyText>正在绘制…</AnimatedShinyText> : '画布'}</p>
                           {failedRead === 'artifact' && <button type="button" onClick={() => {
                             setFailedRead(''); setArtifactRetry(value => value + 1);
                           }}>重试加载</button>}
@@ -1727,11 +1764,10 @@ export function Studio({ ideas, defaultIdea, entries, insert, openAgents }) {
             </section>;
             })()}
           </div>
-        </> : <div className="studio-first studio-glass ds-stack">
+        </> : (activeId || !shelf) && failedRead !== 'project' && failedRead !== 'initial' ? <PageSkeleton variant="page" label="正在准备制图项目" /> : <div className="studio-first studio-glass ds-stack">
           <div className="studio-first-hero">
             <span className="studio-stage-symbol"><Icon name="layers" /></span>
-            <h2>{failedRead === 'project' || failedRead === 'initial' ? '无法读取制图项目' :
-              activeId || !shelf ? '正在加载…' : '科研制图'}</h2>
+            <h2>{failedRead === 'project' || failedRead === 'initial' ? '无法读取制图项目' : '科研制图'}</h2>
             {!activeId && shelf && !failedRead && <p className="muted">选择作品类型新建项目，或拖入数据生成科研图表</p>}
             {(failedRead === 'project' || failedRead === 'initial') &&
               <button type="button" onClick={() => { setFailedRead(''); setRetry(value => value + 1); }}>重试读取</button>}

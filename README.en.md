@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed</h1>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.8.1</a>
+  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.9.0</a>
 </p>
 
 A local-first multi-agent research workbench across Windows, macOS, Android Phone/Tablet, and iPad PWA—combining offline capture, bilingual PDF reading, full-paper translation Q&A, live LaTeX writing, linked notes, and editable vector figures.
@@ -17,6 +17,17 @@ A local-first multi-agent research workbench across Windows, macOS, Android Phon
 Research work is routinely split across half a dozen disconnected apps: a scratchpad for ideas, a reference manager for PDFs, a browser plugin for translation, an online editor for LaTeX, a diagram tool for figures, and a cloud chat window for questions. Every context switch drops citations and provenance.
 
 Sparkseed keeps your PDFs, bilingual translations, annotations, notes, conversations, and figure drafts entirely on your own device (37 local SQLite tables on desktop; isolated IndexedDB on mobile and tablet). Without an internet connection or any AI account, you can still capture notes, read PDFs, write linked Markdown/LaTeX, and draw figures. When you want Socratic critique, full-paper translation, or source-grounded Q&A, connect your local CLIs, campus servers, or compatible API keys on demand.
+
+## What's New in v0.9.0
+
+- **Open Core licensing**: Starting with `v0.9.0`, the public core is licensed under AGPL-3.0, with a commercial license available. `v0.8.1` and earlier releases remain under the MIT License they shipped with.
+- **More reliable PDF segmentation and academic translation**: Segmentation stays stable across zoom levels and splits references entry by entry. Translation protects formulas and citations, repairs missing placeholders, and retries untranslated or malformed segments. Saved translations are realigned to the new segments by content.
+- **Redesigned interface**: Settings, model access, automation rules, the user guide, the task board, and the reader have been redesigned, with smoother page switching.
+- **Researcher-friendly Agent panel**: Tool activity, results, and approvals are described in plain language.
+- **LAN sync**: Android phones and tablets can automatically discover nearby computers, and devices pair by confirming a matching code. Trusted devices can resync and can be revoked at any time. Cloud Sync Pro is currently a placeholder and is not available yet.
+- **Real-time update push**: Running clients keep a push connection and are notified as soon as a new version is published. Update manifests are signature-checked, and users can install, postpone, or skip.
+- **Simpler AAU Token鲨 setup**: Paste a key and Sparkseed cleans it up, checks the campus network, and picks an available model.
+- **Workspace privacy lock removed**: The in-app PIN lock is no longer included.
 
 ## Offline Capture, Socratic Critique & Source Verification
 
@@ -38,6 +49,7 @@ Reading papers in a second language shouldn't mean burning tokens on repeated tr
 - **Zero-Config 18-Source Search**: Concurrently queries OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, DBLP, DOAJ, OpenAIRE, arXiv, OpenReview, bioRxiv/medRxiv, HAL, DataCite, Zenodo, ERIC, PLOS, CORE, and open web with deduplication, open-access detection, and venue tiering.
 - **4-View Bilingual Reader**: Switch instantaneously between Original, Bilingual, Reflow, and Translation views—preserving figures while stripping watermarks and running headers, with bidirectional hover sync and annotations.
 - **One-Click Full-Paper Translation DB & Cited Q&A**: The shared `paper-qa.mjs` engine de-hyphenates wrapped prose, skips pure References pages to save tokens, and persists bilingual chunks locally (SQL-prefiltered `qaIndex` in desktop SQLite; zero-copy reads in mobile IndexedDB) for page-cited Q&A inside the reader drawer and Agent chat.
+- **LAN Sync across Desktop, Phone & Tablet**: Enable the local sync service on desktop, then connect from a phone or tablet (Android discovers nearby computers automatically) and confirm the pairing code; QR pairing remains available. Ideas, notes, and translated papers (including segment translations, the Q&A index, and annotations) merge both ways without re-translation.
 
 ## LaTeX Writing, Linked Vault & Dual-Engine Figures
 
@@ -61,6 +73,7 @@ Sparkseed stays vendor-neutral while enforcing strict local boundaries on file m
 
 - **3-Column Agent Workbench**: Unified Socratic, Chat, and Work modes with instant `Esc` interrupt and transactional SQLite **Branch / Rewind** (`branchSession` / `rewindSession`). Every workspace file write requires explicit human approval, backed by `realpath` confinement and SSRF guards.
 - **Master-Detail Agent Access**: Organized into Local CLIs, Campus Networks, Mainstream Models, and Custom & Local Servers. Desktop auto-detects **Antigravity (`agy`), Codex CLI, Claude Code, and Kimi Code**; includes **8 one-click templates** (SiliconFlow, OpenRouter, Kimi, OneAPI, Ollama, LM Studio, DeepSeek Anthropic, Zhipu Anthropic), live Base URL endpoint preview (append `#` to override automatic `/v1` suffixing), draft model discovery, and latency diagnostics.
+- **Quick AAU Token鲨 Setup**: The campus endpoint is built in; paste a key to verify the connection and select a model automatically, with plain explanations for common errors.
 - **Skills & MCP Extensions**: Ships 7 built-in academic skills plus local Stdio and remote StreamableHTTP MCP support on desktop.
 
 <p align="center">
@@ -81,15 +94,16 @@ As of `v0.8.0`, Desktop (`src/` + `desktop/`) and Mobile/Tablet (`mobile-src/` +
 
 ## Downloads & Local Data
 
-Download `v0.8.1` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
+Download `v0.9.0` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
 
 | Platform | Artifact | Notes |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.8.1.exe` | NSIS installer with custom path, preserved local data, and in-app update push |
-| **macOS Apple Silicon** | `Sparkseed-0.8.1-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
-| **macOS Intel (x64)** | `Sparkseed-0.8.1-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
-| **Android Phone & Pad** | `Sparkseed-Mobile-0.8.1-android-debug.apk` | Standalone (build 85), dual-channel update push, full-ratio reader & QR LAN sync |
-| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.8.1-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.9.0.exe` | NSIS installer with custom path, preserved local data, and in-app update push |
+| **macOS Apple Silicon** | `Sparkseed-0.9.0-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
+| **macOS Intel (x64)** | `Sparkseed-0.9.0-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
+| **Android Phone & Pad** | `Sparkseed-Mobile-0.9.0-android-debug.apk` | Standalone (build 86), real-time update push, full-ratio reader & LAN sync |
+| **iPhone / iPad (sideload)** | `Sparkseed-Mobile-0.9.0-ios-unsigned.ipa` | Unsigned IPA; sign and install with AltStore, Sideloadly, or a similar tool |
+| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.9.0-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
 
 Desktop stores all data in a local SQLite database (37 tables, 16 MB page cache) alongside original PDF files; mobile and tablet store data in isolated local IndexedDB with one-click JSON backup/restore. Zero cloud uploads and zero client telemetry.
 
@@ -107,7 +121,7 @@ npm start
 Common scripts:
 
 ```powershell
-npm test              # Run all 347 automated unit, security & regression tests
+npm test              # Run all 425 automated unit, security & regression tests
 npm run build         # Build desktop renderer (src/ -> dist/)
 npm run build:mobile  # Build mobile & tablet bundle (mobile-src/ -> dist-mobile/)
 npm run dist:win      # Package Windows NSIS installer
@@ -123,14 +137,16 @@ sparkseed/
 ├── src/          # Pure desktop React UI & styles (zero mobile branches)
 ├── mobile-src/   # Isolated phone & tablet React UI, API-Key engine & IndexedDB store
 ├── mobile/       # Capacitor Android / iOS native shell
-├── scripts/      # Build, verification & local preview scripts
-├── test/         # 347 automated unit, security & cross-platform regression tests
+├── scripts/      # Build, verification, update publishing & local preview scripts
+├── test/         # 425 automated unit, security & cross-platform regression tests
 └── docs/         # Real screenshots and documentation
 ```
 
 **Current Scope & Notes**:
 - Due to mobile OS sandboxing, phone and tablet builds intentionally omit local CLIs, local disk directory mounting, and desktop computer control, keeping direct API-Key and remote HTTP MCP connections only.
 - macOS builds are currently unsigned; if Gatekeeper blocks first launch, run `xattr -cr /Applications/Sparkseed.app`.
+- Cloud Sync Pro is a placeholder; the open-source core ships without a cloud sync service.
+- Maintainers can find update publishing instructions in [docs/update-push.md](docs/update-push.md) (Chinese).
 
 ## License (Open Core) & Contributing
 

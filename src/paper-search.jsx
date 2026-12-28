@@ -1,10 +1,11 @@
+import { errorText, zhCompare } from './ui-utils.mjs';
+import { readPageCache, writePageCache } from './page-cache.mjs';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { safeGet, safeRemove, safeSet } from './safe-storage.mjs';
 import './paper-search.css';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = [
   ['openalex', 'OpenAlex', '全球综合学术图谱（2.5亿+文献）'],
   ['crossref', 'Crossref', '国际期刊与出版商 DOI 索引'],
@@ -290,9 +291,19 @@ const Result = memo(function Result({
   </article>;
 });
 
+const keysOf = value => ({
+  semantic: Boolean(value?.hasSemanticKey),
+  openalex: Boolean(value?.hasOpenAlexKey),
+  pubmed: Boolean(value?.hasPubMedKey),
+  core: Boolean(value?.hasCoreKey),
+  tavily: Boolean(value?.hasTavilyKey),
+  brave: Boolean(value?.hasBraveKey),
+});
+
 export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(defaults);
+  const [cachedConfig] = useState(() => readPageCache('paper-search-config'));
+  const [selected, setSelected] = useState(() => (cachedConfig?.sources?.length ? cachedConfig.sources : defaults));
   const [useAiDomain, setUseAiDomain] = useState(true);
   const [searchDepth, setSearchDepth] = useState('standard');
   const [onlyTopVenue, setOnlyTopVenue] = useState(false);
@@ -343,7 +354,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   const [importing, setImporting] = useState('');
   const [collectedIds, setCollectedIds] = useState(() => new Map());
   const [keys, setKeys] = useState({ semantic: '', openalex: '', pubmed: '', core: '', tavily: '', brave: '' });
-  const [hasKeys, setHasKeys] = useState({ semantic: false, openalex: false, pubmed: false, core: false, tavily: false, brave: false });
+  const [hasKeys, setHasKeys] = useState(() => keysOf(cachedConfig));
   const [keyNotice, setKeyNotice] = useState('');
   const request = useRef('');
   const searchEpoch = useRef(0);
@@ -354,16 +365,10 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
   useEffect(() => {
     let live = true;
     void api.getPaperSearchConfig?.().then(value => {
+      if (value) writePageCache('paper-search-config', value);
       if (!live) return;
       if (value?.sources?.length) setSelected(value.sources);
-      setHasKeys({
-        semantic: Boolean(value?.hasSemanticKey),
-        openalex: Boolean(value?.hasOpenAlexKey),
-        pubmed: Boolean(value?.hasPubMedKey),
-        core: Boolean(value?.hasCoreKey),
-        tavily: Boolean(value?.hasTavilyKey),
-        brave: Boolean(value?.hasBraveKey),
-      });
+      setHasKeys(keysOf(value));
     }, () => {});
     void api.getAcademicBrowserState?.().then(st => {
       if (!live || !st) return;
@@ -378,6 +383,16 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     input.current?.focus();
     return () => { live = false; offBrowser?.(); };
   }, []);
+
+  useEffect(() => {
+    const config = readPageCache('paper-search-config');
+    if (!config) return;
+    writePageCache('paper-search-config', {
+      ...config, sources: selected,
+      hasSemanticKey: hasKeys.semantic, hasOpenAlexKey: hasKeys.openalex, hasPubMedKey: hasKeys.pubmed,
+      hasCoreKey: hasKeys.core, hasTavilyKey: hasKeys.tavily, hasBraveKey: hasKeys.brave,
+    });
+  }, [selected, hasKeys]);
 
   useEffect(() => () => {
     clearTimeout(highlightTimer.current);
@@ -857,7 +872,7 @@ export function PaperSearch({ openPaper, existingPapers = [] }) {
     const byBlended = (a, b) => compareNullableDesc(
       blendedScore(a),
       blendedScore(b),
-      () => compareNullableDesc(a.citationCount, b.citationCount, () => String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')),
+      () => compareNullableDesc(a.citationCount, b.citationCount, () => zhCompare(String(a.title || ''), String(b.title || ''))),
     );
     return [...list].sort((a, b) => {
       if (resultSort === 'ai' && aiRankState?.map?.size) {

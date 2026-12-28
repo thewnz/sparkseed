@@ -19,6 +19,8 @@ import {
   builtinLatexTemplates, loadCustomTemplates, parseImportedTemplateText, removeCustomTemplate, saveCustomTemplate,
 } from './latex-templates.mjs';
 import { safeGet, safeSet } from './safe-storage.mjs';
+import { readPageCache, writePageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
 import { FloatingPopover, Tooltip } from './ui/floating.jsx';
 import { SparkDropzone } from './ui/dropzone.jsx';
 import { MetricNumber } from './ui/metric-number.jsx';
@@ -42,6 +44,19 @@ const snippets = [
   ['表格', '\\begin{table}[ht]\n  \\centering\n  \\caption{表题}\n  \\begin{tabular}{lcc}\n    \\hline\n    方法 & 指标 A & 指标 B \\\\\n    \\hline\n    基线 & 0.0 & 0.0 \\\\\n    \\hline\n  \\end{tabular}\n\\end{table}\n', '表题', true, '三线学术表格'],
   ['图片', '\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{figure}\n  \\caption{图题}\n  \\label{fig:main}\n\\end{figure}\n', '图题', true, '浮动插图环境'],
 ];
+
+const savingLatex = new Set();
+
+function cacheLatexDraft(id, title, text) {
+  const cached = readPageCache('notes');
+  if (cached) writePageCache('notes', cached.map(note => (note.id === id ? { ...note, title, text } : note)));
+}
+
+function trackLatexSave(task) {
+  savingLatex.add(task);
+  void task.finally(() => savingLatex.delete(task)).catch(() => {});
+  return task;
+}
 
 function isLatexNote(note) {
   return (note?.tags || []).includes('LaTeX');
@@ -128,12 +143,15 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const latest = useRef({ id: '', title: '', source: '' });
   const pdfRef = useRef(null);
 
-  const [notes, setNotes] = useState([]);
+  const [seedNotes] = useState(() => readPageCache('notes')?.filter(isLatexNote));
+  const seedDoc = seedNotes?.[0];
+  const [notesReady, setNotesReady] = useState(Boolean(seedNotes));
+  const [notes, setNotes] = useState(() => seedNotes || []);
   const [noteQuery, setNoteQuery] = useState('');
   const deferredNoteQuery = useDeferredValue(noteQuery);
-  const [activeId, setActiveId] = useState('');
-  const [title, setTitle] = useState('');
-  const [source, setSource] = useState('');
+  const [activeId, setActiveId] = useState(seedDoc?.id || '');
+  const [title, setTitle] = useState(seedDoc?.title || '');
+  const [source, setSource] = useState(seedDoc?.text || '');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -143,9 +161,13 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const [guide, setGuide] = useState(null);
   const [guideBusy, setGuideBusy] = useState(false);
   const [guideError, setGuideError] = useState('');
-  const [pdfPages, setPdfPages] = useState([]);
-  const [pdfState, setPdfState] = useState('idle');
-  const [pdfNote, setPdfNote] = useState('');
+  const [seedPdf] = useState(() => {
+    const cached = readPageCache('latex-pdf');
+    return seedDoc && cached?.id === seedDoc.id && cached.source === (seedDoc.text || '') ? cached : null;
+  });
+  const [pdfPages, setPdfPages] = useState(() => seedPdf?.pages || []);
+  const [pdfState, setPdfState] = useState(seedPdf ? 'ready' : 'idle');
+  const [pdfNote, setPdfNote] = useState(seedPdf?.note || '');
   const [pdfZoom, setPdfZoom] = useState(1);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pane, setPane] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 719 ? 'source' : 'split'));
@@ -155,10 +177,17 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     const saved = safeGet('sparkseed.latex.mode', 'simple');
     return saved === 'pro' || saved === 'sync' ? saved : 'simple';
   });
-  const [simpleDoc, setSimpleDoc] = useState(null);
-  const [simpleLocked, setSimpleLocked] = useState(false);
   const [customTemplates, setCustomTemplates] = useState(() => loadCustomTemplates());
   const [docTemplates, setDocTemplates] = useState(() => loadDocTemplateMap());
+  const [seedSimple] = useState(() => {
+    if (!seedDoc) return null;
+    const text = seedDoc.text || '';
+    const tplId = docTemplates[seedDoc.id];
+    const tpl = tplId ? [...customTemplates, ...builtinLatexTemplates()].find(t => t.id === tplId) : null;
+    return parseSimpleDoc(text, papers.map(entryFromPaper), extractTemplatePreamble(tpl ? tpl.text : text));
+  });
+  const [simpleDoc, setSimpleDoc] = useState(seedSimple);
+  const [simpleLocked, setSimpleLocked] = useState(Boolean(seedSimple?.support.advanced));
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [toolbarTplOpen, setToolbarTplOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -252,8 +281,10 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
   const visibleIssues = writingMode === 'simple' ? issues.filter(item => !item.includes('\\')) : issues;
   const visibleHints = writingMode === 'simple' ? hints.filter(item => !item.includes('\\')) : hints;
 
-  async function reload(preferredId = activeId) {
-    const rows = (await api.listNotes()).filter(isLatexNote);
+  async function reload(preferredId = activeId, prefetched) {
+    const all = prefetched || await api.listNotes();
+    writePageCache('notes', all);
+    const rows = all.filter(isLatexNote);
     setNotes(rows);
     const current = rows.find(note => note.id === preferredId) || rows[0] || null;
     if (current) {
@@ -282,11 +313,22 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     setSimpleLocked(parsed.support.advanced);
   }
 
-  useEffect(() => { void reload('').catch(failure => setError(failure.message || '无法读取写作稿。')); }, []);
+  useEffect(() => {
+    void (async () => {
+      if (savingLatex.size) await Promise.allSettled([...savingLatex]);
+      const all = await api.listNotes();
+      if (dirtyRef.current || latest.current.id !== (seedDoc?.id || '')) return;
+      await reload('', all);
+    })().catch(failure => setError(failure.message || '无法读取写作稿。')).finally(() => setNotesReady(true));
+  }, []);
 
   const catalogKey = catalog.map(item => `${item.key}:${item.title || ''}`).join('|');
+  const simpleKey = [catalogKey, writingMode, activeId, expectedPreamble].join('\n');
+  const seededSimpleKey = useRef(seedSimple ? simpleKey : null);
   useEffect(() => {
     if (!['simple', 'sync'].includes(writingMode) || !latest.current.id) return;
+    if (seededSimpleKey.current === simpleKey) return;
+    seededSimpleKey.current = null;
     showSimple(latest.current.source, catalog, expectedPreamble);
   }, [catalogKey, writingMode, activeId, expectedPreamble]);
 
@@ -297,7 +339,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     const draft = latest.current;
     if (draft.id && dirtyRef.current) {
       dirtyRef.current = false;
-      void api.saveNote({ id: draft.id, title: draft.title || '未命名文稿', text: draft.source, html: '', tags: ['LaTeX'], sourceType: 'manual' }).catch(() => {});
+      cacheLatexDraft(draft.id, draft.title || '未命名文稿', draft.source);
+      void trackLatexSave(api.saveNote({ id: draft.id, title: draft.title || '未命名文稿', text: draft.source, html: '', tags: ['LaTeX'], sourceType: 'manual' })).catch(() => {});
     }
   }, []);
 
@@ -312,7 +355,8 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
     setStatus('保存中');
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      void api.saveNote({ id, title: nextTitle || '未命名文稿', text: nextSource, html: '', tags: ['LaTeX'], sourceType: 'manual' })
+      cacheLatexDraft(id, nextTitle || '未命名文稿', nextSource);
+      void trackLatexSave(api.saveNote({ id, title: nextTitle || '未命名文稿', text: nextSource, html: '', tags: ['LaTeX'], sourceType: 'manual' }))
         .then(() => {
           dirtyRef.current = false;
           setStatus('已保存');
@@ -672,6 +716,15 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       return;
     }
     if (pdfTimer.current) clearTimeout(pdfTimer.current);
+    const cached = readPageCache('latex-pdf');
+    if (cached?.id === activeId && cached.source === source) {
+      pdfSeq.current += 1;
+      pdfRef.current = cached.bytes;
+      setPdfPages(cached.pages);
+      setPdfState('ready');
+      setPdfNote(cached.note);
+      return undefined;
+    }
     pdfRef.current = null;
     setPdfState('updating');
     const seq = ++pdfSeq.current;
@@ -706,6 +759,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
       pdfRef.current = bytes;
       const pages = await renderPdfPages(bytes);
       if (seq !== pdfSeq.current) return;
+      writePageCache('latex-pdf', { id: latest.current.id, source: text, bytes, pages, note: note || 'PDF 已更新' });
       setPdfPages(pages);
       setPdfState('ready');
       setPdfNote(note || 'PDF 已更新');
@@ -1353,7 +1407,7 @@ export function LatexWriting({ papers = [], droppedFiles = null, onDropConsumed 
             event.preventDefault();
             insertAtCursor('  ');
           }} />
-      </div> : <div className="latex-blank">
+      </div> : !notesReady ? <PageSkeleton variant="editor" label="正在准备文稿" /> : <div className="latex-blank">
         <div className="latex-blank-card ds-stack">
           <div className="latex-blank-head">
             <span className="page-heading-icon"><Icon name="bibtex" /></span>
@@ -1628,7 +1682,7 @@ function simpleField(doc, focus) {
 }
 
 function SimpleManuscript({ doc, locked, onChange, onFocus, onProfessional, onAddBlock, onAddSection, onOpenCite, onOpenFormula }) {
-  if (!doc) return <div className="latex-simple"><p className="muted">正在打开文稿…</p></div>;
+  if (!doc) return <div className="latex-simple"><PageSkeleton variant="editor" label="正在准备文稿" /></div>;
   const remember = (kind, section, block, item, field) => onFocus({
     kind, section, block, item,
     start: field.selectionStart ?? field.value.length,

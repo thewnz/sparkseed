@@ -14,24 +14,6 @@
 }
 
 /* Shared Command / Module Page Header */
-.academic-command-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  padding: 12px clamp(16px, 2vw, 24px);
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
-}
-
-.page-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
 
 .page-heading-icon {
   display: grid;
@@ -48,46 +30,6 @@
 .page-heading-icon svg {
   width: 17px;
   height: 17px;
-}
-
-.page-heading h1 {
-  font-size: clamp(1.06rem, 1.6cqw, 1.24rem);
-  font-weight: calc(600 + var(--type-emphasis));
-  letter-spacing: -0.02em;
-  line-height: 1.28;
-  color: var(--ink);
-}
-
-.page-heading p {
-  margin-top: 2px;
-  font-size: max(12px, 0.86rem);
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.academic-heading-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 10px;
-}
-
-.academic-progress-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.academic-progress-pill.error {
-  background: var(--error-bg);
-  color: var(--error);
-  font-weight: 560;
 }
 
 /* Segmented Pills Switcher (Concentric: outer 10px = inner 7px + 3px padding) */
@@ -830,25 +772,6 @@ kbd {
 }
 
 /* Job Inline Preview */
-.job-inline-preview {
-  margin-top: 6px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--canvas);
-  font-size: max(12px, 0.8rem);
-}
-
-.job-inline-preview summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 550;
-}
-
-.job-inline-preview ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
-}
 
 /* Figure Kind Pills & Data Summary */
 .figure-kind-pills {
@@ -892,52 +815,6 @@ kbd {
 }
 
 /* Notes Focus Mode, Sort & Templates */
-.vault-shell .notes-library-body[data-focus="true"],
-.notes-library-body[data-focus="true"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.notes-library-body[data-focus="true"] .notes-editor-pane {
-  max-width: 780px;
-  width: 100%;
-  margin: 0 auto;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-  background: var(--paper);
-  box-shadow: 0 6px 28px color-mix(in srgb, var(--ink) 6%, transparent);
-}
-
-.notes-template-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--canvas);
-  font-size: max(12px, 0.76rem);
-}
-
-.notes-template-bar button {
-  min-height: 26px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: max(12px, 0.74rem);
-}
-
-.notes-template-bar span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-select.notes-sort-select,
-.notes-sort-select {
-  width: auto;
-  min-width: 88px;
-  padding: 4px 8px;
-  font-size: max(12px, 0.78rem);
-}
 
 /* Paper Reader Resizer */
 .desk-resizer {
@@ -999,13 +876,6 @@ select.studio-compact-select,
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-}
-
-.concept-scaffolds {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
 }
 
 .flow-assembly-steps.segmented-pills {
@@ -1200,18 +1070,7 @@ select.studio-compact-select,
   grid-column: 1 / -1;
 }
 
-.studio-status-note,
-.studio-status {
-  margin-left: 8px;
-  margin-bottom: 4px;
-}
-
 /* Prevent narrow reader annotation search input from collapsing */
-.desk-panel .desk-note-search,
-.desk-panel input[type="search"] {
-  min-width: 110px;
-  flex: 1 1 120px;
-}
 
 /* ============================================================================
    PAPER-GLASS CRAFTSMANSHIP & NEW FEATURE SURFACES
@@ -1345,12 +1204,6 @@ select.studio-compact-select,
   backdrop-filter: var(--glass-blur-backdrop);
 }
 
-.studio-toast {
-  background: var(--paper);
-  border-color: var(--edge);
-  box-shadow: var(--glass-shadow);
-}
-
 .superagent-panel {
   background: var(--surface-subtle);
   border-color: var(--line);
@@ -1400,29 +1253,6 @@ select.studio-compact-select,
 }
 
 /* Preferences: Glass Material Toggle */
-.glass-material-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--glass-edge);
-  background: var(--glass-chrome);
-  box-shadow: var(--glass-inner-ring);
-}
-
-.glass-material-toggle strong {
-  display: block;
-  font-size: max(12px, 0.9rem);
-  color: var(--ink);
-}
-
-.glass-material-toggle p {
-  margin-top: 2px;
-  font-size: max(12px, 0.78rem);
-  line-height: 1.5;
-}
 
 /* Literature Library: Drag-and-Drop Frosted Overlay & Sparse Dropzone Strip */
 .paper-library-shell {

@@ -29,7 +29,6 @@ function scienceWarnings(review) {
   const issues = Array.isArray(review?.issues) ? review.issues.map(item => text(item, 240)).filter(Boolean) : [];
   return issues.length ? issues : ['科学关系复核未完成，已按警告继续'];
 }
-const figureData = ({ mime, bytes }) => `data:${mime};base64,${bytes.toString('base64')}`;
 const imageInput = data => {
   if (typeof data !== 'string' || !data.startsWith('data:') || !data.includes(',')) return null;
   const semi = data.indexOf(';');

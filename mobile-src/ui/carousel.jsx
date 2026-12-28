@@ -22,6 +22,22 @@ export function SparkCarousel({
     startIndex: safeInitial,
   });
 
+  // Starting at the first slide needs no transform, so the carousel can measure after the first paint.
+  const viewportRef = useRef(null);
+  const [deferStart] = useState(safeInitial === 0);
+  useEffect(() => {
+    if (!deferStart) return undefined;
+    let timer;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => emblaRef(viewportRef.current), 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      emblaRef(null);
+    };
+  }, [deferStart, emblaRef]);
+
   const [selectedIndex, setSelectedIndex] = useState(safeInitial);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(items.length > 1);
@@ -102,7 +118,7 @@ export function SparkCarousel({
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      <div className="ss-carousel-viewport" ref={emblaRef}>
+      <div className="ss-carousel-viewport" ref={deferStart ? viewportRef : emblaRef}>
         <div className="ss-carousel-track">
           {items.map((item, idx) => (
             <div

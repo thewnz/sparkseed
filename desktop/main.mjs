@@ -1,11 +1,11 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diagnoseAgent, diagnosticMessage, draftSkillFromDiscussion, findCli, generateQuestion, listApiModels, listCliModels, listImageModels, normalizeCliModel, providers, requestAgent, requestResearchJson, translatePaperText } from './agents.mjs';
+import { checkTokenSharkNetwork, tokenSharkWatch, verifyTokenShark, diagnoseAgent, diagnosticMessage, draftSkillFromDiscussion, findCli, generateQuestion, listApiModels, listCliModels, listImageModels, normalizeCliModel, providers, requestAgent, requestResearchJson, translatePaperBlocks, translatePaperText } from './agents.mjs';
 import { runAgentTurn } from './agent-harness.mjs';
 import { createWorkspaceTools } from './workspace-tools.mjs';
 import { createAppControlTools } from './app-control-tools.mjs';
@@ -13,9 +13,11 @@ import { createMcpHub, validateMcpServerInput } from './mcp-hub.mjs';
 import { createComputerTools } from './computer-tools.mjs';
 import { createWebTools } from './web-tools.mjs';
 import { apiPresets, apiPresetDefaults, apiPresetMeta, isApiProvider, isCampusOrLanHost, isCustomApiId } from './api-presets.mjs';
+import { TOKENSHARK_BASE, TOKENSHARK_ID, isTokenShark, normalizeTokenSharkKey, normalizeTokenSharkOptions, validateTokenSharkOptions } from './tokenshark.mjs';
 import { buildPaperQaPrompt, extractCitedPages, formatPaperQaContext, isLikelyReferencePageText, retrievePaperQaSnippets, stitchPageBlockTranslations } from './paper-qa.mjs';
-import { buildContextTail, extractAutoTerminology } from './scientific-translator.mjs';
+import { buildContextTail, extractAutoTerminology, prepareSourceForTranslation, shouldSkipAcademicTranslation, translationCacheKey } from './scientific-translator.mjs';
 import { createLanSyncServer } from './lan-sync.mjs';
+import { annotationKey } from './sync-core.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
 import { appendMemoryProfile, learnedResearch, readResearchProfile, relevantMemory, rememberExplicitRequest, saveResearchSection } from './research.mjs';
@@ -26,7 +28,9 @@ import { downloadGitHubSkill, enabledSkills, findGitHubSkills, listSkills, remov
 import { fitMainWindow, isWindowBounds, normalizeSidebarWidth } from './window-layout.mjs';
 import { packagedPaths } from './runtime-paths.mjs';
 import { compileTex, printHtmlToPdf } from './latex-pdf.mjs';
-import { checkRelease, DEFAULT_UPDATE_SOURCE, downloadReleaseInstaller, updateUrl, verifyLocalInstallerPath } from './release-check.mjs';
+import { applyUpdateDecision, createUpdateScheduler, isRequiredUpdate, normalizeUpdatePrefs, shouldPromptUpdate, updateKey, updatePromptTitle } from './update-policy.mjs';
+import { checkReleaseWithFallback, DEFAULT_UPDATE_SOURCE, downloadReleaseInstaller, updateUrl, verifyInstallerHash, verifyLocalInstallerPath } from './release-check.mjs';
+import { createUpdateChannel } from './update-channel.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
 import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, searchOpenAlexFlagship, SOURCE_IDS, validateDownloadUrl } from './paper-search.mjs';
@@ -146,7 +150,8 @@ const activeAgentRunProviders = new Map();
 const activeAgentSessionRuns = new Map();
 const pendingApprovals = new Map();
 let updateDownloadController = null;
-let updateAutoCheckTimer = null;
+let updateScheduler = null;
+let updateChannel = null;
 let updateState = {
   state: 'idle',
   version: '',
@@ -160,8 +165,94 @@ let updateState = {
   release: null,
 };
 
+function updateSnapshot() {
+  const prefs = normalizeUpdatePrefs(store?.setting('updatePrefs'));
+  return {
+    ...updateState,
+    prompt: shouldPromptUpdate(updateState.release, prefs),
+    skipped: Boolean(updateState.release?.available && prefs.skipped === updateKey(updateState.release)),
+  };
+}
+
 function broadcastUpdateState() {
-  sendToMain('updates:progress', { ...updateState });
+  sendToMain('updates:progress', updateSnapshot());
+}
+
+function rememberRelease(result) {
+  if (result.available) {
+    if (updateState.state !== 'downloading' && updateState.version !== result.latest) {
+      updateState = {
+        state: 'available',
+        version: result.latest,
+        receivedBytes: 0,
+        totalBytes: result.installer?.size || 0,
+        percent: 0,
+        filePath: '',
+        fileName: result.installer?.name || '',
+        verified: false,
+        error: '',
+        release: result,
+      };
+    } else if (updateState.version === result.latest) {
+      updateState = { ...updateState, release: result };
+    }
+  } else if (updateState.state !== 'downloading') {
+    updateState = {
+      state: 'idle', version: '', receivedBytes: 0, totalBytes: 0, percent: 0,
+      filePath: '', fileName: '', verified: false, error: '', release: result,
+    };
+  }
+  broadcastUpdateState();
+}
+
+function notifyUpdate(release) {
+  const prefs = normalizeUpdatePrefs(store.setting('updatePrefs'));
+  const key = updateKey(release);
+  if (prefs.notified === key || !Notification.isSupported()) return;
+  if (main && !main.isDestroyed() && main.isFocused() && !release.push) return;
+  store.set('updatePrefs', { ...prefs, notified: key });
+  try {
+    const notification = new Notification({
+      title: updatePromptTitle(release),
+      body: (release.push?.message || release.notes || '打开 Sparkseed 即可安装新版本。').slice(0, 180),
+      ...(brandIcon && !brandIcon.isEmpty() ? { icon: brandIcon } : {}),
+      urgency: isRequiredUpdate(release) ? 'critical' : 'normal',
+    });
+    notification.on('click', () => {
+      if (quitting) return;
+      showMain();
+      sendToMain('updates:available', release);
+    });
+    notification.show();
+  } catch (error) {
+    logRuntimeError('updates:notify', error);
+  }
+}
+
+function checkRelease(url, current) {
+  const seen = Number(store?.setting('updateSequence')) || 0;
+  return checkReleaseWithFallback(url, current, fetch, {
+    minSequence: seen,
+    onSequence: sequence => { if (store && sequence > seen) store.set('updateSequence', sequence); },
+  });
+}
+
+function syncUpdateChannel() {
+  if (!updateChannel) return;
+  const enabled = !quitting && store && store.setting('autoCheckUpdates') !== false && !store.setting('updateSource');
+  if (enabled) updateChannel.start();
+  else updateChannel.stop();
+}
+
+async function pollForUpdate() {
+  if (quitting || !store || updateDownloadController || store.setting('autoCheckUpdates') === false) return;
+  const url = store.setting('updateSource') || DEFAULT_UPDATE_SOURCE;
+  const result = await checkRelease(url, app.getVersion());
+  if (quitting || !store || updateDownloadController || store.setting('autoCheckUpdates') === false) return;
+  rememberRelease(result);
+  if (!shouldPromptUpdate(result, store.setting('updatePrefs'))) return;
+  sendToMain('updates:available', result);
+  notifyUpdate(result);
 }
 
 function sendToMain(channel, ...args) {
@@ -230,6 +321,7 @@ function configFor(provider) {
     protocol: config.protocol || customMeta?.protocol || apiPresetMeta(provider)?.protocol || 'openai',
     label: customMeta?.label || providers[provider] || provider,
     key: config.secret ? unseal(config.secret, { optional: false }) : '',
+    ...(isTokenShark(provider) ? { options: normalizeTokenSharkOptions(config.options) } : {}),
   };
 }
 
@@ -2637,6 +2729,19 @@ function installHandlers() {
     const seedText = `${paperRow?.title || ''}\n${paperRow?.abstract || ''}\n${(store.papers.page(paperId, 1)?.text || '').slice(0, 2400)}`;
     return [...(Array.isArray(savedTerms) ? savedTerms : []), ...extractAutoTerminology(seedText, autoLimit)];
   };
+  const blockHash = source => createHash('sha256').update('zh-CN\0block\0').update(source).digest('hex');
+  const matchesBlockHash = (saved, source, hash) => Boolean(saved) && (saved === hash || saved === translationCacheKey(source));
+  const indexBlockPage = (id, page) => {
+    const stitched = stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page));
+    if (stitched) store.papers.qaIndex.upsertPage(id, page, store.papers.page(id, page)?.text || '', stitched);
+  };
+  const pageContextBefore = (id, page) => {
+    if (page <= 1) return '';
+    const prevSource = store.papers.page(id, page - 1)?.text;
+    const lookup = text => store.papers.translation(id, page - 1, createHash('sha256').update('zh-CN\0').update(text).digest('hex'));
+    const prev = prevSource ? (lookup(prevSource) || lookup(prevSource.trim())) : '';
+    return buildContextTail(prev || stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page - 1)));
+  };
   handle('papers:translate-block', workspace, async input => {
     const id = clean(input?.id, 80);
     const blockId = clean(input?.blockId, 80);
@@ -2646,10 +2751,10 @@ function installHandlers() {
     const force = input?.force === true;
     const paper = store.papers.get(id);
     if (!paper || !blockId || !Number.isSafeInteger(page) || page < 1 || (paper.page_count && page > paper.page_count) || !source) return null;
-    const sourceHash = createHash('sha256').update('zh-CN\0block\0').update(source).digest('hex');
+    const sourceHash = blockHash(source);
     if (!force) {
       const cached = store.papers.blockTranslations.get(id, page, blockId);
-      if (cached?.text && cached.source_hash === sourceHash) return cached.text;
+      if (cached?.text && matchesBlockHash(cached.source_hash, source, sourceHash)) return cached.text;
     }
     const provider = store.setting('provider');
     if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始翻译。');
@@ -2658,25 +2763,120 @@ function installHandlers() {
     const entry = { controller, paperId: id };
     translations.set(request, entry);
     try {
+      const context = typeof input?.context === 'string' ? buildContextTail(input.context) : '';
       const text = await translatePaperText(
         provider,
         configFor(provider),
         source,
         appSignal(0, controller.signal),
         skillGuidanceFor(store, 'reading', 900),
-        { glossary: glossaryForPaper(id, paper, 12), kind: clean(input?.kind, 24) }
+        {
+          glossary: glossaryForPaper(id, paper, 12), kind: clean(input?.kind, 24), force,
+          contextTail: context, paperTitle: paper.title || '', autoRetry: input?.autoRetry !== false,
+        }
       );
       if (quitting) return null;
       controller.signal.throwIfAborted();
       store.papers.blockTranslations.save(id, page, blockId, sourceHash, text);
-      const pageSource = store.papers.page(id, page)?.text || '';
-      const pageBlocks = store.papers.blockTranslations.list(id)?.[page] || {};
-      const stitched = stitchPageBlockTranslations(pageBlocks);
-      if (stitched) store.papers.qaIndex.upsertPage(id, page, pageSource, stitched);
+      indexBlockPage(id, page);
       return text;
     } catch (error) {
       if (controller.signal.aborted || quitting) return null;
       if (error?.name === 'TimeoutError') throw new Error('段落翻译超时，请重试。');
+      throw error;
+    } finally {
+      if (translations.get(request) === entry) translations.delete(request);
+    }
+  });
+  handle('papers:translate-blocks', workspace, async input => {
+    const id = clean(input?.id, 80);
+    const request = clean(input?.request, 80) || randomUUID();
+    const page = Number(input?.page);
+    const force = input?.force === true;
+    const skipReferences = input?.skipReferences !== false;
+    const paper = store.papers.get(id);
+    const blocks = Array.isArray(input?.blocks) ? input.blocks.slice(0, 400) : [];
+    const translated = {};
+    const failed = [];
+    let cached = 0;
+    let skipped = 0;
+    if (!paper || !Number.isSafeInteger(page) || page < 1 || (paper.page_count && page > paper.page_count) || !blocks.length) {
+      return { translated, skipped, cached, failed, calls: 0 };
+    }
+    const saved = store.papers.blockTranslations.page(id, page);
+    const byHash = new Map();
+    for (const rec of Object.values(saved)) if (rec.sourceHash && rec.text) byHash.set(rec.sourceHash, rec.text);
+    const live = new Set();
+    const groups = new Map();
+    const pending = [];
+    for (const blk of blocks) {
+      const blockId = clean(blk?.id, 80);
+      const source = typeof blk?.text === 'string' ? blk.text.trim().slice(0, 8000) : '';
+      if (!blockId || !source) continue;
+      live.add(blockId);
+      const kind = clean(blk?.kind, 24);
+      const hash = blockHash(source);
+      if (!force) {
+        const hit = byHash.get(hash) || byHash.get(translationCacheKey(source));
+        if (hit) {
+          translated[blockId] = hit;
+          cached += 1;
+          if (saved[blockId]?.sourceHash !== hash) store.papers.blockTranslations.save(id, page, blockId, hash, hit);
+          continue;
+        }
+      }
+      const cleaned = prepareSourceForTranslation(source);
+      if (shouldSkipAcademicTranslation(cleaned, { kind, role: clean(blk?.role, 24), force, skipReferences }).skip) {
+        translated[blockId] = cleaned;
+        skipped += 1;
+        store.papers.blockTranslations.save(id, page, blockId, hash, cleaned);
+        continue;
+      }
+      if (groups.has(hash)) { groups.get(hash).push(blockId); cached += 1; continue; }
+      groups.set(hash, [blockId]);
+      pending.push({ id: blockId, hash, kind, text: cleaned });
+    }
+    // Drop records left over from an older segmentation of this page.
+    for (const blockId of Object.keys(saved)) if (!live.has(blockId)) store.papers.blockTranslations.remove(id, page, blockId);
+    if (Object.keys(translated).length) sendToMain('papers:translation-batch', { paperId: id, page, request, blocks: { ...translated } });
+    if (!pending.length) {
+      indexBlockPage(id, page);
+      return { translated, skipped, cached, failed, calls: 0 };
+    }
+    const provider = store.setting('provider');
+    if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始翻译。');
+    const controller = new AbortController();
+    translations.get(request)?.controller.abort();
+    const entry = { controller, paperId: id };
+    translations.set(request, entry);
+    try {
+      const calls = await translatePaperBlocks(provider, configFor(provider), pending, appSignal(0, controller.signal), skillGuidanceFor(store, 'reading', 900), {
+        glossary: glossaryForPaper(id, paper, 12),
+        paperTitle: paper.title || '',
+        contextTail: pageContextBefore(id, page),
+        autoRetry: input?.autoRetry !== false,
+        onBatch: ({ done, failed: misses }) => {
+          if (quitting) return;
+          const updates = {};
+          for (const { item, text } of done) {
+            for (const blockId of groups.get(item.hash)) {
+              translated[blockId] = updates[blockId] = text;
+              store.papers.blockTranslations.save(id, page, blockId, item.hash, text);
+            }
+          }
+          for (const { item, reason } of misses) {
+            for (const blockId of groups.get(item.hash)) failed.push({ blockId, page, reason });
+          }
+          if (done.length) {
+            indexBlockPage(id, page);
+            sendToMain('papers:translation-batch', { paperId: id, page, request, blocks: updates });
+          }
+        },
+      });
+      return { translated, skipped, cached, failed, calls };
+    } catch (error) {
+      if (controller.signal.aborted || quitting) return { translated, skipped, cached, failed, calls: 0 };
+      if (error?.name === 'TimeoutError') throw new Error('本页翻译超时，请重试。');
       throw error;
     } finally {
       if (translations.get(request) === entry) translations.delete(request);
@@ -2705,14 +2905,16 @@ function installHandlers() {
     const entry = { controller, paperId: id };
     translations.set(request, entry);
     try {
-      const prevPageTrans = !isSelection && page > 1 ? (store.papers.translationsAll(id)?.translations?.[page - 1] || '') : '';
       const text = await translatePaperText(
         provider,
         configFor(provider),
         source,
         appSignal(0, controller.signal),
         skillGuidanceFor(store, 'reading', 900),
-        { glossary: glossaryForPaper(id, paper, 12), contextTail: buildContextTail(prevPageTrans) }
+        {
+          glossary: glossaryForPaper(id, paper, 12), contextTail: isSelection ? '' : pageContextBefore(id, page),
+          paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false,
+        }
       );
       if (quitting) return null;
       controller.signal.throwIfAborted();
@@ -2801,7 +3003,7 @@ function installHandlers() {
             source.slice(0, 24000),
             appSignal(0, controller.signal),
             readingSkill,
-            { glossary: fullGlossary, contextTail: rollingPageContext }
+            { glossary: fullGlossary, contextTail: rollingPageContext, paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false }
           );
           if (quitting || controller.signal.aborted) break;
           store.papers.saveTranslation(id, page, key, text);
@@ -3064,7 +3266,7 @@ function installHandlers() {
     updateSource: store.setting('updateSource') || DEFAULT_UPDATE_SOURCE,
     defaultUpdateSource: DEFAULT_UPDATE_SOURCE,
     autoCheckUpdates: store.setting('autoCheckUpdates') !== false,
-    updateState: { ...updateState },
+    updateState: updateSnapshot(),
     sidebarWidth: normalizeSidebarWidth(store.setting('sidebarWidth')),
     libraryView: store.setting('libraryView') === 'stars' ? 'stars' : 'cards',
     shortcut: shortcuts[registered] || '',
@@ -3091,6 +3293,7 @@ function installHandlers() {
           custom: false,
           enabled: !isApi || config?.enabled !== false,
           models: Array.isArray(config?.models) ? config.models : [],
+          ...(isTokenShark(id) ? { options: normalizeTokenSharkOptions(config?.options) } : {}),
           test: connectionResults.get(id),
         };
       }),
@@ -3126,43 +3329,13 @@ function installHandlers() {
     const url = updateUrl(raw);
     const result = await checkRelease(url, app.getVersion());
     store.set('updateSource', url === DEFAULT_UPDATE_SOURCE ? '' : url);
-    if (result.available) {
-      if (updateState.state !== 'downloading' && updateState.version !== result.latest) {
-        updateState = {
-          state: 'available',
-          version: result.latest,
-          receivedBytes: 0,
-          totalBytes: result.installer?.size || 0,
-          percent: 0,
-          filePath: '',
-          fileName: result.installer?.name || '',
-          verified: false,
-          error: '',
-          release: result,
-        };
-      } else {
-        updateState = { ...updateState, release: result };
-      }
-      broadcastUpdateState();
-    } else if (updateState.state !== 'downloading') {
-      updateState = {
-        state: 'idle',
-        version: '',
-        receivedBytes: 0,
-        totalBytes: 0,
-        percent: 0,
-        filePath: '',
-        fileName: '',
-        verified: false,
-        error: '',
-        release: result,
-      };
-      broadcastUpdateState();
-    }
+    syncUpdateChannel();
+    rememberRelease(result);
     return { ...result, source: url };
   });
   handle('updates:clear', workspace, () => {
     store.set('updateSource', '');
+    syncUpdateChannel();
     if (updateState.state !== 'downloading') {
       updateState = {
         state: 'idle',
@@ -3183,9 +3356,16 @@ function installHandlers() {
   handle('updates:auto', workspace, enabled => {
     const next = enabled === true;
     store.set('autoCheckUpdates', next);
+    syncUpdateChannel();
+    if (next) void updateScheduler?.runNow();
     return next;
   });
-  handle('updates:status', workspace, () => ({ ...updateState }));
+  handle('updates:status', workspace, () => updateSnapshot());
+  handle('updates:decide', workspace, action => {
+    store.set('updatePrefs', applyUpdateDecision(store.setting('updatePrefs'), updateState.release, action));
+    broadcastUpdateState();
+    return updateSnapshot();
+  });
   handle('updates:download', workspace, async () => {
     if (updateDownloadController) throw new Error('正在下载更新安装包，请稍候。');
     let release = updateState.release;
@@ -3272,6 +3452,13 @@ function installHandlers() {
     const updatesDir = join(app.getPath('userData'), 'updates');
     const installerPath = verifyLocalInstallerPath(updateState.filePath, updatesDir);
     await stat(installerPath).catch(() => { throw new Error('已下载的安装包不存在，请重新下载。'); });
+    try {
+      await verifyInstallerHash(installerPath, updateState.release?.installer?.sha256);
+    } catch (error) {
+      updateState = { ...updateState, state: 'error', filePath: '', verified: false, receivedBytes: 0, percent: 0, error: error.message };
+      broadcastUpdateState();
+      throw error;
+    }
     if (process.platform === 'win32') {
       const child = spawn(installerPath, [], {
         detached: true,
@@ -3286,9 +3473,24 @@ function installHandlers() {
     if (openError) throw new Error('无法打开安装包：' + openError);
     return { launched: true, restarting: false };
   });
+  let lanSyncNotified = '';
   const lanSync = createLanSyncServer({
     appVersion: app.getVersion(),
-    getExportSnapshot: ({ summaryOnly } = {}) => {
+    loadState: () => store.setting('lanSync'),
+    saveState: value => store.set('lanSync', value),
+    onChange: status => {
+      sendToMain('lan-sync:changed', status);
+      const request = status.pending?.[0];
+      if (request && request.id !== lanSyncNotified) {
+        lanSyncNotified = request.id;
+        if (main && !main.isDestroyed() && !main.isFocused() && Notification.isSupported()) {
+          const notification = new Notification({ title: 'Sparkseed · 有设备请求连接', body: `${request.name} 想与这台电脑同步，请打开 Sparkseed 确认。` });
+          notification.on('click', showMain);
+          notification.show();
+        }
+      }
+    },
+    getExportSnapshot: ({ summaryOnly, scopes } = {}) => {
       const ideas = store.list();
       const notes = store.notes?.list ? store.notes.list() : [];
       const papers = store.papers?.list ? store.papers.list() : [];
@@ -3299,7 +3501,7 @@ function installHandlers() {
       const paperBlockTranslations = {};
       const paperAnnotations = {};
       const paperNotes = {};
-      for (const p of papers.slice(0, 80)) {
+      for (const p of scopes && !scopes.includes('papers') ? [] : papers.slice(0, 80)) {
         try {
           const tr = store.papers.translationsAll?.(p.id);
           if (tr?.translations && Object.keys(tr.translations).length) {
@@ -3313,7 +3515,7 @@ function installHandlers() {
           if (Array.isArray(ann) && ann.length) {
             paperAnnotations[p.id] = ann;
           }
-          const pn = store.papers.note?.get?.(p.id);
+          const pn = store.papers.notes?.get?.(p.id);
           if (pn?.text || pn?.html) {
             paperNotes[p.id] = pn;
           }
@@ -3433,17 +3635,47 @@ function installHandlers() {
             try {
               const existing = store.papers.blockTranslations?.get?.(localPid, pageNum, blockId);
               if (!existing?.text) {
-                store.papers.blockTranslations?.save?.(localPid, pageNum, blockId, rec?.source_hash || 'synced', text);
+                store.papers.blockTranslations?.save?.(localPid, pageNum, blockId, rec?.source_hash || rec?.sourceHash || 'synced', text);
                 mergedTranslations += 1;
               }
             } catch { /* skip */ }
           }
         }
       }
+      let mergedAnnotations = 0;
+      const localPaper = remotePid => paperIdMap.get(remotePid) || (store.papers?.get?.(remotePid) ? remotePid : '');
+      const incomingAnn = incoming?.paperAnnotations && typeof incoming.paperAnnotations === 'object' ? incoming.paperAnnotations : {};
+      for (const [remotePid, list] of Object.entries(incomingAnn)) {
+        const localPid = localPaper(remotePid);
+        if (!localPid || !Array.isArray(list) || !store.papers?.annotations) continue;
+        const seen = new Set(store.papers.annotations.list(localPid).map(annotationKey));
+        for (const a of list.slice(0, 500)) {
+          const key = annotationKey(a);
+          if (!a || seen.has(key)) continue;
+          try {
+            store.papers.annotations.save({ ...a, id: undefined, paperId: localPid });
+            seen.add(key);
+            mergedAnnotations += 1;
+            sendToMain('annotations:changed', localPid);
+          } catch { /* skip invalid */ }
+        }
+      }
+      const incomingPNotes = incoming?.paperNotes && typeof incoming.paperNotes === 'object' ? incoming.paperNotes : {};
+      for (const [remotePid, pn] of Object.entries(incomingPNotes)) {
+        const localPid = localPaper(remotePid);
+        if (!localPid || !(pn?.text || pn?.html) || !store.papers?.notes) continue;
+        try {
+          const current = store.papers.notes.get(localPid);
+          if (current?.text || current?.html) continue;
+          store.papers.notes.save(localPid, { text: String(pn.text || ''), html: String(pn.html || '') });
+          sendToMain('paper-notes:changed', localPid);
+          mergedAnnotations += 1;
+        } catch { /* skip invalid */ }
+      }
       if (mergedIdeas > 0) sendToMain('ideas:changed');
       if (mergedNotes > 0) sendToMain('notes:changed');
-      if (mergedPapers > 0 || mergedTranslations > 0) sendToMain('papers:changed');
-      return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers, translations: mergedTranslations };
+      if (mergedPapers > 0 || mergedTranslations > 0 || mergedAnnotations > 0) sendToMain('papers:changed');
+      return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers, translations: mergedTranslations, annotations: mergedAnnotations };
     },
   });
   app.once('before-quit', () => { void lanSync.stop().catch(() => {}); });
@@ -3452,6 +3684,9 @@ function installHandlers() {
   handle('lan-sync:start', workspace, async () => lanSync.start());
   handle('lan-sync:stop', workspace, async () => lanSync.stop());
   handle('lan-sync:rotate-pin', workspace, async () => lanSync.rotatePin());
+  handle('lan-sync:configure', workspace, async patch => lanSync.configure(patch && typeof patch === 'object' ? patch : {}));
+  handle('lan-sync:respond', workspace, (id, approve) => lanSync.respond(String(id || ''), approve === true));
+  if (lanSync.status().autoStart) void lanSync.start().catch(() => {});
   handle('settings:open-data-folder', workspace, async () => {
     const failure = await shell.openPath(app.getPath('userData'));
     if (failure) throw new Error('无法打开本地数据文件夹。');
@@ -3886,7 +4121,12 @@ function installHandlers() {
     if (!model) throw new Error('请填写模型名称。');
     const endpointChanged = Boolean(prevBaseNormalized && prevBaseNormalized !== storedBase);
     if (endpointChanged && (active?.provider === provider || researchUsesProvider(provider))) throw new Error('此连接正在处理讨论或研究任务，请等它完成或停止后再更换地址。');
-    const key = clean(input?.key, 4000);
+    const shark = isTokenShark(provider);
+    const key = shark ? normalizeTokenSharkKey(clean(input?.key, 4000)) : clean(input?.key, 4000);
+    if (shark && input?.options !== undefined) {
+      const invalid = validateTokenSharkOptions(input.options);
+      if (invalid) throw new Error(invalid);
+    }
     const keepKey = prevBaseNormalized === storedBase && !input?.clearKey;
     const secret = key ? seal(key) : (keepKey ? previous.secret : '') || '';
     const protocol = input?.protocol === 'anthropic' ? 'anthropic' : input?.protocol === 'openai' ? 'openai' : (customMeta?.protocol || meta?.protocol || 'openai');
@@ -3900,7 +4140,11 @@ function installHandlers() {
       ? [...new Set(input.models.map(m => clean(m, 240)).filter(Boolean))].slice(0, 60)
       : (Array.isArray(previous?.models) ? previous.models : []);
     if (model && !incomingModels.includes(model)) incomingModels.unshift(model);
-    store.saveConnection(provider, { base: storedBase, model, secret, protocol, enabled, models: incomingModels }, endpointChanged);
+    const options = shark ? normalizeTokenSharkOptions(input?.options === undefined ? previous?.options : input.options) : null;
+    store.saveConnection(provider, {
+      base: storedBase, model, secret, protocol, enabled, models: incomingModels,
+      ...(options && Object.keys(options).length ? { options } : {}),
+    }, endpointChanged);
     connectionResults.delete(provider);
     if (endpointChanged || previous?.enabled !== enabled) {
       publish();
@@ -4037,6 +4281,35 @@ function installHandlers() {
     }
   });
   handle('settings:stop-test', workspace, provider => { connectionTests.get(provider)?.abort(); });
+  const tokenSharkDraftBase = value => {
+    const raw = clean(value, 1200) || store.setting(TOKENSHARK_ID)?.base || TOKENSHARK_BASE;
+    const override = raw.endsWith('#');
+    let url;
+    try { url = new URL(override ? raw.slice(0, -1).trim() : raw); } catch { throw new Error('请填写完整的 API 地址。'); }
+    const local = isCampusOrLanHost(url.hostname);
+    if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search || url.hash) {
+      throw new Error('请使用 HTTPS 地址，或本机 / 校园内网 HTTP 地址。');
+    }
+    return { url, base: override ? url.href.replace(/#$/, '') + '#' : url.href };
+  };
+  handle('settings:tokenshark-network', workspace, base => {
+    const draft = tokenSharkDraftBase(base);
+    return checkTokenSharkNetwork(draft.base);
+  });
+  handle('settings:tokenshark-verify', workspace, draft => {
+    const { url, base } = tokenSharkDraftBase(draft?.base);
+    const saved = configFor(TOKENSHARK_ID) || {};
+    const sameOrigin = Boolean(saved.base) && URL.parse(String(saved.base).replace(/#$/, ''))?.origin === url.origin;
+    const model = clean(draft?.model, 240);
+    if (!model) throw new Error('请填写模型名称。');
+    const key = normalizeTokenSharkKey(clean(draft?.key, 4000)) || (sameOrigin ? saved.key || '' : '');
+    return verifyTokenShark({
+      base, model, key,
+      protocol: saved.protocol || 'openai',
+      options: normalizeTokenSharkOptions(draft?.options === undefined ? saved.options : draft.options),
+    }, appSignal(0));
+  });
+  tokenSharkWatch.subscribe(event => sendToMain('tokenshark:offline', event));
 
   const buildWorkbenchAppTools = () => createAppControlTools({
     getOverview: () => ({
@@ -4413,7 +4686,8 @@ else {
       academicBrowser = null;
     }
     automationController?.abort();
-    if (updateAutoCheckTimer) { clearTimeout(updateAutoCheckTimer); updateAutoCheckTimer = null; }
+    updateScheduler?.stop();
+    updateChannel?.stop();
     updateDownloadController?.abort();
     for (const controller of activeAgentRuns.values()) controller.abort();
     activeAgentRuns.clear();
@@ -4492,30 +4766,12 @@ else {
       if (quitting || !main || main.isDestroyed()) return;
       if (savedWindow?.maximized === true) main.maximize();
       showMain();
-      if (store?.setting('autoCheckUpdates') !== false) {
-        updateAutoCheckTimer = setTimeout(() => {
-          updateAutoCheckTimer = null;
-          if (quitting || !store || updateDownloadController) return;
-          const url = store.setting('updateSource') || DEFAULT_UPDATE_SOURCE;
-          void checkRelease(url, app.getVersion()).then(result => {
-            if (quitting || !result?.available) return;
-            updateState = {
-              state: 'available',
-              version: result.latest,
-              receivedBytes: 0,
-              totalBytes: result.installer?.size || 0,
-              percent: 0,
-              filePath: '',
-              fileName: result.installer?.name || '',
-              verified: false,
-              error: '',
-              release: result,
-            };
-            broadcastUpdateState();
-            sendToMain('updates:available', result);
-          }).catch(() => {});
-        }, 8000);
-      }
+      updateScheduler = createUpdateScheduler({ check: pollForUpdate });
+      updateScheduler.start();
+      updateChannel = createUpdateChannel({ onChange: () => updateScheduler?.notify() });
+      syncUpdateChannel();
+      main.on('focus', () => updateScheduler?.resume());
+      powerMonitor.on('resume', () => { updateChannel?.restart(); updateScheduler?.resume(); });
     });
     void processQueue().catch(err => logRuntimeError('processQueue', err));
     processResearch();

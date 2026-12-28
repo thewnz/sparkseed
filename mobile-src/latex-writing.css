@@ -2131,9 +2131,29 @@ math-field.ss-math-field {
   }
 }
 
-@container latex (max-width: 780px) {
+.latex-sheet-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-400);
+}
+
+/* A container query cannot restyle its own container, so the grid follows the workspace. */
+@container workspace (max-width: 780px) {
   .latex-writing:is([data-rail], :not([data-rail])):is([data-pane], :not([data-pane])) {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container latex (max-width: 780px) {
+  .latex-pdf-pane-switch > button:nth-child(2),
+  .latex-pdf-tools > [aria-label="收起 PDF 预览"] {
+    display: none;
+  }
+  .latex-pdf-tools {
+    flex-wrap: wrap;
+    min-width: 0;
   }
   .latex-rail,
   .latex-pdf-pane {

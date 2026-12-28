@@ -128,20 +128,19 @@ export function createMobileStorage(options = {}) {
       : bytes instanceof ArrayBuffer
         ? new Uint8Array(bytes)
         : new Uint8Array(bytes || 0);
-    const copy = arr.slice();
     const handle = await db();
     if (!handle) {
-      memoryPdfs.set(paperId, copy);
-      return copy.byteLength;
+      memoryPdfs.set(paperId, arr.slice());
+      return arr.byteLength;
     }
     try {
-      await idbRun(handle, STORE_PDFS, 'readwrite', store => store.put(copy, paperId));
+      await idbRun(handle, STORE_PDFS, 'readwrite', store => store.put(arr, paperId));
       memoryPdfs.delete(paperId);
     } catch (err) {
       if (err?.name === 'QuotaExceededError') throw err;
-      memoryPdfs.set(paperId, copy);
+      memoryPdfs.set(paperId, arr.slice());
     }
-    return copy.byteLength;
+    return arr.byteLength;
   }
 
   async function getPdf(paperId) {
@@ -176,6 +175,7 @@ export function createMobileStorage(options = {}) {
     const keys = await getAllKeys();
     const data = {};
     for (const key of keys) {
+      if (key === 'lanSyncConfig') continue;
       if (!includeKeys && key === 'apiConfigs') {
         const raw = await get(key, {});
         data[key] = Object.fromEntries(
@@ -210,7 +210,7 @@ export function createMobileStorage(options = {}) {
     }
     let count = 0;
     for (const [key, value] of Object.entries(snapshot.data)) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype' || key === 'lanSyncConfig') continue;
       if (key === 'apiConfigs' && !snapshot.includesApiKeys) {
         const existing = await get('apiConfigs', {});
         const merged = { ...(existing || {}) };

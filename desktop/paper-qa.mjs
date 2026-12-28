@@ -26,14 +26,11 @@ export function isLikelyReferencePageText(text) {
   return (firstHeading && refLineCount >= 2) || (refLineCount >= Math.max(4, Math.ceil(lines.length * 0.5)));
 }
 
+const blockOrder = new Intl.Collator('en', { numeric: true });
+
 export function stitchPageBlockTranslations(pageBlocks) {
   if (!pageBlocks || typeof pageBlocks !== 'object') return '';
-  const keys = Object.keys(pageBlocks).sort((a, b) => {
-    const na = Number(String(a).match(/(\d+)/)?.[1]);
-    const nb = Number(String(b).match(/(\d+)/)?.[1]);
-    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
-    return a.localeCompare(b);
-  });
+  const keys = Object.keys(pageBlocks).sort(blockOrder.compare);
   return keys
     .map(key => String(pageBlocks[key]?.text ?? pageBlocks[key] ?? '').trim())
     .filter(Boolean)
@@ -62,10 +59,10 @@ function scoreChunk(text, terms) {
   const hay = text.toLowerCase();
   let score = 0;
   for (const term of terms) {
-    if (!hay.includes(term)) continue;
-    score += term.length >= 4 ? 3 : 2;
     const first = hay.indexOf(term);
-    if (first >= 0 && hay.indexOf(term, first + term.length) >= 0) score += 1;
+    if (first < 0) continue;
+    score += term.length >= 4 ? 3 : 2;
+    if (hay.indexOf(term, first + term.length) >= 0) score += 1;
   }
   return score;
 }

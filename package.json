@@ -1,6 +1,6 @@
 {
   "name": "idea-recorder",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "description": "Sparkseed（火种）· Windows 研究想法记录器",
   "author": "Sparkseed",
@@ -23,7 +23,8 @@
     "build:release": "npm run build -- --minify terser --sourcemap false",
     "dist:mac": "node scripts/ensure-mac-canvas.mjs && npm run build:release && electron-builder --mac dmg zip --arm64 --x64",
     "dist:all": "node scripts/ensure-win-canvas.mjs && node scripts/ensure-mac-canvas.mjs && npm run build:release && electron-builder --win nsis --x64 && electron-builder --mac dmg zip --arm64 --x64",
-    "manifest:updates": "node scripts/generate-updates-manifest.mjs"
+    "manifest:updates": "node scripts/generate-updates-manifest.mjs",
+    "publish:update": "node scripts/publish-update.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
@@ -42,7 +43,6 @@
     "animejs": "4.5.0",
     "cmdk": "^1.1.1",
     "embla-carousel-react": "^8.6.0",
-    "input-otp": "^1.5.0",
     "jszip": "3.10.2",
     "katex": "^0.19.1",
     "lucide-react": "^1.96.0",
@@ -92,7 +92,7 @@
     ],
     "asar": true,
     "afterPack": "scripts/after-pack-canvas.mjs",
-    "buildVersion": "0.8.1",
+    "buildVersion": "0.9.0",
     "compression": "maximum",
     "npmRebuild": false,
     "publish": null,

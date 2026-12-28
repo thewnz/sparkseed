@@ -1,11 +1,10 @@
 import { useLayoutEffect } from 'react';
-import { animate, stagger } from 'animejs';
 
 // Wait for lazy routes, then animate only the first few visible elements once.
 const targets = [
   '.recent-spark-card',
   '.socratic-card .choice', '.bento-idea-card', '.note-list-item',
-  '.superagent-worker-card', '.studio-stage-empty', '.preference-group',
+  '.tb-item', '.studio-stage-empty',
   '.awb-starter-btn', '.awb-session-item', '.reading-shelf',
 ].join(',');
 
@@ -27,16 +26,16 @@ export function useWorkspaceMotion(mode) {
       const nodes = Array.from(stage.querySelectorAll(targets)).slice(0, 6);
       if (!nodes.length || animation) return;
       observer.disconnect();
-      animation = animate(nodes, {
-        opacity: [0.55, 1], translateY: [5, 0],
-        duration: 190, delay: stagger(16), ease: 'outCubic',
-        onComplete: self => self.revert(),
-      });
+      // Web Animations avoid the synchronous style reads of a scripted tween.
+      animation = nodes.filter(node => typeof node.animate === 'function').map((node, index) => node.animate(
+        [{ opacity: 0.55, translate: '0 5px' }, { opacity: 1, translate: '0 0' }],
+        { duration: 190, delay: index * 16, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', fill: 'backwards' },
+      ));
     }
     function stop() {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       observer.disconnect();
-      animation?.revert();
+      animation?.forEach(item => item.cancel());
     }
     observer.observe(stage, { childList: true, subtree: true });
     reveal();

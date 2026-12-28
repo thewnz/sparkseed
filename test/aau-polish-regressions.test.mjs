@@ -62,11 +62,11 @@ test('paper-compare metadataRows 兼容数据库字段 citation_count 与驼峰 
   assert.deepEqual(citeRow?.values, ['128', '64', '—']);
 });
 
-test('安农 Token鲨（校园网）预设留空且仅在校园/内网允许 HTTP', () => {
+test('安农 Token鲨（校园网）预设使用平台地址、模型留空且仅在校园/内网允许 HTTP', () => {
   const shark = apiPresetMeta('ahau-tokenshark');
   assert.ok(shark);
   assert.equal(shark.campus, true);
-  assert.equal(shark.base, '');
+  assert.equal(shark.base, 'https://llmv1.ahau.edu.cn/v1');
   assert.equal(shark.model, '');
   assert.equal(shark.protocol, 'openai');
   assert.ok(shark.hint.includes('校园网'));

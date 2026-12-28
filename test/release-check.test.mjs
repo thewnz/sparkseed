@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   checkRelease,
   DEFAULT_UPDATE_SOURCE,
+  GITHUB_UPDATE_SOURCE,
   downloadReleaseInstaller,
   isPrivateOrLocalHost,
   verifyLocalInstallerPath,
@@ -42,7 +43,8 @@ test('更新检查拒绝非 HTTPS、错误清单与超大响应', async () => {
 });
 
 test('默认官方更新源与多平台安装包清单解析及安全校验', async () => {
-  assert.match(DEFAULT_UPDATE_SOURCE, /^https:\/\/raw\.githubusercontent\.com\/.*\/updates\.json$/);
+  assert.equal(DEFAULT_UPDATE_SOURCE, 'https://47.111.94.122/sparkseed/updates.json');
+  assert.match(GITHUB_UPDATE_SOURCE, /^https:\/\/raw\.githubusercontent\.com\/.*\/updates\.json$/);
   assert.equal(isPrivateOrLocalHost('127.0.0.1'), true);
   assert.equal(isPrivateOrLocalHost('192.168.1.10'), true);
   assert.equal(isPrivateOrLocalHost('::ffff:10.0.0.1'), true);

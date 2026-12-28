@@ -1074,16 +1074,8 @@
   vertical-align: middle;
 }
 
-.paper-table .table-favorite {
-  width: 40px;
-}
-
 .paper-table :is(th, td):first-child {
   padding-inline: 7px;
-}
-
-.paper-table .table-action {
-  width: 56px;
 }
 
 .paper-table thead th {
@@ -1743,6 +1735,22 @@
   background: var(--paper);
 }
 
+.compare-stage { container: compare-stage / inline-size; }
+.compare-stage-head { flex-wrap: nowrap; gap: 8px; }
+.compare-stage-head > div:first-child { flex: none; white-space: nowrap; }
+.compare-actions { flex-wrap: nowrap; flex: none; gap: 4px; }
+.compare-actions button { white-space: nowrap; }
+.compare-actions .primary { min-width: 108px; justify-content: center; }
+@container compare-stage (max-width: 560px) {
+  .compare-stage-head { padding-inline: 12px; }
+  .compare-tool { width: 36px; min-width: 36px; padding-inline: 0; justify-content: center; }
+  .compare-tool > span { display: none; }
+}
+@container compare-stage (max-width: 300px) {
+  .compare-stage-head { flex-wrap: wrap; }
+  .compare-actions { width: 100%; justify-content: flex-end; }
+}
+
 .compare-stage-head h2 {
   font-size: 1.04rem;
   font-weight: calc(620 + var(--type-emphasis));
@@ -1946,10 +1954,30 @@
   }
 }
 
+@container workspace (min-width: 841px) and (max-width: 1179.98px) {
+  .paper-command-bar {
+    display: grid;
+    grid-template-columns: 132px auto minmax(0, 1fr);
+  }
+  .paper-command-leading { overflow: hidden; }
+  .paper-command-actions { justify-self: end; }
+}
+
+@container workspace (min-width: 1180px) {
+  /* Keep the view tabs anchored while the side actions change between tabs. */
+  .paper-command-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  }
+  .paper-command-leading { overflow: hidden; }
+  .paper-command-actions { justify-self: end; }
+}
+
 @container workspace (max-width: 840px) {
   .paper-command-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(38px, auto) auto;
     grid-template-areas:
       "lead actions"
       "tabs tabs";
@@ -2025,12 +2053,15 @@
   }
   .paper-compare-page {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .compare-picker {
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    max-height: 220px;
+    max-height: min(220px, 28dvh);
   }
+  .compare-stage > * { flex-shrink: 0; }
+  .compare-table-wrap { overflow-y: hidden; }
 }
 
 :is(

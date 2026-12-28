@@ -1,3 +1,5 @@
+import { errorText } from './ui-utils.mjs';
+import { hasPageCache, readPageCache, writePageCache } from './page-cache.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { flowStyleQuestions } from '../desktop/flow-style-brief.mjs';
@@ -10,7 +12,6 @@ import { Tooltip } from './ui/floating.jsx';
 import { notify } from './ui/toast.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const kindLabel = { paper: '论文截取', agent: 'Agent 绘制' };
 
 const operationSuccessMessage = {
@@ -191,8 +192,8 @@ function FlowBlockStrip({ blocks, materials, candidate, activeIndex, next, disab
 }
 
 export function FlowAssembly({ projectId, draft, material, edit, locked, model, openSettings, cancel, act, onPreview }) {
-  const [flow, setFlow] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [flow, setFlow] = useState(() => readPageCache('flow:' + projectId, null));
+  const [loading, setLoading] = useState(() => !hasPageCache('flow:' + projectId));
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [working, setWorking] = useState('');
   const [activity, setActivity] = useState([]);
@@ -212,6 +213,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const candidate = flow?.candidate;
 
+  useEffect(() => { if (!loading && !problem) writePageCache('flow:' + projectId, flow ?? null); }, [flow, loading, problem, projectId]);
   useEffect(() => { setConfirmDiscard(false); }, [flow?.id, candidate?.id]);
   useEffect(() => {
     if (!confirmDiscard) return undefined;
@@ -257,7 +259,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setLoading(loadAttempt > 0 || !hasPageCache('flow:' + projectId));
     setProblem('');
     void api.flowAssembly(projectId, { operation: 'read' }).then(result => {
       if (active) setFlow(result.flow);
@@ -376,7 +378,7 @@ export function FlowAssembly({ projectId, draft, material, edit, locked, model, 
       </div>}
     </header>
 
-    {loading && <p role="status" className="muted">正在读取流程图草稿…</p>}
+    {loading && <p role="status" className="muted delayed-reveal">正在准备流程图草稿…</p>}
 
     {(working || activity.length > 0) && <div className="flow-assembly-activity ds-box">
       <div className="flow-assembly-actions" role="status">

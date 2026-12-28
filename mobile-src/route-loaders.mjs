@@ -1,13 +1,13 @@
-import { lazy } from 'react';
+import { preloadable, within } from './page-cache.mjs';
 
 const loaders = {
-  settings: () => import('./preferences.jsx').then(m => ({ default: m.Preferences })),
+  settings: () => import('./preferences.jsx').then(m => ({ default: m.Preferences, warm: m.warmPage })),
   library: () => import('./idea-library.jsx').then(m => ({ default: m.IdeaLibrary })),
-  papers: () => import('./paper-library.jsx').then(m => ({ default: m.PaperLibrary })),
-  notes: () => import('./notes-library.jsx').then(m => ({ default: m.NotesLibrary })),
-  tasks: () => import('./research-dashboard.jsx').then(m => ({ default: m.ResearchDashboard })),
-  studio: () => import('./studio.jsx').then(m => ({ default: m.Studio })),
-  agent: () => import('./agent-workbench.jsx').then(m => ({ default: m.AgentWorkbench })),
+  papers: () => import('./paper-library.jsx').then(m => ({ default: m.PaperLibrary, warm: m.warmPage })),
+  notes: () => import('./notes-library.jsx').then(m => ({ default: m.NotesLibrary, warm: m.warmPage })),
+  tasks: () => import('./research-dashboard.jsx').then(m => ({ default: m.ResearchDashboard, warm: m.warmPage })),
+  studio: () => import('./studio.jsx').then(m => ({ default: m.Studio, warm: m.warmPage })),
+  agent: () => import('./agent-workbench.jsx').then(m => ({ default: m.AgentWorkbench, warm: m.warmPage })),
   guide: () => import('./user-guide.jsx').then(m => ({ default: m.UserGuide })),
   command: () => import('./command-palette.jsx').then(m => ({ default: m.CommandPalette })),
   stars: () => import('./space-background.jsx').then(m => ({ default: m.SpaceBackground })),
@@ -15,45 +15,80 @@ const loaders = {
   notebook: () => import('./notebook.jsx').then(m => ({ default: m.Notebook })),
 };
 
-const prefetched = new Set();
+const warmed = new Set();
+const warming = new Map();
+const routes = Object.fromEntries(Object.entries(loaders).map(([key, loader]) => [key, preloadable(() => loader().then(mod => {
+  if (!mod.warm) warmed.add(key);
+  return mod;
+}))]));
+
+function warmRoute(key) {
+  const route = routes[key];
+  if (!route) return Promise.resolve();
+  if (warming.has(key)) return warming.get(key);
+  const task = route.preload().then(mod => {
+    if (!mod.warm || warmed.has(key)) return undefined;
+    return Promise.resolve().then(mod.warm).catch(() => {}).then(() => { warmed.add(key); });
+  }).finally(() => warming.delete(key));
+  warming.set(key, task);
+  return task;
+}
 
 export function prefetchRoute(key) {
-  const loader = loaders[key];
-  if (!loader || prefetched.has(key)) return;
-  prefetched.add(key);
-  void loader().catch(() => { prefetched.delete(key); });
+  if (!routes[key]) return;
+  void warmRoute(key).catch(() => {});
+}
+
+/** Props that warm a route as soon as the pointer, focus or finger reaches its entry. */
+export function prefetchProps(key) {
+  const warm = () => prefetchRoute(key);
+  return { onPointerEnter: warm, onFocus: warm, onTouchStart: warm, onPointerDown: warm };
+}
+
+export function isRouteReady(key) {
+  return !routes[key] || routes[key].isReady();
+}
+
+/** Resolves once the route module and, within a short budget, its first data are available. */
+export function prepareRoute(key) {
+  const route = routes[key];
+  if (!route) return null;
+  if (route.isReady() && warmed.has(key)) return null;
+  return route.preload().then(() => (warmed.has(key) ? undefined : within(warmRoute(key), 400)));
 }
 
 let primaryPrefetchScheduled = false;
 
-/** Silently warm lazy route chunks during browser idle time so tab switches (esp. on touch) never stall. */
+/** Silently warm lazy route chunks one at a time during browser idle time so tab switches never stall. */
 export function prefetchPrimaryRoutes() {
   if (primaryPrefetchScheduled || typeof window === 'undefined') return;
   primaryPrefetchScheduled = true;
-  const runBatch = keys => keys.forEach(key => prefetchRoute(key));
   const scheduleIdle = typeof window.requestIdleCallback === 'function'
     ? (cb, timeout) => window.requestIdleCallback(cb, { timeout })
-    : (cb, timeout) => setTimeout(cb, Math.min(timeout, 350));
-  scheduleIdle(() => {
-    runBatch(['library', 'papers', 'notes', 'agent', 'settings']);
+    : (cb, timeout) => setTimeout(cb, Math.min(timeout, 200));
+  const queue = ['agent', 'library', 'papers', 'notes', 'settings', 'tasks', 'studio', 'guide', 'command', 'notebook', 'evidence'];
+  const next = () => {
+    const key = queue.shift();
+    if (!key) return;
     scheduleIdle(() => {
-      runBatch(['tasks', 'studio', 'guide', 'command']);
-    }, 2400);
-  }, 1200);
+      void warmRoute(key).catch(() => {}).then(() => setTimeout(next, 60));
+    }, 800);
+  };
+  next();
 }
 
-export const LazyPreferences = lazy(loaders.settings);
-export const LazyIdeaLibrary = lazy(loaders.library);
-export const LazyPaperLibrary = lazy(loaders.papers);
-export const LazyNotesLibrary = lazy(loaders.notes);
-export const LazyResearchDashboard = lazy(loaders.tasks);
-export const LazyStudio = lazy(loaders.studio);
-export const LazyAgentWorkbench = lazy(loaders.agent);
-export const LazyUserGuide = lazy(loaders.guide);
-export const LazyCommandPalette = lazy(loaders.command);
-export const LazySpaceBackground = lazy(loaders.stars);
-export const LazyEvidencePanel = lazy(loaders.evidence);
-export const LazyNotebook = lazy(loaders.notebook);
+export const LazyPreferences = routes.settings;
+export const LazyIdeaLibrary = routes.library;
+export const LazyPaperLibrary = routes.papers;
+export const LazyNotesLibrary = routes.notes;
+export const LazyResearchDashboard = routes.tasks;
+export const LazyStudio = routes.studio;
+export const LazyAgentWorkbench = routes.agent;
+export const LazyUserGuide = routes.guide;
+export const LazyCommandPalette = routes.command;
+export const LazySpaceBackground = routes.stars;
+export const LazyEvidencePanel = routes.evidence;
+export const LazyNotebook = routes.notebook;
 
 let serifLoaded = false;
 let sansLoaded = false;

@@ -11,7 +11,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
   const pending = usePendingSave(180, ideaId);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const [saveState, setSaveState] = useState('正在读取…');
+  const [saveState, setSaveState] = useState('');
   const [charCount, setCharCount] = useState(0);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef(null);
@@ -27,7 +27,7 @@ export function Notebook({ mode, setMode, ideaId, docked = false }) {
     saveVersion.current += 1;
     setLoaded(false);
     setError('');
-    setSaveState('正在读取…');
+    setSaveState('');
     void (ideaId ? api.getIdeaNote(ideaId) : api.getNotebook()).then(value => {
       if (!active) return;
       if (editor.current) {

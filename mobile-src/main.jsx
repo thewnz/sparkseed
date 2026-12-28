@@ -1,3 +1,4 @@
+import { errorText } from './ui-utils.mjs';
 import { ConversationModes } from './ui/conversation-modes.jsx';
 import { OrbitPrint } from './ui/orbit-print.jsx';
 import { Question } from './question.jsx';
@@ -27,15 +28,20 @@ import {
   ideaTitle as title,
 } from './idea-text.mjs';
 import { workStageGroup } from '../desktop/work-stage.mjs';
-import { defaultOpenings, resolveAppearance } from '../desktop/appearance.mjs';
+import { defaultOpenings, resolveAppearance } from './mobile/appearance.mjs';
 import './visual-refinement.css';
 import { useWorkspaceMotion } from './workspace-motion.jsx';
 import './workspace-motion.css';
 import './design-system.css';
 import './workspace-finish.css';
 import './research-surfaces.css';
+import { softenStage, useClosingPanel, useLayoutGlide, useNarrowWorkspace } from './layout-glide.mjs';
+import { normalizeSidebarWidth } from '../desktop/window-layout.mjs';
+import { createNavigator, earlyRequest, preloadable, readPageCache, warmPageCache, within, writePageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
 import {
-  prefetchRoute,
+  prefetchProps,
+  prepareRoute,
   prefetchPrimaryRoutes,
   ensureTypefaceLoaded,
   LazyPreferences,
@@ -54,32 +60,13 @@ import {
 import { SparkToaster, notify } from './ui/toast.jsx';
 import { FloatingPopover, SelectionFloatingBar, Tooltip } from './ui/floating.jsx';
 import { MetricNumber } from './ui/metric-number.jsx';
-import { hasPrivacyPin, PrivacyLockGate } from './ui/privacy-lock.jsx';
 import { FirstLaunchStarPrompt } from './ui/star-prompt.jsx';
-import { isMobileRuntime } from './platform.mjs';
+import { UpdatePushBanner } from './ui/update-push-banner.jsx';
+import { TokenSharkBanner } from './ui/tokenshark-banner.jsx';
 
-const LazyStudioAttachment = lazy(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
+const LazyStudioAttachment = preloadable(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
 
-import { initialStarView } from './idea-star-map.jsx';
-const starPrefKey = 'sparkseed.star.preferences';
-const starPrefQualities = { performance: true, balanced: true, cinematic: true };
-const starPrefDefaults = { quality: 'cinematic', brightness: 1, motion: true, links: true };
-
-function loadStarPreferences() {
-  try {
-    const saved = JSON.parse(safeGet(starPrefKey) || 'null');
-    return {
-      quality: Object.hasOwn(starPrefQualities, saved?.quality) ? saved.quality : starPrefDefaults.quality,
-      brightness: Number.isFinite(saved?.brightness) ? Math.max(.3, Math.min(1.5, saved.brightness)) : 1,
-      motion: saved?.motion !== false,
-      links: saved?.links !== false,
-    };
-  } catch { return { ...starPrefDefaults }; }
-}
-
-function saveStarPreferences(value) {
-  safeSet(starPrefKey, JSON.stringify(value));
-}
+import { initialStarView, loadStarPreferences, saveStarPreferences } from './star-state.mjs';
 
 const themeLabels = {
   system: '跟随系统',
@@ -89,8 +76,16 @@ const themeLabels = {
   black: '极夜纯黑',
 };
 
-function RouteFallback() {
-  return <div className="idea workspace-route-loading" role="status">正在加载…</div>;
+function warmEvidence(id) {
+  if (readPageCache('evidence:' + id)) return null;
+  return warmPageCache('evidence:' + id, async () => {
+    const result = await window.recorder.listEvidence(id);
+    return Array.isArray(result) ? result : Array.isArray(result?.claims) ? result.claims : [];
+  });
+}
+
+function RouteFallback({ variant = 'page' }) {
+  return <PageSkeleton variant={variant} label="正在准备页面" />;
 }
 
 function OpeningQuotesPopover({ openings, activeIndex, onPick, onSave }) {
@@ -203,6 +198,23 @@ function OpeningQuotesPopover({ openings, activeIndex, onPick, onSave }) {
 }
 
 const api = window.recorder;
+const startupData = {
+  ideas: earlyRequest(() => api.list()),
+  settings: earlyRequest(() => api.getSettings()),
+};
+let startupChanged = false;
+const stopStartupWatch = api.onChanged?.(() => { startupChanged = true; });
+function takeStartup(key) {
+  const entry = startupData[key];
+  startupData[key] = null;
+  return entry;
+}
+const dialogueGlide = [
+  ['.chat-feed > .seed-origin-banner', '.chat-feed > :is(.seed-origin-banner, .exchange, .message, .agent-activity)'],
+  ['.chat-end > .reply', '.chat-end > *'],
+  ['.chat-workbench-toggles', '.chat-workbench-toggles'],
+];
+const launchpadGlide = [['.launchpad-stage', '.launchpad-stage']];
 function recentIdeaSnippet(row) {
   const normalize = value => (value || '').trim().replace(/\s+/g, ' ');
   const heading = normalize(title(row));
@@ -222,8 +234,6 @@ function recentIdeaDate(row) {
 }
 
 const blank = { body: '', excerpt: '', paper: '', page: '' };
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
 const modeNames = {
   inbox: '思辨',
   new: '新建思辨',
@@ -672,15 +682,23 @@ function IdeaConversation({ draftCache,
   removeArtifact,
   onBindEvidence,
   onHandoffAgent,
+  railOpen,
 }) {
-  const [inspector, setInspector] = useState(() => targetJob ? 'research' : '');
+  const [inspector, commitInspector] = useState(() => targetJob ? 'research' : '');
+  const [setInspector] = useState(() => createNavigator(next => {
+    if (next === 'notebook') return prepareRoute('notebook');
+    if (next !== 'evidence') return null;
+    const route = prepareRoute('evidence');
+    const data = warmEvidence(idea.id);
+    return route || data ? Promise.all([route, data && within(data, 300)]) : null;
+  }, commitInspector));
   const [workbenchFull, setWorkbenchFull] = useState(false);
   const [claimSeed, setClaimSeed] = useState(null);
   const evidenceButton = useRef(null);
   const feed = useRef(null);
   const prevNotebookOpen = useRef(notebookOpen);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevNotebookOpen.current === notebookOpen) return;
     prevNotebookOpen.current = notebookOpen;
     if (notebookOpen) setInspector('notebook');
@@ -705,8 +723,7 @@ function IdeaConversation({ draftCache,
   function sendToEvidence(text) {
     setClaimSeed({ text: (text || '').trim().slice(0, 2000), seq: Date.now() });
     if (notebookOpen) onCloseNotebook();
-    setInspector('evidence');
-    requestAnimationFrame(() => document.querySelector('.evidence-panel textarea')?.focus({ preventScroll: true }));
+    setInspector('evidence', () => requestAnimationFrame(() => document.querySelector('.evidence-panel textarea')?.focus({ preventScroll: true })));
   }
 
   const [error, setError] = useState('');
@@ -852,7 +869,7 @@ function IdeaConversation({ draftCache,
   }, [paper, workbenchFull]);
 
   const prevDiscussionCount = useRef(idea.discussion.length);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const grew = idea.discussion.length > prevDiscussionCount.current;
     prevDiscussionCount.current = idea.discussion.length;
     if (grew || idea.discussion.length > 1) latest.current?.scrollIntoView({ block: 'nearest' });
@@ -869,9 +886,16 @@ function IdeaConversation({ draftCache,
   }
 
   const hideChatThread = Boolean(inspector && workbenchFull);
+  const workbenchRef = useRef(null);
+  useLayoutGlide(workbenchRef, (inspector ? (workbenchFull ? 'full' : 'open') : 'closed') + (railOpen ? ':rail' : ''), dialogueGlide);
 
-  return <div className="dialogue-workbench" data-inspector={inspector || undefined} data-full={workbenchFull || undefined}>
-    <article className="idea chat" hidden={hideChatThread}>
+  const dockRef = useRef(null);
+  const closingDock = useClosingPanel(inspector, dockRef);
+  const dock = inspector || closingDock?.value || '';
+  const coveredChat = useNarrowWorkspace(workbenchRef, Boolean(inspector) && !workbenchFull);
+
+  return <div ref={workbenchRef} className="dialogue-workbench" data-inspector={inspector || undefined} data-full={workbenchFull || undefined}>
+    <article className="idea chat" hidden={hideChatThread} inert={coveredChat || undefined}>
       <header className="chat-header research-chat-header">
         <div className="chat-title-block">
           <div className="chat-title-row">
@@ -924,6 +948,8 @@ function IdeaConversation({ draftCache,
             </button>
             <button ref={evidenceButton} type="button" className="quiet icon-label" aria-label="证据" aria-expanded={inspector === 'evidence'}
               aria-pressed={inspector === 'evidence'}
+              {...prefetchProps('evidence')}
+              onPointerOver={() => { void warmEvidence(idea.id); }}
               onPointerDown={event => { if (window.getSelection()?.toString().trim()) event.preventDefault(); }}
               onClick={() => {
                 const sel = window.getSelection();
@@ -939,13 +965,12 @@ function IdeaConversation({ draftCache,
                   closeEvidence();
                 } else {
                   if (notebookOpen) onCloseNotebook();
-                  setInspector('evidence');
-                  requestAnimationFrame(() => document.querySelector('.evidence-panel textarea')?.focus({ preventScroll: true }));
+                  setInspector('evidence', () => requestAnimationFrame(() => document.querySelector('.evidence-panel textarea')?.focus({ preventScroll: true })));
                 }
               }}>
               <Icon name="shield" /><span>证据</span>
             </button>
-            <button type="button" className="quiet icon-label" aria-label="记录" aria-pressed={inspector === 'notebook'}
+            <button type="button" className="quiet icon-label" aria-label="记录" aria-pressed={inspector === 'notebook'} {...prefetchProps('notebook')}
               onClick={() => selectInspector('notebook')}>
               <Icon name="document" /><span>记录</span>
             </button>
@@ -1063,8 +1088,10 @@ function IdeaConversation({ draftCache,
       </div>
     </article>
 
-    {inspector && <section className="dialogue-side-dock" aria-label="思辨工作区">
-      {inspector === 'research' && <div className="research-dock-shell">
+    {dock && <section ref={dockRef} className="dialogue-side-dock" aria-label="思辨工作区"
+      data-closing={closingDock ? '' : undefined} inert={closingDock ? true : undefined}
+      style={closingDock ? { width: closingDock.width } : undefined}>
+      {dock === 'research' && <div className="research-dock-shell">
         <header className="workbench-pane-header">
           <div className="workbench-pane-title">
             <span className="workbench-pane-icon"><Icon name="search" /></span>
@@ -1093,37 +1120,40 @@ function IdeaConversation({ draftCache,
               setReplyDraft(previous => [previous, '根据论文查证，想进一步修改这条灵感。\n' + revision].filter(Boolean).join('\n\n')
                 .slice(0, waitingForAnswer ? 1500 : 8000));
               setWorkbenchFull(false);
+              if (coveredChat) setInspector('');
               requestAnimationFrame(() => document.getElementById('reply')?.focus());
             }} />
         </div>
       </div>}
 
-      {inspector === 'evidence' && <Suspense fallback={<RouteFallback />}><LazyEvidencePanel ideaId={idea.id} visible={visible} selectedText={claimSeed}
+      {dock === 'evidence' && <Suspense fallback={<RouteFallback variant="panel" />}><LazyEvidencePanel ideaId={idea.id} visible={visible} selectedText={claimSeed}
         onClose={closeEvidence} onBind={(claim, button) => onBindEvidence(idea.id, claim, button)} onOpen={openPaper} /></Suspense>}
 
-      {inspector === 'notebook' && <Suspense fallback={<RouteFallback />}><LazyNotebook key={idea.id} mode="split" docked
+      {dock === 'notebook' && <Suspense fallback={<RouteFallback variant="panel" />}><LazyNotebook key={idea.id} mode="split" docked
         setMode={next => { if (!next) { onCloseNotebook(); setInspector(''); } }} ideaId={idea.id} /></Suspense>}
     </section>}
   </div>;
 }
 
 function ResearchWorkspace({ appearance }) {
-  const [ideas, setIdeas] = useState([]);
-  const [active, setActive] = useState('');
-  const [settings, setSettings] = useState(null);
-  const [mode, setMode] = useState('inbox');
+  const [boot] = useState(() => ({ ideas: takeStartup('ideas'), settings: takeStartup('settings') }));
+  const bootIdeas = Array.isArray(boot.ideas?.value) ? boot.ideas.value : null;
+  const [ideas, setIdeas] = useState(() => bootIdeas || []);
+  const [active, setActive] = useState(() => bootIdeas?.[0]?.id || '');
+  const [settings, setSettings] = useState(() => boot.settings?.value || null);
+  const [ideasReady, setIdeasReady] = useState(Boolean(bootIdeas));
+  const [mode, commitMode] = useState('inbox');
+  const [setMode] = useState(() => createNavigator(prepareRoute, commitMode));
   useWorkspaceMotion(mode);
   useEffect(() => { prefetchPrimaryRoutes(); }, []);
   const [sessionRailOpen, setSessionRailOpen] = useState(() => {
     if (typeof matchMedia === 'function' && matchMedia('(max-width: 960px)').matches) return false;
     return safeGet('sparkseed:session-rail') !== 'false';
   });
-  const [notebookMode, setNotebookMode] = useState('');
+  const [notebookMode, commitNotebookMode] = useState('');
+  const [setNotebookMode] = useState(() => createNavigator(next => (next ? prepareRoute('notebook') : null), commitNotebookMode));
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandMounted, setCommandMounted] = useState(false);
-  const [locked, setLocked] = useState(false);
-  const lockedRef = useRef(locked);
-  lockedRef.current = locked;
   const [voiceRequest, setVoiceRequest] = useState(0);
   const [counts, setCounts] = useState({ papers: 0, notes: 0, tasks: 0, attention: 0 });
   const [navTarget, setNavTarget] = useState({ id: '', seq: 0 });
@@ -1160,10 +1190,6 @@ function ResearchWorkspace({ appearance }) {
   const toggleCommandPalette = useCallback(() => {
     setCommandMounted(true);
     setCommandOpen(current => !current);
-  }, []);
-
-  const lockWorkspace = useCallback(() => {
-    if (hasPrivacyPin()) setLocked(true);
   }, []);
 
   useEffect(() => {
@@ -1216,7 +1242,8 @@ function ResearchWorkspace({ appearance }) {
   }, []);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickDraft, setQuickDraft] = useState(blank);
-  const [paperPicker, setPaperPicker] = useState(null);
+  const [paperPicker, commitPaperPicker] = useState(null);
+  const [setPaperPicker] = useState(() => createNavigator(next => (next ? prepareRoute('papers') : null), commitPaperPicker));
   const [researchTarget, setResearchTarget] = useState(null);
   const [replyPapers, setReplyPapers] = useState({});
   const [draftArtifacts, setDraftArtifacts] = useState({});
@@ -1232,6 +1259,7 @@ function ResearchWorkspace({ appearance }) {
   const content = useRef(null);
   const scrollPositions = useRef({});
   const restoringScroll = useRef(false);
+  const lastScrollTop = useRef(0);
 
   // Refresh global telemetry counts for Dock & Topbar badges (per-resource, versioned)
   const countSeq = useRef({ papers: 0, notes: 0, tasks: 0 });
@@ -1239,6 +1267,7 @@ function ResearchWorkspace({ appearance }) {
     const seq = ++countSeq.current.papers;
     void api.listPapers?.().then(rows => {
       if (seq === countSeq.current.papers && Array.isArray(rows)) {
+        writePageCache('papers', rows);
         setCounts(prev => prev.papers === rows.length ? prev : { ...prev, papers: rows.length });
       }
     }, () => {});
@@ -1247,6 +1276,7 @@ function ResearchWorkspace({ appearance }) {
     const seq = ++countSeq.current.notes;
     void api.listNotes?.().then(rows => {
       if (seq === countSeq.current.notes && Array.isArray(rows)) {
+        writePageCache('notes', rows);
         setCounts(prev => prev.notes === rows.length ? prev : { ...prev, notes: rows.length });
       }
     }, () => {});
@@ -1255,6 +1285,7 @@ function ResearchWorkspace({ appearance }) {
     const seq = ++countSeq.current.tasks;
     void api.researchDashboard?.().then(jobs => {
       if (seq === countSeq.current.tasks && Array.isArray(jobs)) {
+        writePageCache('tasks', jobs);
         const attention = jobs.filter(row => workStageGroup(row.workStage) === 'attention').length;
         const activeJobs = jobs.filter(row => ['attention', 'active'].includes(workStageGroup(row.workStage))).length;
         setCounts(prev => (prev.tasks === activeJobs && prev.attention === attention) ? prev : { ...prev, tasks: activeJobs, attention });
@@ -1282,25 +1313,12 @@ function ResearchWorkspace({ appearance }) {
     };
   }, [refreshPapersCount, refreshNotesCount, refreshTasksCount]);
 
-  useEffect(() => {
-    if (!locked) return;
-    setCommandOpen(false);
-    setQuickOpen(false);
-    setPaperPicker(null);
-  }, [locked]);
-
-  // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+N (New Spark), Ctrl+/ (Toggle Session Rail), Ctrl+Shift+L (Privacy Lock)
+  // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+N (New Spark), Ctrl+/ (Toggle Session Rail)
   const shortcutState = useRef({ openNew: null, isDialogueMode: true });
   useEffect(() => {
     function onKeyDown(event) {
       if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229) return;
       const mod = event.ctrlKey || event.metaKey;
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'l' && hasPrivacyPin()) {
-        event.preventDefault();
-        setLocked(true);
-        return;
-      }
-      if (lockedRef.current) return;
       if (mod && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         toggleCommandPalette();
@@ -1326,6 +1344,7 @@ function ResearchWorkspace({ appearance }) {
     const element = content.current;
     if (!element) return;
     const target = scrollPositions.current[mode] || 0;
+    if (!target && !lastScrollTop.current) return undefined;
     restoringScroll.current = true;
     let settled = false;
     let settleTimer = null;
@@ -1339,6 +1358,7 @@ function ResearchWorkspace({ appearance }) {
     };
     const restore = () => {
       element.scrollTop = target;
+      lastScrollTop.current = element.scrollTop;
       if (Math.abs(element.scrollTop - target) < 1 && target === 0) return;
       if (Math.abs(element.scrollTop - target) < 1) stop();
     };
@@ -1390,8 +1410,7 @@ function ResearchWorkspace({ appearance }) {
     void loadSettings().catch(() => {});
     setQuickOpen(false);
     setPaperPicker(null);
-    setSection(targetSection);
-    setMode('settings');
+    setMode('settings', () => setSection(targetSection));
   }, [loadSettings]);
 
   const selectTheme = useCallback(async nextMode => {
@@ -1445,11 +1464,11 @@ function ResearchWorkspace({ appearance }) {
   useEffect(() => {
     let mounted = true;
     let version = 0;
-    async function refresh(next) {
+    async function refresh(next, pending) {
       if (next) { setActive(next); setResearchTarget(null); setMode('inbox'); }
       const request = ++version;
       try {
-        const rows = await api.list();
+        const rows = await (pending || api.list());
         if (mounted && request === version) {
           setIdeasError('');
           setIdeas(rows);
@@ -1458,11 +1477,22 @@ function ResearchWorkspace({ appearance }) {
         }
       } catch (err) {
         if (mounted && request === version) setIdeasError(errorText(err));
+      } finally {
+        if (mounted) setIdeasReady(true);
       }
     }
     const unsubscribe = api.onChanged(next => void refresh(next));
-    void refresh();
-    void loadSettings().catch(() => {});
+    stopStartupWatch?.();
+    void refresh(undefined, startupChanged ? undefined : boot.ideas?.promise);
+    startupChanged = true;
+    if (boot.settings) {
+      const request = ++settingsRequest.current;
+      void boot.settings.promise.then(next => {
+        if (mounted && settingsRequest.current === request) { setSettings(next); setSettingsError(''); }
+      }, err => {
+        if (mounted && settingsRequest.current === request) setSettingsError(errorText(err));
+      });
+    } else void loadSettings().catch(() => {});
     return () => { mounted = false; unsubscribe(); };
   }, []);
 
@@ -1494,7 +1524,7 @@ function ResearchWorkspace({ appearance }) {
     let mounted = true;
     async function checkRequest() {
       const request = await api.takeCaptureRequest();
-      if (request && mounted && !lockedRef.current) openQuickCapture(request === 'voice');
+      if (request && mounted) openQuickCapture(request === 'voice');
     }
     const unsubscribe = api.onCaptureRequest(() => void checkRequest());
     void checkRequest();
@@ -1514,14 +1544,16 @@ function ResearchWorkspace({ appearance }) {
   }, []);
 
   function openResearchJob(target) {
-    if (lockedRef.current) return;
     openDiscussion(target.ideaId);
     setResearchTarget(target);
   }
 
   useEffect(() => api.onOpenResearchWork(openResearchJob), []);
+  useEffect(() => api.onLanPairLink?.(() => {
+    openSettings('general');
+    window.dispatchEvent(new Event('sparkseed:lan-pair'));
+  }), [openSettings]);
   useEffect(() => api.onAppNavigate?.(target => {
-    if (lockedRef.current) return;
     if (target === 'settings') openSettings('appearance');
     else if (target === 'new') openNew();
     else if (target) openWorkspacePage(target);
@@ -1582,20 +1614,22 @@ function ResearchWorkspace({ appearance }) {
     setDraftArtifacts(previous => ({ ...previous, [key]: undefined }));
   }
 
-  const openWorkspacePage = useCallback((page, targetId = '') => {
+  const openWorkspacePage = useCallback((page, targetId = '', before) => {
     if (page === 'guide' && modeRef.current !== 'guide') beforeGuide.current = modeRef.current;
     setQuickOpen(false);
     setPaperPicker(null);
-    setNotebookMode('');
     navSeqRef.current += 1;
-    setNavTarget({ id: targetId, seq: navSeqRef.current });
-    setMode(page);
+    const seq = navSeqRef.current;
+    setMode(page, () => {
+      setNotebookMode('');
+      setNavTarget({ id: targetId, seq });
+      before?.();
+    });
   }, []);
 
   const openLibrary = useCallback(() => openWorkspacePage('library'), [openWorkspacePage]);
   const openPapers = useCallback(() => openWorkspacePage('papers'), [openWorkspacePage]);
   const openPapersTable = useCallback(() => {
-    openWorkspacePage('papers');
     let tries = 0;
     const activateTable = () => {
       const btn = document.querySelector('.view-switch button[aria-label="表格视图"]');
@@ -1605,7 +1639,7 @@ function ResearchWorkspace({ appearance }) {
       }
       if (++tries < 30) requestAnimationFrame(activateTable);
     };
-    requestAnimationFrame(activateTable);
+    openWorkspacePage('papers', '', () => requestAnimationFrame(activateTable));
   }, [openWorkspacePage]);
   const openNotes = useCallback(() => openWorkspacePage('notes'), [openWorkspacePage]);
   const openTasks = useCallback(() => openWorkspacePage('tasks'), [openWorkspacePage]);
@@ -1618,21 +1652,38 @@ function ResearchWorkspace({ appearance }) {
   const lastConversation = useRef('think');
   const lastThinkPage = useRef('inbox');
   const inConversation = isDialogueMode || mode === 'agent';
+  const launchpadVisible = mode === 'new' || (mode === 'inbox' && !idea && ideasReady);
+  const stageRef = useRef(null);
+  const launchpadRef = useRef(null);
+  const coveredLaunchpad = useNarrowWorkspace(launchpadRef, launchpadVisible && Boolean(notebookMode));
+  const launchDockRef = useRef(null);
+  const closingLaunchDock = useClosingPanel(launchpadVisible ? notebookMode : '', launchDockRef);
+  useLayoutGlide(launchpadRef, launchpadVisible ? (notebookMode ? 'open' : 'closed') + (sessionRailOpen ? ':rail' : '') : null, launchpadGlide);
+  const railWidth = normalizeSidebarWidth(settings?.sidebarWidth);
+  useLayoutEffect(() => {
+    stageRef.current?.parentElement?.style.setProperty('--session-rail-width', railWidth + 'px');
+  }, [railWidth]);
+  const previousDialogue = useRef(isDialogueMode);
+  useLayoutEffect(() => {
+    if (previousDialogue.current === isDialogueMode) return;
+    previousDialogue.current = isDialogueMode;
+    softenStage(stageRef.current);
+  }, [isDialogueMode]);
   useLayoutEffect(() => {
     if (isDialogueMode) lastThinkPage.current = mode;
     if (inConversation) lastConversation.current = isDialogueMode ? 'think' : agentMode;
   }, [inConversation, isDialogueMode, mode, agentMode]);
   function transferConversation(payload) {
-    setAgentMode(payload.mode === 'chat' ? 'chat' : 'work');
-    setAgentHandoff(payload);
-    openWorkspacePage('agent');
+    openWorkspacePage('agent', '', () => {
+      setAgentMode(payload.mode === 'chat' ? 'chat' : 'work');
+      setAgentHandoff(payload);
+    });
   }
   function changeConversation(next) {
     if (mode === 'agent' && agentBusy) return;
     if (next === 'think') openWorkspacePage(idea ? lastThinkPage.current : 'new');
     else {
-      setAgentMode(next);
-      openWorkspacePage('agent');
+      openWorkspacePage('agent', '', () => setAgentMode(next));
     }
   }
   const inConversationRef = useRef(inConversation);
@@ -1644,8 +1695,7 @@ function ResearchWorkspace({ appearance }) {
   }, []);
   const handleCloseCommand = useCallback(() => setCommandOpen(false), []);
   const handleOpenLibraryIdea = useCallback(id => {
-    setLibraryId(id);
-    openWorkspacePage('library');
+    openWorkspacePage('library', '', () => setLibraryId(id));
   }, [openWorkspacePage]);
   const handleVoiceCapture = useCallback(() => openQuickCapture(true), [openQuickCapture]);
   const handleCycleTheme = useCallback(() => { void cycleTheme(); }, [cycleTheme]);
@@ -1667,7 +1717,6 @@ function ResearchWorkspace({ appearance }) {
   }
 
   return <div className="workspace"
-    inert={locked || undefined}
     data-surface={starSurface ? 'stars' : paperPicker || mode === 'papers' ? 'papers' : mode}
     data-nav-collapsed={navCollapsed ? 'true' : undefined}
     data-star-motion={starSurface && (!starOptions.motion || reducedStarMotion) ? 'paused' : undefined}>
@@ -1702,8 +1751,7 @@ function ResearchWorkspace({ appearance }) {
       {inConversation && !paperPicker && !quickOpen ? <ConversationModes
         value={isDialogueMode ? 'think' : agentMode} busy={mode === 'agent' && agentBusy}
         onChange={changeConversation} /> : <button type="button" className="topbar-omni-search"
-        onPointerEnter={() => prefetchRoute('command')}
-        onFocus={() => prefetchRoute('command')}
+        {...prefetchProps('command')}
         onClick={openCommandPalette}
         aria-label="全局检索">
         <Icon name="search" />
@@ -1713,7 +1761,7 @@ function ResearchWorkspace({ appearance }) {
 
       <div className="topbar-right">
         {inConversation && !paperPicker && !quickOpen && <button type="button"
-          className="quiet topbar-theme-btn" onClick={openCommandPalette}
+          className="quiet topbar-theme-btn" {...prefetchProps('command')} onClick={openCommandPalette}
           title="全局检索 · Ctrl+K" aria-label="全局检索"><Icon name="search" /></button>}
         <Tooltip content="快速记录" shortcut={settings?.shortcut || settings?.shortcutChoice || 'Ctrl+Shift+Space'} placement="bottom">
           <button type="button" className="quiet topbar-pill icon-label"
@@ -1731,13 +1779,6 @@ function ResearchWorkspace({ appearance }) {
             <span>{{ light: '清透', paper: '纸张', graphite: '石墨', black: '纯黑' }[appearance?.palette] || '主题'}</span>
           </button>
         </Tooltip>
-        {hasPrivacyPin() && <Tooltip content="锁定工作区" shortcut="Ctrl+Shift+L" placement="bottom">
-          <button type="button" className="quiet icon-only-btn topbar-lock-btn"
-            aria-label="锁定工作区"
-            onClick={lockWorkspace}>
-            <Icon name="lock" />
-          </button>
-        </Tooltip>}
       </div>
     </header>
 
@@ -1754,7 +1795,7 @@ function ResearchWorkspace({ appearance }) {
       quickCapture={openQuickCapture}
       openGuide={openGuide} />
 
-    <div className="workspace-stage" inert={Boolean(paperPicker) || (quickOpen && !paperPicker) || undefined}>
+    <div ref={stageRef} className="workspace-stage" inert={Boolean(paperPicker) || (quickOpen && !paperPicker) || undefined}>
       {isDialogueMode && <SessionRail ideas={ideas} active={idea?.id} mode={mode}
         open={sessionRailOpen} onToggle={setSessionRailOpen}
         openNew={openNew} openDiscussion={openDiscussion}
@@ -1762,18 +1803,17 @@ function ResearchWorkspace({ appearance }) {
         onSaveWidth={handleSaveSidebarWidth} />}
 
       <main className="workspace-content" ref={content} tabIndex={-1}
-        onScroll={event => { if (!restoringScroll.current) scrollPositions.current[mode] = event.currentTarget.scrollTop; }}>
+        onScroll={event => { lastScrollTop.current = event.currentTarget.scrollTop; if (!restoringScroll.current) scrollPositions.current[mode] = event.currentTarget.scrollTop; }}>
         {ideasError && ['inbox', 'library'].includes(mode) && <p className="workspace-load-error error" role="alert">无法读取讨论记录。{ideasError}</p>}
 
         {mode === 'settings' ? settings
           ? <Suspense fallback={<RouteFallback />}><LazyPreferences section={section} onSection={setSection} data={settings} appearance={appearance}
               reload={loadSettings} close={() => setMode(beforeSettings.current)}
               researchDrafts={researchDrafts} setResearchDrafts={setResearchDrafts}
-              onUseSource={useSource} openIdea={openDiscussion} skillDraft={skillDraft} setSkillDraft={setSkillDraft}
-              onLockWorkspace={lockWorkspace} /></Suspense>
+              onUseSource={useSource} openIdea={openDiscussion} skillDraft={skillDraft} setSkillDraft={setSkillDraft} /></Suspense>
           : settingsError ? <div className="idea workspace-load-error"><p className="error" role="alert">无法读取偏好设置。{settingsError}</p>
               <button type="button" onClick={() => void loadSettings().catch(() => {})}>重试</button>
-            </div> : <p className="idea" role="status">正在读取偏好设置…</p>
+            </div> : <RouteFallback />
 
           : mode === 'library' ? <Suspense fallback={<RouteFallback />}><LazyIdeaLibrary ideas={ideas} selected={libraryId} select={setLibraryId}
               starView={starView} setStarView={setStarView}
@@ -1798,7 +1838,7 @@ function ResearchWorkspace({ appearance }) {
               onRefreshSettings={() => loadSettings().catch(() => {})}
               onOpenSettings={nextSection => openSettings(nextSection || 'agents')} /></Suspense>
 
-          : idea && mode !== 'new' ? <IdeaConversation draftCache={thinkDrafts} key={idea.id} visible={!quickOpen && !paperPicker}
+          : idea && mode !== 'new' ? <IdeaConversation railOpen={sessionRailOpen} draftCache={thinkDrafts} key={idea.id} visible={!quickOpen && !paperPicker}
               idea={idea} ideas={ideas} openIdea={openDiscussion} openPaper={openEvidencePaper}
               onBindEvidence={bindDiscussionEvidence}
               onHandoffAgent={transferConversation}
@@ -1811,8 +1851,10 @@ function ResearchWorkspace({ appearance }) {
               paper={replyPapers[idea.id]} onPickPaper={() => setPaperPicker({ type: 'reply', id: idea.id })}
               onRemovePaper={() => setReplyPapers(previous => ({ ...previous, [idea.id]: undefined }))} />
 
-          : <div className="launchpad-layout" data-notebook={notebookMode ? 'open' : undefined}>
-              <div className="empty launchpad-stage">
+          : !ideasReady && mode !== 'new' ? <RouteFallback />
+
+          : <div ref={launchpadRef} className="launchpad-layout" data-notebook={notebookMode ? 'open' : undefined}>
+              <div className="empty launchpad-stage" inert={coveredLaunchpad || undefined}>
                 <div className="launchpad-hero">
                   <OrbitPrint />
                   <div className="launchpad-eyebrow">
@@ -1838,17 +1880,17 @@ function ResearchWorkspace({ appearance }) {
                 </div>
 
                 <div className="launchpad-pulse-strip">
-                  <button type="button" className="launchpad-pulse-pill" onClick={openLibrary}>
+                  <button type="button" className="launchpad-pulse-pill" {...prefetchProps('library')} onClick={openLibrary}>
                     <Icon name="library" />灵感库<strong><MetricNumber value={ideas.length} /></strong>
                   </button>
-                  <button type="button" className="launchpad-pulse-pill" onClick={openPapers}>
+                  <button type="button" className="launchpad-pulse-pill" {...prefetchProps('papers')} onClick={openPapers}>
                     <Icon name="book" />文献库<strong><MetricNumber value={counts.papers || 0} /></strong>
                   </button>
-                  <button type="button" className="launchpad-pulse-pill" onClick={openNotes}>
+                  <button type="button" className="launchpad-pulse-pill" {...prefetchProps('notes')} onClick={openNotes}>
                     <Icon name="document" />笔记库<strong><MetricNumber value={counts.notes || 0} /></strong>
                   </button>
                   <button type="button" className="launchpad-pulse-pill" data-tone={counts.attention > 0 ? 'amber' : undefined}
-                    onClick={openTasks}>
+                    {...prefetchProps('tasks')} onClick={openTasks}>
                     <Icon name="queue" />{counts.attention > 0 ? '待确认任务' : '后台任务'}
                     <strong><MetricNumber value={counts.attention > 0 ? counts.attention : (counts.tasks || 0)} /></strong>
                   </button>
@@ -1901,8 +1943,10 @@ function ResearchWorkspace({ appearance }) {
                 </div>}
               </div>
 
-              {notebookMode && <aside className="dialogue-side-dock">
-                <Suspense fallback={<RouteFallback />}><LazyNotebook key="draft" mode="split" docked setMode={setNotebookMode} ideaId="" /></Suspense>
+              {(notebookMode || closingLaunchDock) && <aside ref={launchDockRef} className="dialogue-side-dock"
+                data-closing={closingLaunchDock ? '' : undefined} inert={closingLaunchDock ? true : undefined}
+                style={closingLaunchDock ? { width: closingLaunchDock.width } : undefined}>
+                <Suspense fallback={<RouteFallback variant="panel" />}><LazyNotebook key="draft" mode="split" docked setMode={setNotebookMode} ideaId="" /></Suspense>
               </aside>}
             </div>}
       </main>
@@ -1964,11 +2008,8 @@ function ResearchWorkspace({ appearance }) {
         glassEnabled={appearance?.glass !== false}
         currentThemeMode={appearance?.mode || 'system'}
         onOpenSettings={openSettings}
-        onLockWorkspace={lockWorkspace}
       />
     </Suspense>}
-
-    <PrivacyLockGate locked={locked} onUnlock={() => setLocked(false)} />
   </div>;
 }
 
@@ -2002,114 +2043,6 @@ class WorkspaceErrorBoundary extends Component {
   }
 }
 
-function UpdatePushBanner() {
-  const [update, setUpdate] = useState(null);
-  const [dismissedVersion, setDismissedVersion] = useState('');
-  const [installing, setInstalling] = useState(false);
-  const startingDownloadRef = useRef(false);
-
-  useEffect(() => {
-    let active = true;
-    const offAvail = api.onUpdateAvailable?.(release => {
-      if (!active || !release?.available) return;
-      setUpdate(prev => ({
-        ...(prev || {}),
-        state: prev?.state === 'downloading' || prev?.state === 'downloaded' ? prev.state : 'available',
-        version: release.latest,
-        release,
-      }));
-    });
-    const offProg = api.onUpdateProgress?.(next => {
-      if (!active || !next) return;
-      if (['available', 'downloading', 'downloaded', 'error'].includes(next.state) && next.release?.available) {
-        setUpdate(next);
-      } else if (next.state === 'idle') {
-        setUpdate(null);
-      }
-    });
-    return () => { active = false; offAvail?.(); offProg?.(); };
-  }, []);
-
-  if (!update?.release?.available || dismissedVersion === update.version) return null;
-  const downloading = update.state === 'downloading';
-  const downloaded = update.state === 'downloaded';
-  const hasDirect = Boolean(update.release?.installer?.url);
-
-  async function onDownload() {
-    if (startingDownloadRef.current) return;
-    startingDownloadRef.current = true;
-    try {
-      const next = await api.downloadReleaseUpdate?.();
-      if (next?.state === 'downloaded') notify.success(`Sparkseed v${next.version} 已下载，点击即可安装`);
-    } catch (err) {
-      notify.error(errorText(err));
-    } finally {
-      startingDownloadRef.current = false;
-    }
-  }
-
-  async function onInstall() {
-    setInstalling(true);
-    try {
-      await api.installReleaseUpdate?.();
-    } catch (err) {
-      notify.error(errorText(err));
-    } finally {
-      setInstalling(false);
-    }
-  }
-
-  return (
-    <aside className="update-push-banner" role="status" aria-live="polite">
-      <div className="update-push-head">
-        <span className="update-push-title">
-          <Icon name={downloaded ? 'shield' : 'import'} />
-          <strong>Sparkseed v{update.version}</strong>
-        </span>
-        {!downloading && (
-          <button type="button" className="quiet icon-only-btn" aria-label="稍后提醒"
-            onClick={() => setDismissedVersion(update.version)}>
-            <Icon name="close" />
-          </button>
-        )}
-      </div>
-      {update.release.notes && !downloading && <p className="update-push-notes">{update.release.notes}</p>}
-      {downloading && (
-        <div className="release-progress-wrap">
-          <div className="release-progress-head">
-            <span>正在下载安装包…</span>
-            <span>{update.percent || 0}%</span>
-          </div>
-          <div className="release-progress-bar" aria-hidden="true">
-            <div className="release-progress-fill" style={{ width: `${Math.max(4, update.percent || 0)}%` }} />
-          </div>
-        </div>
-      )}
-      {update.error && <p className="error">{update.error}</p>}
-      <div className="inline-actions update-push-actions">
-        {hasDirect && !downloading && !downloaded && (
-          <button type="button" className="primary icon-label" onClick={() => void onDownload()}>
-            <Icon name="import" />立即下载更新
-          </button>
-        )}
-        {downloading && (
-          <button type="button" className="quiet" onClick={() => void api.cancelReleaseDownload?.()}>取消</button>
-        )}
-        {downloaded && (
-          <button type="button" className="primary icon-label" disabled={installing} onClick={() => void onInstall()}>
-            <Icon name="bolt" />{installing ? '正在启动…' : '立即安装并重启'}
-          </button>
-        )}
-        {!hasDirect && update.release.downloadUrl && (
-          <button type="button" className="primary icon-label" onClick={() => void api.openSourceLink(update.release.downloadUrl)}>
-            <Icon name="external" />查看更新
-          </button>
-        )}
-      </div>
-    </aside>
-  );
-}
-
 function App() {
   const [appearance, setAppearance] = useState(null);
   const [startup, setStartup] = useState(false);
@@ -2141,13 +2074,17 @@ function App() {
     }
     const off = api.onAppearance(next => { changed = true; apply(next); });
     void api.getAppearance().catch(() => resolveAppearance(undefined, matchMedia('(prefers-color-scheme: dark)').matches))
-      .then(next => { if (current && !changed) apply(next); });
+      .then(async next => {
+        await within(Promise.allSettled([startupData.ideas?.promise, startupData.settings?.promise]), 120);
+        if (current && !changed) apply(next);
+      });
     return () => { current = false; off(); };
   }, []);
   if (!appearance) return null;
   return <>
     <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>
-    {!isMobileRuntime() && <UpdatePushBanner />}
+    <UpdatePushBanner />
+    <TokenSharkBanner />
     <SparkToaster palette={appearance.palette} />
     <FirstLaunchStarPrompt ready={!startup} />
     {startup && <StartupSplash finish={finishStartup} />}

@@ -1,3 +1,5 @@
+import { errorText } from './ui-utils.mjs';
+import { readPageCache, writePageCache } from './page-cache.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
@@ -13,7 +15,6 @@ const states = { queued: '排队中', running: '进行中', waiting: '待确认'
 export { kinds as workKinds, stages as workStages, states as workStates };
 
 const jobStage = job => workStageLabel(job.workStage) || states[job.status] || job.status;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const comparisonFields = [['task', '任务'], ['method', '方法'], ['data', '数据'], ['baseline', '基线'], ['metric', '指标'], ['result', '结果']];
 const evidenceKinds = ['支持', '反例', '适用条件', '高度相似', '证据不足'];
 const evidenceKind = card => card.kind === '限制' ? '适用条件' : evidenceKinds.includes(card.kind) ? card.kind : '证据不足';
@@ -50,7 +51,7 @@ export function RetryAgent({ entries, provider, label = '继续', run, disabled 
 const workJobId = started => typeof started === 'string' ? started : started?.id || '';
 
 export function useResearchJobs(id) {
-  const [jobs, setJobs] = useState([]);
+  const [jobs, setJobs] = useState(() => readPageCache('jobs:' + id, []));
   const [error, setError] = useState('');
   const reloadRef = useRef(async () => {});
   useEffect(() => {
@@ -60,6 +61,7 @@ export function useResearchJobs(id) {
       const request = ++version;
       try {
         const rows = await api.listResearchWork(id);
+        writePageCache('jobs:' + id, rows);
         if (live && version === request) { setJobs(rows); setError(''); }
       } catch (err) { if (live && version === request) setError(errorText(err)); }
     }

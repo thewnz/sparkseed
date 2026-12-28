@@ -51,6 +51,6 @@ npx cap open android  # 或 npx cap open ios
 
 ## 安全说明
 
-- 所有 API Key 仅保存在本机隔离 IndexedDB 中，默认不随 JSON 备份导出；界面已提供「移除已保存的 API Key」与 6 位 PIN 隐私锁屏。
+- 所有 API Key 仅保存在本机隔离 IndexedDB 中，默认不随 JSON 备份导出；界面已提供「移除已保存的 API Key」。
 - 接入 URL 严格校验协议：公网仅允许 `https://`，`http://` 仅放行校园网 / VPN / 局域网地址，并阻断云元数据地址（如 `169.254.169.254`）。
 - 如需硬件级密钥托管，可在原生 Capacitor 壳中进一步接入 Android Keystore / iOS Keychain 插件。

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { GuideDemo } from './guide-demo.jsx';
 import { safeGet, safeSet } from './safe-storage.mjs';
 import { SparkCarousel } from './ui/carousel.jsx';
+import { useNavIndicator } from './ui/settings-kit.jsx';
 import './user-guide.css';
 
 const topics = [
@@ -119,7 +120,9 @@ const guideGroups = [
   { label: '文献与证据', ids: ['search', 'reader', 'evidence', 'research', 'memory'] },
   { label: '制图与设置', ids: ['studio', 'agent'] },
 ];
-const orderedTopics = guideGroups.flatMap(group => group.ids.map(id => topics.find(topic => topic.id === id)));
+const groupedTopics = guideGroups.map(group => ({ label: group.label, items: group.ids.map(id => topics.find(topic => topic.id === id)) }));
+const orderedTopics = groupedTopics.flatMap(group => group.items);
+const pages = orderedTopics.reduce((total, item) => total + item.steps.length, 0);
 
 const researchJourney = [
   ['compose', '快速记录', 'capture'],
@@ -140,7 +143,6 @@ const shortcutsList = [
   { keys: '[ / ]', desc: 'Agent 侧栏' },
   { keys: 'Esc', desc: '截停回复 / 关闭弹窗' },
   { keys: 'Ctrl + Shift + Space', desc: '快速记录' },
-  { keys: 'Ctrl + Shift + L', desc: '隐私锁' },
   { keys: 'Ctrl + Enter', desc: '发送或保存' },
   { keys: '1–4', desc: '快速选择追问项' },
 ];
@@ -180,12 +182,12 @@ function ProductIntro({ onNavigate }) {
       </div>
     </div>
 
-    <section className="guide-product-block" aria-labelledby="guide-shortcuts-title">
+    <section className="guide-product-block guide-shortcuts-block" aria-labelledby="guide-shortcuts-title">
       <div className="guide-product-block-heading">
         <div><p>效率</p><h3 id="guide-shortcuts-title">快捷键</h3></div>
       </div>
       <div className="guide-shortcuts-grid">
-        {shortcutsList.map(item => <div key={item.keys} className="guide-shortcut-item">
+        {shortcutsList.map((item, idx) => <div key={item.keys} className="guide-shortcut-item" style={{ '--guide-i': idx }}>
           <kbd>{item.keys}</kbd>
           <span>{item.desc}</span>
         </div>)}
@@ -194,7 +196,7 @@ function ProductIntro({ onNavigate }) {
 
     <section className="guide-product-block" aria-labelledby="guide-journey-title">
       <div className="guide-product-block-heading"><div><p>演示</p><h3 id="guide-journey-title">研究主流程</h3></div></div>
-      <ol className="guide-product-journey" aria-label="研究流程">
+      <ol className="guide-product-journey" aria-label="研究流程" style={{ '--guide-journey': (journeyIndex + 1) / researchJourney.length }}>
         {researchJourney.map(([icon, title, id], idx) => <li key={id}>
           <button type="button" className="quiet" aria-pressed={journeyIndex === idx} aria-controls="guide-intro-demo" onClick={() => setJourneyIndex(idx)}>
             <span className="guide-journey-icon"><Icon name={icon} /></span>
@@ -220,7 +222,7 @@ function ProductIntro({ onNavigate }) {
     <section className="guide-product-block" aria-labelledby="guide-features-title">
       <div className="guide-product-block-heading"><div><p>导航</p><h3 id="guide-features-title">工作区</h3></div></div>
       <div className="guide-feature-grid">
-        {productFeatures.map(feature => <article className="guide-feature-card" key={feature.title}>
+        {productFeatures.map((feature, idx) => <article className="guide-feature-card" key={feature.title} style={{ '--guide-i': idx }}>
           <header><span><Icon name={feature.icon} /></span></header>
           <h4>{feature.title}</h4>
           {onNavigate && <button type="button" className="quiet icon-label" onClick={() => go(feature.target)}>{feature.action}<Icon name="forward" /></button>}
@@ -274,13 +276,15 @@ export function UserGuide({ onNavigate, onClose }) {
   const [view, setView] = useState('guide');
   const [topicId, setTopicId] = useState(restored.current.topicId);
   const [index, setIndex] = useState(restored.current.index);
-  const [replay, setReplay] = useState(0);
+  const [direction, setDirection] = useState('next');
+  const pageRef = useRef(null);
   const guideLayoutRef = useRef(null);
-  useEffect(() => {
-    guideLayoutRef.current?.querySelector('.guide-lessons [aria-current]')?.scrollIntoView({
-      block: 'nearest', inline: 'nearest',
-    });
+  const swipe = useRef(null);
+  const [topicsRef, topicsIndicator] = useNavIndicator(`${view}:${topicId}`);
+  const [lessonsRef, lessonsIndicator] = useNavIndicator(`${view}:${topicId}:${index}`);
+  useLayoutEffect(() => {
     guideLayoutRef.current?.scrollTo({ top: 0 });
+    pageRef.current?.scrollTo({ top: 0 });
   }, [topicId, index, view]);
   useEffect(() => {
     safeSet('sparkseed:guide-progress', JSON.stringify({ topicId, index }));
@@ -299,20 +303,39 @@ export function UserGuide({ onNavigate, onClose }) {
   const topic = orderedTopics.find(item => item.id === topicId) || orderedTopics[0];
   const step = topic.steps[Math.min(index, topic.steps.length - 1)];
   const position = orderedTopics.indexOf(topic);
-  const pages = orderedTopics.reduce((total, item) => total + item.steps.length, 0);
   const page = orderedTopics.slice(0, position).reduce((total, item) => total + item.steps.length, 0) + index + 1;
 
-  function choose(id) { setTopicId(id); setIndex(0); }
+  function go(id, lesson = 0) {
+    const target = orderedTopics.findIndex(item => item.id === id);
+    setDirection(target < position || (target === position && lesson < index) ? 'back' : 'next');
+    setTopicId(id);
+    setIndex(lesson);
+  }
   function back() {
-    if (index > 0) { setIndex(index - 1); return; }
-    if (position > 0) { setTopicId(orderedTopics[position - 1].id); setIndex(orderedTopics[position - 1].steps.length - 1); }
+    if (index > 0) go(topic.id, index - 1);
+    else if (position > 0) go(orderedTopics[position - 1].id, orderedTopics[position - 1].steps.length - 1);
   }
   function next() {
-    if (index < topic.steps.length - 1) { setIndex(index + 1); return; }
-    if (position < orderedTopics.length - 1) { setTopicId(orderedTopics[position + 1].id); setIndex(0); }
+    if (index < topic.steps.length - 1) go(topic.id, index + 1);
+    else if (position < orderedTopics.length - 1) go(orderedTopics[position + 1].id);
+  }
+  function swipeStart(event) {
+    const touch = event.touches[0];
+    swipe.current = event.touches.length === 1 && !event.target.closest?.('.guide-demo-player')
+      ? { x: touch.clientX, y: touch.clientY } : null;
+  }
+  function swipeEnd(event) {
+    const from = swipe.current;
+    swipe.current = null;
+    if (!from) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - from.x;
+    const dy = touch.clientY - from.y;
+    if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    if (dx < 0) next(); else back();
   }
 
-  return <section className="user-guide guide-page" aria-label="使用指南" onKeyDown={event => {
+  return <section className="user-guide guide-page" aria-label="使用指南" ref={pageRef} onKeyDown={event => {
     if (view !== 'guide' || event.defaultPrevented || event.target?.closest?.('.guide-sections') ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key === 'ArrowLeft') { event.preventDefault(); back(); }
@@ -329,44 +352,47 @@ export function UserGuide({ onNavigate, onClose }) {
           <button type="button" className="quiet" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>分步</button>
           <button type="button" className="quiet" aria-pressed={view === 'product'} onClick={() => setView('product')}>概览</button>
         </nav>
-        {onClose && <button type="button" className="quiet icon-label" onClick={onClose}><Icon name="back" />返回工作区</button>}
+        {onClose && <button type="button" className="quiet icon-label guide-close" onClick={onClose} aria-label="返回工作区">
+          <Icon name="back" /><span>返回工作区</span></button>}
       </div>
     </header>
     {view === 'product' ? <ProductIntro onNavigate={onNavigate} /> : <div className="guide-layout" ref={guideLayoutRef}>
-      <nav className="guide-topics" aria-label="指南目录">
-        {guideGroups.map(group => <div className="guide-topic-group" key={group.label} role="group" aria-label={group.label}>
+      <nav className="guide-topics" aria-label="指南目录" ref={topicsRef}>
+        <span className="guide-nav-indicator" ref={topicsIndicator} aria-hidden="true" />
+        {groupedTopics.map(group => <div className="guide-topic-group" key={group.label} role="group" aria-label={group.label}>
           <span>{group.label}</span>
-          {orderedTopics.filter(item => group.ids.includes(item.id)).map(item => <button key={item.id} type="button" className="quiet icon-label"
-            aria-current={item.id === topic.id ? 'page' : undefined} onClick={() => choose(item.id)}>
+          {group.items.map(item => <button key={item.id} type="button" className="quiet icon-label"
+            aria-current={item.id === topic.id ? 'page' : undefined} onClick={() => go(item.id)}>
             <Icon name={item.icon} />{item.title}</button>)}
         </div>)}
       </nav>
-      <div className="guide-view">
-        {topic.steps.length > 1 && <nav className="guide-lessons" aria-label={topic.title + '的演示'}>
+      <div className="guide-view" data-direction={direction}>
+        {topic.steps.length > 1 && <nav className="guide-lessons" aria-label={topic.title + '的演示'} ref={lessonsRef}>
+          <span className="guide-nav-indicator" ref={lessonsIndicator} aria-hidden="true" />
           {topic.steps.map((lesson, lessonIndex) => <button key={lesson.title + ':' + lessonIndex} type="button" className="quiet"
-            aria-current={index === lessonIndex ? 'step' : undefined} onClick={() => setIndex(lessonIndex)}>{lesson.title}</button>)}
+            aria-current={index === lessonIndex ? 'step' : undefined} onClick={() => go(topic.id, lessonIndex)}>{lesson.title}</button>)}
         </nav>}
-        <div className="guide-copy" key={page} aria-live="polite">
-          <p className="muted">{topic.title}{topic.steps.length > 1 && ' · ' + (index + 1) + '/' + topic.steps.length}</p>
-          <h2>{step.title}</h2>
-          <p>{step.body}</p>
-        </div>
-        <div className="guide-stage">
-          <GuideDemo key={page + ':' + replay} id={step.scene} />
-        </div>
-        <div className="guide-actions-row">
-          <button type="button" className="quiet icon-label" onClick={() => setReplay(value => value + 1)}>
-            <Icon name="refresh" />重播演示
-          </button>
-          {onNavigate && <button type="button" className="primary icon-label" onClick={() => onNavigate(step.action[0])}>
+        <div className="guide-lesson" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
+          <div className="guide-copy" key={page} aria-live="polite">
+            <p className="muted">{topic.title}{topic.steps.length > 1 && ' · ' + (index + 1) + '/' + topic.steps.length}</p>
+            <h2>{step.title}</h2>
+            <p>{step.body}</p>
+          </div>
+          {onNavigate && <button type="button" key={'try-' + page} className="primary icon-label guide-try" onClick={() => onNavigate(step.action[0])}>
             {step.action[1]}<Icon name="forward" />
           </button>}
+          <div className="guide-stage" key={'stage-' + page}>
+            <GuideDemo id={step.scene} />
+          </div>
         </div>
         <div className="guide-footer">
-          <button type="button" className="quiet" onClick={back} disabled={page <= 1}>上一步</button>
-          <span className="guide-progress" aria-label={`第 ${page} 步，共 ${pages} 步`}>{page} / {pages}</span>
-          {page < pages ? <button type="button" className="quiet" onClick={next}>下一步</button>
-            : <button type="button" className="quiet" onClick={() => choose(orderedTopics[0].id)}>返回概览</button>}
+          <button type="button" className="quiet icon-label" onClick={back} disabled={page <= 1}><Icon name="back" />上一步</button>
+          <span className="guide-progress" aria-label={`第 ${page} 步，共 ${pages} 步`}>
+            <i className="guide-progress-track" aria-hidden="true"><b style={{ transform: `scaleX(${page / pages})` }} /></i>
+            {page} / {pages}
+          </span>
+          {page < pages ? <button type="button" className="quiet icon-label" onClick={next}>下一步<Icon name="forward" /></button>
+            : <button type="button" className="quiet" onClick={() => go(orderedTopics[0].id)}>返回概览</button>}
         </div>
       </div>
     </div>}

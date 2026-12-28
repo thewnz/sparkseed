@@ -7,7 +7,26 @@ import {
   isCampusOrLanHost,
   isCustomApiId,
   resolveApiEndpoint,
-} from '../../desktop/api-presets.mjs';
+} from './api-presets.mjs';
+import {
+  TOKENSHARK_BASE,
+  TOKENSHARK_ID,
+  TOKENSHARK_VERIFY_PROMPT,
+  buildTokenSharkBody,
+  createReasoningCache,
+  createTokenSharkWatch,
+  probeTokenShark,
+  filterTokenSharkModels,
+  isTokenShark,
+  normalizeTokenSharkKey,
+  normalizeTokenSharkOptions,
+  stripTokenSharkReasoning,
+  tokenSharkError,
+  tokenSharkModelsError,
+  tokenSharkNetworkError,
+  tokenSharkResponseIssue,
+  validateTokenSharkOptions,
+} from './tokenshark.mjs';
 import { rankImageModels, rankTextModels } from '../../desktop/model-catalog.mjs';
 import { isCliProviderId, isNativeMobileContainer } from '../platform.mjs';
 
@@ -185,7 +204,7 @@ export function buildApiHeaders(id, config, extra = {}) {
     headers['anthropic-dangerous-direct-browser-access'] = 'true';
     if (config?.key) headers['x-api-key'] = config.key;
   } else if (config?.key) {
-    headers.Authorization = `Bearer ${config.key}`;
+    headers.Authorization = `Bearer ${isTokenShark(id) ? normalizeTokenSharkKey(config.key) : config.key}`;
   }
   return headers;
 }
@@ -198,6 +217,14 @@ export function buildApiRequest({ id, config, messages, maxTokens = 1024, system
   const anthropic = apiProtocol(id, config) === 'anthropic';
   const { url } = buildApiEndpoint(id, config, anthropic ? '/messages' : '/chat/completions');
   const headers = buildApiHeaders(id, config, { 'Content-Type': 'application/json' });
+
+  if (isTokenShark(id) && !anthropic) {
+    const body = buildTokenSharkBody(config, [
+      ...(system ? [{ role: 'system', content: system }] : []),
+      ...messages,
+    ]);
+    return { url, headers, body, anthropic };
+  }
 
   const body = anthropic
     ? {
@@ -231,21 +258,26 @@ export function extractApiText(id, config, data) {
   if (data?.stop_reason === 'max_tokens' || data?.choices?.[0]?.finish_reason === 'length') {
     throw new Error('API 输出达到长度上限，请缩短输入后重试。');
   }
+  const shark = isTokenShark(id);
+  if (shark) {
+    const issue = tokenSharkResponseIssue(data);
+    if (issue) throw issue;
+  }
   const raw = anthropic ? data?.content : data?.choices?.[0]?.message?.content;
   const answer = Array.isArray(raw)
     ? raw.filter(item => item?.type === 'text' || typeof item?.text === 'string').map(item => item.text).join('')
     : raw;
   if (typeof answer !== 'string') {
-    throw mobileApiError(id, '', config);
+    throw shark ? tokenSharkError(0, '', { label: mobileProviderLabel(id, config) }) : mobileApiError(id, '', config);
   }
-  return answer;
+  return shark ? stripTokenSharkReasoning(answer) : answer;
 }
 
 export function buildMobileProviderEntries(savedConfigs = {}, customApis = [], tests = {}) {
   const presets = apiPresets.map(preset => {
     const saved = savedConfigs[preset.id] || {};
     const defaults = apiPresetDefaults(preset.id);
-    const base = saved.base ?? defaults.base ?? '';
+    const base = isTokenShark(preset.id) ? (saved.base || defaults.base) : (saved.base ?? defaults.base ?? '');
     const model = saved.model ?? defaults.model ?? '';
     const hasKey = Boolean(saved.key);
     const enabled = saved.enabled !== false;
@@ -265,6 +297,7 @@ export function buildMobileProviderEntries(savedConfigs = {}, customApis = [], t
       base,
       model,
       models,
+      ...(isTokenShark(preset.id) ? { options: normalizeTokenSharkOptions(saved.options) } : {}),
       enabled,
       hasKey,
       ready,
@@ -321,7 +354,13 @@ export function normalizeApiConfigPatch(id, input = {}, existing = {}) {
     ? input.protocol
     : apiProtocol(id, existing);
   const clearKey = input.clearKey === true;
-  const incomingKey = typeof input.key === 'string' ? input.key.trim() : '';
+  const shark = isTokenShark(id);
+  const incomingKey = typeof input.key === 'string' ? (shark ? normalizeTokenSharkKey(input.key) : input.key.trim()) : '';
+  if (shark && input.options !== undefined) {
+    const invalid = validateTokenSharkOptions(input.options);
+    if (invalid) throw new Error(invalid);
+  }
+  const options = shark ? normalizeTokenSharkOptions(input.options === undefined ? existing.options : input.options) : null;
   const key = clearKey ? '' : (incomingKey || existing.key || '');
   const enabled = input.enabled === undefined ? (existing.enabled !== false) : Boolean(input.enabled);
   const incomingModels = Array.isArray(input.models)
@@ -331,7 +370,10 @@ export function normalizeApiConfigPatch(id, input = {}, existing = {}) {
   const label = isCustomApiId(id)
     ? String(input.label ?? existing.label ?? '自定义 API').trim().slice(0, 60) || '自定义 API'
     : (meta?.label || existing.label || id);
-  return { base, model, protocol, key, label, enabled, models: incomingModels };
+  return {
+    base, model, protocol, key, label, enabled, models: incomingModels,
+    ...(options && Object.keys(options).length ? { options } : {}),
+  };
 }
 
 export function createCustomApiId() {
@@ -382,16 +424,27 @@ export async function listMobileApiModels(id, config, fetchImpl = globalThis.fet
   const { url } = buildApiEndpoint(id, config, '/models');
   const headers = buildApiHeaders(id, config, { Accept: 'application/json' });
   const { signal, cleanup } = combineAbortSignals(null, 15_000);
+  const shark = isTokenShark(id);
   let response;
   let data;
   try {
-    response = await fetchImpl(url, {
-      headers,
-      signal,
-      redirect: 'error',
-    });
+    try {
+      response = await fetchImpl(url, {
+        headers,
+        signal,
+        redirect: 'error',
+      });
+    } catch (err) {
+      if (!shark) throw err;
+      if (signal.aborted) throw tokenSharkModelsError(408);
+      throw tokenSharkNetworkError(err, mobileProviderLabel(id, config));
+    }
     if (response?.url && response.url !== url) {
       validateMobileApiUrl(response.url);
+    }
+    if (!response.ok && shark) {
+      const detail = await response.text().catch(() => '');
+      throw tokenSharkModelsError(response.status, detail.slice(0, 4000));
     }
     if (!response.ok) {
       await response.body?.cancel?.().catch(() => {});
@@ -413,7 +466,7 @@ export async function listMobileApiModels(id, config, fetchImpl = globalThis.fet
       return typeof raw === 'string' ? raw.replace(/^models\//, '').trim() : '';
     })
     .filter(Boolean);
-  const ranked = rankTextModels(id, ids);
+  const ranked = rankTextModels(id, shark ? filterTokenSharkModels(ids) : ids);
   return { ...ranked, models: ranked.models.slice(0, 200) };
 }
 
@@ -426,7 +479,36 @@ export async function listMobileImageModels(id, config, fetchImpl = globalThis.f
   }
 }
 
+const tokenSharkReasoning = createReasoningCache();
+export const mobileTokenSharkWatch = createTokenSharkWatch();
+
+export function checkMobileTokenSharkNetwork(base, fetchImpl = globalThis.fetch) {
+  const { url } = buildApiEndpoint(TOKENSHARK_ID, { base: base || TOKENSHARK_BASE }, '/models');
+  return probeTokenShark(url, fetchImpl, { allowOpaque: !isNativeMobileContainer() });
+}
+
+export async function verifyMobileTokenShark(config, fetchImpl = globalThis.fetch) {
+  const started = Date.now();
+  try {
+    const answer = await sendMobileApi(TOKENSHARK_ID, config, TOKENSHARK_VERIFY_PROMPT, { fetchImpl, timeoutMs: 90_000 });
+    if (!String(answer || '').trim()) return { ok: false, message: tokenSharkError(0, '').message };
+    return { ok: true, latencyMs: Math.max(1, Date.now() - started) };
+  } catch (err) {
+    return { ok: false, message: err?.message || '请求失败' };
+  }
+}
+
 export async function requestMobileApi(id, config, prompt, options = {}) {
+  if (!isTokenShark(id)) return sendMobileApi(id, config, prompt, options);
+  try {
+    return await sendMobileApi(id, config, prompt, options);
+  } catch (err) {
+    mobileTokenSharkWatch.report(err);
+    throw err;
+  }
+}
+
+async function sendMobileApi(id, config, prompt, options = {}) {
   const {
     signal,
     maxTokens = null,
@@ -462,21 +544,41 @@ export async function requestMobileApi(id, config, prompt, options = {}) {
     cleanup();
     throw mergedSignal.reason || new DOMException('已取消', 'AbortError');
   }
+  const shark = isTokenShark(id);
+  const reasoningKey = `${req.url}\u0000${req.body.model}`;
+  const send = body => fetchImpl(req.url, {
+    method: 'POST',
+    headers: req.headers,
+    body: JSON.stringify(body),
+    signal: mergedSignal,
+    redirect: 'error',
+  });
   let response;
   try {
-    response = await fetchImpl(req.url, {
-      method: 'POST',
-      headers: req.headers,
-      body: JSON.stringify(req.body),
-      signal: mergedSignal,
-      redirect: 'error',
-    });
+    response = await send(req.body);
     if (response?.url && response.url !== req.url) {
       validateMobileApiUrl(response.url);
     }
     if (mergedSignal.aborted) {
       await response.body?.cancel?.().catch(() => {});
       throw mergedSignal.reason || new DOMException('已取消', 'AbortError');
+    }
+    if (!response.ok && shark) {
+      const label = mobileProviderLabel(id, config);
+      let failure = tokenSharkError(response.status, (await response.text().catch(() => '')).slice(0, 4000), { label, headers: response.headers });
+      const replay = failure.tokenShark === 'reasoning_passback' && !req.anthropic
+        ? tokenSharkReasoning.attach(reasoningKey, req.body.messages)
+        : null;
+      if (!replay) throw failure;
+      response = await send({ ...req.body, messages: replay });
+      if (mergedSignal.aborted) {
+        await response.body?.cancel?.().catch(() => {});
+        throw mergedSignal.reason || new DOMException('已取消', 'AbortError');
+      }
+      if (!response.ok) {
+        failure = tokenSharkError(response.status, (await response.text().catch(() => '')).slice(0, 4000), { label, headers: response.headers });
+        throw failure;
+      }
     }
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
@@ -488,11 +590,19 @@ export async function requestMobileApi(id, config, prompt, options = {}) {
     } catch {
       throw new Error(`${mobileProviderLabel(id, config)} 返回了非 JSON 响应（可能被网关或认证页拦截）。`);
     }
-    return extractApiText(id, config, data);
+    const answer = extractApiText(id, config, data);
+    if (shark && !req.anthropic) {
+      tokenSharkReasoning.remember(reasoningKey, answer, data?.choices?.[0]?.message?.reasoning_content);
+    }
+    return answer;
   } catch (err) {
     if (mergedSignal.aborted) {
       const abortErr = signal?.aborted ? signal.reason : (mergedSignal.reason || err);
       throw abortErr || new DOMException('已取消', 'AbortError');
+    }
+    if (shark) {
+      if (err?.tokenShark || /长度上限|非 JSON|出于安全限制|HTTP|API Base URL/.test(err?.message || '')) throw err;
+      throw tokenSharkNetworkError(err, mobileProviderLabel(id, config));
     }
     if (err instanceof Error && /API Key|达到额度|拒绝访问|模型不可用|接口地址不存在|请求参数|长度上限|非 JSON|未完成请求|连接失败/.test(err.message)) {
       throw err;
@@ -517,7 +627,7 @@ export async function diagnoseMobileApi(id, config, signal, update, fetchImpl = 
     const answer = await requestMobileApi(id, config, prompt, {
       signal,
       maxTokens: null,
-      timeoutMs: 45_000,
+      timeoutMs: isTokenShark(id) ? 120_000 : 45_000,
       fetchImpl,
     });
     const latencyMs = Math.max(1, Date.now() - startedAt);

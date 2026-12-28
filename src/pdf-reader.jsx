@@ -1,5 +1,5 @@
 import { SelectionFloatingBar } from './ui/floating.jsx';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
 import { attachCroppedFigures, extractPageBlocks } from './pdf-layout.mjs';
@@ -17,8 +17,17 @@ class LocalPdfResources {
   fetch({ kind, filename }) { return api.readPdfAsset(kind, filename); }
 }
 
+const blockCache = new WeakMap();
+function pageBlockCache(pdf) {
+  let cache = blockCache.get(pdf);
+  if (!cache) blockCache.set(pdf, cache = new Map());
+  return cache;
+}
+
 export async function extractPdfPageBlocks(pdf, pageNumber) {
   if (!pdf || !Number.isInteger(pageNumber) || pageNumber < 1) return [];
+  const cache = pageBlockCache(pdf);
+  if (cache.has(pageNumber)) return cache.get(pageNumber);
   let sheet = null;
   let canvas = null;
   try {
@@ -26,12 +35,18 @@ export async function extractPdfPageBlocks(pdf, pageNumber) {
     const viewport = sheet.getViewport({ scale: 1.25 });
     const textContent = await sheet.getTextContent();
     const blocks = extractPageBlocks(textContent, viewport, pageNumber);
+    if (!blocks.some(block => block.kind === 'caption')) {
+      cache.set(pageNumber, blocks);
+      return blocks;
+    }
     try {
       canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.ceil(viewport.width));
       canvas.height = Math.max(1, Math.ceil(viewport.height));
       await sheet.render({ canvas, viewport }).promise;
-      return attachCroppedFigures(blocks, canvas);
+      const enriched = attachCroppedFigures(blocks, canvas);
+      cache.set(pageNumber, enriched);
+      return enriched;
     } catch {
       return blocks;
     }
@@ -110,7 +125,9 @@ const PdfSheetCanvas = memo(function PdfSheetCanvas({ pdf, pageNumber, renderWid
   const layerRef = useRef(null);
   const syncLayerRef = useRef(null);
   const blocksRef = useRef([]);
-  const [size, setSize] = useState({ w: renderWidth, h: Math.round(renderWidth * 1.414) });
+  const [aspect, setAspect] = useState(1.38);
+  const slotWidth = Math.max(220, renderWidth) * zoom;
+  const slotHeight = slotWidth * aspect;
   const [ready, setReady] = useState(false);
 
   function syncOverlay() {
@@ -171,7 +188,7 @@ const PdfSheetCanvas = memo(function PdfSheetCanvas({ pdf, pageNumber, renderWid
       const fitWidth = Math.max(220, renderWidth);
       const scale = (fitWidth / unit.width) * zoom;
       const viewport = sheet.getViewport({ scale });
-      setSize({ w: viewport.width, h: viewport.height });
+      setAspect(unit.height / unit.width);
       const ratio = Math.min(Math.max(devicePixelRatio || 1, 1.5), 2.25, 4096 / Math.max(viewport.width, viewport.height));
 
       const paper = document.createElement('div');
@@ -217,8 +234,12 @@ const PdfSheetCanvas = memo(function PdfSheetCanvas({ pdf, pageNumber, renderWid
 
       const textContent = await sheet.getTextContent();
       if (!alive) return;
-      const rawBlocks = extractPageBlocks(textContent, viewport, pageNumber);
-      const enrichedBlocks = attachCroppedFigures(rawBlocks, canvas);
+      const cache = pageBlockCache(pdf);
+      let enrichedBlocks = cache.get(pageNumber);
+      if (!enrichedBlocks) {
+        enrichedBlocks = attachCroppedFigures(extractPageBlocks(textContent, viewport, pageNumber), canvas);
+        cache.set(pageNumber, enrichedBlocks);
+      }
       blocksRef.current = enrichedBlocks;
       paper._sparkBlocks = enrichedBlocks;
       onPageBlocks?.(pageNumber, enrichedBlocks);
@@ -250,11 +271,11 @@ const PdfSheetCanvas = memo(function PdfSheetCanvas({ pdf, pageNumber, renderWid
 
   return (
     <div className="pdf-sheet-slot" data-page={pageNumber}
-      style={!active ? { width: Math.round(renderWidth * zoom) + 'px', minHeight: Math.round(renderWidth * zoom * 1.38) + 'px' } : undefined}>
+      style={!active ? { width: slotWidth + 'px', minHeight: slotHeight + 'px' } : undefined}>
       <div ref={hostRef} className="pdf-sheet-host" hidden={!ready} />
       {!ready && (
         <div className="pdf-sheet pdf-sheet-placeholder" data-page={pageNumber}
-          style={{ width: Math.round(renderWidth * zoom) + 'px', height: Math.round(renderWidth * zoom * 1.38) + 'px' }}>
+          style={{ width: slotWidth + 'px', height: slotHeight + 'px' }}>
           <span className="pdf-placeholder-badge">第 {pageNumber} 页</span>
         </div>
       )}
@@ -285,7 +306,7 @@ export function PdfPage({
     setVisiblePage(page);
   }, [page]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let timer = null;
     const observer = new ResizeObserver(([entry]) => {
       const next = Math.floor(entry.contentRect.width);
@@ -296,7 +317,8 @@ export function PdfPage({
       }, 40);
     });
     if (surface.current) {
-      const initial = Math.floor(surface.current.clientWidth);
+      const style = getComputedStyle(surface.current);
+      const initial = Math.floor(surface.current.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
       if (initial > 0) setWidth(initial);
       observer.observe(surface.current);
     }

@@ -1,11 +1,10 @@
+import { errorText } from './ui-utils.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { cleanHtml } from './note-html.mjs';
 import { usePendingSave } from './use-pending-save.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
 export function PaperNote({ paperId, annotations }) {
   const editor = useRef(null);
   const selection = useRef(null);
@@ -18,7 +17,7 @@ export function PaperNote({ paperId, annotations }) {
   const copiedTimer = useRef(null);
   const loadedHtml = useRef('');
   const [loaded, setLoaded] = useState(false);
-  const [saveState, setSaveState] = useState('正在读取…');
+  const [saveState, setSaveState] = useState('');
   const [charCount, setCharCount] = useState(0);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
@@ -34,7 +33,7 @@ export function PaperNote({ paperId, annotations }) {
     selection.current = null;
     version.current += 1;
     setLoaded(false);
-    setSaveState('正在读取…');
+    setSaveState('');
     setError('');
     const load = (isExternal = false, force = false) => void api.getPaperNote(paperId).then(value => {
       if (!live) return;

@@ -4,7 +4,6 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const bundled = process.env.SPARKSEED_PDFJS;
-// mth
 const resources = bundled
   ? new URL(pathToFileURL(bundled).href + '/')
   : new URL('../node_modules/pdfjs-dist/', import.meta.url);

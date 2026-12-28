@@ -1,9 +1,13 @@
-import { createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
+import { parseReleaseBodyPush, parseUpdatePush } from './update-policy.mjs';
+import { MAX_SIGNED_MANIFEST_BYTES, UPDATE_ORIGIN_MANIFEST, isUpdateOrigin, verifySignedManifest } from './update-channel.mjs';
 
-export const DEFAULT_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
+export const DEFAULT_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
+export const GITHUB_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
+export const FALLBACK_RELEASE_API = 'https://api.github.com/repos/thewnz/sparkseed/releases/latest';
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_INSTALLER_BYTES = 600 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -93,7 +97,9 @@ function parseInstallerAsset(assets, platformKey, allowPrivate = false) {
 
 export async function checkRelease(source, current, request = fetch, options = {}) {
   const url = updateUrl(source);
-  const signal = AbortSignal.timeout(10_000);
+  const signed = isUpdateOrigin(url);
+  const limit = signed ? MAX_SIGNED_MANIFEST_BYTES : MAX_MANIFEST_BYTES;
+  const signal = AbortSignal.timeout(options.timeoutMs || 10_000);
   const timeout = () => new Error('检查更新超时，请稍后重试。');
   const response = await request(url, {
     headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }, redirect: 'error', signal,
@@ -112,7 +118,7 @@ export async function checkRelease(source, current, request = fetch, options = {
       });
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_MANIFEST_BYTES) throw new Error('更新清单过大。');
+      if (size > limit) throw new Error('更新清单过大。');
       chunks.push(Buffer.from(value));
     }
   } finally {
@@ -121,6 +127,14 @@ export async function checkRelease(source, current, request = fetch, options = {
   let manifest;
   try { manifest = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { throw new Error('更新源未返回有效 JSON。'); }
+  if (signed) {
+    const verified = await verifySignedManifest(manifest, {
+      ...(options.publicKey ? { publicKey: options.publicKey } : {}),
+      minSequence: Number(options.minSequence) || 0,
+    });
+    manifest = verified.manifest;
+    options.onSequence?.(verified.sequence);
+  }
   const next = versionParts(manifest?.version);
   const installed = versionParts(current);
   const firstDifference = next.findIndex((part, index) => part !== installed[index]);
@@ -128,14 +142,77 @@ export async function checkRelease(source, current, request = fetch, options = {
   const available = status === 'available';
   const platformKey = options.platformKey || platformAssetKey();
   const installer = available ? parseInstallerAsset(manifest?.assets, platformKey, options.allowPrivate === true) : null;
+  const push = available ? parseUpdatePush(manifest.push, { current, latest: manifest.version, platform: 'desktop' }) : null;
   return {
     current, latest: manifest.version, status, available,
     ...(available ? {
       downloadUrl: updateUrl(manifest.downloadUrl),
       notes: typeof manifest.notes === 'string' ? manifest.notes.trim().slice(0, 1000) : '',
       ...(installer ? { installer } : {}),
+      ...(push ? { push } : {}),
     } : {}),
   };
+}
+
+export function manifestFromGithubRelease(gh) {
+  const version = String(gh?.tag_name || '').trim().replace(/^v/i, '');
+  versionParts(version);
+  const { push, notes } = parseReleaseBodyPush(gh?.body);
+  const assets = {};
+  for (const asset of Array.isArray(gh?.assets) ? gh.assets : []) {
+    const name = String(asset?.name || '');
+    const digest = String(asset?.digest || '').replace(/^sha256:/i, '').toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(digest) || !asset?.browser_download_url) continue;
+    const key = /^Sparkseed-.*\.exe$/i.test(name) ? 'win32-x64'
+      : /mac-arm64\.dmg$/i.test(name) ? 'darwin-arm64'
+        : /mac-x64\.dmg$/i.test(name) ? 'darwin-x64' : '';
+    if (key && !assets[key]) assets[key] = { name, url: asset.browser_download_url, sha256: digest, size: Number(asset.size) || 0 };
+  }
+  return {
+    version,
+    downloadUrl: gh?.html_url || `https://github.com/thewnz/sparkseed/releases/tag/v${version}`,
+    notes: notes.slice(0, 800),
+    ...(Object.keys(assets).length ? { assets } : {}),
+    ...(push ? { push } : {}),
+  };
+}
+
+/** Official channel: signed update origin, then GitHub updates.json, then the GitHub Releases API. */
+export async function checkReleaseWithFallback(source, current, request = fetch, options = {}) {
+  const url = updateUrl(source);
+  if (url === DEFAULT_UPDATE_SOURCE) {
+    let primary;
+    try {
+      primary = await checkRelease(url, current, request, { timeoutMs: 6_000, ...options });
+    } catch (error) {
+      try { return await checkReleaseWithFallback(GITHUB_UPDATE_SOURCE, current, request, options); }
+      catch { throw error; }
+    }
+    if (primary.available) return primary;
+    // Releases published only to GitHub still reach clients when the origin lags behind.
+    try {
+      const github = await checkRelease(GITHUB_UPDATE_SOURCE, current, request, { ...options, timeoutMs: 5_000 });
+      if (github.available) return github;
+    } catch { /* keep the signed result */ }
+    return primary;
+  }
+  try {
+    return await checkRelease(source, current, request, options);
+  } catch (primary) {
+    if (url !== GITHUB_UPDATE_SOURCE) throw primary;
+    try {
+      const res = await request(FALLBACK_RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' }, redirect: 'error', signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const text = await res.text();
+      if (text.length > 512 * 1024) throw new Error('too large');
+      const manifest = manifestFromGithubRelease(JSON.parse(text));
+      return await checkRelease(GITHUB_UPDATE_SOURCE, current, async () => Response.json(manifest), options);
+    } catch {
+      throw primary;
+    }
+  }
 }
 
 export async function downloadReleaseInstaller(installer, destDir, options = {}) {
@@ -248,6 +325,15 @@ export async function downloadReleaseInstaller(installer, destDir, options = {})
     await rm(partPath, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+export async function verifyInstallerHash(filePath, expectedSha) {
+  const expected = typeof expectedSha === 'string' ? expectedSha.trim().toLowerCase() : '';
+  if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error('安装包缺少有效的 SHA-256 校验值，已阻止安装。');
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk);
+  if (hash.digest('hex') !== expected) throw new Error('安装包校验失败（SHA-256 不匹配），已阻止安装。');
+  return true;
 }
 
 export function verifyLocalInstallerPath(filePath, updatesDir, platform = process.platform) {

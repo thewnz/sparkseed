@@ -1,6 +1,7 @@
+import { errorText, zhCompare } from './ui-utils.mjs';
 import { MotionSwitch } from './ui/motion-switch.jsx';
 import { paperMatcher } from './paper-query.mjs';
-import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { PaperSidebar } from './paper-sidebar.jsx';
 import { PaperDetailPanel } from './paper-detail-panel.jsx';
@@ -13,18 +14,35 @@ import { MetricNumber } from './ui/metric-number.jsx';
 import { DateRangeFilter } from './ui/date-filter.jsx';
 import { PaperDataTable } from './ui/paper-data-table.jsx';
 import { PaperDndContext, DraggablePaperItem } from './ui/sortable-dnd.jsx';
+import { createNavigator, hasPageCache, preloadable, useCachedState, warmPageCache, writePageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
 import './paper-library.css';
 
-const PaperDetails = lazy(() => import('./paper-details.jsx'));
-const PaperSearch = lazy(() => import('./paper-search.jsx').then(m => ({ default: m.PaperSearch })));
-const PaperCompare = lazy(() => import('./paper-compare.jsx').then(m => ({ default: m.PaperCompare })));
-const LatexWriting = lazy(() => import('./latex-writing.jsx').then(m => ({ default: m.LatexWriting })));
+const PaperDetails = preloadable(() => import('./paper-details.jsx'));
+const PaperSearch = preloadable(() => import('./paper-search.jsx').then(m => ({ default: m.PaperSearch })));
+const PaperCompare = preloadable(() => import('./paper-compare.jsx').then(m => ({ default: m.PaperCompare })));
+const LatexWriting = preloadable(() => import('./latex-writing.jsx').then(m => ({ default: m.LatexWriting })));
+const tabViews = { search: PaperSearch, compare: PaperCompare, write: LatexWriting };
 const api = window.recorder;
+
+export function warmPage() {
+  return Promise.all([
+    warmPageCache('papers', () => api.listPapers()),
+    warmPageCache('paper-categories', () => api.listPaperCategories()),
+    warmPageCache('paper-rating-config', () => api.getPaperRatingConfig()),
+    warmPageCache('paper-search-config', () => api.getPaperSearchConfig?.()),
+  ]);
+}
+
+const prepareView = view => (view && !view.isReady() ? view.preload() : null);
+const warmView = view => () => { void view.preload().catch(() => {}); };
+const warmProps = view => {
+  const warm = warmView(view);
+  return { onPointerEnter: warm, onFocus: warm, onTouchStart: warm };
+};
 const labels = { queued: '待解析', running: '提取中', ready: '已解析', empty: '无文字层', failed: '解析失败', linked: '仅题录' };
 const readLabels = { unread: '未读', reading: '在读', done: '已读' };
 const nextReadState = { unread: 'reading', reading: 'done', done: 'unread' };
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
 function escapeBibtex(value) {
   return String(value ?? '')
     .replaceAll('\\', '\\\\')
@@ -55,10 +73,7 @@ function inDateRange(paper, range) {
 }
 
 function TabLoadingFallback({ label }) {
-  return <div className="desk-loading-state" role="status">
-    <span className="desk-loading-spinner" aria-hidden="true" />
-    <p>{label}</p>
-  </div>;
+  return <PageSkeleton variant="page" label={label} />;
 }
 
 function sorted(rows, sort) {
@@ -70,7 +85,7 @@ function sorted(rows, sort) {
     if (a === null || a === undefined || a === '') return 1;
     if (b === null || b === undefined || b === '') return -1;
     if (typeof a === 'number' && typeof b === 'number') return (a - b) * direction;
-    return String(a).localeCompare(String(b), 'zh-CN') * direction;
+    return zhCompare(String(a), String(b)) * direction;
   });
 }
 
@@ -90,11 +105,12 @@ function descendantIds(categories, rootId) {
 }
 
 export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, initialPaperId = '' }) {
-  const [papers, setPapers] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [ratingConfig, setRatingConfig] = useState({ hasEasyScholar: false });
-  const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState('mine');
+  const [papers, setPapers] = useCachedState('papers', () => []);
+  const [categories, setCategories] = useCachedState('paper-categories', () => []);
+  const [ratingConfig, setRatingConfig] = useCachedState('paper-rating-config', () => ({ hasEasyScholar: false }));
+  const [loading, setLoading] = useState(() => !hasPageCache('papers'));
+  const [tab, commitTab] = useState('mine');
+  const [setTab] = useState(() => createNavigator(next => prepareView(tabViews[next]), commitTab));
   const [view, setView] = useState('list'); // 'list' | 'shelf' | 'table'
   const [filter, setFilter] = useState('all');
   const [quickKind, setQuickKind] = useState('all'); // 'all' | 'pdf' | 'linked' | 'high'
@@ -122,7 +138,8 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   const [dateRange, setDateRange] = useState(undefined);
   const [sort, setSort] = useState({ key: 'imported', dir: 'desc' });
   const [selectedId, setSelectedId] = useState(target?.id || initialPaperId || '');
-  const [reading, setReading] = useState(target ? { id: target.id, page: target.page || 1 } : null);
+  const [reading, commitReading] = useState(target ? { id: target.id, page: target.page || 1 } : null);
+  const [setReading] = useState(() => createNavigator(next => (next && typeof next === 'object' ? prepareView(PaperDetails) : null), commitReading));
   const [compareIds, setCompareIds] = useState([]);
   const [importing, setImporting] = useState(false);
   const [writingDrop, setWritingDrop] = useState(null);
@@ -130,6 +147,24 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   compareIdsRef.current = compareIds;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const idle = window.requestIdleCallback ? cb => window.requestIdleCallback(cb, { timeout: 2000 }) : cb => setTimeout(cb, 300);
+    const cancel = window.cancelIdleCallback ? id => window.cancelIdleCallback(id) : clearTimeout;
+    const queue = [PaperDetails, PaperSearch, PaperCompare].filter(view => !view.isReady());
+    let handle;
+    let timer;
+    let live = true;
+    const next = () => {
+      const view = queue.shift();
+      if (!view || !live) return;
+      timer = setTimeout(() => {
+        handle = idle(() => { void view.preload().catch(() => {}).then(next); });
+      }, 600);
+    };
+    next();
+    return () => { live = false; clearTimeout(timer); cancel(handle); };
+  }, []);
 
   useEffect(() => {
     if (initialPaperId) {
@@ -173,6 +208,8 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
       const request = ++version;
       try {
         const [rows, list] = await Promise.all([api.listPapers(), api.listPaperCategories()]);
+        writePageCache('papers', rows);
+        writePageCache('paper-categories', list);
         if (active && request === version) { setPapers(rows); setCategories(list); }
       } catch (err) {
         if (active && request === version) setError(errorText(err));
@@ -214,11 +251,15 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [reading, tab, paper, selectedId]);
 
-  const progressStats = useMemo(() => ({
-    done: papers.filter(row => row.read_status === 'done').length,
-    reading: papers.filter(row => row.read_status === 'reading').length,
-    pdf: papers.filter(row => row.status !== 'linked').length,
-  }), [papers]);
+  const progressStats = useMemo(() => {
+    const stats = { done: 0, reading: 0, pdf: 0 };
+    for (const row of papers) {
+      if (row.read_status === 'done') stats.done++;
+      else if (row.read_status === 'reading') stats.reading++;
+      if (row.status !== 'linked') stats.pdf++;
+    }
+    return stats;
+  }, [papers]);
 
   const visible = useMemo(() => {
     const matches = paperMatcher(deferredQuery);
@@ -556,10 +597,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
   }
 
   if (reading) {
-    if (readingPaper) return <Suspense fallback={<div className="desk-loading-state" role="status">
-      <span className="desk-loading-spinner" aria-hidden="true" />
-      <p>正在打开研读…</p>
-    </div>}>
+    if (readingPaper) return <Suspense fallback={<PageSkeleton variant="editor" label="正在准备研读" />}>
       <PaperDetails key={readingPaper.id} paper={readingPaper} initialPage={reading.page}
         back={() => { setReading(null); if (target && close) close(); }}
         backLabel={target && close ? target.link ? '返回证据台' : '返回文献研究' : '文献库'} use={use}
@@ -568,7 +606,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     </Suspense>;
     if (target && close) return <section className="paper-page">
       <button className="quiet icon-label" onClick={close}><Icon name="back" />返回文献研究</button>
-      {loading ? <p className="muted" role="status">正在定位论文原文…</p>
+      {loading ? <PageSkeleton variant="panel" label="正在定位论文原文" />
         : <p className="error" role="alert">{error || '这篇论文已不在本地论文库中。'}</p>}
     </section>;
   }
@@ -613,13 +651,13 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
         <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>
           <Icon name="library" /><span>本地文献</span>
         </button>
-        <button type="button" role="tab" aria-selected={tab === 'search'} onClick={() => setTab('search')}>
+        <button type="button" role="tab" aria-selected={tab === 'search'} {...warmProps(PaperSearch)} onClick={() => setTab('search')}>
           <Icon name="search" /><span>在线检索</span>
         </button>
-        <button type="button" role="tab" aria-selected={tab === 'compare'} onClick={() => setTab('compare')}>
+        <button type="button" role="tab" aria-selected={tab === 'compare'} {...warmProps(PaperCompare)} onClick={() => setTab('compare')}>
           <Icon name="split" /><span>跨篇对比</span>{compareIds.length > 0 && <em className="mini-badge">{compareIds.length}</em>}
         </button>
-        <button type="button" role="tab" aria-selected={tab === 'write'} onClick={() => setTab('write')}>
+        <button type="button" role="tab" aria-selected={tab === 'write'} {...warmProps(LatexWriting)} onClick={() => setTab('write')}>
           <Icon name="bibtex" /><span>LaTeX 写作</span>
         </button>
       </MotionSwitch>
@@ -659,18 +697,18 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
     </div>}
 
     {tab === 'search' && <div className="paper-search-page">
-      <Suspense fallback={<TabLoadingFallback label="正在加载在线检索…" />}>
+      <Suspense fallback={<TabLoadingFallback label="正在准备在线检索" />}>
         <PaperSearch openPaper={openFromSearch} existingPapers={papers} />
       </Suspense>
     </div>}
     {tab === 'compare' && <div className="paper-search-page">
-      <Suspense fallback={<TabLoadingFallback label="正在加载跨篇对比…" />}>
+      <Suspense fallback={<TabLoadingFallback label="正在准备跨篇对比" />}>
         <PaperCompare papers={papers} onOpen={openReading} selectedIds={compareIds} onSelectedChange={setCompareIds}
           onSearch={() => setTab('search')} onImport={() => void importFiles()} />
       </Suspense>
     </div>}
     {tab === 'write' && <div className="paper-write-page">
-      <Suspense fallback={<TabLoadingFallback label="正在加载 LaTeX 写作…" />}>
+      <Suspense fallback={<TabLoadingFallback label="正在准备 LaTeX 写作" />}>
         <LatexWriting papers={papers} droppedFiles={writingDrop} onDropConsumed={() => setWritingDrop(null)} />
       </Suspense>
     </div>}
@@ -768,9 +806,10 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                 </SparkDropzone>
               </div>}
             </>
+              : loading ? <PageSkeleton label="正在准备文献" />
               : <div className="page-empty-state" role="status">
                   <Icon name="book" />
-                  <h2>{loading ? '正在读取文献…' : papers.length ? '没有匹配的文献' : '文献库'}</h2>
+                  <h2>{papers.length ? '没有匹配的文献' : '文献库'}</h2>
                   {!loading && (!papers.length
                     ? <>
                         <div onDrop={event => event.stopPropagation()} style={{ width: 'min(420px, 100%)' }}>
@@ -845,7 +884,7 @@ const PaperRow = memo(function PaperRow({ paper, categories, shelf = false, acti
       onClick={event => { event.stopPropagation(); onToggleCompare?.(paper.id); }}>
       {inCompare ? '已入对比' : '对比'}
     </button>
-    <button type="button" className="quiet row-read-cta icon-label" title={hasPdf ? '研读' : '详情'}
+    <button type="button" className="quiet row-read-cta icon-label" title={hasPdf ? '研读' : '详情'} {...warmProps(PaperDetails)}
       onClick={event => { event.stopPropagation(); onOpen(paper.id); }}>
       <Icon name="book" />{hasPdf ? '研读' : '详情'}
     </button>

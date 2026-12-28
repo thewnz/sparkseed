@@ -8,13 +8,29 @@ import { withCliRpc } from './cli-rpc.mjs';
 import { rankImageModels, rankTextModels } from './model-catalog.mjs';
 import { apiPresets, apiProtocol, isApiProvider, resolveApiEndpoint } from './api-presets.mjs';
 import {
+  TOKENSHARK_BASE,
+  TOKENSHARK_ID,
+  TOKENSHARK_VERIFY_PROMPT,
+  buildTokenSharkBody,
+  createTokenSharkWatch,
+  probeTokenShark,
+  filterTokenSharkModels,
+  isTokenShark,
+  normalizeTokenSharkKey,
+  stripTokenSharkReasoning,
+  tokenSharkError,
+  tokenSharkModelsError,
+  tokenSharkNetworkError,
+  tokenSharkResponseIssue,
+} from './tokenshark.mjs';
+import {
+  buildAcademicBatchPrompt,
   buildAcademicTranslationPrompt,
-  buildContextTail,
   prepareSourceForTranslation,
-  protectAcademicTokens,
-  restoreAcademicTokens,
-  sanitizeTranslationOutput,
-  selectMatchingTerms,
+  reflowSourceLines,
+  retryWithBackoff,
+  runAcademicTranslation,
+  runBlockBatches,
   shouldSkipAcademicTranslation,
 } from './scientific-translator.mjs';
 
@@ -78,7 +94,20 @@ export async function listApiModels(name, config) {
     headers['anthropic-version'] = '2023-06-01';
     if (config.key) headers['x-api-key'] = config.key;
   } else if (config.key) headers.Authorization = 'Bearer ' + config.key;
-  const response = await fetch(base, { headers, signal: AbortSignal.timeout(12000), redirect: 'error' });
+  const shark = isTokenShark(name);
+  if (shark && !anthropic && config.key) headers.Authorization = 'Bearer ' + normalizeTokenSharkKey(config.key);
+  let response;
+  try {
+    response = await fetch(base, { headers, signal: AbortSignal.timeout(12000), redirect: 'error' });
+  } catch (error) {
+    if (!shark) throw error;
+    if (error?.name === 'TimeoutError') throw tokenSharkModelsError(408);
+    throw tokenSharkNetworkError(error, providerLabel(name, config));
+  }
+  if (!response.ok && shark) {
+    const detail = await response.text().catch(() => '');
+    throw tokenSharkModelsError(response.status, detail.slice(0, 4000));
+  }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
     throw new Error('无法读取模型列表（HTTP ' + response.status + '）。');
@@ -98,7 +127,7 @@ export async function listApiModels(name, config) {
       return typeof raw === 'string' ? raw.replace(/^models\//, '').trim() : '';
     })
     .filter(Boolean);
-  const ranked = rankTextModels(name, ids);
+  const ranked = rankTextModels(name, shark ? filterTokenSharkModels(ids) : ids);
   return { ...ranked, models: ranked.models.slice(0, 200) };
 }
 
@@ -693,7 +722,38 @@ async function runAgy(cwd, prompt, signal, onStart, stage, model) {
   }
 }
 
+export const tokenSharkWatch = createTokenSharkWatch();
+
+export function checkTokenSharkNetwork(base) {
+  const resolved = resolveApiEndpoint(TOKENSHARK_ID, base || TOKENSHARK_BASE);
+  if (!resolved.valid || !resolved.modelsEndpoint) return Promise.resolve({ state: 'offline', reason: 'address' });
+  return probeTokenShark(resolved.modelsEndpoint);
+}
+
+export async function verifyTokenShark(config, cancellation) {
+  const started = Date.now();
+  const timeout = AbortSignal.timeout(90_000);
+  const signal = cancellation ? AbortSignal.any([cancellation, timeout]) : timeout;
+  try {
+    const answer = await runApiRequest(TOKENSHARK_ID, config, TOKENSHARK_VERIFY_PROMPT, signal, 1024);
+    if (!String(answer || '').trim()) return { ok: false, message: tokenSharkError(0, '').message };
+    return { ok: true, latencyMs: Math.max(1, Date.now() - started) };
+  } catch (error) {
+    return { ok: false, message: diagnosticMessage(error) };
+  }
+}
+
 async function runApi(name, config, prompt, signal, maxTokens, onStart, images = []) {
+  if (!isTokenShark(name)) return runApiRequest(name, config, prompt, signal, maxTokens, onStart, images);
+  try {
+    return await runApiRequest(name, config, prompt, signal, maxTokens, onStart, images);
+  } catch (error) {
+    tokenSharkWatch.report(error);
+    throw error;
+  }
+}
+
+async function runApiRequest(name, config, prompt, signal, maxTokens, onStart, images = []) {
   const resolved = resolveApiEndpoint(name, config.base, apiProtocol(name, config));
   if (!resolved.valid || !resolved.endpoint) throw new Error(resolved.warnings[0] || '请先配置有效的 API 地址。');
   const anthropic = resolved.protocol === 'anthropic';
@@ -708,13 +768,23 @@ async function runApi(name, config, prompt, signal, maxTokens, onStart, images =
     return anthropic ? { type: 'image', source: { type: 'base64', media_type: mime, data } } :
       { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + data } };
   })] : prompt;
-  const body = { model: config.model, messages: [{ role: 'user', content }] };
+  const shark = isTokenShark(name);
+  const messages = [{ role: 'user', content }];
+  const body = shark && !anthropic ? buildTokenSharkBody(config, messages) : { model: config.model, messages };
+  if (shark && !anthropic && config.key) headers.Authorization = 'Bearer ' + normalizeTokenSharkKey(config.key);
   if (anthropic) body.max_tokens = Math.max(4096, Number(maxTokens) || 4096);
   const reply = fetch(base, { method: 'POST', headers, body: JSON.stringify(body), signal, redirect: 'error' });
   onStart?.();
-  const response = await reply;
+  let response;
+  try {
+    response = await reply;
+  } catch (error) {
+    if (!shark || signal?.aborted) throw error;
+    throw tokenSharkNetworkError(error, providerLabel(name, config));
+  }
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
+    if (shark) throw tokenSharkError(response.status, detail.slice(0, 4000), { label: providerLabel(name, config), headers: response.headers });
     throw agentError(name, response.status + ' ' + detail.slice(0, 300), config);
   }
   let data;
@@ -727,12 +797,16 @@ async function runApi(name, config, prompt, signal, maxTokens, onStart, images =
   if (data?.stop_reason === 'max_tokens' || data?.choices?.[0]?.finish_reason === 'length') {
     throw new Error('Agent 输出达到长度上限，请缩短输入后重试。');
   }
+  if (shark) {
+    const issue = tokenSharkResponseIssue(data);
+    if (issue) throw issue;
+  }
   const raw = anthropic ? data?.content : data?.choices?.[0]?.message?.content;
   const answer = Array.isArray(raw)
     ? raw.filter(item => item?.type === 'text' || typeof item?.text === 'string').map(item => item.text).join('')
     : raw;
-  if (typeof answer !== 'string') throw agentError(name, '', config);
-  return answer;
+  if (typeof answer !== 'string') throw shark ? tokenSharkError(0, '', { label: providerLabel(name, config) }) : agentError(name, '', config);
+  return shark ? stripTokenSharkReasoning(answer) : answer;
 }
 
 export function parseQuestion(text) {
@@ -799,7 +873,7 @@ export async function diagnoseAgent(name, config, signal, update) {
   const prompt = 'Return only this valid JSON object: {"question":"Check?","options":["A","B"]}';
   let generated = false;
   try {
-    parseQuestion(await requestAgent(name, config, prompt, AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+    parseQuestion(await requestAgent(name, config, prompt, AbortSignal.any([signal, AbortSignal.timeout(isTokenShark(name) ? 120000 : 60000)]),
       1024, undefined, phase => update('generation', 'running', phase)));
     generated = true;
     update('auth', 'passed', isApi ? '服务接受请求' : '生成请求已通过认证');
@@ -881,64 +955,49 @@ function stripReasoning(text) {
     .trim();
 }
 
+function translationRequester(name, config, cancellation, autoRetry) {
+  return prompt => autoRetry
+    ? retryWithBackoff(() => requestAgent(name, config, prompt, cancellation), {
+      retries: 1, baseDelayMs: 800, signal: cancellation,
+      shouldRetry: (err, signal) => !signal?.aborted && /请求限制|连接模型服务失败|fetch failed/.test(String(err?.message || '')),
+    })
+    : requestAgent(name, config, prompt, cancellation);
+}
+
 export async function translatePaperText(name, config, source, cancellation, skillNote = '', options = {}) {
   const cleaned = prepareSourceForTranslation(source);
   if (!cleaned) return '';
   const kind = typeof options?.kind === 'string' ? options.kind : '';
-  if (shouldSkipAcademicTranslation(cleaned, { kind, force: options?.force === true }).skip) {
+  if (shouldSkipAcademicTranslation(cleaned, { kind, role: options?.role, force: options?.force === true, skipReferences: options?.skipReferences === true }).skip) {
     return cleaned;
   }
-  const glossary = Array.isArray(options?.glossary) ? options.glossary : [];
-  let rollingContext = typeof options?.contextTail === 'string' ? options.contextTail : '';
+  const paperTitle = typeof options?.paperTitle === 'string' ? options.paperTitle : '';
+  return runAcademicTranslation(options?.reflow ? reflowSourceLines(cleaned) : cleaned, {
+    request: translationRequester(name, config, cancellation, options?.autoRetry === true),
+    buildPrompt: (masked, ctx) => buildAcademicTranslationPrompt(masked, { ...ctx, kind, skillNote, paperTitle }),
+    glossary: Array.isArray(options?.glossary) ? options.glossary : [],
+    contextTail: typeof options?.contextTail === 'string' ? options.contextTail : '',
+    signal: cancellation,
+  });
+}
 
-  // Paragraph-aware ~1800-char chunks prevent reasoning-token truncation while keeping prompt overhead low.
-  const chunks = cleaned.match(/[\s\S]{1,1800}(?=$)|[\s\S]{900,1799}(?:\n\n|\s|[。！？；])|[\s\S]{1,1800}/gu) || [];
-  const translatePiece = async (piece, depth = 0, contextTail = '', missingPlaceholders = []) => {
-    const protectedPiece = protectAcademicTokens(piece);
-    const matchingTerms = selectMatchingTerms(glossary, piece, 10);
-    const prompt = buildAcademicTranslationPrompt(protectedPiece.text, {
-      terms: matchingTerms,
-      contextTail,
-      kind,
-      skillNote,
-      missingPlaceholders,
-    });
-    try {
-      const rawResult = await requestAgent(name, config, prompt, cancellation);
-      const sanitized = sanitizeTranslationOutput(rawResult);
-      if (!sanitized) throw new Error('Agent 返回了空译文，可以重试。');
-      const restored = restoreAcademicTokens(sanitized, protectedPiece.tokens);
-      // BabelDOC-style self-healing: if the model dropped any formula/citation placeholder, retry once with explicit reminder
-      if (!restored.ok && missingPlaceholders.length === 0 && protectedPiece.tokens.length > 0 && depth === 0) {
-        try {
-          return await translatePiece(piece, depth, contextTail, restored.missing);
-        } catch {
-          return restored.text;
-        }
-      }
-      return restored.text;
-    } catch (err) {
-      if (/长度上限/.test(err?.message || '') && piece.length > 180 && depth < 3) {
-        let cut = piece.lastIndexOf('\n', Math.floor(piece.length / 2));
-        if (cut < piece.length * 0.25) cut = piece.lastIndexOf('. ', Math.floor(piece.length / 2));
-        if (cut < piece.length * 0.25) cut = piece.lastIndexOf(' ', Math.floor(piece.length / 2));
-        if (cut < 40) cut = Math.floor(piece.length / 2);
-        const left = await translatePiece(piece.slice(0, cut + 1).trim(), depth + 1, contextTail);
-        const right = await translatePiece(piece.slice(cut + 1).trim(), depth + 1, buildContextTail(left));
-        return `${left}\n${right}`.trim();
-      }
-      throw err;
-    }
-  };
-  const translated = [];
-  for (const chunk of chunks) {
-    const trimmed = chunk.trim();
-    if (!trimmed) continue;
-    const out = await translatePiece(trimmed, 0, rollingContext);
-    translated.push(out);
-    rollingContext = buildContextTail(out);
-  }
-  return translated.join('\n\n');
+export function translatePaperBlocks(name, config, items, cancellation, skillNote = '', options = {}) {
+  const glossary = Array.isArray(options.glossary) ? options.glossary : [];
+  const paperTitle = options.paperTitle || '';
+  const autoRetry = options.autoRetry === true;
+  return runBlockBatches(items, {
+    request: translationRequester(name, config, cancellation, autoRetry),
+    buildPrompt: (batch, ctx) => buildAcademicBatchPrompt(batch, { ...ctx, paperTitle, skillNote }),
+    translateOne: (item, contextTail) => translatePaperText(name, config, item.text, cancellation, skillNote, {
+      glossary, contextTail, kind: item.kind, paperTitle, autoRetry, force: true,
+    }),
+    glossary,
+    contextTail: options.contextTail || '',
+    signal: cancellation,
+    isTerminal: err => /认证失败|拒绝访问|额度|连接模型服务失败|模型不可用|找不到|请先填写|请先配置/.test(String(err?.message || ''))
+      || ['params', 'max_tokens', 'bad_request', 'not_found', 'method', 'url', 'ssl', 'nodes', 'server'].includes(err?.tokenShark),
+    onBatch: options.onBatch,
+  });
 }
 
 export async function draftSkillFromDiscussion(name, config, idea, cancellation) {

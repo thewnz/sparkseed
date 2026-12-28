@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FIGURE_EXAMPLES, FIGURE_MAX_DATA, FIGURE_TEXT_LIMITS, FIGURE_THEMES, FIGURE_TYPES, FIGURE_WIDTHS,
   normalizeFigureDraft, inspectFigureInput, planFigure } from '../desktop/scientific-figure.mjs';
 import { Icon } from './icons.jsx';
@@ -152,7 +152,7 @@ export function FigureEditor({ figure, change, generate, busy, disabled, review,
     } catch { return null; }
   }, [deferred, plan]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!onLivePreview) return;
     if (liveSvg) {
       onLivePreview({

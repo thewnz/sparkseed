@@ -1,6 +1,15 @@
+import { version as previewVersion } from '../package.json';
 import { confirmResearchQuestion } from './research-question.mjs';
+import { applyUpdateDecision, shouldPromptUpdate, updateKey } from '../desktop/update-policy.mjs';
 
 const translatedPages = new Map();
+let previewDefaultProvider = 'codex';
+let previewTokenSharkChecks = 0;
+const previewTokenShark = {
+  id: 'ahau-tokenshark', label: '安农 Token鲨（校园网）', api: true, preset: false, campus: true, ready: false, installed: false,
+  base: 'https://llmv1.ahau.edu.cn/v1', model: '', models: [], hasKey: false, options: {},
+  placeholderBase: 'https://llmv1.ahau.edu.cn/v1', placeholderModel: '粘贴模型名称', hint: 'Token鲨需要在校园网内使用。', test: null,
+};
 let previewFlowState = null;
 let previewResearchProfile = {
   soul: { text: '用中文讨论，每轮聚焦一个问题。', revision: 0, savedAt: null, history: [] },
@@ -10,6 +19,29 @@ let previewSkills = [
   { id: 'sk-1', name: '顶会方法拆解', description: '按假设-模块-损失函数拆解论文核心方法', text: '逐段提炼方法假设、模型输入输出与损失函数。', scope: 'research', enabled: true, origin: '内置示例' },
 ];
 let previewAutomationState = { mode: 'record', autoPlain: true, autoQuiz: false };
+const previewLanSync = {
+  running: false,
+  port: 43210,
+  pin: '482916',
+  address: '192.168.1.10',
+  addresses: [{ name: 'WLAN', address: '192.168.1.10' }],
+  scopes: ['ideas', 'notes', 'papers'],
+  autoStart: false,
+  idleMinutes: 30,
+  devices: [],
+  history: [],
+  lastSyncAt: null,
+  lastPeer: '',
+  syncing: false,
+  pending: [],
+  transfer: null,
+};
+const previewLanListeners = new Set();
+async function emitPreviewLan() {
+  const status = await window.recorder.getLanSyncStatus();
+  for (const cb of previewLanListeners) cb(status);
+  return status;
+}
 let previewEvidence = [
   {
     id: 'claim-1',
@@ -819,11 +851,12 @@ const previewIdeas = [
 let customApiEntries = [];
 const previewStubs = {
   list: async () => previewIdeas.map(item => ({ ...item })),
-  checkRelease: async () => ({ current: '0.7.2', latest: '0.7.2', available: false, status: 'current' }),
+  checkRelease: async () => ({ current: previewVersion, latest: previewVersion, available: false, status: 'current' }),
   clearReleaseSource: async () => {},
   getSettings: async () => ({
-    appVersion: '0.7.2',
-    provider: 'codex', automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
+    appVersion: previewVersion,
+    defaultUpdateSource: 'https://47.111.94.122/sparkseed/updates.json',
+    provider: previewDefaultProvider, automaticResearch: true, researchNotifications: true, dataFolder: 'C:\\Users\\Researcher\\Sparkseed\\Vault',
     sidebarWidth: 242, libraryView: 'cards', shortcut: 'Ctrl+Shift+Space', voiceShortcut: 'Ctrl+Shift+Alt+Space',
     shortcutChoice: 'Ctrl+Shift+Space', shortcuts: { 'Ctrl+Shift+Space': 'Ctrl+Shift+Space' },
     entries: [
@@ -831,10 +864,7 @@ const previewStubs = {
       { id: 'claude', label: 'Claude Code', ready: true, installed: true, base: '', model: 'sonnet', hasKey: false, test: null },
       { id: 'kimi', label: 'Kimi Code', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
       { id: 'agy', label: 'Antigravity CLI', ready: false, installed: false, base: '', model: '', hasKey: false, test: null },
-      { id: 'ahau-tokenshark', label: '安农 Token鲨（校园网）', api: true, preset: false, campus: true, ready: false, installed: false, base: '', model: '', hasKey: false,
-        placeholderBase: 'https://<校内 Token鲨 地址>/v1',
-        placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
-        hint: '需连接安徽农业大学校园网或校园 VPN 后使用。地址、模型与密钥均已预留空位，接入校园网后按实际分配填写即可，软件不会在后台自动探测。', test: null },
+      { ...previewTokenShark },
       { id: 'openai', label: 'OpenAI', api: true, preset: true, installed: false, base: 'https://api.openai.com/v1', model: 'gpt-4o', hasKey: false, test: null },
       { id: 'anthropic', label: 'Anthropic Claude', api: true, preset: true, installed: false, base: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', hasKey: false, test: null },
       { id: 'gemini', label: 'Google Gemini', api: true, preset: true, installed: false, base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash', hasKey: false, test: null },
@@ -1067,7 +1097,17 @@ const previewStubs = {
     notifyResearchWork();
     return job.id;
   },
-  listApiModels: async () => [],
+  listApiModels: async id => (id === 'ahau-tokenshark' ? { models: ['GLM-5.3-Flash', 'DeepSeek-V4.1-Flash', 'Kimi-K3'], recommended: 'GLM-5.3-Flash' } : []),
+  checkTokenSharkNetwork: async () => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    previewTokenSharkChecks += 1;
+    return { state: previewTokenSharkChecks === 1 ? 'offline' : 'online' };
+  },
+  verifyTokenShark: async () => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return { ok: true, latencyMs: 300 };
+  },
+  onTokenSharkOffline: () => () => {},
   listCliModels: async () => [],
   ask: async (id, response) => {
     const idx = previewIdeas.findIndex(item => item.id === id);
@@ -1171,15 +1211,76 @@ const previewStubs = {
   setStarSurface: async () => {},
   openPaper: async () => {},
   readClipboard: async () => '',
-  configureApi: async () => {},
+  configureApi: async (id, input) => {
+    if (id !== 'ahau-tokenshark') return;
+    Object.assign(previewTokenShark, {
+      base: input.base, model: input.model, models: input.models || [], options: input.options || previewTokenShark.options,
+      enabled: input.enabled !== false, hasKey: input.clearKey ? false : Boolean(input.key) || previewTokenShark.hasKey, ready: true,
+    });
+  },
   configureCliModel: async () => {},
   testConnection: async () => ({ ok: true, message: '预览：连接正常' }),
   stopConnectionTest: async () => {},
-  setDefaultAgent: async () => {},
+  setDefaultAgent: async id => { if (id === 'ahau-tokenshark') previewDefaultProvider = id; },
   setAutomaticResearch: async () => {},
   setResearchNotifications: async () => {},
   testNotification: async () => {},
   openDataFolder: async () => {},
+  getLanSyncStatus: async () => {
+    const url = previewLanSync.running ? `http://${previewLanSync.address}:${previewLanSync.port}` : '';
+    return {
+      ...previewLanSync,
+      deviceName: 'Sparkseed 预览电脑',
+      appVersion: previewVersion,
+      url,
+      pairWebUrl: url ? `${url}/pair?pin=${previewLanSync.pin}` : '',
+      pairCode: url ? `sparkseed://${previewLanSync.address}:${previewLanSync.port}/${previewLanSync.pin}` : '',
+      qrSvg: previewLanSync.running ? '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#fff"/><text x="12" y="64" font-size="12">Preview QR</text></svg>' : '',
+    };
+  },
+  startLanSync: async () => {
+    previewLanSync.running = true;
+    if (!previewLanSync.devices.length) {
+      setTimeout(() => {
+        if (!previewLanSync.running || previewLanSync.devices.length) return;
+        previewLanSync.pending = [{ id: 'req-1', name: '我的手机', code: '305718', expiresAt: Date.now() + 90000 }];
+        void emitPreviewLan();
+      }, 1200);
+    }
+    return emitPreviewLan();
+  },
+  stopLanSync: async () => { previewLanSync.running = false; previewLanSync.pending = []; previewLanSync.transfer = null; return emitPreviewLan(); },
+  onLanSyncChanged: cb => { previewLanListeners.add(cb); return () => previewLanListeners.delete(cb); },
+  respondLanSyncRequest: async (id, approve) => {
+    const request = previewLanSync.pending.find(item => item.id === id);
+    previewLanSync.pending = [];
+    if (request && approve) {
+      const now = new Date().toISOString();
+      previewLanSync.devices = [{ id: 'dev-1', name: request.name, pairedAt: now, lastSeenAt: now }, ...previewLanSync.devices];
+      previewLanSync.transfer = { peer: request.name, stage: 'sending' };
+      setTimeout(() => {
+        previewLanSync.transfer = null;
+        previewLanSync.history = [{ at: new Date().toISOString(), peer: request.name, merged: { ideas: 2, notes: 1 } }, ...previewLanSync.history];
+        void emitPreviewLan();
+      }, 1500);
+    }
+    return emitPreviewLan();
+  },
+  rotateLanSyncPin: async () => {
+    previewLanSync.pin = String(Math.floor(100000 + Math.random() * 900000));
+    return window.recorder.getLanSyncStatus();
+  },
+  configureLanSync: async (patch = {}) => {
+    if (patch.scopes) previewLanSync.scopes = patch.scopes;
+    if (typeof patch.autoStart === 'boolean') previewLanSync.autoStart = patch.autoStart;
+    if ([0, 10, 30, 60].includes(patch.idleMinutes)) previewLanSync.idleMinutes = patch.idleMinutes;
+    if (typeof patch.address === 'string') previewLanSync.address = patch.address;
+    if (typeof patch.revokeDevice === 'string') {
+      previewLanSync.devices = previewLanSync.devices.filter(d => d.id !== patch.revokeDevice);
+    }
+    return window.recorder.getLanSyncStatus();
+  },
+  getLanSyncConfig: async () => ({ paired: false, url: '', scopes: previewLanSync.scopes, history: [], lastSyncAt: null, lastDevice: '' }),
   retryPaper: async () => {},
   searchPaper: async () => [],
   saveArxivPaper: async () => null,
@@ -1593,5 +1694,41 @@ if (!('workHealth' in window.recorder)) {
       const s = previewMcpServers.find(item => item.id === id);
       return { id, server: s?.name || '', transport: s?.transport || 'stdio', tools: [{ name: 'search', description: '检索相关内容' }] };
     },
+  });
+})();
+
+(() => {
+  const level = new URLSearchParams(globalThis.location?.search || '').get('update');
+  if (!['normal', 'pushed', 'required'].includes(level)) return;
+  const release = {
+    current: previewVersion, latest: '0.9.1', status: 'available', available: true,
+    downloadUrl: 'https://github.com/thewnz/sparkseed/releases',
+    notes: '改进了跨端同步，并修复了若干阅读问题。',
+    installer: { name: 'Sparkseed-0.9.1.exe', url: 'https://github.com/thewnz/sparkseed/releases/Sparkseed-0.9.1.exe', size: 160 * 1024 * 1024 },
+    ...(level === 'normal' ? {} : { push: { level, id: 'preview', message: '这个版本修复了文献翻译偶尔中断的问题。' } }),
+  };
+  let prefs = {};
+  let state = { state: 'available', version: release.latest, release };
+  const progress = new Set();
+  const available = new Set();
+  const snapshot = () => ({ ...state, prompt: shouldPromptUpdate(release, prefs), skipped: prefs.skipped === updateKey(release) });
+  const emit = () => { const next = snapshot(); for (const cb of progress) cb(next); return next; };
+  const listen = set => cb => { set.add(cb); return () => set.delete(cb); };
+  Object.assign(window.recorder, {
+    checkRelease: async () => { emit(); return release; },
+    getUpdateStatus: async () => snapshot(),
+    onUpdateProgress: listen(progress),
+    onUpdateAvailable: listen(available),
+    setAutoCheckUpdates: async enabled => enabled,
+    decideUpdate: async action => { prefs = applyUpdateDecision(prefs, release, action); return emit(); },
+    downloadReleaseUpdate: async () => {
+      state = { ...state, state: 'downloading', percent: 45, receivedBytes: 72 * 1024 * 1024, totalBytes: 160 * 1024 * 1024 };
+      emit();
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      state = { ...state, state: 'downloaded', percent: 100, verified: true };
+      return emit();
+    },
+    cancelReleaseDownload: async () => true,
+    installReleaseUpdate: async () => ({ launched: true }),
   });
 })();

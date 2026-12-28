@@ -19,7 +19,7 @@ test('预设覆盖主流大模型且接口均为 https、协议合法', () => {
   assert.ok(ids.length <= 10, '预设列表精简只保留主流与自定义服务');
   const campus = apiPresetMeta('ahau-tokenshark');
   assert.equal(campus?.campus, true);
-  assert.equal(campus?.base, '');
+  assert.equal(campus?.base, 'https://llmv1.ahau.edu.cn/v1');
   assert.equal(campus?.model, '');
   assert.equal(isCampusOrLanHost('10.10.2.8'), true);
   assert.equal(isCampusOrLanHost('tokenshark.ahau.edu.cn'), true);

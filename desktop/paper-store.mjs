@@ -667,6 +667,15 @@ export function createPaperStore(db) {
         }
         return byPage;
       },
+      page(id, page) {
+        const rows = db.prepare('SELECT block_id, source_hash, text FROM paper_block_translations WHERE paper_id = ? AND page = ?').all(id, page);
+        const byBlock = {};
+        for (const row of rows) byBlock[row.block_id] = { text: row.text, sourceHash: row.source_hash };
+        return byBlock;
+      },
+      remove(id, page, blockId) {
+        db.prepare('DELETE FROM paper_block_translations WHERE paper_id = ? AND page = ? AND block_id = ?').run(id, page, blockId);
+      },
       get(id, page, blockId) {
         return db.prepare('SELECT text, source_hash FROM paper_block_translations WHERE paper_id = ? AND page = ? AND block_id = ?').get(id, page, blockId);
       },

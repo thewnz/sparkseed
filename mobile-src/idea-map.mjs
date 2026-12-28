@@ -5,7 +5,18 @@ const common = new Set([
 
 export const mapSize = { width: 960, height: 560 };
 
+const termCache = new WeakMap();
+
 function terms(idea) {
+  const cached = termCache.get(idea);
+  if (cached && cached.body === idea.body && cached.paper === idea.paper && cached.excerpt === idea.excerpt
+    && cached.discussion === idea.discussion && cached.turns === idea.discussion.length) return cached.counts;
+  const counts = computeTerms(idea);
+  termCache.set(idea, { body: idea.body, paper: idea.paper, excerpt: idea.excerpt, discussion: idea.discussion, turns: idea.discussion.length, counts });
+  return counts;
+}
+
+function computeTerms(idea) {
   const discussion = idea.discussion.flatMap(turn => [turn.message, turn.answer?.note, turn.paper?.title, turn.answer?.paper?.title,
     ...(turn.answer?.options || [])]);
   const text = [idea.body, idea.body, idea.paper, idea.excerpt.slice(0, 4500), ...discussion].filter(Boolean).join(' ').slice(0, 18000).toLowerCase();
@@ -88,27 +99,45 @@ export function buildIdeaMap(ideas) {
   for (const document of counts) {
     for (const word of document.keys()) frequencies.set(word, (frequencies.get(word) || 0) + 1);
   }
-  const vectors = counts.map(document => {
+  // Inverted index: only documents sharing a term contribute to pairwise similarity.
+  const postings = new Map();
+  counts.forEach((document, index) => {
+    const weights = [];
     let magnitude = 0;
     for (const [word, count] of document) {
       const weight = Math.sqrt(count) * (1 + Math.log((size + 1) / (frequencies.get(word) + 1)));
-      document.set(word, weight);
+      weights.push([word, weight]);
       magnitude += weight * weight;
     }
-    const length = Math.sqrt(magnitude);
-    if (length) for (const [word, weight] of document) document.set(word, weight / length);
-    return document;
+    const length = Math.sqrt(magnitude) || 1;
+    for (const [word, weight] of weights) {
+      let list = postings.get(word);
+      if (!list) postings.set(word, list = []);
+      list.push(index, weight / length);
+    }
   });
-  const pairs = [];
+  const pairCount = size * (size - 1) / 2;
+  const pairFirst = new Int32Array(pairCount);
+  const pairSecond = new Int32Array(pairCount);
+  const pairTarget = new Float64Array(pairCount);
+  const pairGain = new Float64Array(pairCount);
+  const offsets = new Int32Array(size);
+  for (let i = 0, acc = 0; i < size; i++) { offsets[i] = acc - i - 1; acc += size - i - 1; }
+  for (const list of postings.values()) {
+    for (let i = 0; i < list.length; i += 2) {
+      const base = offsets[list[i]];
+      const wi = list[i + 1];
+      for (let j = i + 2; j < list.length; j += 2) pairGain[base + list[j]] += wi * list[j + 1];
+    }
+  }
   const neighbors = new Map(ordered.map(idea => [idea.id, []]));
-  for (let first = 0; first < size; first++) {
-    for (let second = first + 1; second < size; second++) {
-      const a = vectors[first], b = vectors[second];
-      const [small, large] = a.size < b.size ? [a, b] : [b, a];
-      let similarity = 0;
-      for (const [word, weight] of small) similarity += weight * (large.get(word) || 0);
-      similarity = Math.min(1, similarity);
-      pairs.push({ first, second, similarity, distance: 80 + (1 - Math.pow(similarity, .4)) * 245 });
+  for (let first = 0, k = 0; first < size; first++) {
+    for (let second = first + 1; second < size; second++, k++) {
+      const similarity = Math.min(1, pairGain[k]);
+      pairFirst[k] = first;
+      pairSecond[k] = second;
+      pairTarget[k] = Math.max(46, 80 + (1 - Math.pow(similarity, .4)) * 245);
+      pairGain[k] = .016 + similarity * .075;
       if (similarity > .075) {
         neighbors.get(ordered[first].id).push({ id: ordered[second].id, similarity });
         neighbors.get(ordered[second].id).push({ id: ordered[first].id, similarity });
@@ -125,16 +154,17 @@ export function buildIdeaMap(ideas) {
   });
   const steps = size < 90 ? 70 : size < 270 ? 30 : 14;
   const scale = 1 / Math.sqrt(Math.max(size, 1));
+  const dx = new Float64Array(size), dy = new Float64Array(size);
   for (let step = 0; step < steps; step++) {
-    const dx = new Float64Array(size), dy = new Float64Array(size);
-    for (const pair of pairs) {
-      const a = positions[pair.first], b = positions[pair.second];
+    dx.fill(0); dy.fill(0);
+    for (let k = 0; k < pairCount; k++) {
+      const i = pairFirst[k], j = pairSecond[k];
+      const a = positions[i], b = positions[j];
       const x = b.x - a.x, y = b.y - a.y;
-      const distance = Math.hypot(x, y) || 1;
-      const target = Math.max(46, pair.distance);
-      const change = (distance - target) / distance * (.016 + pair.similarity * .075) * scale;
-      dx[pair.first] += x * change; dy[pair.first] += y * change;
-      dx[pair.second] -= x * change; dy[pair.second] -= y * change;
+      const distance = Math.sqrt(x * x + y * y) || 1;
+      const change = (distance - pairTarget[k]) / distance * pairGain[k] * scale;
+      dx[i] += x * change; dy[i] += y * change;
+      dx[j] -= x * change; dy[j] -= y * change;
     }
     positions.forEach((point, index) => {
       point.x = Math.min(mapSize.width - 40, Math.max(40, point.x + dx[index] + (centerX - point.x) * .003));

@@ -1,15 +1,18 @@
-// 精简主流大模型官方兼容接口预设 + 校园网预留位 + 自定义多服务扩展。
+import { TOKENSHARK_BASE, TOKENSHARK_HINT, isTokenShark, tokenSharkEndpointWarnings } from './tokenshark.mjs';
+
+// 精简主流大模型官方兼容接口预设 + 校园网接入 + 自定义多服务扩展。
 export const apiPresets = [
   {
     id: 'ahau-tokenshark',
     label: '安农 Token鲨（校园网）',
-    base: '',
+    base: TOKENSHARK_BASE,
+    // 模型须与密钥授权范围一致，由用户自行选择。
     model: '',
     protocol: 'openai',
     campus: true,
-    placeholderBase: 'https://<校内 Token鲨 地址>/v1',
-    placeholderModel: '填入 Token鲨 平台分配的模型 ID，如 deepseek-chat / qwen-plus',
-    hint: '需连接安徽农业大学校园网或校园 VPN。',
+    placeholderBase: TOKENSHARK_BASE,
+    placeholderModel: '粘贴模型名称',
+    hint: TOKENSHARK_HINT,
   },
   { id: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-5', protocol: 'openai' },
   { id: 'anthropic', label: 'Anthropic Claude', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-6', protocol: 'anthropic' },
@@ -112,6 +115,7 @@ export function resolveApiEndpoint(id, rawBase, protocolOverride) {
   if (/\/v1\/v1(?:\/|$)/i.test(normalizedPath)) {
     warnings.push('检测到重复的 /v1/v1 路径，请移除多余的 /v1');
   }
+  if (isTokenShark(id) && !rawOverride) warnings.push(...tokenSharkEndpointWarnings(parsed));
 
   const endpointUrl = new URL(parsed.toString());
   const modelsUrl = new URL(parsed.toString());

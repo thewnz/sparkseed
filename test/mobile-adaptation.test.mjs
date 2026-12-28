@@ -858,19 +858,19 @@ test('mobile in-app update push checks updates.json, emits banner events, and ad
   const mockFetch = async url => {
     assert.match(String(url), /^https:\/\/.+updates\.json$/);
     return new Response(JSON.stringify({
-      version: '0.9.0',
-      downloadUrl: 'https://github.com/thewnz/sparkseed/releases/tag/v0.9.0',
+      version: '9.9.0',
+      downloadUrl: 'https://github.com/thewnz/sparkseed/releases/tag/v9.9.0',
       notes: '移动端新版本测试',
       assets: {
         'android-apk': {
-          name: 'Sparkseed-Mobile-0.9.0-android-debug.apk',
-          url: 'https://github.com/thewnz/sparkseed/releases/download/v0.9.0/Sparkseed-Mobile-0.9.0-android-debug.apk',
+          name: 'Sparkseed-Mobile-9.9.0-android-debug.apk',
+          url: 'https://github.com/thewnz/sparkseed/releases/download/v9.9.0/Sparkseed-Mobile-9.9.0-android-debug.apk',
           sha256: 'a'.repeat(64),
           size: 21_000_000,
         },
         'mobile-pwa': {
-          name: 'Sparkseed-Mobile-0.9.0-PWA.zip',
-          url: 'https://github.com/thewnz/sparkseed/releases/download/v0.9.0/Sparkseed-Mobile-0.9.0-PWA.zip',
+          name: 'Sparkseed-Mobile-9.9.0-PWA.zip',
+          url: 'https://github.com/thewnz/sparkseed/releases/download/v9.9.0/Sparkseed-Mobile-9.9.0-PWA.zip',
           sha256: 'b'.repeat(64),
           size: 16_000_000,
         },
@@ -895,14 +895,14 @@ test('mobile in-app update push checks updates.json, emits banner events, and ad
   const release = await bridge.checkRelease();
   assert.equal(release.available, true);
   assert.equal(release.status, 'available');
-  assert.equal(release.latest, '0.9.0');
+  assert.equal(release.latest, '9.9.0');
   assert.equal(availableEvents.length, 1);
-  assert.ok(progressEvents.some(e => e.state === 'available' && e.version === '0.9.0'));
+  assert.ok(progressEvents.some(e => e.state === 'available' && e.version === '9.9.0'));
   assert.ok(release.installer?.url);
 
   await bridge.downloadReleaseUpdate();
   assert.equal(openedUrls.length, 1);
-  assert.match(openedUrls[0], /Sparkseed-Mobile-0\.9\.0/);
+  assert.match(openedUrls[0], /Sparkseed-Mobile-9\.9\.0/);
 
   const restored = await bridge.clearReleaseSource();
   assert.equal(restored, settings.defaultUpdateSource);

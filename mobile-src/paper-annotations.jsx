@@ -1,3 +1,4 @@
+import { errorText } from './ui-utils.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
@@ -9,8 +10,6 @@ const filters = [
   ['question', '问题'],
   ['bookmark', '书签'],
 ];
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
-
 export function PaperAnnotations({
   annotations,
   activeId,

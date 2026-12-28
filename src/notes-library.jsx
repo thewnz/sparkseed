@@ -1,5 +1,8 @@
+import { errorText, zhCompare } from './ui-utils.mjs';
 import { MotionSwitch } from './ui/motion-switch.jsx';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { readPageCache, warmPageCache, writePageCache } from './page-cache.mjs';
+import { PageSkeleton } from './ui/page-skeleton.jsx';
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ideaTitle } from './idea-text.mjs';
 import { usePendingSave } from './use-pending-save.jsx';
@@ -36,7 +39,29 @@ function detectNoteFormat(tagList, text = '') {
 }
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
+const savingNotes = new Set();
+const unsavedNotes = new Map();
+
+function withUnsaved(rows) {
+  if (!rows || !unsavedNotes.size) return rows;
+  return rows.map(row => (unsavedNotes.has(row.id) ? { ...row, ...unsavedNotes.get(row.id) } : row));
+}
+let lastShellWidth = 0;
+const shellBand = width => (width < 820 ? 0 : width < 1130 ? 1 : 2);
+function initialShellWidth() {
+  if (lastShellWidth) return lastShellWidth;
+  if (typeof window === 'undefined') return 0;
+  const stage = document.querySelector('.workspace-stage');
+  return stage?.clientWidth || window.innerWidth;
+}
+
+export function warmPage() {
+  return warmPageCache('notes', () => api.listNotes());
+}
+
+function initialNote(rows, wanted) {
+  return rows.find(row => row.id === wanted) || rows[0] || null;
+}
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 const sourceLabels = { manual: '独立笔记', idea: '讨论归档' };
@@ -283,14 +308,16 @@ const MarkdownPreview = memo(function MarkdownPreview({ markdown, notesByTitle, 
 
 export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const shellRef = useRef(null);
-  const [shellWidth, setShellWidth] = useState(0);
+  const [shellWidth, setShellWidth] = useState(initialShellWidth);
   const compact = shellWidth < 820;
   const floatingInspector = shellWidth < 1130;
   const [panel, setPanel] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [notes, setNotes] = useState([]);
-  const [selectedId, setSelectedId] = useState(initialNoteId || null);
-  const [openTabs, setOpenTabs] = useState(() => initialNoteId ? [initialNoteId] : []);
+  const [cachedNotes] = useState(() => withUnsaved(readPageCache('notes')));
+  const [seedNote] = useState(() => (cachedNotes ? initialNote(cachedNotes, initialNoteId) : null));
+  const [loading, setLoading] = useState(!cachedNotes);
+  const [notes, setNotes] = useState(() => cachedNotes || []);
+  const [selectedId, setSelectedId] = useState(seedNote?.id || initialNoteId || null);
+  const [openTabs, setOpenTabs] = useState(() => (seedNote ? [seedNote.id] : initialNoteId ? [initialNoteId] : []));
   const [source, setSource] = useState('all');
   const [tag, setTag] = useState('');
   const [query, setQuery] = useState('');
@@ -303,11 +330,11 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const [inspectorTab, setInspectorTab] = useState('outline');
   const [focusMode, setFocusMode] = useState(false);
 
-  const [title, setTitle] = useState('');
-  const [tags, setTags] = useState('');
+  const [title, setTitle] = useState(() => seedNote?.title || '');
+  const [tags, setTags] = useState(() => (seedNote?.tags || []).join(', '));
   const [tagDraft, setTagDraft] = useState('');
-  const [markdown, setMarkdown] = useState('');
-  const [status, setStatus] = useState('');
+  const [markdown, setMarkdown] = useState(() => (seedNote ? htmlToMarkdown(seedNote.html, seedNote.text) : ''));
+  const [status, setStatus] = useState(seedNote ? '已同步' : '');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -324,13 +351,19 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   const editorRef = useRef(null);
   const allowTabExit = useRef(false);
   const previewRef = useRef(null);
-  const loadedId = useRef('');
+  const loadedId = useRef(seedNote?.id || '');
+  const staleSeed = useRef(seedNote);
   const savingVersion = useRef(0);
   const pending = usePendingSave(260, selectedId);
 
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setShellWidth(Math.round(entry.contentRect.width)));
-    observer.observe(shellRef.current);
+  useLayoutEffect(() => {
+    const measure = width => {
+      lastShellWidth = Math.round(width);
+      setShellWidth(previous => (shellBand(previous) === shellBand(lastShellWidth) ? previous : lastShellWidth));
+    };
+    const shell = shellRef.current;
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
+    observer.observe(shell);
     return () => observer.disconnect();
   }, []);
 
@@ -447,8 +480,20 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
   async function reload(selectNext) {
     const seq = ++reloadSeq.current;
     try {
+      if (staleSeed.current && savingNotes.size) await Promise.allSettled([...savingNotes]);
       const rows = await api.listNotes();
+      writePageCache('notes', rows);
       if (!aliveRef.current || seq !== reloadSeq.current) return;
+      const seed = staleSeed.current;
+      staleSeed.current = null;
+      if (seed && loadedId.current === seed.id) {
+        const fresh = rows.find(row => row.id === seed.id);
+        if (fresh && (fresh.title !== seed.title || fresh.html !== seed.html || fresh.text !== seed.text || String(fresh.tags || '') !== String(seed.tags || ''))) {
+          setTitle(fresh.title || '');
+          setTags((fresh.tags || []).join(', '));
+          setMarkdown(htmlToMarkdown(fresh.html, fresh.text));
+        }
+      }
       setNotes(rows);
       setError('');
       setSelectedId(current => {
@@ -496,7 +541,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
       return (note.title + '\n' + note.text + '\n' + (note.tags || []).join(' ')).toLowerCase().includes(q);
     });
     if (sortBy === 'title') {
-      return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.title.localeCompare(b.title, 'zh-CN'));
+      return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || zhCompare(a.title, b.title));
     }
     if (sortBy === 'length') {
       return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.text?.length || 0) - (a.text?.length || 0));
@@ -506,7 +551,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   const selected = notes.find(note => note.id === selectedId) || null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selected) {
       loadedId.current = '';
       setTitle('');
@@ -542,11 +587,27 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
 
   function queueSave(nextTitle = title, nextTags = tags, nextMd = markdown) {
     if (!selected) return;
+    staleSeed.current = null;
     const version = ++savingVersion.current;
     const id = selected.id;
     const mergedTags = [...new Set([...parseTags(nextTags), ...extractInlineTags(nextMd)])].slice(0, 20);
     setStatus('正在保存…');
-    pending.queue(async () => {
+    const draftNote = { title: nextTitle, html: markdownToSafeHtml(nextMd), text: nextMd, tags: mergedTags };
+    unsavedNotes.set(id, draftNote);
+    pending.queue(() => {
+      const task = commit();
+      savingNotes.add(task);
+      void task.finally(() => {
+        savingNotes.delete(task);
+        if (unsavedNotes.get(id) === draftNote) {
+          const cached = readPageCache('notes');
+          if (cached) writePageCache('notes', withUnsaved(cached));
+          unsavedNotes.delete(id);
+        }
+      });
+      return task;
+    });
+    async function commit() {
       try {
         await api.saveNote({
           id,
@@ -564,7 +625,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           setStatus('保存失败');
         }
       }
-    });
+    }
   }
 
   function focusNoteTitle() {
@@ -971,6 +1032,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
               </button>;
             })}
           </div>
+        : loading ? <PageSkeleton label="正在准备笔记" rows={3} />
         : <div className="notes-empty">
             <Icon name="document" />
             <p>{notes.length ? '没有匹配的笔记' : '暂无笔记'}</p>
@@ -1029,7 +1091,7 @@ export function NotesLibrary({ ideas, openIdea, initialNoteId = '' }) {
           : status === '保存失败' ? <button type="button" onClick={() => queueSave()}>重试保存</button>
           : <button type="button" onClick={() => setError('')}>关闭</button>}
       </div>}
-      {loading ? <p className="notes-empty" role="status">正在加载笔记…</p> : selected ? <>
+      {loading ? <PageSkeleton variant="editor" label="正在准备笔记" /> : selected ? <>
         <header className="vault-note-header">
           <div className="vault-title-row">
             <input ref={titleRef} className="notes-title-input vault-title-input" value={title} maxLength={120} placeholder="无标题笔记"

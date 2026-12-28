@@ -70,7 +70,7 @@
 .guide-topics, .guide-lessons, .guide-stage, .guide-feature-card,
 .guide-product-journey, .guide-product-drawing, .guide-product .guide-shortcut-item {
   border-radius: var(--radius-lg);
-  box-shadow: var(--card-rim), var(--shadow-xs);
+  box-shadow: var(--card-rim);
 }
 
 .guide-layout {
@@ -178,7 +178,35 @@
   font-weight: calc(620 + var(--type-emphasis));
 }
 
-.guide-copy > .muted {
+.guide-lesson { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: inherit; column-gap: 16px; min-width: 0; }
+.guide-copy { min-width: 0; }
+.guide-lesson > .guide-stage { grid-column: 1 / -1; }
+
+.guide-topics, .guide-lessons { isolation: isolate; }
+.guide-lessons { position: relative; flex: none; }
+.guide-nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+  pointer-events: none;
+}
+.guide-topics .guide-nav-indicator::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.guide-page .guide-topics button[aria-current],
+.guide-page .guide-lessons button[aria-current] { background: transparent; }
+
+.guide-copy .muted {
   font-size: 12px;
 }
 
@@ -197,7 +225,7 @@
   background: var(--paper);
 }
 
-.guide-actions-row button.quiet, .guide-footer button.quiet {
+.guide-footer button.quiet {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--paper);
@@ -211,7 +239,7 @@
   .guide-view .guide-demo-screen { min-height: 220px; }
 }
 
-.guide-actions-row, .guide-footer {
+.guide-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -220,14 +248,39 @@
 }
 
 .guide-footer {
-  padding-top: 10px;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  padding-block: 10px;
   border-top: 1px solid var(--line);
+  background: var(--canvas);
 }
 
 .guide-progress {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 360px;
+  margin-inline: auto;
+  white-space: nowrap;
   font-size: max(12px, 0.8rem);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.guide-progress-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+.guide-progress-track > b {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
 }
 
 /* Product Overview Tab */
@@ -275,13 +328,6 @@
 .guide-product-lead h2 span {
   margin-left: 0.2em;
   color: var(--accent);
-}
-
-.guide-product-lead .guide-product-intro {
-  max-width: 38em;
-  margin-top: 14px;
-  color: var(--muted);
-  line-height: 1.8;
 }
 
 .guide-product-hero-actions {
@@ -395,6 +441,8 @@
 }
 
 .guide-product-journey {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
@@ -492,29 +540,7 @@
 .guide-feature-card li::before {
   content: ''; position: absolute; left: 0; top: 0.65em; width: 5px; height: 2px; background: var(--accent);
 }
-.guide-feature-proof {
-  display: block; margin-bottom: 14px; padding-top: 10px;
-  border-top: 1px solid var(--line); font-size: max(12px, 0.76rem); color: var(--muted);
-}
 .guide-feature-card > button { align-self: flex-start; margin-top: auto; padding-left: 0; color: var(--accent); }
-
-.guide-scenario-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.guide-scenario-grid article {
-  padding: 18px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-}
-
-.guide-scenario-grid article > span { color: var(--accent); font-size: max(12px, 0.76rem); font-weight: 600; }
-.guide-scenario-grid h4 { margin: 6px 0; font-size: 1rem; }
-.guide-scenario-grid p { font-size: max(12px, 0.84rem); color: var(--muted); line-height: 1.7; }
-.guide-scenario-grid small { display: block; margin-top: 10px; font-size: max(12px, 0.75rem); color: var(--accent); }
 
 .guide-product-drawing {
   padding: 22px;
@@ -561,30 +587,47 @@
 .guide-drawing-standard ul { margin: 10px 0; padding-left: 18px; display: grid; gap: 6px; font-size: max(12px, 0.82rem); color: var(--muted); }
 .guide-drawing-standard > p { font-size: max(12px, 0.78rem); color: var(--muted); line-height: 1.65; }
 
-.guide-product-principles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+.guide-product-journey::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(var(--guide-journey, 0));
 }
-
-.guide-product-principles > div {
-  padding: 16px;
-  border-radius: 13px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-}
-
-.guide-product-principles svg { color: var(--accent); width: 18px; height: 18px; }
-.guide-product-principles h3 { margin: 8px 0 5px; font-size: max(12px, 0.94rem); }
-.guide-product-principles p { font-size: max(12px, 0.8rem); color: var(--muted); line-height: 1.68; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .guide-copy {
-    animation: guide-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .guide-view { --guide-shift: 14px; }
+  .guide-view[data-direction="back"] { --guide-shift: -14px; }
+  .guide-copy > * { animation: guide-slide 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .guide-copy > :nth-child(2) { animation-delay: 30ms; }
+  .guide-copy > :nth-child(3) { animation-delay: 60ms; }
+  .guide-try { animation: guide-rise 280ms 80ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .guide-view .guide-stage { animation: guide-slide 320ms 50ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .guide-lessons { animation: guide-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .guide-nav-indicator[data-ready] {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), width 280ms cubic-bezier(0.22, 1, 0.36, 1), height 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .guide-product-lead {
-    animation: guide-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .guide-progress-track > b,
+  .guide-product-journey::after { transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .guide-product-lead,
+  .guide-product-block { animation: guide-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .guide-product-block:nth-child(2) { animation-delay: 50ms; }
+  .guide-product-block:nth-child(3) { animation-delay: 100ms; }
+  .guide-product-block:nth-child(4) { animation-delay: 150ms; }
+  .guide-product-block:nth-child(5) { animation-delay: 200ms; }
+  .guide-shortcut-item,
+  .guide-feature-card {
+    animation: guide-rise 280ms calc(80ms + var(--guide-i, 0) * 24ms) cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
+  .guide-journey-icon { transition: transform 200ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+  .guide-product-journey button[aria-pressed="true"] .guide-journey-icon { transform: scale(1.08); }
+  .guide-feature-card button svg,
+  .guide-try svg,
+  .guide-footer button svg { transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
   .guide-topics button,
   .guide-lessons button.quiet,
   .guide-product-journey button.quiet {
@@ -592,17 +635,27 @@
   }
 }
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .guide-feature-card button:hover svg,
+  .guide-try:hover svg,
+  .guide-footer button:last-child:hover:not(:disabled) svg { transform: translateX(3px); }
+  .guide-footer button:first-child:hover:not(:disabled) svg { transform: translateX(-3px); }
+}
+
 @keyframes guide-rise {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes guide-slide {
+  from { opacity: 0; transform: translateX(var(--guide-shift, 14px)); }
+  to { opacity: 1; transform: none; }
+}
+
 @container workspace (max-width: 860px) {
   .guide-layout,
   .guide-feature-grid,
-  .guide-scenario-grid,
-  .guide-drawing-layout,
-  .guide-product-principles {
+  .guide-drawing-layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .guide-product .guide-shortcuts-grid,
@@ -610,16 +663,23 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .guide-topics {
-    position: static;
+    position: relative;
     max-height: none;
-    overflow: visible;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding: 6px;
   }
   .guide-topic-group {
+    flex: none;
     flex-direction: row;
-    flex-wrap: wrap;
   }
+  .guide-topic-group > span { display: none; }
+  .guide-topics button { flex: none; white-space: nowrap; }
+  .guide-topics .guide-nav-indicator::before { display: none; }
   .guide-topics .guide-topic-group + .guide-topic-group {
     border-top: 0;
     padding-top: 0;
@@ -627,6 +687,17 @@
 }
 
 @container workspace (max-width: 560px) {
+  .guide-command-bar { height: auto; flex-wrap: nowrap; gap: 8px; padding: 8px 12px; }
+  .guide-brand { flex: 1; gap: 8px; }
+  .guide-subtitle-pill { display: none; }
+  .guide-close > span { display: none; }
+  .guide-layout { padding: 12px 12px 24px; gap: 12px; }
+  .guide-lesson { grid-template-columns: minmax(0, 1fr); }
+  .guide-copy h2 { font-size: 20px; }
+  .guide-try { order: 2; justify-content: center; min-height: 38px; }
+  .guide-topics button, .guide-lessons button.quiet { min-height: 34px; padding-inline: 10px; }
+  .guide-footer { flex-wrap: nowrap; }
+  .guide-footer button.quiet { flex: none; min-height: 38px; padding-inline: 10px; }
   .guide-product .guide-shortcuts-grid,
   .guide-product-lead {
     grid-template-columns: minmax(0, 1fr);
@@ -634,10 +705,4 @@
   .guide-product-emblem {
     display: none;
   }
-}
-
-@container workspace (max-width: 420px) {
-  .guide-command-bar { flex-wrap: wrap; gap: 6px; }
-  .guide-brand { width: 100%; }
-  .guide-product-journey { grid-template-columns: minmax(0, 1fr); }
 }

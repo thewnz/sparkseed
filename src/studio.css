@@ -133,37 +133,6 @@
   gap: var(--space-100);
 }
 
-.studio-project-select {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-200);
-  min-height: var(--space-800);
-  padding: 0 var(--space-200);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--edge);
-  background: var(--paper);
-}
-
-.studio-project-select svg {
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-}
-
-.studio-project-select select {
-  border: 0;
-  background: transparent;
-  padding: var(--space-100) var(--space-050);
-  font-size: max(12px, 0.82rem);
-  font-weight: 560;
-  width: clamp(112px, 12cqw, 192px);
-  min-width: 80px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Floating UI Project Switcher Popover */
 .studio-project-popover {
   width: min(320px, calc(100vw - 24px));
@@ -320,37 +289,6 @@
 .studio-save-state[data-state="error"] { color: var(--error); }
 .studio-save-state[data-state="error"]::before { background: var(--error); }
 
-.studio-project-menu {
-  position: relative;
-  z-index: var(--z-popover);
-}
-
-.studio-project-menu summary,
-.figure-workflow-tools summary {
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-  white-space: nowrap;
-}
-
-.studio-project-menu summary::-webkit-details-marker,
-.figure-workflow-tools summary::-webkit-details-marker {
-  display: none;
-}
-
-.studio-project-menu summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-100);
-  min-height: var(--space-800);
-  padding: var(--space-100) var(--space-300);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .studio-project-actions {
   display: grid;
   gap: var(--space-100);
@@ -363,11 +301,6 @@
   max-height: 70vh;
   overflow: auto;
   overscroll-behavior: contain;
-}
-
-.studio-project-menu .studio-project-actions {
-  position: absolute;
-  inset: calc(100% + var(--space-100)) 0 auto auto;
 }
 
 .studio-project-actions button {
@@ -1093,12 +1026,6 @@
   letter-spacing: -0.025em;
 }
 
-.studio-first-lead {
-  font-size: max(12px, 0.88rem);
-  color: var(--muted);
-  line-height: 1.65;
-}
-
 .studio-bento-grid {
   grid-auto-rows: 1fr;
   width: min(100%, 960px);
@@ -1180,11 +1107,6 @@
 /* ============================================================================
    5. CONCEPT SCAFFOLD CARDS (ANT DESIGN 24-COL) & EDITOR FORMS
    ============================================================================ */
-.concept-scaffolds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-200);
-}
 
 .concept-template-grid {
   width: 100%;
@@ -1307,12 +1229,6 @@
   color: var(--accent);
 }
 
-.studio-page .concept-scaffolds .filter-pill {
-  border: 1px solid var(--edge);
-  background: var(--paper);
-  color: var(--ink-secondary);
-}
-
 @media (hover: hover) {
   .studio-page :is(.studio-spec-bar, .studio-composer-label) > button.quiet:hover:enabled,
   .studio-page .concept-scaffolds .filter-pill:hover:enabled {
@@ -1400,39 +1316,6 @@
 .studio-slide[data-cover="true"] ul { width: 52%; }
 .studio-slide img { position: absolute; inset: auto 5% 10% auto; width: 40%; border-radius: var(--radius-xs); }
 
-.studio-filmstrip {
-  display: flex;
-  gap: var(--space-200);
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  margin-top: var(--space-200);
-  padding-bottom: var(--space-100);
-}
-
-.studio-filmstrip button {
-  flex: 0 0 116px;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-100);
-  padding: var(--space-100) var(--space-200);
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font-size: 12px;
-}
-
-.studio-filmstrip button[aria-current="page"] {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--wash);
-}
-
-.studio-filmstrip strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .studio-image { display: block; width: 100%; object-fit: contain; }
 
 .studio-flow-inspector {
@@ -1458,30 +1341,6 @@
 /* ============================================================================
    6. FIGURE EDITOR & IBM CARBON 3-TIER DATA GRID DENSITY
    ============================================================================ */
-.studio-brief > summary {
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-200);
-  font-size: 12px;
-  font-weight: 560;
-  color: var(--muted);
-}
-
-.studio-brief[open] > summary { margin-bottom: var(--space-300); }
-.studio-brief .figure-shared-title { margin-top: var(--space-300); display: grid; gap: var(--space-100); font-size: 12px; color: var(--muted); }
-
-.figure-workflow-tools { display: flex; flex-wrap: wrap; gap: var(--space-200); }
-.figure-workflow-tools details[open] { flex-basis: 100%; }
-.figure-workflow-tools summary {
-  display: inline-block;
-  padding: var(--space-100) var(--space-300);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--canvas);
-}
 
 .figure-editor,
 .figure-concept,
@@ -2429,36 +2288,6 @@ dialog.studio-dialog {
   background: var(--error);
   border-color: var(--error);
   color: #ffffff;
-}
-
-.studio-toast {
-  position: fixed;
-  right: var(--space-600);
-  bottom: var(--space-500);
-  z-index: var(--z-toast);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-300);
-  max-width: min(520px, calc(100vw - 48px));
-  padding: var(--space-200) var(--space-300) var(--space-200) var(--space-400);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--edge);
-  background: var(--paper);
-  box-shadow: var(--shadow-md);
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
-.studio-toast.error { border-color: var(--error-edge); color: var(--error); }
-.studio-toast.success { border-color: var(--ok-edge); }
-.studio-toast .studio-toast-close {
-  flex: none;
-  min-height: var(--space-600);
-  width: var(--space-600);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
 }
 
 @media (hover: hover) {

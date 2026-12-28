@@ -1,0 +1,357 @@
+.control-center-shell .sync-scopes,
+.control-center-shell .sync-block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.control-center-shell .sync-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.control-center-shell .sync-label {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--muted);
+}
+
+.control-center-shell .sync-scope-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.control-center-shell .sync-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.control-center-shell .sync-scope[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+  color: var(--ink);
+}
+
+.control-center-shell .sync-scope[aria-pressed="true"] svg { color: var(--accent); }
+.control-center-shell .sync-scope svg { width: 14px; height: 14px; }
+
+.control-center-shell .sync-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.control-center-shell .sync-hero[data-on] { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.control-center-shell .sync-hero > button { flex: none; }
+
+.control-center-shell .sync-hero-icon,
+.control-center-shell .sync-device-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--wash);
+  color: var(--accent);
+}
+
+.control-center-shell .sync-hero-icon svg { width: 20px; height: 20px; }
+.control-center-shell .sync-hero-copy { flex: 1; min-width: 0; }
+.control-center-shell .sync-hero-copy strong { display: block; font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.control-center-shell .sync-hero-copy p { margin: 4px 0 0; font-size: 12px; line-height: 1.55; color: var(--ink-secondary); }
+
+.control-center-shell .sync-device {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.control-center-shell .sync-device-icon { width: 36px; height: 36px; border-radius: 7px; }
+.control-center-shell .sync-device-copy { display: grid; gap: 2px; flex: 1 1 140px; min-width: 0; }
+.control-center-shell .sync-device-copy strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.control-center-shell .sync-device-copy small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.control-center-shell .sync-device-copy small[data-online]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ok, var(--accent));
+  vertical-align: 1px;
+}
+.control-center-shell .sync-device-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.control-center-shell .sync-empty,
+.control-center-shell .sync-help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.control-center-shell .sync-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--edge, var(--line));
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.control-center-shell .sync-guide > div { min-width: 0; }
+.control-center-shell .sync-guide strong { font-size: 13px; color: var(--ink); }
+.control-center-shell .sync-guide ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; line-height: 1.55; color: var(--ink-secondary); }
+
+.control-center-shell .sync-pairing {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 20px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--wash) 60%, var(--paper));
+  text-align: center;
+}
+.control-center-shell .sync-pairing > strong { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.control-center-shell .sync-pairing > p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ink-secondary); }
+
+.control-center-shell .sync-code {
+  display: inline-flex;
+  gap: 12px;
+  font-size: 28px;
+  font-weight: 640;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.control-center-shell .sync-waiting { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+
+.control-center-shell .sync-progress,
+.control-center-shell .sync-result {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.control-center-shell .sync-progress > strong { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.control-center-shell .sync-progress ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.control-center-shell .sync-progress li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.control-center-shell .sync-progress li svg { width: 14px; height: 14px; }
+.control-center-shell .sync-progress li[data-state="active"] { color: var(--ink); font-weight: 560; }
+.control-center-shell .sync-progress li[data-state="active"] svg { color: var(--accent); }
+.control-center-shell .sync-progress li[data-state="done"] svg { color: var(--ok, var(--accent)); }
+
+.control-center-shell .sync-progress-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.control-center-shell .sync-progress-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.control-center-shell .sync-progress-bar[data-indeterminate] i { width: 35%; }
+
+.control-center-shell .sync-result { border-color: var(--ok-edge, var(--line)); background: var(--ok-bg, var(--surface-subtle)); }
+.control-center-shell .sync-result header { display: flex; align-items: center; gap: 8px; }
+.control-center-shell .sync-result header > svg { flex: none; color: var(--ok, var(--accent)); }
+.control-center-shell .sync-result header strong { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.control-center-shell .sync-result dl { margin: 0; display: grid; gap: 8px; }
+.control-center-shell .sync-result dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 12px; }
+.control-center-shell .sync-result dt { color: var(--ink-secondary); }
+.control-center-shell .sync-result dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.control-center-shell .sync-error {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--error) 30%, var(--line));
+  border-radius: 10px;
+  background: var(--error-bg, var(--surface-subtle));
+}
+.control-center-shell .sync-error > svg { flex: none; margin-top: 2px; color: var(--error); }
+.control-center-shell .sync-error p { flex: 1 1 180px; margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink); }
+
+.control-center-shell .sync-manual { display: grid; gap: 8px; justify-items: start; }
+.control-center-shell .sync-manual .settings-field { width: 100%; }
+
+.control-center-shell .sync-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.control-center-shell .sync-panel-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.control-center-shell .sync-qr {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+.control-center-shell .sync-qr svg { width: 100%; height: 100%; }
+.control-center-shell .sync-meta { display: grid; gap: 8px; flex: 1 1 220px; min-width: 0; font-size: 13px; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.control-center-shell .sync-meta b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.control-center-shell .sync-meta .sync-code { font-size: 22px; }
+
+.control-center-shell .sync-history {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.control-center-shell .sync-history > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  list-style: none;
+}
+
+.control-center-shell .sync-history > summary::-webkit-details-marker { display: none; }
+.control-center-shell .sync-history > summary svg { width: 12px; height: 12px; }
+.control-center-shell .sync-history[open] > summary svg { transform: rotate(90deg); }
+.control-center-shell .sync-history > summary span { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.control-center-shell .sync-history ol { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.control-center-shell .sync-history li { display: grid; gap: 2px; font-size: 12px; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.control-center-shell .sync-history time { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.control-center-shell .sync-cloud {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg, 14px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.control-center-shell .sync-cloud-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.control-center-shell .sync-cloud-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  color: var(--accent);
+}
+
+.control-center-shell .sync-cloud-head strong { font-size: 14px; }
+.control-center-shell .sync-pro {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+}
+
+.control-center-shell .sync-cloud-head p { margin: 4px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.control-center-shell .sync-cloud-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-secondary); }
+.control-center-shell .sync-cloud-list li { display: flex; align-items: center; gap: 6px; }
+.control-center-shell .sync-cloud-list svg { width: 13px; height: 13px; color: var(--accent); }
+.control-center-shell .sync-cloud-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.control-center-shell .sync-cloud-status { font-size: 12px; color: var(--muted); }
+.control-center-shell .sync-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.control-center-shell .sync-link svg { width: 13px; height: 13px; }
+.control-center-shell .sync-link:disabled { color: var(--muted); cursor: default; }
+
+.control-center-shell .sync-confirm {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--warn-edge, var(--line));
+  background: var(--warn-bg, var(--surface-subtle));
+}
+
+.control-center-shell .sync-confirm p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-secondary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .control-center-shell .sync-progress-bar i { transition: width 240ms ease-out; }
+  .control-center-shell .sync-progress-bar[data-indeterminate] i { animation: sync-slide 1.2s ease-in-out infinite; }
+  .control-center-shell :is(.sync-pairing, .sync-progress, .sync-result, .sync-error) { animation: settings-rise 220ms ease-out backwards; }
+}
+
+@keyframes sync-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+@container preferences (max-width: 480px) {
+  .control-center-shell .sync-hero { flex-wrap: wrap; }
+  .control-center-shell .sync-hero-copy { flex-basis: calc(100% - 56px); }
+  .control-center-shell .sync-hero > button { width: 100%; justify-content: center; }
+  .control-center-shell .sync-device-actions:has(> :nth-child(2)) { width: 100%; }
+  .control-center-shell .sync-device-actions:has(> :nth-child(2)) > button { flex: 1; justify-content: center; min-height: 40px; }
+  .control-center-shell .sync-device-actions > button { min-height: 36px; }
+  .control-center-shell .sync-guide { flex-direction: column; }
+  .control-center-shell .sync-cloud { padding: 16px; }
+  .control-center-shell .sync-manual > button { width: 100%; justify-content: center; min-height: 40px; }
+}

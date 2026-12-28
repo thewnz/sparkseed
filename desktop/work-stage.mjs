@@ -32,10 +32,6 @@ export function automationWorkStage(job) {
   }
 }
 
-export function workStage(job, source = 'research') {
-  return source === 'automation' ? automationWorkStage(job) : researchWorkStage(job);
-}
-
 /** Panel grouping used by the research dashboard: attention, active, or ready/history. */
 export function workStageGroup(stage) {
   if (!stage) return 'ready';

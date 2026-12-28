@@ -4,7 +4,6 @@ import { Command, useCommandState } from 'cmdk';
 import { MetricNumber } from './ui/metric-number.jsx';
 import { Icon } from './icons.jsx';
 import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
-import { hasPrivacyPin } from './ui/privacy-lock.jsx';
 import { isMobileRuntime } from './platform.mjs';
 
 const api = window.recorder;
@@ -91,7 +90,6 @@ function CommandPaletteContent({
   onToggleGlass,
   glassEnabled = true,
   onOpenSettings,
-  onLockWorkspace,
   currentThemeMode = 'system',
 }) {
   const dialog = useRef(null);
@@ -138,8 +136,6 @@ function CommandPaletteContent({
       offNotes?.();
     };
   }, []);
-
-  const pinReady = open && Boolean(onLockWorkspace) && hasPrivacyPin();
 
   const { groups, itemMap, firstValue } = useMemo(() => {
     if (page === 'theme') {
@@ -210,19 +206,6 @@ function CommandPaletteContent({
         ],
         run: () => onVoiceCapture(),
       },
-      ...(pinReady ? [{
-        id: 'act:lock', scope: 'actions', group: '快捷操作', icon: 'lock',
-        title: '锁定工作区', kbd: 'Ctrl+Shift+L',
-        keywords: ['锁定工作区', 'lock', '隐私锁', 'pin'],
-        previewTitle: '锁定工作区',
-        previewMeta: ['快捷键 Ctrl+Shift+L', '本地 SHA-256 PIN'],
-        previewBody: '立即启用 6 位数字隐私 PIN 锁屏，在离开工位或共享屏幕时保护未发表的论文、笔记与实验数据。',
-        previewBullets: [
-          '即时遮蔽全部研究内容，输入 6 位 PIN 即可无缝解锁',
-          'PIN 哈希仅存储在本地设备，不上传任何服务器',
-        ],
-        run: () => onLockWorkspace(),
-      }] : []),
       {
         id: 'nav:agent', scope: 'actions', group: '工作区', icon: 'agent',
         title: 'Agent',
@@ -356,19 +339,6 @@ function CommandPaletteContent({
         ],
         run: () => onToggleGlass(),
       }] : []),
-      {
-        id: 'set:privacy-lock', scope: 'actions', group: '设置', icon: 'lock',
-        title: '打开隐私锁设置',
-        keywords: ['打开隐私锁设置', '隐私锁', 'pin', '锁屏', '密码', 'privacy', 'lock'],
-        previewTitle: '工作区隐私锁设置',
-        previewMeta: ['偏好设置', '全局与存储'],
-        previewBody: '配置、修改或关闭 6 位数字工作区隐私 PIN 锁屏，防止他人误触或窥视本地科研数据。',
-        previewBullets: [
-          '设置后可通过 Ctrl+Shift+L 或命令面板随时一键锁屏',
-          '采用本地 SHA-256 校验，断网环境下亦可安全解锁',
-        ],
-        run: () => onOpenSettings('general'),
-      },
       {
         id: 'set:agents', scope: 'actions', group: '设置', icon: 'agent',
         title: 'Agent 接入',
@@ -506,9 +476,9 @@ function CommandPaletteContent({
       firstValue: scopedPool[0]?.id || '',
     };
   }, [
-    page, scope, deferredQuery, ideas, papers, notes, shortcut, glassEnabled, pinReady,
+    page, scope, deferredQuery, ideas, papers, notes, shortcut, glassEnabled,
     currentThemeMode, onToggleGlass, onNavigate, onOpenPapersTable, onQuickCapture, onVoiceCapture,
-    onCycleTheme, onSelectTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea, onLockWorkspace,
+    onCycleTheme, onSelectTheme, onOpenSettings, onOpenIdea, onOpenLibraryIdea,
   ]);
 
   useEffect(() => {

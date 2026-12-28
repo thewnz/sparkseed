@@ -1,11 +1,11 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { IdeaRecordActions } from './idea-record-actions.jsx';
 import { ideaDates, ideaDisplayStatus, ideaLead, ideaPreview, ideaTitle } from './idea-text.mjs';
 import { ideaUsability } from './idea-map.mjs';
 import { normalizeSidebarWidth, sidebarSize } from '../desktop/window-layout.mjs';
-import { prefetchRoute } from './route-loaders.mjs';
+import { prefetchProps, prefetchRoute } from './route-loaders.mjs';
 import { isMobileRuntime } from './platform.mjs';
 import { Tooltip } from './ui/floating.jsx';
 
@@ -30,7 +30,7 @@ export function SidebarResizer({ saved, onSave }) {
     if (Number.isFinite(saved)) setWidth(normalizeSidebarWidth(saved));
   }, [saved]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = handle.current?.closest('.workspace') || handle.current?.parentElement;
     host?.style.setProperty('--session-rail-width', width + 'px');
   }, [width]);
@@ -285,7 +285,7 @@ export const Sidebar = memo(function Sidebar({
   const primaryItems = [
     {
       id: 'dialogue',
-      prefetch: 'evidence',
+      prefetch: 'agent',
       active: ['inbox', 'new', 'agent'].includes(mode),
       icon: 'socratic',
       label: '对话',
@@ -345,8 +345,6 @@ export const Sidebar = memo(function Sidebar({
     <Tooltip content="新建思辨" shortcut="Ctrl+N" placement="right">
       <button type="button" className="dock-compose-cta new" aria-label="新建思辨"
         aria-current={mode === 'new' ? 'page' : undefined}
-        onPointerEnter={() => prefetchRoute('command')}
-        onFocus={() => prefetchRoute('command')}
         onClick={openNew}>
         <Icon name="compose" />
         <span>新建</span>
@@ -359,8 +357,7 @@ export const Sidebar = memo(function Sidebar({
           className={`dock-item nav-entry ${item.id}-link`}
           aria-label={item.title}
           aria-current={item.active ? 'page' : undefined}
-          onPointerEnter={() => { if (item.prefetch) prefetchRoute(item.prefetch); }}
-          onFocus={() => { if (item.prefetch) prefetchRoute(item.prefetch); }}
+          {...prefetchProps(item.prefetch)}
           onClick={item.onClick}>
           <span className="dock-icon-frame">
             <Icon name={item.icon} />
@@ -375,8 +372,6 @@ export const Sidebar = memo(function Sidebar({
       <Tooltip content="快速记录" shortcut="Ctrl+Shift+Space" placement="right">
         <button type="button" className="dock-item nav-entry capture-link" aria-label="快速记录"
           aria-current={mode === 'capture' ? 'page' : undefined}
-          onPointerEnter={() => prefetchRoute('command')}
-          onFocus={() => prefetchRoute('command')}
           onClick={() => quickCapture(false)}>
           <span className="dock-icon-frame"><Icon name="bolt" /></span>
           <span className="dock-label sidebar-label">快速记录</span>
@@ -385,8 +380,7 @@ export const Sidebar = memo(function Sidebar({
       <Tooltip content="使用指南" placement="right">
         <button type="button" className="dock-item nav-entry" aria-label="使用指南"
           aria-current={mode === 'guide' ? 'page' : undefined}
-          onPointerEnter={() => prefetchRoute('guide')}
-          onFocus={() => prefetchRoute('guide')}
+          {...prefetchProps('guide')}
           onClick={openGuide}>
           <span className="dock-icon-frame"><Icon name="guide" /></span>
           <span className="dock-label sidebar-label">指南</span>
@@ -395,8 +389,7 @@ export const Sidebar = memo(function Sidebar({
       <Tooltip content="偏好设置" placement="right">
         <button type="button" className="dock-item nav-entry" aria-label="偏好设置"
           aria-current={mode === 'settings' ? 'page' : undefined}
-          onPointerEnter={() => prefetchRoute('settings')}
-          onFocus={() => prefetchRoute('settings')}
+          {...prefetchProps('settings')}
           onClick={openSettings}>
           <span className="dock-icon-frame"><Icon name="preferences" /></span>
           <span className="dock-label sidebar-label">设置</span>
@@ -410,7 +403,10 @@ export const Sidebar = memo(function Sidebar({
       aria-label="更多模块与设置"
       aria-expanded={moreOpen}
       aria-current={['tasks', 'studio', 'guide', 'settings', 'capture'].includes(mode) ? 'page' : undefined}
-      onClick={() => setMoreOpen(v => !v)}
+      onClick={() => {
+        if (!moreOpen) ['tasks', 'studio', 'guide', 'settings'].forEach(prefetchRoute);
+        setMoreOpen(v => !v);
+      }}
     >
       <span className="dock-icon-frame">
         <Icon name="more" />
@@ -446,17 +442,17 @@ export const Sidebar = memo(function Sidebar({
               <span>快速记录</span>
             </button>
             <button type="button" className="mobile-more-tile" data-active={mode === 'tasks' || undefined}
-              onClick={() => { setMoreOpen(false); openTasks(); }}>
+              {...prefetchProps('tasks')} onClick={() => { setMoreOpen(false); openTasks(); }}>
               <Icon name="queue" />
               <span>后台任务{counts.attention > 0 ? ` (${counts.attention})` : ''}</span>
             </button>
             <button type="button" className="mobile-more-tile" data-active={mode === 'studio' || undefined}
-              onClick={() => { setMoreOpen(false); openStudio(); }}>
+              {...prefetchProps('studio')} onClick={() => { setMoreOpen(false); openStudio(); }}>
               <Icon name="layers" />
               <span>科研制图</span>
             </button>
             <button type="button" className="mobile-more-tile" data-active={mode === 'guide' || undefined}
-              onClick={() => { setMoreOpen(false); openGuide(); }}>
+              {...prefetchProps('guide')} onClick={() => { setMoreOpen(false); openGuide(); }}>
               <Icon name="guide" />
               <span>使用指南</span>
             </button>
@@ -484,7 +480,7 @@ export const Sidebar = memo(function Sidebar({
               <span>{updateAvail?.available ? `更新 v${updateAvail.latest}` : checkingUpdate ? '检查中…' : '检查更新'}</span>
             </button>
             <button type="button" className="mobile-more-tile" data-active={mode === 'settings' || undefined}
-              onClick={() => { setMoreOpen(false); openSettings(); }}>
+              {...prefetchProps('settings')} onClick={() => { setMoreOpen(false); openSettings(); }}>
               <Icon name="preferences" />
               <span>偏好设置</span>
             </button>

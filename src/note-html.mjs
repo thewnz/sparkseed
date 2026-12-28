@@ -24,7 +24,3 @@ export function cleanHtml(html = '') {
   for (const child of source.childNodes) copy(child, output);
   return output;
 }
-
-export function sanitizedHtml(html) {
-  return cleanHtml(html).innerHTML;
-}

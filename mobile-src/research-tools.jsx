@@ -1,12 +1,14 @@
+import { errorText } from './ui-utils.mjs';
+import { useCachedState } from './page-cache.mjs';
 import { useEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
+import { SettingsIntro } from './ui/settings-kit.jsx';
 
 const api = window.recorder;
-const errorText = error => String(error?.message || error || '').replace(/^Error invoking remote method '[^']+': Error: /, '');
 const sources = {
-  github: { icon: 'repository', description: 'GitHub', browser: '在 GitHub 搜索' },
-  scholar: { icon: 'book', description: '学术索引', browser: '在 Google Scholar 搜索' },
-  web: { icon: 'web', description: '网页', browser: '在浏览器搜索' },
+  github: { icon: 'repository', description: '开源仓库与代码实现', browser: '在 GitHub 搜索' },
+  scholar: { icon: 'book', description: '论文与学术引用', browser: '在 Google Scholar 搜索' },
+  web: { icon: 'web', description: '公开网页资料', browser: '在浏览器搜索' },
 };
 
 function SourceForm({ source, save, cancel }) {
@@ -39,7 +41,7 @@ function SourceForm({ source, save, cancel }) {
 }
 
 export function ResearchTools({ onUse }) {
-  const [list, setList] = useState([]);
+  const [list, setList] = useCachedState('sources', () => []);
   const [selected, setSelected] = useState('github');
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('public');
@@ -77,18 +79,18 @@ export function ResearchTools({ onUse }) {
   }
 
   return <section className="tools-settings">
-    <div className="preference-section-intro">
-      <h2>外部检索源</h2>
-    </div>
+    <SettingsIntro title="外部检索源" description="检索外部资料并带入讨论，也可接入自定义 MCP 服务。" />
     <div className="connection-grid">
       {list.map(item => <button key={item.id} type="button" className="connection-card source-card" data-source={item.id} data-primary={item.id === selected}
         disabled={Boolean(busy)} aria-pressed={item.id === selected} onClick={() => {
           setSelected(item.id); setMode('public'); setEditing(false); setResult(null); setError(''); setNotice('');
         }}>
         <span className="connection-icon"><Icon name={sources[item.id]?.icon || 'search'} /></span>
-        <strong>{item.label}</strong>
-        <span>{sources[item.id]?.description || '自定义学术检索源'}</span>
-        <span>公开搜索{item.configured && ' · 已配置 MCP'}</span>
+        <span className="source-card-copy">
+          <strong>{item.label}</strong>
+          <span>{sources[item.id]?.description || '自定义学术检索源'}</span>
+        </span>
+        <span className="settings-status" data-on={item.configured || undefined}>{item.configured ? 'MCP 已配置' : '公开搜索'}</span>
       </button>)}
     </div>
     {source && <div className="tools-panel preference-group">
@@ -119,12 +121,12 @@ export function ResearchTools({ onUse }) {
           <label className="visually-hidden" htmlFor="source-query">检索词</label>
           <input id="source-query" value={query} onChange={event => setQuery(event.target.value)} disabled={Boolean(busy)}
             maxLength={mode === 'mcp' ? 600 : 300}
-            placeholder="检索词" />
+            placeholder={`在 ${source.label} 中检索`} />
           <button className="primary icon-label" disabled={Boolean(busy) || !query.trim()}><Icon name="search" />
             {busy === 'search' ? '检索中…' : '检索'}</button>
+          <button type="button" className="quiet icon-label" disabled={Boolean(busy) || !query.trim()}
+            onClick={() => void run('browser')}><Icon name="external" />{sources[selected]?.browser || '在浏览器搜索'}</button>
         </form>
-        <button type="button" className="quiet" disabled={Boolean(busy) || !query.trim()}
-          onClick={() => void run('browser')}>{sources[selected]?.browser || '在浏览器搜索'}</button>
       </>}
     </div>}
     {notice && <p role="status" className="success">{notice}</p>}
