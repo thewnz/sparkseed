@@ -6,6 +6,7 @@ import { extractPdfPageBlocks, PdfOutline, PdfPage, usePdf } from './pdf-reader.
 import { alignLegacyTranslationToBlocks } from './pdf-layout.mjs';
 import { needsReconcile, reconcileBlockTranslations } from './translation-sync.mjs';
 import { BilingualReader } from './bilingual-reader.jsx';
+import { renderRichAcademicChunk } from './ui/rich-translation.jsx';
 import { PaperAnnotations } from './paper-annotations.jsx';
 import { PaperNote } from './paper-note.jsx';
 import { DeskTriage } from './desk-triage.jsx';

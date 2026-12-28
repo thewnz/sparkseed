@@ -451,3 +451,26 @@ test('resilience: parseTranslationBatch repairs unescaped LaTeX backslashes & nu
   assert.equal(maxActive, 2);
   assert.equal(order.length, 5);
 });
+
+test('mobile importPeerSyncBundle hides papers until transfer completes and purges partial caches on failure', async () => {
+  const baseStorage = createMobileStorage({ memoryOnly: true });
+  const failingStorage = {
+    ...baseStorage,
+    set: async (key, value) => {
+      if (key === 'paperNotes') throw new Error('simulated transfer interruption');
+      return baseStorage.set(key, value);
+    },
+  };
+  const bridge = createMobileBridge({ storage: failingStorage, fetchImpl: globalThis.fetch });
+  await assert.rejects(() => bridge.importPeerSyncBundle({
+    papers: [{ id: 'p-fail', title: 'Mamba_2312.00752', status: 'linked' }],
+    paperBlockTranslations: { 'p-fail': { 1: { b0: { text: '部分译文' } } } },
+    paperNotes: { 'p-fail': { text: '读书笔记' } },
+  }), /simulated transfer interruption/);
+
+  assert.equal((await baseStorage.get('papers', [])).length, 0, 'failed transfer must not expose paper in library');
+  const tr = await baseStorage.get('translationsV2', {});
+  assert.equal(Object.hasOwn(tr, 'p-fail'), false, 'failed transfer must purge partial translation cache');
+  const qa = await baseStorage.get('paperQaChunks', {});
+  assert.equal(Object.hasOwn(qa, 'p-fail'), false, 'failed transfer must purge partial QA cache');
+});

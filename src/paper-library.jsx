@@ -791,7 +791,7 @@ export function PaperLibrary({ use, close, target, evidenceClaim, saveEvidence, 
                     {visible.map(item => <PaperRow key={item.id} paper={item} categories={categories} shelf={view === 'shelf'}
                       active={item.id === selectedId} inCompare={compareIds.includes(item.id)}
                       onSelect={selectPaper} onOpen={openReading} onToggleCompare={toggleCompare}
-                      onRate={rate} onFavorite={favorite} onReadStatus={readStatus} />)}
+                      onRate={rate} onFavorite={favorite} onReadStatus={readStatus} onRemove={removePaper} />)}
                   </div>}
               {visible.length <= 4 && !hasFilters && <div onDrop={event => event.stopPropagation()}>
                 <SparkDropzone
@@ -861,7 +861,14 @@ function CategoryChips({ paper, categories }) {
   </span>)}</span>;
 }
 
-const PaperRow = memo(function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus }) {
+const PaperRow = memo(function PaperRow({ paper, categories, shelf = false, active, inCompare = false, onSelect, onOpen, onToggleCompare, onRate, onFavorite, onReadStatus, onRemove }) {
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
   const readKey = paper.read_status || 'unread';
   const hasPdf = paper.status !== 'linked' && Boolean(paper.pdfPath || (paper.hasPdf ?? paper.status));
   const favoriteBtn = <button type="button" className="row-favorite" aria-pressed={Boolean(paper.favorite)}
@@ -888,6 +895,18 @@ const PaperRow = memo(function PaperRow({ paper, categories, shelf = false, acti
       onClick={event => { event.stopPropagation(); onOpen(paper.id); }}>
       <Icon name="book" />{hasPdf ? '研读' : '详情'}
     </button>
+    {onRemove && <button type="button" className={confirming ? 'quiet error row-delete-cta icon-label' : 'quiet row-delete-cta icon-only-btn'}
+      disabled={removing}
+      aria-label={confirming ? '确认删除文献' : '删除文献'}
+      title={confirming ? '再次点击确认删除文献及关联批注/笔记' : '删除这篇文献'}
+      onClick={event => {
+        event.stopPropagation();
+        if (!confirming) { setConfirming(true); return; }
+        setRemoving(true);
+        void Promise.resolve(onRemove(paper.id)).catch(() => { setRemoving(false); setConfirming(false); });
+      }}>
+      <Icon name="trash" />{confirming && <span>{removing ? '删除中…' : '确认删除'}</span>}
+    </button>}
   </div>;
 
   return <DraggablePaperItem paperId={paper.id} paperTitle={paper.title}>

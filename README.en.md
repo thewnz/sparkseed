@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed</h1>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.10.5</a>
+  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.10.6</a>
 </p>
 
 A local-first multi-agent research workbench across Windows, macOS, Android Phone/Tablet, and iPad PWA—combining offline capture, bilingual PDF reading, full-paper translation Q&A, live LaTeX writing, linked notes, and editable vector figures.
@@ -18,11 +18,12 @@ Research work is routinely split across half a dozen disconnected apps: a scratc
 
 Sparkseed keeps your PDFs, bilingual translations, annotations, notes, conversations, and figure drafts entirely on your own device (37 local SQLite tables on desktop; isolated IndexedDB on mobile and tablet). Without an internet connection or any AI account, you can still capture notes, read PDFs, write linked Markdown/LaTeX, and draw figures. When you want Socratic critique, full-paper translation, or source-grounded Q&A, connect your local CLIs, campus servers, or compatible API keys on demand.
 
-## What's New in v0.10.5
+## What's New in v0.10.6
 
-- **Commercialization & Contribution Governance**: Added the bilingual Contributor License Agreement ([CLA.md](CLA.md)), Contribution Guide ([CONTRIBUTING.md](CONTRIBUTING.md)), and PR CLA confirmation template, unifying Open Core dual-licensing (`AGPL-3.0-or-later` + [Commercial License](LICENSE-COMMERCIAL.md)) across desktop and mobile packages.
-- **Lower-Cost Academic Translation & Direct Figure Cropping**: Builds on the upgraded translation engine—120+ zero-cost academic section & theorem translations, automatic cross-paper translation memory reuse, direct high-resolution figure/table cropping, and resilient recovery against rate limits.
-- **Dedicated Phone Reader & Faster Cross-Device Sync**: Phone-tailored bilingual split ratios, scrollable toolbars, and bottom-sheet translation options (preserving desktop-grade tablet layouts) alongside accelerated cross-device synchronization.
+- **Fixed Synced Paper Crash**: Resolved a runtime error when opening cloud-synced or LAN-synced papers without local PDFs so synced translations, notes, and annotations open smoothly across all devices.
+- **Atomic Cloud Sync & Automatic Rollback**: Papers synced over Cloud Relay or LAN stay hidden until all translations, notes, and annotations finish transferring; interrupted or failed transfers automatically purge partial caches.
+- **Direct Two-Step Paper Deletion on Desktop & Mobile**: Added a safe two-tap delete action directly on paper list and shelf cards across desktop, tablet, and phone, cascading cleanly through all local caches.
+- **Native In-App Direct Updates (No Browser Redirect)**: Android now downloads, SHA-256 verifies, and launches the native package installer directly inside the app from both the update banner and Settings—matching desktop's seamless in-app update experience.
 
 ## Offline Capture, Socratic Critique & Source Verification
 
@@ -89,16 +90,16 @@ As of `v0.8.0`, Desktop (`src/` + `desktop/`) and Mobile/Tablet (`mobile-src/` +
 
 ## Downloads & Local Data
 
-Download `v0.10.5` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
+Download `v0.10.6` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
 
 | Platform | Artifact | Notes |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.5.exe` | Windows installer with custom path, preserved local data, and in-app update push |
-| **macOS Apple Silicon** | `Sparkseed-0.10.5-mac-arm64.dmg` / `.zip` | Native Apple Silicon build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
-| **macOS Intel (x64)** | `Sparkseed-0.10.5-mac-x64.dmg` / `.zip` | Native Intel build; same first-launch command |
-| **Android Phone & Pad** | `Sparkseed-Mobile-0.10.5-android-debug.apk` | Standalone (build 92), dedicated phone & tablet layouts, real-time update push & cross-device sync |
-| **iPhone / iPad (sideload)** | `Sparkseed-Mobile-0.10.5-ios-unsigned.ipa` | Unsigned IPA; sign and install with AltStore, Sideloadly, or a similar tool |
-| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.10.5-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.6.exe` | Windows installer with custom path, preserved local data, and in-app direct updates |
+| **macOS Apple Silicon** | `Sparkseed-0.10.6-mac-arm64.dmg` / `.zip` | Native Apple Silicon build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
+| **macOS Intel (x64)** | `Sparkseed-0.10.6-mac-x64.dmg` / `.zip` | Native Intel build; same first-launch command |
+| **Android Phone & Pad** | `Sparkseed-Mobile-0.10.6-android-debug.apk` | Standalone (build 93), native in-app APK updater, dedicated phone & tablet layouts & cross-device sync |
+| **iPhone / iPad (sideload)** | `Sparkseed-Mobile-0.10.6-ios-unsigned.ipa` | Unsigned IPA; sign and install with AltStore, Sideloadly, or a similar tool |
+| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.10.6-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
 
 Desktop stores all data in a local SQLite database (37 tables, 16 MB page cache) alongside original PDF files; mobile and tablet store data in isolated local IndexedDB with one-click JSON backup/restore. The client uploads no research data. Anonymous usage statistics, on by default, send only feature counts, the platform and the app version. They contain no content, are not linked to an account, and can be turned off in Preferences → General & Data.
 

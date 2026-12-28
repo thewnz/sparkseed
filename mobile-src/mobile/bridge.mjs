@@ -66,7 +66,7 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.10.5';
+const APP_VERSION = '0.10.6';
 const DEFAULT_MOBILE_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
 const updateChannelHooks = new WeakMap();
 const updateChannelEnabled = new WeakMap();
@@ -1046,8 +1046,67 @@ export function createMobileBridge(options = {}) {
     },
     downloadReleaseUpdate: async () => {
       const release = mobileUpdateState?.release;
-      const targetUrl = release?.installer?.url || release?.downloadUrl;
+      const installer = release?.installer;
+      const targetUrl = installer?.url || release?.downloadUrl;
       if (!targetUrl) throw new Error('当前暂无可下载的新版本，请先点击「检查更新」。');
+
+      const nativeUpdater = globalThis.Capacitor?.Plugins?.AppUpdate;
+      if (nativeUpdater && typeof nativeUpdater.downloadApk === 'function' && installer?.url) {
+        mobileUpdateState = { ...mobileUpdateState, state: 'downloading', percent: 0, receivedBytes: 0, totalBytes: Number(installer.size) || 0, verified: false, error: '' };
+        emit('updates:progress', await updateSnapshot());
+        let handle = null;
+        try {
+          if (typeof nativeUpdater.addListener === 'function') {
+            handle = await nativeUpdater.addListener('downloadProgress', ev => {
+              const pct = Math.max(0, Math.min(100, Number(ev?.percent) || 0));
+              mobileUpdateState = {
+                ...mobileUpdateState,
+                state: 'downloading',
+                percent: pct,
+                receivedBytes: Number(ev?.received) || 0,
+                totalBytes: Number(ev?.total) || Number(installer.size) || 0,
+                error: '',
+              };
+              void updateSnapshot().then(snap => emit('updates:progress', snap));
+            });
+          }
+          const downloaded = await nativeUpdater.downloadApk({
+            url: installer.url,
+            sha256: installer.sha256 || '',
+            fileName: installer.name || `Sparkseed-Mobile-${release.latest}.apk`,
+          });
+          mobileUpdateState = {
+            ...mobileUpdateState,
+            state: 'downloaded',
+            percent: 100,
+            receivedBytes: Number(downloaded?.size) || Number(installer.size) || 0,
+            totalBytes: Number(downloaded?.size) || Number(installer.size) || 0,
+            verified: Boolean(installer.sha256),
+            error: '',
+            installerPath: downloaded?.path || '',
+          };
+          const snapshot = await updateSnapshot();
+          emit('updates:progress', snapshot);
+          return snapshot;
+        } catch (err) {
+          const msg = err?.message || '下载更新失败，请检查网络后重试。';
+          const cancelled = /已取消/.test(msg);
+          mobileUpdateState = {
+            ...mobileUpdateState,
+            state: cancelled ? 'available' : 'error',
+            percent: 0,
+            error: cancelled ? '' : msg,
+            installerPath: '',
+          };
+          emit('updates:progress', await updateSnapshot());
+          if (!cancelled) throw new Error(msg);
+          return updateSnapshot();
+        } finally {
+          try { await handle?.remove?.(); } catch {}
+        }
+      }
+
+      // Web/PWA fallback when native Android updater plugin is unavailable
       openExternal(targetUrl);
       const next = { ...mobileUpdateState, state: 'available' };
       mobileUpdateState = next;
@@ -1055,8 +1114,25 @@ export function createMobileBridge(options = {}) {
       emit('updates:progress', snapshot);
       return snapshot;
     },
-    cancelReleaseDownload: async () => false,
+    cancelReleaseDownload: async () => {
+      const nativeUpdater = globalThis.Capacitor?.Plugins?.AppUpdate;
+      if (nativeUpdater && typeof nativeUpdater.cancelDownload === 'function') {
+        await nativeUpdater.cancelDownload();
+        mobileUpdateState = { ...mobileUpdateState, state: 'available', percent: 0, error: '', installerPath: '' };
+        emit('updates:progress', await updateSnapshot());
+        return true;
+      }
+      return false;
+    },
     installReleaseUpdate: async () => {
+      const nativeUpdater = globalThis.Capacitor?.Plugins?.AppUpdate;
+      if (nativeUpdater && typeof nativeUpdater.installApk === 'function' && mobileUpdateState?.installerPath) {
+        const res = await nativeUpdater.installApk({ path: mobileUpdateState.installerPath });
+        if (res?.needsPermission) {
+          throw new Error('请先在系统设置中允许 Sparkseed 安装应用，授权后返回再点击「安装更新」。');
+        }
+        return true;
+      }
       const targetUrl = mobileUpdateState?.release?.installer?.url || mobileUpdateState?.release?.downloadUrl;
       if (!targetUrl) throw new Error('请先下载新版本安装包。');
       openExternal(targetUrl);
@@ -1256,8 +1332,10 @@ export function createMobileBridge(options = {}) {
         byTitle.set(key, localId);
         if (p.id) paperIdMap.set(String(p.id), localId);
       }
-      if (newPapers.length) await savePapersRaw([...newPapers, ...curPapers]);
+      const newPaperIds = new Set(newPapers.map(p => p.id));
 
+      // Stage all dependent paper data in memory and persist them BEFORE exposing newPapers,
+      // rolling back any partial cache writes if interrupted or failed.
       const trAll = await readStructuredTranslations();
       const qaAll = await readQaChunksMap();
       let trDirty = false;
@@ -1327,14 +1405,12 @@ export function createMobileBridge(options = {}) {
         }
       }
 
-      if (trDirty) await store.set('translationsV2', trAll);
-      if (qaDirty) await store.set('paperQaChunks', qaAll);
-
       const incomingAnn = syncEntries(incoming.paperAnnotations);
+      let annAll = null;
+      const annTouched = [];
       if (incomingAnn.length) {
-        const annAll = await store.get('annotations', {});
+        annAll = await store.get('annotations', {});
         const usedAnn = new Set(Object.values(annAll).flatMap(list => syncList(list).map(a => a.id)));
-        const touched = [];
         for (const [remotePid, list] of incomingAnn) {
           const localPid = resolvePid(remotePid);
           if (!localPid) continue;
@@ -1369,32 +1445,58 @@ export function createMobileBridge(options = {}) {
             merged.annotations += 1;
             added = true;
           }
-          if (added) { annAll[localPid] = existing; touched.push(localPid); }
-        }
-        if (touched.length) {
-          await store.set('annotations', annAll);
-          for (const pid of touched) emit('annotations:changed', pid);
+          if (added) { annAll[localPid] = existing; annTouched.push(localPid); }
         }
       }
 
       const incomingPNotes = syncEntries(incoming.paperNotes);
+      let pNotesAll = null;
+      const pNotesTouched = [];
       if (incomingPNotes.length) {
-        const pNotesAll = await store.get('paperNotes', {});
-        const touched = [];
+        pNotesAll = await store.get('paperNotes', {});
         for (const [remotePid, pn] of incomingPNotes) {
           const localPid = resolvePid(remotePid);
           const next = syncRichText(pn);
           if (!localPid || !next.text.trim() || pNotesAll[localPid]?.text || pNotesAll[localPid]?.html) continue;
           pNotesAll[localPid] = { ...next, updated: stamp(pn.updated) };
-          touched.push(localPid);
+          pNotesTouched.push(localPid);
           merged.annotations += 1;
-        }
-        if (touched.length) {
-          await store.set('paperNotes', pNotesAll);
-          for (const pid of touched) emit('paper-notes:changed', pid);
         }
       }
 
+      // Commit dependent caches first, then commit papers last so incomplete transfers are never shown.
+      // If any write fails or is interrupted, immediately purge all staged caches for newPapers.
+      try {
+        if (trDirty) await store.set('translationsV2', trAll);
+        if (qaDirty) await store.set('paperQaChunks', qaAll);
+        if (annTouched.length && annAll) await store.set('annotations', annAll);
+        if (pNotesTouched.length && pNotesAll) await store.set('paperNotes', pNotesAll);
+        if (newPapers.length) await savePapersRaw([...newPapers, ...curPapers]);
+      } catch (err) {
+        if (newPaperIds.size) {
+          for (const kvKey of ['translationsV2', 'paperQaChunks', 'annotations', 'paperNotes']) {
+            try {
+              const map = await store.get(kvKey, {});
+              if (map && typeof map === 'object') {
+                let dirty = false;
+                for (const pid of newPaperIds) {
+                  if (Object.hasOwn(map, pid)) { delete map[pid]; dirty = true; }
+                }
+                if (dirty) await store.set(kvKey, map);
+              }
+            } catch { /* best-effort rollback */ }
+          }
+          try {
+            const existingPapers = await listPapersRaw();
+            const cleaned = existingPapers.filter(p => !newPaperIds.has(p.id));
+            if (cleaned.length !== existingPapers.length) await savePapersRaw(cleaned);
+          } catch { /* best-effort rollback */ }
+        }
+        throw err;
+      }
+
+      for (const pid of annTouched) emit('annotations:changed', pid);
+      for (const pid of pNotesTouched) emit('paper-notes:changed', pid);
       if (trDirty || qaDirty) emit('papers:changed');
       return merged;
     },

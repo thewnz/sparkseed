@@ -67,8 +67,12 @@ export function UpdatePushBanner() {
     startingDownloadRef.current = true;
     try {
       const next = await api.downloadReleaseUpdate?.();
-      if (mobile) notify.info('已打开下载页面，下载完成后安装即可');
-      else if (next?.state === 'downloaded') notify.success('新版本已下载好，可以安装了');
+      if (next?.state === 'downloaded') {
+        notify.success(mobile ? '新版本已下载完成，正在拉起安装…' : '新版本已下载好，可以安装了');
+        if (mobile) void onInstall();
+      } else if (mobile && next?.state === 'available') {
+        notify.info('已打开下载页面，下载完成后安装即可');
+      }
     } catch (err) {
       notify.error(errorText(err));
     } finally {

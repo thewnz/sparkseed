@@ -1,6 +1,6 @@
 {
   "name": "sparkseed-mobile-shell",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "description": "Capacitor native shell for Sparkseed mobile & tablet (API-Key-Only)",
