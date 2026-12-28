@@ -444,7 +444,9 @@ export function isLikelyReferenceEntry(text) {
 }
 
 export function shouldSkipAcademicTranslation(text, options = {}) {
-  if (options.kind === 'formula' && options.force !== true) return { skip: true, reason: 'formula_block' };
+  if ((options.kind === 'formula' || options.kind === 'figure' || options.kind === 'table') && options.force !== true) {
+    return { skip: true, reason: `${options.kind}_block` };
+  }
   const cleaned = prepareSourceForTranslation(text);
   if (!cleaned) return { skip: true, reason: 'empty' };
   if (TRIVIAL_NON_PROSE.test(cleaned)) return { skip: true, reason: 'symbols_or_numbers' };

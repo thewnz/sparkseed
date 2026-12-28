@@ -93,14 +93,15 @@ const ReaderPage = memo(function ReaderPage({
       const synced = activeId === block.id || undefined;
       if (block.kind === 'figure') {
         if (query) continue;
+        const figCaption = (block.captionBlockId && (savedBlockMap[block.captionBlockId]?.text || legacyAligned[block.captionBlockId])) || block.caption;
         rows.push(
           <figure key={block.id} className="reader-block reader-figure-block" data-block-id={block.id}
             data-synced={synced}
             onMouseEnter={() => api.hover(block)}
             onMouseLeave={() => api.hover(null)}>
-            <img src={block.imageUrl} alt={block.caption || '论文插图'} loading="lazy" decoding="async"
-              onClick={() => api.zoom(block)} />
-            {block.caption && <figcaption>{block.caption}</figcaption>}
+            <img src={block.imageUrl} alt={figCaption || (block.isTable ? '论文表格' : '论文插图')} loading="lazy" decoding="async"
+              onClick={() => api.zoom({ ...block, caption: figCaption })} />
+            {block.caption && !block.captionBlockId && <figcaption>{block.caption}</figcaption>}
           </figure>
         );
         continue;

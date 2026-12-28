@@ -32,10 +32,10 @@ export async function extractPdfPageBlocks(pdf, pageNumber) {
   let canvas = null;
   try {
     sheet = await pdf.getPage(pageNumber);
-    const viewport = sheet.getViewport({ scale: 1.25 });
+    const viewport = sheet.getViewport({ scale: 1.5 });
     const textContent = await sheet.getTextContent();
     const blocks = extractPageBlocks(textContent, viewport, pageNumber);
-    if (!blocks.some(block => block.kind === 'caption')) {
+    if (!blocks.some(block => block.kind === 'caption' || block.kind === 'table')) {
       cache.set(pageNumber, blocks);
       return blocks;
     }

@@ -2144,10 +2144,71 @@ html[data-platform="mobile"] .awb-stream-scroll {
 
   html[data-platform="mobile"] .reader-page-actions button { min-height: 30px; }
 
-  /* Linked-only Paper dossier page on mobile */
-  html[data-platform="mobile"] .linked-paper-page .paper-page.linked-paper {
-    padding: 12px;
+  /* Cropped figures/tables, zoom lightbox & wide KaTeX equations on mobile */
+  html[data-platform="mobile"] .reader-figure-block {
+    margin: 8px 0;
+    padding: 8px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  html[data-platform="mobile"] .reader-figure-block img {
+    display: block;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
+    border-radius: 6px;
+  }
+
+  html[data-platform="mobile"] .reader-figure-lightbox {
+    padding: max(14px, var(--safe-top)) max(12px, var(--safe-right)) max(18px, var(--safe-bottom)) max(12px, var(--safe-left));
+  }
+
+  html[data-platform="mobile"] .reader-figure-lightbox-inner {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
     overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+  }
+
+  html[data-platform="mobile"] .reader-figure-lightbox-inner img {
+    max-width: 100%;
+    max-height: 68dvh;
+    height: auto;
+    object-fit: contain;
+  }
+
+  html[data-platform="mobile"] .reader-figure-lightbox-inner button {
+    min-height: 42px;
+    width: 100%;
+  }
+
+  html[data-platform="mobile"] .reader-katex-display {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 0;
+  }
+
+  html[data-platform="mobile"] .reader-para-hover-tools {
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  html[data-platform="mobile"] .reader-para-hover-tools > button {
+    min-height: 34px;
+  }
+
+  /* Linked-only Paper dossier page on mobile (synced translations, notes & annotations) */
+  html[data-platform="mobile"] .linked-paper-page .paper-page.linked-paper {
+    padding: 12px 12px calc(var(--mobile-dock-height) + var(--safe-bottom) + 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   html[data-platform="mobile"] .linked-paper-actions {
@@ -2158,7 +2219,14 @@ html[data-platform="mobile"] .awb-stream-scroll {
   html[data-platform="mobile"] .linked-paper-actions > button {
     flex: 1 1 auto;
     justify-content: center;
-    min-height: 36px;
+    min-height: 38px;
+  }
+
+  html[data-platform="mobile"] .linked-paper .desk-translation-text,
+  html[data-platform="mobile"] .linked-paper pre {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   /* Compact short phones (16:9 e.g. 360x640, 375x667, 320x640) */

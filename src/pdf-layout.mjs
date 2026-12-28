@@ -483,83 +483,235 @@ function mergeColumnContinuations(blocks) {
   return out;
 }
 
+function isProseBoundaryBlock(other, colW = 0.85) {
+  if (!other || !other.bbox) return false;
+  if (other.kind === 'heading' || other.kind === 'title' || other.kind === 'author'
+    || other.kind === 'caption' || other.kind === 'footnote' || other.kind === 'formula') {
+    return true;
+  }
+  if (other.kind === 'table' || other.kind === 'figure') return false;
+  const text = String(other.text || '').trim();
+  if (!text) return false;
+  if (text.length >= 90) return true;
+  // Short full-column prose sentence ending with terminal punctuation is a real paragraph boundary.
+  if (text.length >= 45 && other.bbox.w >= colW * 0.58 && /[.!?。！？]["”’)\]]*$/.test(text)) return true;
+  return false;
+}
+
+function blockOverlapsRegion(block, rx, ry, rw, rh) {
+  if (!block?.bbox) return false;
+  const bx = block.bbox.x;
+  const by = block.bbox.y;
+  const bw = block.bbox.w;
+  const bh = block.bbox.h;
+  const cx = bx + bw / 2;
+  const cy = by + bh / 2;
+  if (cx >= rx - 0.01 && cx <= rx + rw + 0.01 && cy >= ry - 0.01 && cy <= ry + rh + 0.01) return true;
+  const ix = Math.max(0, Math.min(bx + bw, rx + rw) - Math.max(bx, rx));
+  const iy = Math.max(0, Math.min(by + bh, ry + rh) - Math.max(by, ry));
+  const area = Math.max(1e-6, bw * bh);
+  return (ix * iy) / area >= 0.45;
+}
+
+function cropCanvasRegion(canvas, cropX, cropY, cropW, cropH) {
+  const sx = Math.max(0, Math.min(canvas.width - 1, Math.floor(cropX * canvas.width)));
+  const sy = Math.max(0, Math.min(canvas.height - 1, Math.floor(cropY * canvas.height)));
+  const sw = Math.max(1, Math.min(canvas.width - sx, Math.floor(cropW * canvas.width)));
+  const sh = Math.max(1, Math.min(canvas.height - sy, Math.floor(cropH * canvas.height)));
+  const off = document.createElement('canvas');
+  const scale = Math.min(1, 1120 / sw);
+  off.width = Math.max(1, Math.round(sw * scale));
+  off.height = Math.max(1, Math.round(sh * scale));
+  const ctx = off.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, off.width, off.height);
+  ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, off.width, off.height);
+
+  // Trim excess empty white margins when pixel readback is available (real browser canvas).
+  let finalCanvas = off;
+  try {
+    if (typeof ctx.getImageData === 'function' && off.width >= 16 && off.height >= 16) {
+      const { data, width, height } = ctx.getImageData(0, 0, off.width, off.height);
+      let minX = width, minY = height, maxX = -1, maxY = -1, ink = 0;
+      const step = width * height > 240000 ? 2 : 1;
+      for (let y = 0; y < height; y += step) {
+        for (let x = 0; x < width; x += step) {
+          const idx = (y * width + x) * 4;
+          if (data[idx] < 245 || data[idx + 1] < 245 || data[idx + 2] < 245) {
+            ink += 1;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      const sampled = Math.max(1, Math.ceil(width / step) * Math.ceil(height / step));
+      if (ink / sampled < 0.0012 || maxX <= minX || maxY <= minY) {
+        off.width = 0;
+        off.height = 0;
+        return null;
+      }
+      const pad = 8;
+      const tx = Math.max(0, minX - pad);
+      const ty = Math.max(0, minY - pad);
+      const tw = Math.min(width - tx, (maxX - minX + 1) + pad * 2);
+      const th = Math.min(height - ty, (maxY - minY + 1) + pad * 2);
+      if (tw >= 16 && th >= 16 && (tw < width * 0.94 || th < height * 0.94)) {
+        const trimmed = document.createElement('canvas');
+        trimmed.width = tw;
+        trimmed.height = th;
+        const tctx = trimmed.getContext('2d');
+        if (tctx) {
+          tctx.fillStyle = '#ffffff';
+          tctx.fillRect(0, 0, tw, th);
+          tctx.drawImage(off, tx, ty, tw, th, 0, 0, tw, th);
+          off.width = 0;
+          off.height = 0;
+          finalCanvas = trimmed;
+        }
+      }
+    }
+  } catch { /* fallback to untrimmed canvas on tainted/mock contexts */ }
+
+  const imageUrl = finalCanvas.toDataURL('image/jpeg', 0.88);
+  finalCanvas.width = 0;
+  finalCanvas.height = 0;
+  return imageUrl;
+}
+
 /**
- * Detects visual figure/table regions directly above or below caption blocks on a rendered PDF canvas
- * and crops them cleanly as JPEG data URLs so Translation & Reflow views preserve figures in-place.
+ * Detects visual figure/chart/table regions directly above or below caption blocks
+ * (and standalone uncaptioned tables) on a rendered PDF canvas, crops them cleanly
+ * as JPEG data URLs, and absorbs embedded diagram labels / table cells inside the
+ * cropped region so they are displayed as crisp images and never sent to translation.
  */
 export function attachCroppedFigures(blocks, canvas) {
   if (!canvas || !canvas.width || !canvas.height || !blocks?.length) return blocks;
+  const absorbedIds = new Set();
+  const figureByCaption = new Map();
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (block.kind !== 'caption') continue;
+    const isTable = /^(?:Table|Tab\.|表)/i.test(block.text);
+    const col = block.column;
+    const centeredWide = Math.abs((block.bbox.x + block.bbox.w / 2) - 0.5) < 0.08 && block.bbox.w > 0.42;
+    let cropX = (!centeredWide && col) ? Math.max(0.02, col.x - 0.015) : 0.04;
+    let cropW = (!centeredWide && col) ? Math.min(1 - cropX, col.w + 0.03) : 0.92;
+    const colW = col ? col.w : 0.85;
+    const overlapsX = other => other?.bbox && other.bbox.x < cropX + cropW && other.bbox.x + other.bbox.w > cropX;
+
+    let cropY = null;
+    let cropH = null;
+    const findAbove = () => {
+      let above = null;
+      for (const other of blocks) {
+        if (other === block || !overlapsX(other) || !isProseBoundaryBlock(other, colW)) continue;
+        const bottom = other.bbox.y + other.bbox.h;
+        if (bottom <= block.bbox.y + 0.004 && (above === null || bottom > above)) above = bottom;
+      }
+      const topLimit = above !== null ? above + 0.008 : Math.max(0.04, block.bbox.y - 0.38);
+      const gap = block.bbox.y - topLimit;
+      if (gap >= 0.06 && gap <= 0.68) return { y: topLimit, h: gap - 0.006 };
+      return null;
+    };
+    const findBelow = () => {
+      let below = null;
+      for (const other of blocks) {
+        if (other === block || !overlapsX(other) || !isProseBoundaryBlock(other, colW)) continue;
+        if (other.bbox.y >= block.bbox.y + block.bbox.h - 0.004 && (below === null || other.bbox.y < below)) below = other.bbox.y;
+      }
+      const bottomLimit = below !== null ? below - 0.008 : Math.min(0.95, block.bbox.y + block.bbox.h + 0.38);
+      const gap = bottomLimit - (block.bbox.y + block.bbox.h);
+      if (gap >= 0.05 && gap <= 0.62) return { y: block.bbox.y + block.bbox.h + 0.006, h: gap };
+      return null;
+    };
+
+    let placeAfter = isTable;
+    const primary = isTable ? findBelow() : findAbove();
+    if (primary) {
+      cropY = primary.y;
+      cropH = primary.h;
+    } else if (isTable) {
+      // Fallback for journals that place Table captions beneath the table.
+      const fallback = findAbove();
+      if (fallback) {
+        cropY = fallback.y;
+        cropH = fallback.h;
+        placeAfter = false;
+      }
+    }
+
+    if (cropY !== null && cropH !== null && cropH > 0.045) {
+      // Expand horizontal bounds to cover any embedded chart/table labels inside the vertical span.
+      let minX = cropX;
+      let maxX = cropX + cropW;
+      const interior = [];
+      for (const other of blocks) {
+        if (other === block || isProseBoundaryBlock(other, colW)) continue;
+        if (blockOverlapsRegion(other, cropX, cropY, cropW, cropH)) {
+          interior.push(other);
+          minX = Math.min(minX, Math.max(0.02, other.bbox.x - 0.015));
+          maxX = Math.max(maxX, Math.min(0.98, other.bbox.x + other.bbox.w + 0.015));
+        }
+      }
+      cropX = minX;
+      cropW = Math.min(1 - cropX, maxX - minX);
+      try {
+        const imageUrl = cropCanvasRegion(canvas, cropX, cropY, cropW, cropH);
+        if (imageUrl) {
+          for (const other of interior) absorbedIds.add(other.id);
+          figureByCaption.set(block.id, {
+            placeAfter,
+            figure: {
+              id: `${block.id}-${isTable ? 'tbl' : 'fig'}`,
+              page: block.page,
+              kind: 'figure',
+              isTable,
+              captionBlockId: block.id,
+              imageUrl,
+              caption: block.text,
+              bbox: { x: cropX, y: cropY, w: cropW, h: cropH },
+            },
+          });
+        }
+      } catch { /* ignore crop errors */ }
+    }
+  }
+
   const result = [];
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
-    if (block.kind === 'caption') {
-      const isTable = /^(?:Table|Tab\.|表)/i.test(block.text);
-      const col = block.column;
-      const cropX = col ? Math.max(0, col.x - 0.012) : 0.04;
-      const cropW = col ? Math.min(1 - cropX, col.w + 0.024) : 0.92;
-      const overlaps = other => other && other.bbox.x < cropX + cropW && other.bbox.x + other.bbox.w > cropX;
-      let cropY = null;
-      let cropH = null;
-      if (!isTable) {
-        let above = null;
-        for (const other of blocks) {
-          if (other === block || !overlaps(other)) continue;
-          const bottom = other.bbox.y + other.bbox.h;
-          if (bottom <= block.bbox.y + 0.004 && (!above || bottom > above)) above = bottom;
-        }
-        const topLimit = above !== null ? above + 0.008 : Math.max(0.04, block.bbox.y - 0.34);
-        const gap = block.bbox.y - topLimit;
-        if (gap >= 0.08 && gap <= 0.62) {
-          cropY = topLimit;
-          cropH = gap - 0.006;
-        }
-      } else {
-        let below = null;
-        for (const other of blocks) {
-          if (other === block || !overlaps(other)) continue;
-          if (other.bbox.y >= block.bbox.y + block.bbox.h - 0.004 && (below === null || other.bbox.y < below)) below = other.bbox.y;
-        }
-        const bottomLimit = below !== null ? below - 0.008 : Math.min(0.95, block.bbox.y + block.bbox.h + 0.32);
-        const gap = bottomLimit - (block.bbox.y + block.bbox.h);
-        if (gap >= 0.07 && gap <= 0.52) {
-          cropY = block.bbox.y + block.bbox.h + 0.006;
-          cropH = gap;
-        }
-      }
-      if (cropY !== null && cropH !== null && cropH > 0.05) {
-        try {
-          const sx = Math.max(0, Math.min(canvas.width - 1, Math.floor(cropX * canvas.width)));
-          const sy = Math.max(0, Math.min(canvas.height - 1, Math.floor(cropY * canvas.height)));
-          const sw = Math.max(1, Math.min(canvas.width - sx, Math.floor(cropW * canvas.width)));
-          const sh = Math.max(1, Math.min(canvas.height - sy, Math.floor(cropH * canvas.height)));
-          const off = document.createElement('canvas');
-          const scale = Math.min(1, 960 / sw);
-          off.width = Math.max(1, Math.round(sw * scale));
-          off.height = Math.max(1, Math.round(sh * scale));
-          const ctx = off.getContext('2d');
-          if (!ctx) {
-            result.push(block);
-            continue;
-          }
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, off.width, off.height);
-          ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, off.width, off.height);
-          const imageUrl = off.toDataURL('image/jpeg', 0.86);
-          off.width = 0;
-          off.height = 0;
-          const figure = {
-            id: `${block.id}-${isTable ? 'tbl' : 'fig'}`,
+    if (absorbedIds.has(block.id)) continue;
+    const attached = figureByCaption.get(block.id);
+    if (attached) {
+      if (attached.placeAfter) result.push(block, attached.figure);
+      else result.push(attached.figure, block);
+      continue;
+    }
+    // Crop standalone uncaptioned tables directly as images so tabular data is never mangled by text translation.
+    if (block.kind === 'table' && block.bbox && block.bbox.h >= 0.04 && block.bbox.w >= 0.2) {
+      try {
+        const tx = Math.max(0.02, block.bbox.x - 0.015);
+        const ty = Math.max(0.02, block.bbox.y - 0.008);
+        const tw = Math.min(1 - tx, block.bbox.w + 0.03);
+        const th = Math.min(1 - ty, block.bbox.h + 0.016);
+        const imageUrl = cropCanvasRegion(canvas, tx, ty, tw, th);
+        if (imageUrl) {
+          result.push({
+            id: `${block.id}-tbl`,
             page: block.page,
             kind: 'figure',
+            isTable: true,
             imageUrl,
-            caption: block.text,
-            bbox: { x: cropX, y: cropY, w: cropW, h: cropH },
-          };
-          if (isTable) result.push(block, figure);
-          else result.push(figure, block);
+            caption: '',
+            bbox: { x: tx, y: ty, w: tw, h: th },
+          });
           continue;
-        } catch { /* ignore crop errors */ }
-      }
+        }
+      } catch { /* fallback to original block */ }
     }
     result.push(block);
   }

@@ -28,13 +28,34 @@ try {
     const page = await document.getPage(number);
     try {
       const { items } = await page.getTextContent();
-      const text = items.filter(item => typeof item.str === 'string')
-        .map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').replace(/[^\S\n]+/g, ' ').trim().slice(0, 24000);
+      const viewport = page.getViewport({ scale: 1 });
+      const vw = Math.max(1, viewport.width || 1);
+      const vh = Math.max(1, viewport.height || 1);
+      const boilerplateRe = /^(?:\d{1,4}|(?:preprint|under\s+review|published\s+as\s+a\s+conference\s+paper|proceedings\s+of|accepted\s+at|copyright|©|arxiv:\d{4}\.\d+).*)$/i;
+      const text = items.filter(item => {
+        if (typeof item?.str !== 'string') return false;
+        const trimmed = item.str.trim();
+        if (!trimmed) return Boolean(item.hasEOL);
+        const t = item.transform;
+        if (Array.isArray(t) && t.length >= 6) {
+          // Drop vertically rotated margin stamps (e.g., arXiv left-edge watermark)
+          if (Math.abs(t[1]) > Math.abs(t[0]) * 0.7 && Math.hypot(t[0], t[1]) > 0) return false;
+          const [vx, vy] = viewport.convertToViewportPoint(t[4], t[5]);
+          const nx = vx / vw;
+          const ny = vy / vh;
+          const nw = Math.max(0, (item.width || 0) / vw);
+          // Drop extreme top/bottom running headers, page numbers & conference boilerplate
+          if ((ny < 0.036 || ny > 0.962) && trimmed.length <= 72) return false;
+          if ((ny < 0.056 || ny > 0.942) && trimmed.length <= 96 && boilerplateRe.test(trimmed)) return false;
+          // Drop review manuscript outer-margin line numbers (001..999)
+          if ((nx < 0.068 || nx > 0.932) && nw < 0.042 && /^\d{1,3}$/.test(trimmed)) return false;
+        }
+        return true;
+      }).map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').replace(/[^\S\n]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 24000);
       containsText ||= Boolean(text);
       parentPort.postMessage({ type: 'page', page: number, text });
       if (workerData?.illustrations && figureCount < 1 && number <= 16) {
         try {
-          const viewport = page.getViewport({ scale: 1 });
           const lines = items.filter(item => item.str?.trim() && item.transform).map(item => ({
             text: item.str, x: item.transform[4], y: viewport.convertToViewportPoint(item.transform[4], item.transform[5])[1],
             width: item.width,

@@ -53,6 +53,7 @@ import {
   estimateTokensRough,
   extractAutoTerminology,
   isReferenceHeavyPage,
+  lookupBuiltinTranslation,
   MAX_FAILURE_RECORDS_PER_DOC,
   prepareSourceForTranslation,
   reflowSourceLines,
@@ -63,7 +64,7 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.3';
 const DEFAULT_MOBILE_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
 const updateChannelHooks = new WeakMap();
 const updateChannelEnabled = new WeakMap();
@@ -2340,6 +2341,13 @@ export function createMobileBridge(options = {}) {
           translationStats.estSavedTokens += estimateTokensRough(source) + LEGACY_SINGLE_PROMPT_OVERHEAD;
           return saved.text;
         }
+        const dictHit = lookupBuiltinTranslation(prepareSourceForTranslation(source));
+        if (dictHit) {
+          translationStats.cacheHits += 1;
+          translationStats.estSavedTokens += estimateTokensRough(source) + LEGACY_SINGLE_PROMPT_OVERHEAD;
+          await saveBlockTranslationRecord(paperId, page, blockId, sourceHash, dictHit);
+          return dictHit;
+        }
       }
 
       const ctrl = new AbortController();
@@ -2431,6 +2439,18 @@ export function createMobileBridge(options = {}) {
             continue;
           }
 
+          if (!force) {
+            const dictHit = lookupBuiltinTranslation(cleaned);
+            if (dictHit) {
+              results[blockId] = dictHit;
+              cached += 1;
+              translationStats.cacheHits += 1;
+              translationStats.estSavedTokens += estimateTokensRough(cleaned) + LEGACY_SINGLE_PROMPT_OVERHEAD;
+              preSaveEntries.push({ blockId, hash, text: dictHit });
+              continue;
+            }
+          }
+
           const skipCheck = shouldSkipTranslation(cleaned, { force, skipReferences, kind, role: blk?.role });
           if (skipCheck.skip) {
             results[blockId] = cleaned;
@@ -2480,6 +2500,12 @@ export function createMobileBridge(options = {}) {
           const api = await resolveActiveApi();
           const context = await paperTranslationContext(paperId, pending.map(p => p.text).join('\n'));
           const prevPage = all[paperId]?.pages?.[page - 1]?.text || stitchPageBlockTranslations(all[paperId]?.blocks?.[page - 1] || {});
+          let batchPersist = Promise.resolve();
+          const serializeBatchPersist = fn => {
+            const next = batchPersist.then(fn, fn);
+            batchPersist = next.catch(() => {});
+            return next;
+          };
           await runBlockBatches(pending, {
             request: mobileTranslationRequester(api.id, api.config, ctrl.signal, autoRetry, countCall),
             buildPrompt: (batch, opts) => buildBatchTranslationPrompt(batch, opts.terms, { ...opts, paperTitle: context.title }),
@@ -2497,7 +2523,7 @@ export function createMobileBridge(options = {}) {
               countPrepared(tokens, terms);
               translationStats.estSavedTokens += Math.max(0, (size - 1) * LEGACY_SINGLE_PROMPT_OVERHEAD);
             },
-            onBatch: async ({ done, failed: misses, batched }) => {
+            onBatch: ({ done, failed: misses, batched }) => serializeBatchPersist(async () => {
               translationStats.batchedItems += batched;
               const updates = {};
               const saveEntries = [];
@@ -2524,7 +2550,7 @@ export function createMobileBridge(options = {}) {
                 emit('translation:batch', { paperId, page, request: reqId, blocks: clone(updates) });
               }
               emit('translation:stats', { ...translationStats });
-            },
+            }),
           });
         }
 
@@ -2638,9 +2664,12 @@ export function createMobileBridge(options = {}) {
       try {
         emitProgress(0, 'running', `准备解析并翻译全文（共 ${targetTotal} 页）`);
         const pageText = new Map(pages.map(p => [Number(p.page), p.text]));
-        const savedPages = (await readStructuredTranslations())[paperId]?.pages || {};
+        const allStructured = (await readStructuredTranslations())[paperId] || {};
+        const savedPages = allStructured.pages || {};
+        const savedBlocks = allStructured.blocks || {};
         const context = await paperTranslationContext(paperId, String(pageText.get(1) || ''));
         let rolling = '';
+        const pageQueue = [];
         for (let page = 1; page <= targetTotal; page++) {
           if (ctrl.signal.aborted) break;
           const source = String(pageText.get(page) || '').trim();
@@ -2659,33 +2688,53 @@ export function createMobileBridge(options = {}) {
           }
           const hash = translationCacheKey(source, 'zh-CN');
           const saved = !force ? savedPages[page] : null;
-          if (saved?.text && (saved.source_hash === hash || saved.source_hash === 'synced')) {
-            await upsertQaChunk(paperId, page, source, saved.text);
-            rolling = buildContextTail(saved.text);
+          const stitched = !force ? stitchPageBlockTranslations(savedBlocks[page] || {}) : '';
+          const cachedText = (saved?.text && (saved.source_hash === hash || saved.source_hash === 'synced'))
+            ? saved.text
+            : (stitched || '');
+          if (cachedText) {
+            await upsertQaChunk(paperId, page, source, cachedText);
+            rolling = buildContextTail(cachedText);
             cached += 1;
             done += 1;
             emitProgress(page, 'running', `第 ${page} 页命中本地数据库缓存`);
             continue;
           }
-          try {
-            const text = await translateSingleOptimized(source.slice(0, 24000), {
-              signal: ctrl.signal, force, skipReferences, paperId, autoRetry: input.autoRetry !== false,
-              contextTail: rolling, reflow: true, context, api,
-            });
-            if (ctrl.signal.aborted) break;
-            rolling = buildContextTail(text);
-            await savePageTranslationRecord(paperId, page, hash, text, source);
-            usageStats.translated(paperId);
-            done += 1;
-            emitProgress(page, 'running', `第 ${page} 页已翻译并写入本地数据库`);
-          } catch (err) {
-            if (ctrl.signal.aborted) break;
-            await upsertQaChunk(paperId, page, source, '');
-            failedPages.push({ page, error: err?.message || '翻译失败' });
-            done += 1;
-            emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
-          }
+          pageQueue.push({ page, source, hash });
         }
+        const workers = Math.max(1, Math.min(3, pageQueue.length));
+        let cursor = 0;
+        let persistChain = Promise.resolve();
+        const persist = fn => {
+          const next = persistChain.then(fn, fn);
+          persistChain = next.catch(() => {});
+          return next;
+        };
+        await Promise.all(Array.from({ length: workers }, async () => {
+          while (cursor < pageQueue.length && !ctrl.signal.aborted) {
+            const job = pageQueue[cursor++];
+            if (!job) break;
+            const { page, source, hash } = job;
+            try {
+              const text = await translateSingleOptimized(source.slice(0, 24000), {
+                signal: ctrl.signal, force, skipReferences, paperId, autoRetry: input.autoRetry !== false,
+                contextTail: rolling, reflow: true, context, api,
+              });
+              if (ctrl.signal.aborted) break;
+              rolling = buildContextTail(text);
+              await persist(() => savePageTranslationRecord(paperId, page, hash, text, source));
+              usageStats.translated(paperId);
+              done += 1;
+              emitProgress(page, 'running', `第 ${page} 页已翻译并写入本地数据库`);
+            } catch (err) {
+              if (ctrl.signal.aborted) break;
+              await persist(() => upsertQaChunk(paperId, page, source, ''));
+              failedPages.push({ page, error: err?.message || '翻译失败' });
+              done += 1;
+              emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
+            }
+          }
+        }));
         const status = await getPaperQaStatusInternal(paperId);
         const stopped = ctrl.signal.aborted;
         emitProgress(done, stopped ? 'cancelled' : 'done', stopped ? '已停止全文入库' : `全文入库完成（已索引 ${status.indexedPages}/${status.pageCount} 页）`);

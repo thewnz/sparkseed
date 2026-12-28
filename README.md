@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed · 火种</h1>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.10.2</a>
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.10.3</a>
 </p>
 
 本地优先的多智能体科研工作台，覆盖 Windows、macOS、Android 手机/平板与 iPad PWA，将灵感捕捉、双语 PDF 精读、全文翻译入库问答、LaTeX 写作、双链笔记与矢量科研制图收束在同一套本地工具内。
@@ -18,12 +18,12 @@
 
 Sparkseed 把论文原文件、双语译文、批注、笔记、对话与科研图稿全部保存在本机（桌面端采用 37 张 SQLite 表，移动端采用独立 IndexedDB）。不联网、不配置任何 AI 账号，也能正常快记、阅读 PDF、管理双链笔记与编写 LaTeX；需要思辨追问、全文翻译或文献核验时，再按需接入本机 CLI、校园网或任意兼容 API。
 
-## v0.10.2 更新要点
+## v0.10.3 更新要点
 
-- **云端互联完整同步译文、笔记与批注**：修复云端/局域网互联同步后只显示文献标题的问题；桌面端与移动端无本地 PDF 时可直接按标签页浏览已同步的逐页/逐块译文（支持公式渲染与一键复制）、读书笔记与批注，同步快照完整合并逐块译文与问答译文索引。
-- **翻译引擎并发提速与降本重构**：融合 `BabelDOC`、`PDFMathTranslate` 与 `pdf-craft` 开源模式——升级 3 并发 Worker 翻译池与更大批次打包；内置 0-Token 学术标准标题词典（如 `Abstract`、`3.2 Ablation Study`）、批内同文去重与 52 条高频学术术语按需注入，在提速的同时显著降低 Token 成本。
-- **PDF 版面分段与防乱码加固**：自动剥离外侧行号、独立识别表格块与页底小字号脚注、精准切分 `Abstract`/`Keywords` 边界；标点规范化前保护公式与行内代码、自动修复不成对加粗标记，KaTeX 异常公式优雅回退不报红乱码。
-- **继承 v0.10.1 全部安全与账户升级**：邮箱验证码登录、纯本地研究统计、全栈安全加固（SSRF/原型污染/密钥自动清理）与国内服务器直连下载。
+- **插图与表格免翻译直接裁图入位**：升级 `attachCroppedFigures`，穿透矢量图内嵌文字（坐标轴/图例/架构框）与表格单元格精准裁剪高清原图（1.5× 渲染、自动裁切白边、支持独立无题注表格），自动吸收图内文字与表格单元格实现 0 Token 零浪费，保留图注/表注中文翻译并在放大预览灯箱优先展示中文题注。
+- **全文翻译 3 并发提速与缓存复用**：桌面端与移动端「全文翻译入库」升级为 3 并发 Worker 池并自动复用双语阅读器已译的逐块缓存；PDF 后台提取提前过滤竖排 `arXiv` 水印、审稿行号与页眉页脚；内置 0-Token 学术标题词典前置到校验 Agent 之前，离线亦可秒译常见章节标题；移动端并发翻译落盘串行化杜绝覆盖丢页。
+- **移动端布局深度适配**：新增手机端裁剪图表与放大灯箱安全区适配、宽行间公式（KaTeX）横向滑动防撑破、段落操作栏折行触控优化，以及云端同步文献页（`LinkedPaper`）底栏避让与长文本防溢出。
+- **继承 v0.10.2 云端完整同步与降本引擎**：云端互联完整同步逐页/逐块译文、笔记与批注；3 并发批量翻译与 52 条高频学术术语按需注入。
 
 ## 灵感快记、苏格拉底思辨与证据核验
 
@@ -90,16 +90,16 @@ Sparkseed 保持算力中立，不绑定任何单一厂商，同时把本地文�
 
 ## 下载与本地数据
 
-可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.10.2` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
+可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.10.3` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.2.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
-| **macOS Apple Silicon** | `Sparkseed-0.10.2-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
-| **macOS Intel (x64)** | `Sparkseed-0.10.2-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
-| **Android 手机 & 平板** | `Sparkseed-Mobile-0.10.2-android-debug.apk` | 独立运行（build 89），支持实时更新推送、全比例阅读与局域网同步 |
-| **iPhone / iPad 侧载版** | `Sparkseed-Mobile-0.10.2-ios-unsigned.ipa` | 未签名 IPA，需使用 AltStore、Sideloadly 等工具自行签名安装 |
-| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.10.2-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.3.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
+| **macOS Apple Silicon** | `Sparkseed-0.10.3-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
+| **macOS Intel (x64)** | `Sparkseed-0.10.3-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
+| **Android 手机 & 平板** | `Sparkseed-Mobile-0.10.3-android-debug.apk` | 独立运行（build 90），支持实时更新推送、全比例阅读与局域网同步 |
+| **iPhone / iPad 侧载版** | `Sparkseed-Mobile-0.10.3-ios-unsigned.ipa` | 未签名 IPA，需使用 AltStore、Sideloadly 等工具自行签名安装 |
+| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.10.3-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
 
 桌面端全部数据以 SQLite（37 张表，16 MB 页缓存）与本地原文件形式保存在系统应用数据目录，支持在「偏好设置 → 通用与数据」中一键打开数据目录；移动端保存在本机隔离 IndexedDB 中，支持脱敏或含密钥的 JSON 一键备份迁移。客户端不上传研究资料。默认开启的匿名使用统计只发送功能使用次数、系统类型和软件版本，不包含内容，也不与账户关联，可以在「偏好设置 → 通用与数据」中关闭。
 

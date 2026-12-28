@@ -15,9 +15,10 @@ import {
   runBlockBatches,
   sanitizeTranslationOutput,
   selectMatchingTerms,
+  shouldSkipAcademicTranslation,
   validateTranslationQuality,
 } from '../desktop/scientific-translator.mjs';
-import { extractPageBlocks } from '../src/pdf-layout.mjs';
+import { attachCroppedFigures, extractPageBlocks } from '../src/pdf-layout.mjs';
 import { openStore } from '../desktop/store.mjs';
 import { createSyncSnapshot } from '../desktop/sync-snapshot.mjs';
 import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
@@ -261,4 +262,77 @@ test('cloud sync transfers block translations, paper notes, annotations, and exp
   } finally {
     store.close();
   }
+});
+
+test('attachCroppedFigures crops vector figures/tables and absorbs embedded chart labels & table cells so they are never translated', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({ fillStyle: '', fillRect() {}, drawImage() {} }),
+      toDataURL: () => 'data:image/jpeg;base64,MOCK_CROP',
+    }),
+  };
+  try {
+    const blocks = [
+      {
+        id: 'p1-b0', page: 1, kind: 'body',
+        text: 'This introductory paragraph provides full prose context above the figure so cropping stops cleanly below it.',
+        bbox: { x: 0.08, y: 0.06, w: 0.84, h: 0.05 },
+      },
+      // Embedded vector chart labels inside Figure 1 (should be absorbed into cropped image!)
+      { id: 'p1-b1', page: 1, kind: 'body', text: 'Encoder', bbox: { x: 0.22, y: 0.16, w: 0.12, h: 0.02 } },
+      { id: 'p1-b2', page: 1, kind: 'body', text: 'Accuracy (%)', bbox: { x: 0.12, y: 0.24, w: 0.14, h: 0.02 } },
+      {
+        id: 'p1-b3', page: 1, kind: 'caption',
+        text: 'Figure 1: Overall architecture and accuracy comparison.',
+        bbox: { x: 0.10, y: 0.34, w: 0.80, h: 0.03 },
+      },
+      // Table caption + table rows below it
+      {
+        id: 'p1-b4', page: 1, kind: 'caption',
+        text: 'Table 1: Quantitative results across benchmarks.',
+        bbox: { x: 0.10, y: 0.44, w: 0.80, h: 0.03 },
+      },
+      {
+        id: 'p1-b5', page: 1, kind: 'table',
+        text: 'Model | BLEU | Latency\nOurs | 42.3 | 12ms',
+        bbox: { x: 0.12, y: 0.49, w: 0.76, h: 0.12 },
+      },
+      // Standalone uncaptioned table
+      {
+        id: 'p1-b6', page: 1, kind: 'body',
+        text: 'This middle body paragraph separates the first table from an uncaptioned continuation table further down the page.',
+        bbox: { x: 0.08, y: 0.66, w: 0.84, h: 0.05 },
+      },
+      {
+        id: 'p1-b7', page: 1, kind: 'table',
+        text: 'Split | Precision | Recall\nTest | 91.2% | 89.8%',
+        bbox: { x: 0.12, y: 0.76, w: 0.76, h: 0.10 },
+      },
+    ];
+
+    const out = attachCroppedFigures(blocks, { width: 1200, height: 1600 });
+    const ids = out.map(b => b.id);
+    // Embedded chart labels & captioned table cells are absorbed (never sent to LLM)
+    assert.ok(!ids.includes('p1-b1'), 'chart label Encoder should be absorbed');
+    assert.ok(!ids.includes('p1-b2'), 'chart axis label should be absorbed');
+    assert.ok(!ids.includes('p1-b5'), 'captioned table text block should be absorbed');
+    assert.ok(!ids.includes('p1-b7'), 'standalone table text block should be replaced by cropped image');
+    // Cropped images are inserted in-place, while captions & prose stay translatable
+    assert.ok(out.some(b => b.id === 'p1-b3-fig' && b.kind === 'figure' && b.imageUrl.startsWith('data:image/jpeg')));
+    assert.ok(out.some(b => b.id === 'p1-b4-tbl' && b.kind === 'figure' && b.isTable === true));
+    assert.ok(out.some(b => b.id === 'p1-b7-tbl' && b.kind === 'figure' && b.isTable === true));
+    assert.ok(ids.includes('p1-b3'), 'Figure caption should remain for translation');
+    assert.ok(ids.includes('p1-b4'), 'Table caption should remain for translation');
+    assert.ok(ids.includes('p1-b0') && ids.includes('p1-b6'), 'Body paragraphs must remain untouched');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+
+  // Zero-token pre-filter also skips figure/table kinds unless force=true
+  assert.equal(shouldSkipAcademicTranslation('Model | 91.2%', { kind: 'table' }).skip, true);
+  assert.equal(shouldSkipAcademicTranslation('Figure label', { kind: 'figure' }).skip, true);
+  assert.equal(shouldSkipAcademicTranslation('Model comparison table', { kind: 'table', force: true }).skip, false);
 });

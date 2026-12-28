@@ -19,6 +19,7 @@ export {
   isDesktopBlockHash,
   isLikelyReferenceEntry,
   isRetryableTranslationError,
+  lookupBuiltinTranslation,
   packTranslationBatches,
   parseTranslationBatch as parseBatchTranslationArray,
   prepareSourceForTranslation,
