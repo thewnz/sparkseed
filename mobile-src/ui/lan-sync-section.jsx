@@ -15,7 +15,7 @@ function friendly(err) {
   return /[\u4e00-\u9fff]/.test(text) ? text : '这次同步没有完成，请稍后重试。';
 }
 
-export function MobileLanSyncSection({ reload }) {
+export function MobileLanSyncSection({ reload, onAccount }) {
   const [cfg, setCfg] = useCachedState('lan-sync', null);
   const [nearby, setNearby] = useState([]);
   const [searching, setSearching] = useState(true);
@@ -231,7 +231,8 @@ export function MobileLanSyncSection({ reload }) {
   const locked = !idle;
 
   return <>
-    <SettingsGroup title="跨端同步" description="和电脑连在同一个 Wi-Fi 下，就能互相合并灵感、笔记和文献。已经翻译过的文献不用重新翻译。">
+    <CloudSyncCard reload={reload} onAccount={onAccount} />
+    <SettingsGroup title="局域网同步" description="和电脑连在同一个 Wi-Fi 下，就能直接互相合并灵感、笔记和文献。已经翻译过的文献不用重新翻译。">
       {pendingLink && !locked && (
         <div className="sync-confirm" role="region" aria-label="确认连接">
           <p>收到一个来自电脑的连接请求。确认后才会开始同步。</p>
@@ -298,7 +299,7 @@ export function MobileLanSyncSection({ reload }) {
                 <strong>{searching ? '正在查找附近的电脑…' : '还没有找到电脑'}</strong>
                 <ol>
                   <li>让电脑和这台设备连上同一个 Wi-Fi</li>
-                  <li>在电脑上打开「偏好设置 → 通用与数据 → 跨端同步」并开启</li>
+                  <li>在电脑上打开「偏好设置 → 通用与数据 → 局域网同步」并开启</li>
                   <li>{automatic ? '电脑出现在这里后，点「连接」' : '在下方「其他连接方式」里填写电脑地址'}</li>
                 </ol>
               </div>
@@ -320,7 +321,7 @@ export function MobileLanSyncSection({ reload }) {
             <input type="text" value={manual} disabled={locked} placeholder="例如 192.168.1.10" autoCapitalize="off" autoCorrect="off" spellCheck={false}
               onChange={e => setManual(e.target.value)} />
           </label>
-          <p className="sync-help">在电脑的跨端同步里展开「手机找不到这台电脑？」即可看到地址。</p>
+          <p className="sync-help">在电脑的局域网同步里展开「手机找不到这台电脑？」即可看到地址。</p>
           <button type="submit" className="quiet" disabled={locked || !manual.trim()}>连接</button>
         </form>
       </details>
@@ -339,6 +340,5 @@ export function MobileLanSyncSection({ reload }) {
       </details>
       {note && <p role="status" className="settings-note">{note}</p>}
     </SettingsGroup>
-    <CloudSyncCard />
   </>;
 }

@@ -4,23 +4,24 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DEFAULT_UPDATE_SOURCE, FALLBACK_RELEASE_API, GITHUB_UPDATE_SOURCE, checkRelease, checkReleaseWithFallback, verifyInstallerHash } from '../desktop/release-check.mjs';
-import { UPDATE_ORIGIN_EVENTS, UPDATE_SIGNING_PUBLIC_KEY, createSseParser, createUpdateChannel, isUpdateOrigin, reconnectDelay, verifySignedManifest } from '../desktop/update-channel.mjs';
+import { DEFAULT_UPDATE_SOURCE, checkRelease, downloadReleaseInstaller, verifyInstallerHash } from '../desktop/release-check.mjs';
+import { UPDATE_ORIGIN_DOWNLOAD, releaseAssetUrl, UPDATE_ORIGIN_EVENTS, UPDATE_SIGNING_PUBLIC_KEY, createSseParser, createUpdateChannel, isUpdateOrigin, reconnectDelay, verifySignedManifest } from '../desktop/update-channel.mjs';
 import { createUpdateScheduler } from '../desktop/update-policy.mjs';
 import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
 import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
-import { loadPublishConfig, publicKeyOf, publishManifest, signManifest, sshArgs } from '../scripts/publish-update.mjs';
-import { adminRequest, createUpdateOrigin } from '../scripts/update-origin/server.mjs';
+import { hostOnOrigin, loadPublishConfig, publicKeyOf, publishManifest, signManifest, sshArgs, uploadAssets } from '../scripts/publish-update.mjs';
+import { adminRequest, createUpdateOrigin, listAssets, pruneAssets, storeAsset } from '../scripts/update-origin/server.mjs';
 
 const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const publicKey = publicKeyOf(privateKey);
 const manifest = (version = '9.0.0', extra = {}) => ({
   version,
-  downloadUrl: `https://github.com/thewnz/sparkseed/releases/tag/v${version}`,
+  downloadUrl: UPDATE_ORIGIN_DOWNLOAD,
   notes: '说明',
-  assets: { 'win32-x64': { name: `Sparkseed-${version}.exe`, url: `https://github.com/thewnz/sparkseed/releases/download/v${version}/Sparkseed-${version}.exe`, sha256: 'a'.repeat(64), size: 10 } },
+  assets: { 'win32-x64': { name: `Sparkseed-${version}.exe`, url: releaseAssetUrl(version, `Sparkseed-${version}.exe`), sha256: 'a'.repeat(64), size: 10 } },
   ...extra,
 });
+const LEGACY = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
 const tick = ms => new Promise(r => setTimeout(r, ms));
 async function until(check, ms = 3000) {
   const end = Date.now() + ms;
@@ -41,75 +42,108 @@ test('signed manifests verify and tampering, missing signatures and replays are 
   await assert.rejects(verifySignedManifest({ ...envelope, payload: Buffer.from(JSON.stringify(forged)).toString('base64') }, { publicKey }), /签名/);
   await assert.rejects(verifySignedManifest(envelope, { publicKey, minSequence: 101 }), /更旧/);
   assert.equal(isUpdateOrigin(`${DEFAULT_UPDATE_SOURCE}?x=1`), true);
-  assert.equal(isUpdateOrigin(GITHUB_UPDATE_SOURCE), false);
+  assert.equal(isUpdateOrigin(LEGACY), false);
 });
 
-test('desktop uses the signed origin first and falls back through GitHub', async () => {
+test('desktop checks and downloads updates only from the update server', async () => {
   const envelope = signManifest(manifest('9.0.0', { push: { level: 'pushed', message: '更新', id: 'p' } }), privateKey, 5);
   const calls = [];
   let seen = 0;
   const options = { publicKey, platformKey: 'win32-x64', onSequence: s => { seen = s; } };
-  const primary = await checkReleaseWithFallback(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => { calls.push(url); return Response.json(envelope); }, options);
+  const primary = await checkRelease(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => { calls.push(url); return Response.json(envelope); }, options);
   assert.deepEqual(calls, [DEFAULT_UPDATE_SOURCE]);
   assert.equal(primary.latest, '9.0.0');
   assert.equal(primary.push.id, 'p');
+  assert.equal(primary.downloadUrl, UPDATE_ORIGIN_DOWNLOAD);
+  assert.equal(primary.installer.url, releaseAssetUrl('9.0.0', 'Sparkseed-9.0.0.exe'));
   assert.equal(seen, 5);
 
   await assert.rejects(checkRelease(DEFAULT_UPDATE_SOURCE, '0.8.1', async () => Response.json(manifest()), options), /签名/);
   await assert.rejects(checkRelease(`${DEFAULT_UPDATE_SOURCE}?v=2`, '0.8.1', async () => Response.json(manifest()), options), /签名/);
 
-  const unsigned = await checkReleaseWithFallback(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => Response.json(url === DEFAULT_UPDATE_SOURCE ? manifest('9.9.9') : manifest('9.1.0')), options);
-  assert.equal(unsigned.latest, '9.1.0');
+  const legacy = [];
+  await checkRelease(LEGACY, '0.8.1', async url => { legacy.push(url); return Response.json(envelope); }, options);
+  assert.deepEqual(legacy, [DEFAULT_UPDATE_SOURCE]);
 
-  const order = [];
-  const api = await checkReleaseWithFallback(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => {
-    order.push(url);
-    if (url === FALLBACK_RELEASE_API) return Response.json({ tag_name: 'v9.2.0', body: '' });
-    throw new TypeError('unreachable');
-  }, options);
-  assert.deepEqual(order, [DEFAULT_UPDATE_SOURCE, GITHUB_UPDATE_SOURCE, FALLBACK_RELEASE_API]);
-  assert.equal(api.latest, '9.2.0');
-
-  const current = signManifest(manifest('0.8.1'), privateKey, 6);
-  const lagging = await checkReleaseWithFallback(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => Response.json(url === DEFAULT_UPDATE_SOURCE ? current : manifest('0.9.0')), options);
-  assert.equal(lagging.latest, '0.9.0');
-  const kept = await checkReleaseWithFallback(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => {
-    if (url === DEFAULT_UPDATE_SOURCE) return Response.json(current);
-    throw new TypeError('offline');
-  }, options);
-  assert.equal(kept.status, 'current');
+  const foreign = manifest('9.0.0');
+  foreign.assets['win32-x64'].url = 'https://github.com/thewnz/sparkseed/releases/download/v9.0.0/Sparkseed-9.0.0.exe';
+  await assert.rejects(checkRelease(DEFAULT_UPDATE_SOURCE, '0.8.1', async () => Response.json(signManifest(foreign, privateKey, 6)), options), /更新服务器/);
+  await assert.rejects(downloadReleaseInstaller(primary.installer, tmpdir(), {
+    request: async () => new Response(null, { status: 302, headers: { location: 'https://objects.githubusercontent.com/x.exe' } }),
+  }), /更新服务器/);
+  for (const file of ['desktop/release-check.mjs', 'mobile-src/mobile/bridge.mjs', 'scripts/generate-updates-manifest.mjs', 'updates.json']) {
+    assert.doesNotMatch(read(file), /api\.github\.com\/repos\/thewnz|github\.com\/thewnz\/sparkseed\/releases/, file);
+  }
 });
 
-test('mobile verifies the signed origin, rejects replays and falls back', async () => {
+test('mobile verifies the signed origin and never falls back elsewhere', async () => {
   const storage = createMobileStorage({ memoryOnly: true });
+  await storage.set('updateSource', LEGACY);
   let served = signManifest(manifest('9.0.0'), privateKey, 20);
   const calls = [];
   const bridge = createMobileBridge({
     storage, updatePublicKey: publicKey,
     fetchImpl: async url => { calls.push(url); return Response.json(url === DEFAULT_UPDATE_SOURCE ? served : manifest('9.5.0')); },
   });
-  assert.equal((await bridge.getSettings()).defaultUpdateSource, DEFAULT_UPDATE_SOURCE);
+  const settings = await bridge.getSettings();
+  assert.equal(settings.defaultUpdateSource, DEFAULT_UPDATE_SOURCE);
+  assert.equal(settings.updateSource, DEFAULT_UPDATE_SOURCE);
   assert.equal((await bridge.checkRelease()).latest, '9.0.0');
-  assert.deepEqual(calls, [DEFAULT_UPDATE_SOURCE]);
   assert.equal(await storage.get('updateSequence', 0), 20);
 
   served = signManifest(manifest('9.1.0'), privateKey, 10);
-  assert.equal((await bridge.checkRelease()).latest, '9.5.0');
+  await assert.rejects(bridge.checkRelease(), /更旧/);
   served = manifest('9.9.9');
-  assert.equal((await bridge.checkRelease()).latest, '9.5.0');
+  await assert.rejects(bridge.checkRelease(), /签名/);
+  served = signManifest(manifest('0.1.0'), privateKey, 30);
+  assert.equal((await bridge.checkRelease()).status, 'older');
+  assert.ok(calls.every(url => url === DEFAULT_UPDATE_SOURCE));
+});
 
-  const order = [];
-  const offline = createMobileBridge({
-    storage: createMobileStorage({ memoryOnly: true }),
-    fetchImpl: async url => {
-      order.push(url);
-      if (url === FALLBACK_RELEASE_API) return Response.json({ tag_name: 'v9.3.0', body: '', assets: [{ name: 'Sparkseed-Mobile-9.3.0.apk', browser_download_url: 'https://github.com/a/b/Sparkseed-Mobile-9.3.0.apk', digest: `sha256:${'c'.repeat(64)}` }] });
-      throw new TypeError('unreachable');
-    },
-  });
-  const rel = await offline.checkRelease();
-  assert.deepEqual(order, [DEFAULT_UPDATE_SOURCE, GITHUB_UPDATE_SOURCE, FALLBACK_RELEASE_API]);
-  assert.equal(rel.installer.sha256, 'c'.repeat(64));
+test('installers are uploaded to and hosted by the update server', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sparkseed-assets-'));
+  const releases = join(dir, 'releases');
+  const local = join(dir, 'local');
+  const { mkdirSync } = await import('node:fs');
+  mkdirSync(releases); mkdirSync(local);
+  const payload = Buffer.from('installer');
+  writeFileSync(join(local, 'Sparkseed-9.0.0.exe'), payload);
+  const sha = createHash('sha256').update(payload).digest('hex');
+  const legacy = manifest('9.0.0', { downloadUrl: 'https://github.com/x/y', assets: { 'win32-x64': { name: 'Sparkseed-9.0.0.exe', url: 'https://github.com/x/y/Sparkseed-9.0.0.exe', sha256: sha, size: payload.length } } });
+  const hosted = hostOnOrigin(legacy);
+  assert.equal(hosted.downloadUrl, UPDATE_ORIGIN_DOWNLOAD);
+  assert.equal(hosted.assets['win32-x64'].url, releaseAssetUrl('9.0.0', 'Sparkseed-9.0.0.exe'));
+  const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\sparkseed-${randomBytes(6).toString('hex')}` : join(dir, 'admin.sock');
+  const origin = createUpdateOrigin({ stateDir: join(dir, 'state'), publicKey, releasesDir: releases });
+  const port = await origin.listen({ port: 0, socketPath });
+  const commands = [];
+  const remote = async (command, input) => {
+    commands.push(command.split(' ')[0]);
+    const [cmd, version, name, hash] = command.split(' ');
+    if (cmd === 'assets') return listAssets(releases, version);
+    if (cmd === 'upload') return storeAsset(releases, version, name, hash, input);
+    const res = cmd === 'status' ? await adminRequest(socketPath, 'GET', '/status') : await adminRequest(socketPath, 'POST', `/${cmd}`, input);
+    if (!res.body.ok) throw new Error(res.body.error);
+    return res.body;
+  };
+  try {
+    await assert.rejects(publishManifest(hosted, { privateKey, publicKey, remote }), /not been uploaded/);
+    await assert.rejects(storeAsset(releases, '9.0.0', '../x.exe', sha, [payload]), /invalid/);
+    await assert.rejects(storeAsset(releases, '9.0.0', 'Sparkseed-9.0.0.exe', '0'.repeat(64), [payload]), /sha256/);
+    await uploadAssets(hosted, { remote, artifactDirs: [local] });
+    commands.length = 0;
+    await uploadAssets(hosted, { remote, artifactDirs: [local] });
+    assert.deepEqual(commands, ['assets']);
+    await publishManifest(hosted, { privateKey, publicKey, remote });
+    const page = await (await fetch(`http://127.0.0.1:${port}/download`)).text();
+    assert.match(page, /Sparkseed v9\.0\.0/);
+    assert.ok(page.includes(releaseAssetUrl('9.0.0', 'Sparkseed-9.0.0.exe')));
+    for (const v of ['8.0.0', '8.5.0']) mkdirSync(join(releases, v));
+    assert.deepEqual(pruneAssets(releases, '9.0.0').removed, ['8.0.0']);
+  } finally {
+    await origin.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('SSE parser handles split chunks, CRLF and comments', () => {
@@ -260,6 +294,6 @@ test('both clients subscribe to the push channel and the deployment stays isolat
   assert.match(bridge, /onChange: \(\) => scheduler\.notify\(\)/);
   assert.ok(read('scripts/update-origin/sparkseed-update.service').includes(UPDATE_SIGNING_PUBLIC_KEY));
   assert.match(read('scripts/update-origin/nginx-location.conf'), /proxy_buffering off/);
-  assert.doesNotMatch(read('.github/workflows/release.yml'), /publish-update|publish:update/);
+  assert.doesNotMatch(read('.github/workflows/release.yml'), /publish-update|publish:update|updates\.json/);
   assert.match(read('mobile/android/app/src/main/res/xml/network_security_config.xml'), /<base-config cleartextTrafficPermitted="false"/);
 });

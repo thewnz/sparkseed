@@ -2,12 +2,12 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
-import { parseReleaseBodyPush, parseUpdatePush } from './update-policy.mjs';
-import { MAX_SIGNED_MANIFEST_BYTES, UPDATE_ORIGIN_MANIFEST, isUpdateOrigin, verifySignedManifest } from './update-channel.mjs';
+import { parseUpdatePush } from './update-policy.mjs';
+import {
+  MAX_SIGNED_MANIFEST_BYTES, UPDATE_ORIGIN_DOWNLOAD, UPDATE_ORIGIN_MANIFEST, isLegacyUpdateSource, isOriginAsset, isUpdateOrigin, verifySignedManifest,
+} from './update-channel.mjs';
 
 export const DEFAULT_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
-export const GITHUB_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
-export const FALLBACK_RELEASE_API = 'https://api.github.com/repos/thewnz/sparkseed/releases/latest';
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_INSTALLER_BYTES = 600 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -96,7 +96,7 @@ function parseInstallerAsset(assets, platformKey, allowPrivate = false) {
 }
 
 export async function checkRelease(source, current, request = fetch, options = {}) {
-  const url = updateUrl(source);
+  const url = isLegacyUpdateSource(source) ? DEFAULT_UPDATE_SOURCE : updateUrl(source);
   const signed = isUpdateOrigin(url);
   const limit = signed ? MAX_SIGNED_MANIFEST_BYTES : MAX_MANIFEST_BYTES;
   const signal = AbortSignal.timeout(options.timeoutMs || 10_000);
@@ -142,11 +142,12 @@ export async function checkRelease(source, current, request = fetch, options = {
   const available = status === 'available';
   const platformKey = options.platformKey || platformAssetKey();
   const installer = available ? parseInstallerAsset(manifest?.assets, platformKey, options.allowPrivate === true) : null;
+  if (signed && installer && !isOriginAsset(installer.url)) throw new Error('更新安装包不在 Sparkseed 更新服务器上，已拒绝使用。');
   const push = available ? parseUpdatePush(manifest.push, { current, latest: manifest.version, platform: 'desktop' }) : null;
   return {
     current, latest: manifest.version, status, available,
     ...(available ? {
-      downloadUrl: updateUrl(manifest.downloadUrl),
+      downloadUrl: signed ? UPDATE_ORIGIN_DOWNLOAD : updateUrl(manifest.downloadUrl),
       notes: typeof manifest.notes === 'string' ? manifest.notes.trim().slice(0, 1000) : '',
       ...(installer ? { installer } : {}),
       ...(push ? { push } : {}),
@@ -154,71 +155,11 @@ export async function checkRelease(source, current, request = fetch, options = {
   };
 }
 
-export function manifestFromGithubRelease(gh) {
-  const version = String(gh?.tag_name || '').trim().replace(/^v/i, '');
-  versionParts(version);
-  const { push, notes } = parseReleaseBodyPush(gh?.body);
-  const assets = {};
-  for (const asset of Array.isArray(gh?.assets) ? gh.assets : []) {
-    const name = String(asset?.name || '');
-    const digest = String(asset?.digest || '').replace(/^sha256:/i, '').toLowerCase();
-    if (!/^[a-f0-9]{64}$/.test(digest) || !asset?.browser_download_url) continue;
-    const key = /^Sparkseed-.*\.exe$/i.test(name) ? 'win32-x64'
-      : /mac-arm64\.dmg$/i.test(name) ? 'darwin-arm64'
-        : /mac-x64\.dmg$/i.test(name) ? 'darwin-x64' : '';
-    if (key && !assets[key]) assets[key] = { name, url: asset.browser_download_url, sha256: digest, size: Number(asset.size) || 0 };
-  }
-  return {
-    version,
-    downloadUrl: gh?.html_url || `https://github.com/thewnz/sparkseed/releases/tag/v${version}`,
-    notes: notes.slice(0, 800),
-    ...(Object.keys(assets).length ? { assets } : {}),
-    ...(push ? { push } : {}),
-  };
-}
-
-/** Official channel: signed update origin, then GitHub updates.json, then the GitHub Releases API. */
-export async function checkReleaseWithFallback(source, current, request = fetch, options = {}) {
-  const url = updateUrl(source);
-  if (url === DEFAULT_UPDATE_SOURCE) {
-    let primary;
-    try {
-      primary = await checkRelease(url, current, request, { timeoutMs: 6_000, ...options });
-    } catch (error) {
-      try { return await checkReleaseWithFallback(GITHUB_UPDATE_SOURCE, current, request, options); }
-      catch { throw error; }
-    }
-    if (primary.available) return primary;
-    // Releases published only to GitHub still reach clients when the origin lags behind.
-    try {
-      const github = await checkRelease(GITHUB_UPDATE_SOURCE, current, request, { ...options, timeoutMs: 5_000 });
-      if (github.available) return github;
-    } catch { /* keep the signed result */ }
-    return primary;
-  }
-  try {
-    return await checkRelease(source, current, request, options);
-  } catch (primary) {
-    if (url !== GITHUB_UPDATE_SOURCE) throw primary;
-    try {
-      const res = await request(FALLBACK_RELEASE_API, {
-        headers: { Accept: 'application/vnd.github+json' }, redirect: 'error', signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      const text = await res.text();
-      if (text.length > 512 * 1024) throw new Error('too large');
-      const manifest = manifestFromGithubRelease(JSON.parse(text));
-      return await checkRelease(GITHUB_UPDATE_SOURCE, current, async () => Response.json(manifest), options);
-    } catch {
-      throw primary;
-    }
-  }
-}
-
 export async function downloadReleaseInstaller(installer, destDir, options = {}) {
   const { signal, onProgress, request = fetch, allowPrivate = false } = options;
   if (!installer?.url) throw new Error('当前平台暂无可直连下载的安装包。');
   let currentUrl = assertPublicHttpsUrl(installer.url, allowPrivate);
+  const pinned = isOriginAsset(currentUrl);
   const fileName = sanitizeInstallerName(installer.name, currentUrl);
   const expectedSha = typeof installer.sha256 === 'string' ? installer.sha256.trim().toLowerCase() : '';
   if (!/^[a-f0-9]{64}$/.test(expectedSha)) {
@@ -243,6 +184,7 @@ export async function downloadReleaseInstaller(installer, destDir, options = {})
         throw new Error('安装包下载重定向次数过多或无效。');
       }
       currentUrl = assertPublicHttpsUrl(new URL(location, currentUrl).href, allowPrivate);
+      if (pinned && !isOriginAsset(currentUrl)) throw new Error('安装包下载地址离开了 Sparkseed 更新服务器，已停止下载。');
       continue;
     }
     response = res;

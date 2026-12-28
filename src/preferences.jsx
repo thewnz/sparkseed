@@ -12,6 +12,8 @@ import { ProviderSettingsWorkbench } from './ui/provider-settings.jsx';
 import { ConfirmButton, SettingsGroup, SettingsIntro, SettingsRow, SettingsToggle, useNavIndicator } from './ui/settings-kit.jsx';
 import { DesktopLanSyncSection } from './ui/lan-sync-section.jsx';
 import { ReleaseSettings } from './ui/release-settings.jsx';
+import { AccountSettings } from './ui/account-settings.jsx';
+import { UsageStatsSettings } from './ui/usage-stats.jsx';
 import { MotionSwitch } from './ui/motion-switch.jsx';
 import { notify } from './ui/toast.jsx';
 import './preferences.css';
@@ -39,10 +41,16 @@ const fontLabels = {
 
 const navGroups = [
   {
+    label: '个人',
+    items: [
+      ['account', '账户', 'account', '登录 注册 邮箱 验证码 注销 使用量 流量 隐私 退出'],
+    ],
+  },
+  {
     label: '界面与系统',
     items: [
       ['appearance', '外观与排版', 'appearance', '主题 配色 颜色 强调色 字体 字号 字重 玻璃 材质 语录 开场'],
-      ['general', '通用与数据', 'system', '热键 快捷键 通知 初查 同步 局域网 更新 版本 存储 目录 备份'],
+      ['general', '通用与数据', 'system', '热键 快捷键 通知 初查 同步 局域网 云端互联 更新 版本 存储 目录 备份 统计 隐私'],
     ],
   },
   {
@@ -228,7 +236,7 @@ function AppearanceSettings({ appearance }) {
   </>;
 }
 
-function GeneralSettings({ data, reload }) {
+function GeneralSettings({ data, reload, onAccount }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -280,7 +288,7 @@ function GeneralSettings({ data, reload }) {
       </SettingsRow>
     </SettingsGroup>
 
-    <DesktopLanSyncSection />
+    <DesktopLanSyncSection reload={reload} onAccount={onAccount} />
 
     {data.dataFolder && <SettingsGroup title="本地数据">
       <SettingsRow title="数据目录" description={<code className="settings-path">{data.dataFolder}</code>} className="settings-row-wrap">
@@ -295,6 +303,7 @@ function GeneralSettings({ data, reload }) {
       <SettingsRow title="关闭窗口" description="应用会继续在系统托盘运行，可随时用热键唤起" />
     </SettingsGroup>}
 
+    <UsageStatsSettings />
     <ReleaseSettings data={data} />
     {error && <p className="error" role="alert">{error}</p>}
   </>;
@@ -405,8 +414,9 @@ export function Preferences({
         </nav>
 
         <div className="preferences-content" key={activeId} data-section={activeId}>
-          {activeId === 'appearance' ? <AppearanceSettings appearance={appearance} />
-            : activeId === 'general' ? <GeneralSettings data={data} reload={reload} />
+          {activeId === 'account' ? <AccountSettings onSync={() => onSection('general')} />
+            : activeId === 'appearance' ? <AppearanceSettings appearance={appearance} />
+            : activeId === 'general' ? <GeneralSettings data={data} reload={reload} onAccount={() => onSection('account')} />
             : activeId === 'research' ? <ResearchProfileSettings drafts={researchDrafts} setDrafts={setResearchDrafts} openIdea={openIdea} />
             : activeId === 'tools' ? <ResearchTools onUse={onUseSource} />
             : activeId === 'skills' ? <SkillSettings draft={skillDraft} setDraft={setSkillDraft} provider={data.provider}

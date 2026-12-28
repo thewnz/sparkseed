@@ -12,9 +12,10 @@ import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
 import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
 import { createMobileAutomation } from '../mobile-src/mobile/automation.mjs';
 import {
-  POSTPONE_MS, REQUIRED_POSTPONE_MS, applyUpdateDecision, createUpdateScheduler, parseReleaseBodyPush, parseUpdatePush, shouldPromptUpdate,
+  POSTPONE_MS, REQUIRED_POSTPONE_MS, applyUpdateDecision, createUpdateScheduler, parseUpdatePush, shouldPromptUpdate,
 } from '../desktop/update-policy.mjs';
-import { DEFAULT_UPDATE_SOURCE, FALLBACK_RELEASE_API, GITHUB_UPDATE_SOURCE, checkRelease, checkReleaseWithFallback } from '../desktop/release-check.mjs';
+import { DEFAULT_UPDATE_SOURCE, checkRelease } from '../desktop/release-check.mjs';
+import { signedUpdate, testUpdateKey } from './helpers/signed-update.mjs';
 import { applyPushToManifest, buildPushBlock, buildUpdatesManifest } from '../scripts/generate-updates-manifest.mjs';
 import { automationSummary, groupJobs, jobDetail, jobError, jobNotice, jobStatusLabel } from '../src/automation-view.mjs';
 
@@ -196,7 +197,6 @@ test('update push policy handles levels, postponing, skipping and required updat
   assert.equal(parseUpdatePush({ level: 'pushed', platforms: ['mobile'] }, ctx), null);
   assert.equal(parseUpdatePush({ level: 'required', minVersion: '0.7.0' }, ctx).level, 'pushed');
   assert.equal(parseUpdatePush({ level: 'required', minVersion: '0.8.5' }, ctx).level, 'required');
-  assert.deepEqual(parseReleaseBodyPush('notes\n<!-- sparkseed-push: required | 修复问题 -->'), { push: { level: 'required', message: '修复问题' }, notes: 'notes' });
 
   const rel = { available: true, latest: '0.9.0', push: { level: 'pushed', id: 'a' } };
   const now = 1_000_000;
@@ -223,28 +223,19 @@ test('update push policy handles levels, postponing, skipping and required updat
   assert.equal(runs, after);
 });
 
-test('desktop update check reads push blocks and falls back to GitHub Releases', async () => {
+test('desktop update check reads push blocks from the update server only', async () => {
   const manifest = buildUpdatesManifest({ version: '0.9.0', push: buildPushBlock({ level: 'required', message: '请更新', id: 'p1' }) });
-  const res = await checkRelease(GITHUB_UPDATE_SOURCE, '0.8.1', async () => Response.json(manifest));
+  const res = await checkRelease(DEFAULT_UPDATE_SOURCE, '0.8.1', async () => Response.json(signedUpdate(manifest)), { publicKey: testUpdateKey });
   assert.deepEqual(res.push, { level: 'required', message: '请更新', id: 'p1' });
   assert.equal(applyPushToManifest(manifest, null).push, undefined);
-
   const calls = [];
-  const fallback = await checkReleaseWithFallback(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => {
-    calls.push(url);
-    if (url === FALLBACK_RELEASE_API) return Response.json({ tag_name: 'v0.9.1', html_url: 'https://github.com/thewnz/sparkseed/releases/tag/v0.9.1', body: '<!-- sparkseed-push: pushed | 新功能 -->\n说明' });
-    return new Response('', { status: 503 });
-  });
-  assert.deepEqual(calls, [DEFAULT_UPDATE_SOURCE, GITHUB_UPDATE_SOURCE, FALLBACK_RELEASE_API]);
-  assert.equal(fallback.latest, '0.9.1');
-  assert.equal(fallback.push.level, 'pushed');
-  assert.equal(fallback.notes, '说明');
-  await assert.rejects(checkReleaseWithFallback('https://example.com/u.json', '0.8.1', async () => new Response('', { status: 503 })));
+  await assert.rejects(checkRelease(DEFAULT_UPDATE_SOURCE, '0.8.1', async url => { calls.push(url); return new Response('', { status: 503 }); }));
+  assert.deepEqual(calls, [DEFAULT_UPDATE_SOURCE]);
 });
 
 test('mobile update push can be skipped and restored', async () => {
   const manifest = buildUpdatesManifest({ version: '9.9.9', push: buildPushBlock({ level: 'pushed', message: '手机端修复', id: 'm1', platforms: ['mobile'] }) });
-  const mobile = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), fetchImpl: async () => Response.json(manifest) });
+  const mobile = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), updatePublicKey: testUpdateKey, fetchImpl: async () => Response.json(signedUpdate(manifest)) });
   const rel = await mobile.checkRelease();
   assert.equal(rel.push.message, '手机端修复');
   assert.equal((await mobile.getUpdateStatus()).prompt, true);

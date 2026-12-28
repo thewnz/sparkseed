@@ -98,6 +98,8 @@ import {
   Clock,
   CircleCheck,
   CircleAlert,
+  UserRound,
+  LogOut,
 } from 'lucide-react';
 
 // Precision monoline Lucide icon registry (1.6px optical stroke, zero duotone fills).
@@ -206,6 +208,8 @@ export const ICONS = {
   clock: Clock,
   done: CircleCheck,
   alert: CircleAlert,
+  account: UserRound,
+  logout: LogOut,
 };
 
 export function Icon({ name, className, size }) {

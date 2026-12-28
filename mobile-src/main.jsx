@@ -64,6 +64,8 @@ import { FirstLaunchStarPrompt } from './ui/star-prompt.jsx';
 import { UpdatePushBanner } from './ui/update-push-banner.jsx';
 import { TokenSharkBanner } from './ui/tokenshark-banner.jsx';
 
+const LazyUsageStatsNotice = lazy(() => import('./ui/usage-stats.jsx').then(m => ({ default: m.UsageStatsNotice })));
+
 const LazyStudioAttachment = preloadable(() => import('./studio.jsx').then(m => ({ default: m.StudioAttachment })));
 
 import { initialStarView, loadStarPreferences, saveStarPreferences } from './star-state.mjs';
@@ -2085,6 +2087,7 @@ function App() {
     <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>
     <UpdatePushBanner />
     <TokenSharkBanner />
+    <Suspense fallback={null}><LazyUsageStatsNotice ready={!startup} /></Suspense>
     <SparkToaster palette={appearance.palette} />
     <FirstLaunchStarPrompt ready={!startup} />
     {startup && <StartupSplash finish={finishStartup} />}

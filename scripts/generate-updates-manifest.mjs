@@ -3,18 +3,23 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PUSH_LEVELS } from '../desktop/update-policy.mjs';
+import { UPDATE_ORIGIN_DOWNLOAD, isOriginAsset, releaseAssetUrl } from '../desktop/update-channel.mjs';
 
-function sha256File(filePath) {
+export function sha256File(filePath) {
   const hash = createHash('sha256');
   hash.update(readFileSync(filePath));
   return hash.digest('hex');
 }
 
-function collectFiles(dir, acc = []) {
+export function defaultArtifactDirs(root, version) {
+  return [join(root, '安装包', `Sparkseed-${version}`), join(root, '安装包', `Sparkseed-Mobile-${version}`)];
+}
+
+export function collectFiles(dir, acc = []) {
   if (!dir || !existsSync(dir)) return acc;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) collectFiles(full, acc);
+    if (entry.isDirectory()) { if (!/-PWA$/i.test(entry.name) && !/\.(app|unpacked)$/i.test(entry.name)) collectFiles(full, acc); }
     else acc.push(full);
   }
   return acc;
@@ -41,7 +46,6 @@ export function applyPushToManifest(manifest, push) {
 
 export function buildUpdatesManifest({
   version,
-  repo = 'thewnz/sparkseed',
   notes = '',
   artifactDirs = [],
   existingAssets = {},
@@ -50,8 +54,6 @@ export function buildUpdatesManifest({
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error('版本号必须为 x.y.z 格式，当前值：' + version);
   }
-  const tag = 'v' + version;
-  const baseDownload = `https://github.com/${repo}/releases/download/${tag}`;
   const files = artifactDirs.flatMap(dir => collectFiles(dir));
   const byName = new Map(files.map(file => [basename(file), file]));
 
@@ -70,11 +72,11 @@ export function buildUpdatesManifest({
       const fullPath = byName.get(matchedName);
       assets[platformKey] = {
         name: matchedName,
-        url: `${baseDownload}/${encodeURIComponent(matchedName)}`,
+        url: releaseAssetUrl(version, matchedName),
         sha256: sha256File(fullPath),
         size: statSync(fullPath).size,
       };
-    } else if (existingAssets?.[platformKey]?.url) {
+    } else if (isOriginAsset(existingAssets?.[platformKey]?.url)) {
       assets[platformKey] = existingAssets[platformKey];
     }
   }
@@ -82,7 +84,7 @@ export function buildUpdatesManifest({
   return {
     version,
     publishedAt: new Date().toISOString(),
-    downloadUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+    downloadUrl: UPDATE_ORIGIN_DOWNLOAD,
     notes: String(notes || '').trim(),
     ...(Object.keys(assets).length ? { assets } : {}),
     ...(push ? { push } : {}),
@@ -94,7 +96,6 @@ function parseCliArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token === '--version') args.version = argv[++i];
-    else if (token === '--repo') args.repo = argv[++i];
     else if (token === '--notes') args.notes = argv[++i];
     else if (token === '--output') args.output = argv[++i];
     else if (token === '--artifacts-dir') args.artifactDirs.push(argv[++i]);
@@ -127,11 +128,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(0);
   }
   const version = cli.version || pkg.version;
-  const defaultDir = join(root, '安装包', `Sparkseed-${version}`);
-  const artifactDirs = cli.artifactDirs.length ? cli.artifactDirs.map(d => resolve(root, d)) : [defaultDir];
+  const artifactDirs = cli.artifactDirs.length ? cli.artifactDirs.map(d => resolve(root, d)) : defaultArtifactDirs(root, version);
   const manifest = buildUpdatesManifest({
     version,
-    repo: cli.repo || 'thewnz/sparkseed',
     notes: cli.notes ?? previous.notes ?? `Sparkseed v${version} 正式发布。`,
     artifactDirs,
     existingAssets: previous.version === version ? previous.assets : {},

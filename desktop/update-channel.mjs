@@ -4,6 +4,8 @@
 export const UPDATE_ORIGIN = 'https://47.111.94.122/sparkseed/';
 export const UPDATE_ORIGIN_MANIFEST = `${UPDATE_ORIGIN}updates.json`;
 export const UPDATE_ORIGIN_EVENTS = `${UPDATE_ORIGIN}events`;
+export const UPDATE_ORIGIN_DOWNLOAD = `${UPDATE_ORIGIN}download`;
+export const UPDATE_ORIGIN_RELEASES = `${UPDATE_ORIGIN}releases/`;
 export const UPDATE_SIGNING_PUBLIC_KEY = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6XkCxE+zvdZDD2F551FJ7cz/xWFl6d2zqokD7mqz7cdewMH8jTDL7QoZaqZMWE2Jh4LDhuUmk+YPtj7DhdFqAw==';
 export const SIGNED_MANIFEST_FORMAT = 'sparkseed-signed-manifest-v1';
 export const SIGNED_MANIFEST_ALGORITHM = 'ECDSA-P256-SHA256';
@@ -21,6 +23,36 @@ export function isUpdateOrigin(value) {
   } catch {
     return false;
   }
+}
+
+export const releaseAssetUrl = (version, name) => `${UPDATE_ORIGIN_RELEASES}${version}/${encodeURIComponent(name)}`;
+
+/** Installers announced by the official channel must be hosted on the update server itself. */
+export function isOriginAsset(value) {
+  try {
+    const url = new URL(value);
+    return url.href.startsWith(UPDATE_ORIGIN_RELEASES) && !url.username && !url.password && !url.search && !url.hash
+      && /^[0-9.]+\/[\w.-]+$/.test(url.href.slice(UPDATE_ORIGIN_RELEASES.length));
+  } catch {
+    return false;
+  }
+}
+
+/** Earlier builds stored the GitHub manifest as a custom source; treat it as the default channel. */
+export function isLegacyUpdateSource(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    return (url.hostname === 'raw.githubusercontent.com' && url.pathname.startsWith('/thewnz/sparkseed/'))
+      || (url.hostname === 'api.github.com' && url.pathname.startsWith('/repos/thewnz/sparkseed/'))
+      || (url.hostname === 'github.com' && url.pathname.startsWith('/thewnz/sparkseed/'));
+  } catch {
+    return false;
+  }
+}
+
+export function customUpdateSource(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text && text !== UPDATE_ORIGIN_MANIFEST && !isLegacyUpdateSource(text) ? text : '';
 }
 
 function fromBase64(value) {

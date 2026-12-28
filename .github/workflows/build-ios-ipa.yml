@@ -51,6 +51,23 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Sparkseed uses the camera to scan LAN sync QR codes.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsLocalNetworking true" "$PLIST"
+      - name: Use a plain launch background before the in-app startup animation
+        shell: bash
+        run: |
+          set -euo pipefail
+          SPLASH_DIR="mobile/ios/App/App/Assets.xcassets/Splash.imageset"
+          if [ -d "$SPLASH_DIR" ]; then
+            for f in "$SPLASH_DIR"/*.png; do
+              python3 - "$f" <<'PY'
+          import struct, sys, zlib
+          def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+          w = h = 64
+          row = b'\x00' + bytes((0xf5, 0xf5, 0xf2)) * w
+          png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(row * h)) + chunk(b'IEND', b'')
+          open(sys.argv[1], 'wb').write(png)
+          PY
+            done
+          fi
       - name: Archive without code signing
         working-directory: mobile/ios/App
         shell: bash

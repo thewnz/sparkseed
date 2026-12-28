@@ -1,26 +1,26 @@
 {
-  "version": "0.8.1",
-  "publishedAt": "2026-12-27T17:44:02.983Z",
-  "downloadUrl": "https://github.com/thewnz/sparkseed/releases/tag/v0.8.1",
-  "notes": "Sparkseed v0.8.1：融合 11 个开源项目的全新科研翻译引擎与带状 XY-Cut PDF 分块、KaTeX 公式排版、全比例手机阅读器、移动端双通道更新推送与扫码三端局域网互通（已译文献免重译）。",
+  "version": "0.9.0",
+  "publishedAt": "2026-12-28T11:32:50.295Z",
+  "downloadUrl": "https://47.111.94.122/sparkseed/download",
+  "notes": "Sparkseed v0.9.0：优化设置与指南界面、文献阅读与翻译、跨端同步和更新推送。",
   "assets": {
     "win32-x64": {
-      "name": "Sparkseed-0.8.1.exe",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.1/Sparkseed-0.8.1.exe",
-      "sha256": "e2e899d57c09a345183d88314cccd49796a1b2b1b0e83df089ac7b87f0cf8ffe",
-      "size": 171248212
+      "name": "Sparkseed-0.9.0.exe",
+      "url": "https://47.111.94.122/sparkseed/releases/0.9.0/Sparkseed-0.9.0.exe",
+      "sha256": "012bcbbebac748314a0098746848620f28934ac5120d267899e0ea15ddf3abf2",
+      "size": 171235753
     },
-    "darwin-arm64": {
-      "name": "Sparkseed-0.8.1-mac-arm64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.1/Sparkseed-0.8.1-mac-arm64.dmg",
-      "sha256": "9ffc57a0948e23f333a99afb281e1be306f3de757070eab5eb9b6ae8b0ba4084",
-      "size": 174073694
+    "android-apk": {
+      "name": "Sparkseed-Mobile-0.9.0-android-debug.apk",
+      "url": "https://47.111.94.122/sparkseed/releases/0.9.0/Sparkseed-Mobile-0.9.0-android-debug.apk",
+      "sha256": "091a3abae050d387731f3b317ba875a0f8487d8f10261b586014fbcef433ef9a",
+      "size": 20963727
     },
-    "darwin-x64": {
-      "name": "Sparkseed-0.8.1-mac-x64.dmg",
-      "url": "https://github.com/thewnz/sparkseed/releases/download/v0.8.1/Sparkseed-0.8.1-mac-x64.dmg",
-      "sha256": "fd2857748c48980f813b6f7091736a4337082860db7317e21741e2028912e07c",
-      "size": 177494775
+    "mobile-pwa": {
+      "name": "Sparkseed-Mobile-0.9.0-PWA.zip",
+      "url": "https://47.111.94.122/sparkseed/releases/0.9.0/Sparkseed-Mobile-0.9.0-PWA.zip",
+      "sha256": "3f03119e7613568be6f32409b6d3076dfd73aa6538c922061611f8c90a88108d",
+      "size": 16404828
     }
   }
 }

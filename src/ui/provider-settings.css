@@ -283,6 +283,13 @@
 }
 .ps-avatar-solid { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 .ps-avatar svg { width: 18px; height: 18px; }
+.ps-shell :is(.ps-row-avatar, .ps-avatar)[data-logo] {
+  overflow: hidden;
+  background: #fff;
+  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.ps-logo { display: block; width: 62%; height: 62%; object-fit: contain; }
+.ps-logo[data-logo="ahau"] { width: 86%; height: 86%; }
 
 .ps-row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ps-row-title { display: flex; align-items: center; gap: 6px; min-width: 0; }

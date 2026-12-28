@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import {
   checkRelease,
   DEFAULT_UPDATE_SOURCE,
-  GITHUB_UPDATE_SOURCE,
   downloadReleaseInstaller,
   isPrivateOrLocalHost,
   verifyLocalInstallerPath,
@@ -44,7 +43,6 @@ test('更新检查拒绝非 HTTPS、错误清单与超大响应', async () => {
 
 test('默认官方更新源与多平台安装包清单解析及安全校验', async () => {
   assert.equal(DEFAULT_UPDATE_SOURCE, 'https://47.111.94.122/sparkseed/updates.json');
-  assert.match(GITHUB_UPDATE_SOURCE, /^https:\/\/raw\.githubusercontent\.com\/.*\/updates\.json$/);
   assert.equal(isPrivateOrLocalHost('127.0.0.1'), true);
   assert.equal(isPrivateOrLocalHost('192.168.1.10'), true);
   assert.equal(isPrivateOrLocalHost('::ffff:10.0.0.1'), true);
@@ -160,6 +158,8 @@ test('应用内安装包直连下载支持安全重定向、进度回报、SHA-2
     assert.equal(manifest.version, '0.7.5');
     assert.equal(manifest.assets['win32-x64'].sha256, digest);
     assert.equal(manifest.assets['win32-x64'].size, payload.byteLength);
+    assert.equal(manifest.assets['win32-x64'].url, 'https://47.111.94.122/sparkseed/releases/0.7.5/Sparkseed-0.7.5.exe');
+    assert.equal(manifest.downloadUrl, 'https://47.111.94.122/sparkseed/download');
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

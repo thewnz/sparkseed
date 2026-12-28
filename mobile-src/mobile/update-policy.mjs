@@ -32,17 +32,6 @@ export function parseUpdatePush(raw, { current = '', latest = '', platform = 'de
   return { level, message: cleanText(raw.message, 400), id };
 }
 
-/** Fallback channel: `<!-- sparkseed-push: required | message -->` inside GitHub release notes. */
-export function parseReleaseBodyPush(body) {
-  const text = typeof body === 'string' ? body : '';
-  const match = text.match(/<!--\s*sparkseed-push:\s*(pushed|required)\s*(?:\|([\s\S]*?))?-->/i);
-  if (!match) return { push: null, notes: text };
-  return {
-    push: { level: match[1].toLowerCase(), message: cleanText(match[2] || '', 400) },
-    notes: text.replace(match[0], '').trim(),
-  };
-}
-
 export const updateKey = release => (release?.latest ? `${release.latest}@${release.push?.id || 'release'}` : '');
 export const isRequiredUpdate = release => release?.push?.level === 'required';
 

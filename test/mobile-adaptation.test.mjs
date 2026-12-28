@@ -24,6 +24,7 @@ import {
   stripReasoning,
   validateMobileApiUrl,
 } from '../mobile-src/mobile/api-client.mjs';
+import { originAsset, originDownload, signedUpdate, testUpdateKey } from './helpers/signed-update.mjs';
 import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
 import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
 import { runMobilePaperSearch } from '../mobile-src/mobile/paper-search.mjs';
@@ -857,31 +858,32 @@ test('mobile in-app update push checks updates.json, emits banner events, and ad
   const progressEvents = [];
   const mockFetch = async url => {
     assert.match(String(url), /^https:\/\/.+updates\.json$/);
-    return new Response(JSON.stringify({
+    return new Response(JSON.stringify(signedUpdate({
       version: '9.9.0',
-      downloadUrl: 'https://github.com/thewnz/sparkseed/releases/tag/v9.9.0',
+      downloadUrl: originDownload,
       notes: '移动端新版本测试',
       assets: {
         'android-apk': {
           name: 'Sparkseed-Mobile-9.9.0-android-debug.apk',
-          url: 'https://github.com/thewnz/sparkseed/releases/download/v9.9.0/Sparkseed-Mobile-9.9.0-android-debug.apk',
+          url: originAsset('9.9.0', 'Sparkseed-Mobile-9.9.0-android-debug.apk'),
           sha256: 'a'.repeat(64),
           size: 21_000_000,
         },
         'mobile-pwa': {
           name: 'Sparkseed-Mobile-9.9.0-PWA.zip',
-          url: 'https://github.com/thewnz/sparkseed/releases/download/v9.9.0/Sparkseed-Mobile-9.9.0-PWA.zip',
+          url: originAsset('9.9.0', 'Sparkseed-Mobile-9.9.0-PWA.zip'),
           sha256: 'b'.repeat(64),
           size: 16_000_000,
         },
       },
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    })), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
 
   const storage = createMobileStorage({ memoryOnly: true });
   const bridge = createMobileBridge({
     storage,
     fetchImpl: mockFetch,
+    updatePublicKey: testUpdateKey,
     openExternal: url => openedUrls.push(url),
   });
   bridge.onUpdateAvailable(ev => availableEvents.push(ev));

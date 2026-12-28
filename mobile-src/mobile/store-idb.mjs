@@ -175,7 +175,7 @@ export function createMobileStorage(options = {}) {
     const keys = await getAllKeys();
     const data = {};
     for (const key of keys) {
-      if (key === 'lanSyncConfig') continue;
+      if (key === 'lanSyncConfig' || key === 'cloudSyncConfig' || key === 'accountConfig' || key === 'usageStatsConfig') continue;
       if (!includeKeys && key === 'apiConfigs') {
         const raw = await get(key, {});
         data[key] = Object.fromEntries(
@@ -210,7 +210,7 @@ export function createMobileStorage(options = {}) {
     }
     let count = 0;
     for (const [key, value] of Object.entries(snapshot.data)) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype' || key === 'lanSyncConfig') continue;
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype' || key === 'lanSyncConfig' || key === 'cloudSyncConfig' || key === 'accountConfig' || key === 'usageStatsConfig') continue;
       if (key === 'apiConfigs' && !snapshot.includesApiKeys) {
         const existing = await get('apiConfigs', {});
         const merged = { ...(existing || {}) };

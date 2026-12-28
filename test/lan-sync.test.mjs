@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLanSyncServer, parsePairingInput } from '../desktop/lan-sync.mjs';
 import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
+import { originAsset, originDownload, signedUpdate, testUpdateKey } from './helpers/signed-update.mjs';
 import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
 import { extractPageBlocks } from '../src/pdf-layout.mjs';
 
@@ -189,28 +190,17 @@ test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas,
   }
 });
 
-test('mobile checkRelease falls back to GitHub Releases API when raw updates.json is unreachable', async () => {
+test('mobile checkRelease only talks to the update server', async () => {
   const storage = createMobileStorage({ memoryOnly: true });
-  const mockFetch = async url => {
-    const s = String(url);
-    if (s.includes('raw.githubusercontent.com')) throw new Error('network blocked');
-    if (s.includes('api.github.com/repos/thewnz/sparkseed/releases/latest')) {
-      return new Response(JSON.stringify({
-        tag_name: 'v0.9.5',
-        html_url: 'https://github.com/thewnz/sparkseed/releases/tag/v0.9.5',
-        body: 'Fallback channel release notes',
-        assets: [
-          { name: 'Sparkseed-Mobile-0.9.5-android-debug.apk', browser_download_url: 'https://github.com/thewnz/sparkseed/releases/download/v0.9.5/Sparkseed-Mobile-0.9.5-android-debug.apk', size: 21000000 },
-        ],
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }
-    return new Response('{}', { status: 404 });
-  };
-  const mobile = createMobileBridge({ storage, fetchImpl: mockFetch });
+  const calls = [];
+  const name = 'Sparkseed-Mobile-0.9.5-android-debug.apk';
+  const manifest = { version: '0.9.5', downloadUrl: originDownload, notes: '说明', assets: { 'android-apk': { name, url: originAsset('0.9.5', name), sha256: 'a'.repeat(64), size: 21000000 } } };
+  const mobile = createMobileBridge({ storage, updatePublicKey: testUpdateKey, fetchImpl: async url => { calls.push(String(url)); return Response.json(signedUpdate(manifest)); } });
   const rel = await mobile.checkRelease();
   assert.equal(rel.available, true);
   assert.equal(rel.latest, '0.9.5');
-  assert.match(rel.installer?.url || '', /0\.9\.5.*\.apk/);
+  assert.equal(rel.installer?.url, originAsset('0.9.5', name));
+  assert.deepEqual(calls, ['https://47.111.94.122/sparkseed/updates.json']);
 });
 
 test('band-aware XY-Cut extractPageBlocks preserves 2-column order, splits headings/lists/formulas, and strips footers', () => {

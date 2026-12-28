@@ -184,6 +184,28 @@ contextBridge.exposeInMainWorld('recorder', {
   configureLanSync: patch => ipcRenderer.invoke('lan-sync:configure', patch),
   respondLanSyncRequest: (id, approve) => ipcRenderer.invoke('lan-sync:respond', id, approve),
   onLanSyncChanged: callback => listen('lan-sync:changed', callback),
+  cloudSyncCall: async (action, payload) => {
+    const res = await ipcRenderer.invoke('cloud-sync:call', action, payload);
+    if (res?.ok) return res.value;
+    const error = new Error(res?.error || '云端同步没有完成，请稍后重试。');
+    error.code = res?.code || '';
+    throw error;
+  },
+  onCloudSyncChanged: callback => listen('cloud-sync:changed', callback),
+  accountCall: async (action, payload) => {
+    const res = await ipcRenderer.invoke('account:call', action, payload);
+    if (res?.ok) return res.value;
+    const error = new Error(res?.error || '账户操作没有完成，请稍后重试。');
+    error.code = res?.code || '';
+    throw error;
+  },
+  onAccountChanged: callback => listen('account:changed', callback),
+  usageStatsCall: async (action, payload) => {
+    const res = await ipcRenderer.invoke('usage-stats:call', action, payload);
+    if (res?.ok) return res.value;
+    throw new Error(res?.error || '设置没有保存，请稍后重试。');
+  },
+  onUsageStatsChanged: callback => listen('usage-stats:changed', callback),
   openDataFolder: () => ipcRenderer.invoke('settings:open-data-folder'),
   getAppearance: () => ipcRenderer.invoke('appearance:get'),
   saveAppearance: appearance => ipcRenderer.invoke('appearance:save', appearance),

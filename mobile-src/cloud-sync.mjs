@@ -1,12 +1,12 @@
 /**
- * Integration point for the paid Cloud Sync add-on.
+ * Integration point for a paid Cloud Sync plan.
  *
- * The open-source core ships without a provider. A commercial build registers one
- * with registerCloudSyncProvider() before the settings screen opens:
+ * Without a provider the built-in relay is open to signed-in accounts. A commercial build
+ * registers one with registerCloudSyncProvider() before the settings screen opens:
  *
  *   provider.getEntitlement() -> { active: boolean, plan?: string, expiresAt?: string }
  *   provider.checkout()       -> starts the purchase flow
- *   provider.sync()           -> runs one cloud sync
+ *   provider.sync()           -> optional replacement for the built-in sync
  */
 export const CLOUD_SYNC_FEATURE = 'cloud-sync';
 export const CLOUD_SYNC_INQUIRY_URL = 'https://github.com/thewnz/sparkseed';
@@ -18,7 +18,7 @@ export function registerCloudSyncProvider(next) {
 }
 
 export async function getCloudSyncState() {
-  if (!provider) return { status: 'unavailable' };
+  if (!provider) return { status: 'active', plan: '', expiresAt: '', builtIn: true };
   try {
     const entitlement = await provider.getEntitlement(CLOUD_SYNC_FEATURE);
     if (entitlement?.active === true) {
@@ -37,8 +37,7 @@ export async function startCloudSyncCheckout() {
 
 export async function runCloudSync(options = {}) {
   const state = await getCloudSyncState();
-  if (state.status !== 'active' || typeof provider?.sync !== 'function') {
-    throw new Error('需要开通云端同步后才能使用。');
-  }
-  return provider.sync(options);
+  if (state.status !== 'active') throw new Error('需要开通云端同步后才能使用。');
+  if (typeof provider?.sync === 'function') return provider.sync(options);
+  return globalThis.recorder?.cloudSyncCall?.('sync');
 }

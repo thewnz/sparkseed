@@ -42,6 +42,83 @@ async function emitPreviewLan() {
   for (const cb of previewLanListeners) cb(status);
   return status;
 }
+const previewCloud = {
+  signedIn: false, joined: false, deviceId: 'me', scopes: ['ideas', 'notes', 'papers'], auto: true,
+  lastSyncAt: null, syncing: false, stage: '', error: '', devices: [], history: [], month: { bytes: 38 * 1024 * 1024, limit: 2 * 1024 ** 3 },
+};
+const previewCloudListeners = new Set();
+function emitPreviewCloud() {
+  const next = structuredClone(previewCloud);
+  for (const cb of previewCloudListeners) cb(next);
+  return next;
+}
+function previewCloudSync() {
+  const at = new Date().toISOString();
+  const result = { pulled: { ideas: 1, notes: 0 }, pushed: { papers: 1, translations: 3 }, syncedAt: at };
+  previewCloud.lastSyncAt = at;
+  previewCloud.history = [{ at, pulled: result.pulled, pushed: result.pushed }, ...previewCloud.history].slice(0, 6);
+  return result;
+}
+async function previewCloudCall(action, payload) {
+  const now = new Date().toISOString();
+  const me = { id: 'me', name: '这台电脑', kind: 'desktop', lastSeenAt: now, self: true, online: true };
+  const phone = { id: 'phone', name: '我的手机', kind: 'mobile', lastSeenAt: now, self: false, online: true };
+  if (action === 'status') return structuredClone(previewCloud);
+  if (action === 'enable') { Object.assign(previewCloud, { joined: true, devices: [me, phone] }); previewCloudSync(); }
+  if (action === 'sync') {
+    Object.assign(previewCloud, { syncing: true, stage: 'pulling' });
+    emitPreviewCloud();
+    await new Promise(r => setTimeout(r, 600));
+    Object.assign(previewCloud, { syncing: false, stage: '' });
+    const result = previewCloudSync();
+    return { ...emitPreviewCloud(), result };
+  }
+  if (action === 'disable') Object.assign(previewCloud, { joined: false, devices: [] });
+  if (action === 'configure') Object.assign(previewCloud, payload);
+  return emitPreviewCloud();
+}
+const previewAccount = {
+  signedIn: false, account: null, usage: null, error: '',
+  meta: { policyVersion: '2026-12-28.3', operator: { name: '预览运营者', contact: 'support@example.com' }, methods: { email: true }, emailProvider: 'QQ 邮箱', registration: true, outdated: false },
+};
+const previewAccountListeners = new Set();
+function emitPreviewAccount() {
+  const next = structuredClone(previewAccount);
+  for (const cb of previewAccountListeners) cb(next);
+  return next;
+}
+function previewSignIn(email) {
+  const now = new Date().toISOString();
+  const days = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86400000).toISOString().slice(0, 10), syncs: i % 4, bytes: (i % 4) * 600000, active: i % 3 !== 0 }));
+  Object.assign(previewAccount, {
+    signedIn: true,
+    account: { id: 'acc', nickname: '研究者', email, createdAt: now, featureStats: false, sessions: [
+      { id: 'me', name: '这台电脑', kind: 'desktop', self: true, online: true, lastSeenAt: now },
+      { id: 'phone', name: '我的手机', kind: 'mobile', self: false, online: true, lastSeenAt: now },
+    ] },
+    usage: { days, total: { logins: 4, syncs: 45, bytes: 27e6, activeDays: 20, features: { ideas: 12, notes: 5, papers: 3, translations: 8, agent: 6 } }, month: { bytes: 27e6, limit: 2 * 1024 ** 3 } },
+  });
+  previewCloud.signedIn = true;
+  emitPreviewCloud();
+}
+const previewUsageStats = { enabled: true, noticed: !new URLSearchParams(globalThis.location?.search || '').has('usage') };
+const previewUsageListeners = new Set();
+async function previewAccountCall(action, payload = {}) {
+  if (action === 'status') return structuredClone(previewAccount);
+  if (['sendCode', 'sendVerifyCode', 'sendBindCode'].includes(action)) return { ...emitPreviewAccount(), resendAfter: 60 };
+  const maskMail = e => `${e.slice(0, 2)}***@${e.split('@')[1]}`;
+  if (action === 'loginEmail') { previewSignIn(maskMail(payload.email)); return { ...emitPreviewAccount(), created: true }; }
+  if (action === 'bindEmail') previewAccount.account.email = maskMail(payload.email);
+  if (action === 'update') Object.assign(previewAccount.account, payload);
+  if (action === 'revoke') previewAccount.account.sessions = previewAccount.account.sessions.filter(s => s.self || (payload !== 'others' && s.id !== payload));
+  if (action === 'exportData') return { ...emitPreviewAccount(), data: { nickname: previewAccount.account.nickname } };
+  if (action === 'logout' || action === 'deleteAccount') {
+    Object.assign(previewAccount, { signedIn: false, account: null, usage: null });
+    Object.assign(previewCloud, { signedIn: false, joined: false, devices: [], history: [], lastSyncAt: null });
+    emitPreviewCloud();
+  }
+  return emitPreviewAccount();
+}
 let previewEvidence = [
   {
     id: 'claim-1',
@@ -1280,6 +1357,18 @@ const previewStubs = {
     }
     return window.recorder.getLanSyncStatus();
   },
+  cloudSyncCall: previewCloudCall,
+  accountCall: previewAccountCall,
+  usageStatsCall: async (action, payload) => {
+    if (action === 'setEnabled') Object.assign(previewUsageStats, { enabled: payload === true, noticed: true });
+    if (action === 'acknowledge') previewUsageStats.noticed = true;
+    const next = { ...previewUsageStats };
+    if (action !== 'status') for (const cb of previewUsageListeners) cb(next);
+    return next;
+  },
+  onUsageStatsChanged: cb => { previewUsageListeners.add(cb); return () => previewUsageListeners.delete(cb); },
+  onAccountChanged: cb => { previewAccountListeners.add(cb); return () => previewAccountListeners.delete(cb); },
+  onCloudSyncChanged: cb => { previewCloudListeners.add(cb); return () => previewCloudListeners.delete(cb); },
   getLanSyncConfig: async () => ({ paired: false, url: '', scopes: previewLanSync.scopes, history: [], lastSyncAt: null, lastDevice: '' }),
   retryPaper: async () => {},
   searchPaper: async () => [],
@@ -1702,9 +1791,9 @@ if (!('workHealth' in window.recorder)) {
   if (!['normal', 'pushed', 'required'].includes(level)) return;
   const release = {
     current: previewVersion, latest: '0.9.1', status: 'available', available: true,
-    downloadUrl: 'https://github.com/thewnz/sparkseed/releases',
+    downloadUrl: 'https://47.111.94.122/sparkseed/download',
     notes: '改进了跨端同步，并修复了若干阅读问题。',
-    installer: { name: 'Sparkseed-0.9.1.exe', url: 'https://github.com/thewnz/sparkseed/releases/Sparkseed-0.9.1.exe', size: 160 * 1024 * 1024 },
+    installer: { name: 'Sparkseed-0.9.1.exe', url: 'https://47.111.94.122/sparkseed/releases/0.9.1/Sparkseed-0.9.1.exe', size: 160 * 1024 * 1024 },
     ...(level === 'normal' ? {} : { push: { level, id: 'preview', message: '这个版本修复了文献翻译偶尔中断的问题。' } }),
   };
   let prefs = {};

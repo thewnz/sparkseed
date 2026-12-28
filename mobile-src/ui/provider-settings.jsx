@@ -44,6 +44,60 @@ const PROVIDER_MONOGRAMS = {
   'custom-anthropic': 'CA',
 };
 
+const PROVIDER_LOGOS = {
+  codex: 'codex.svg',
+  claude: 'claudecode.svg',
+  kimi: 'kimi.svg',
+  agy: 'antigravity.svg',
+  'ahau-tokenshark': 'ahau.png',
+  openai: 'openai.svg',
+  anthropic: 'claude.svg',
+  gemini: 'gemini.svg',
+  deepseek: 'deepseek.svg',
+  qwen: 'qwen.svg',
+  zhipu: 'zhipu.svg',
+  custom: 'openai.svg',
+  'custom-anthropic': 'claude.svg',
+};
+
+const HOST_LOGOS = [
+  [/(^|\.)openai\.com$/, 'openai.svg'],
+  [/(^|\.)anthropic\.com$/, 'claude.svg'],
+  [/^generativelanguage\.googleapis\.com$/, 'gemini.svg'],
+  [/(^|\.)deepseek\.com$/, 'deepseek.svg'],
+  [/^dashscope(-intl)?\.aliyuncs\.com$/, 'qwen.svg'],
+  [/(^|\.)(bigmodel\.cn|z\.ai)$/, 'zhipu.svg'],
+  [/(^|\.)(moonshot\.(cn|ai)|kimi\.com)$/, 'kimi.svg'],
+  [/(^|\.)x\.ai$/, 'grok.svg'],
+  [/(^|\.)mistral\.ai$/, 'mistral.svg'],
+  [/(^|\.)groq\.com$/, 'groq.svg'],
+  [/(^|\.)together\.(xyz|ai)$/, 'together.svg'],
+  [/(^|\.)perplexity\.ai$/, 'perplexity.svg'],
+  [/(^|\.)openrouter\.ai$/, 'openrouter.svg'],
+  [/(^|\.)volces\.com$/, 'doubao.svg'],
+  [/(^|\.)(minimax\.chat|minimaxi\.com|minimax\.io)$/, 'minimax.svg'],
+  [/(^|\.)siliconflow\.(cn|com)$/, 'siliconflow.svg'],
+  [/(^|\.)stepfun\.(com|ai)$/, 'stepfun.svg'],
+  [/(^|\.)lingyiwanwu\.com$/, 'yi.svg'],
+  [/^qianfan\.baidubce\.com$/, 'wenxin.svg'],
+  [/(^|\.)xf-yun\.com$/, 'spark.svg'],
+];
+
+function providerLogo(entry) {
+  if (!entry) return '';
+  const fixed = Object.hasOwn(PROVIDER_LOGOS, entry.id) ? PROVIDER_LOGOS[entry.id] : '';
+  if (fixed && entry.id !== 'custom' && entry.id !== 'custom-anthropic') return fixed;
+  let host = '';
+  try { host = new URL(String(entry.base || '').replace(/#$/, '')).hostname.toLowerCase(); } catch { /* no address yet */ }
+  return (host && HOST_LOGOS.find(([pattern]) => pattern.test(host))?.[1]) || fixed;
+}
+
+function ProviderMark({ entry }) {
+  const logo = providerLogo(entry);
+  if (!logo) return providerMonogram(entry);
+  return <img className="ps-logo" data-logo={logo.split('.')[0]} src={`${import.meta.env.BASE_URL}provider-logos/${logo}`} alt="" draggable="false" />;
+}
+
 function providerMonogram(entry) {
   if (!entry) return 'AI';
   if (PROVIDER_MONOGRAMS[entry.id]) return PROVIDER_MONOGRAMS[entry.id];
@@ -133,7 +187,9 @@ function DetailHero({ entry, avatar, title, badge, isDefault, meta, facts, actio
               <Icon name="back" />
             </button>
           )}
-          <span className="ps-avatar" data-cli={entry && !entry.api ? 'true' : undefined}>{avatar}</span>
+          <span className="ps-avatar" data-cli={entry && !entry.api ? 'true' : undefined} data-logo={providerLogo(entry) ? 'true' : undefined} aria-hidden="true">
+            {providerLogo(entry) ? <ProviderMark entry={entry} /> : avatar}
+          </span>
           <div className="ps-title-stack">
             <div className="ps-title-line">
               <h3>{title}</h3>
@@ -1184,7 +1240,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
           disabled={!activeDefault}
           onClick={() => { setAddingCustom(false); setSelectedId(activeDefault.id); }}
         >
-          <span className="ps-avatar ps-avatar-solid">{activeDefault ? providerMonogram(activeDefault) : <Icon name="system" />}</span>
+          <span className="ps-avatar ps-avatar-solid" data-logo={providerLogo(activeDefault) ? 'true' : undefined} aria-hidden="true">{activeDefault ? <ProviderMark entry={activeDefault} /> : <Icon name="system" />}</span>
           <span className="ps-overview-copy">
             <small>当前默认引擎</small>
             <strong>{activeDefault ? activeDefault.label : '纯本地模式'}</strong>
@@ -1242,7 +1298,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
                         setSelectedId(item.id);
                       }}
                     >
-                      <span className="ps-row-avatar" data-cli={!item.api || undefined}>{providerMonogram(item)}</span>
+                      <span className="ps-row-avatar" data-cli={!item.api || undefined} data-logo={providerLogo(item) ? 'true' : undefined} aria-hidden="true"><ProviderMark entry={item} /></span>
                       <span className="ps-row-copy">
                         <span className="ps-row-title">
                           <strong>{item.label}</strong>

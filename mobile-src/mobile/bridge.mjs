@@ -1,8 +1,11 @@
 import { annotationKey } from './sync-core.mjs';
-import { createLanClient } from './lan-client.mjs';
+import { createLanClient, deviceLabel } from './lan-client.mjs';
+import { createCloudRelay } from './cloud-relay.mjs';
+import { createAccountClient } from './account-client.mjs';
+import { createUsageStats } from './usage-stats.mjs';
 import { createMobileAutomation } from './automation.mjs';
-import { applyUpdateDecision, createUpdateScheduler, normalizeUpdatePrefs, parseReleaseBodyPush, parseUpdatePush, shouldPromptUpdate, updateKey } from './update-policy.mjs';
-import { MAX_SIGNED_MANIFEST_BYTES, UPDATE_ORIGIN_MANIFEST, createUpdateChannel, isUpdateOrigin, verifySignedManifest } from './update-channel.mjs';
+import { applyUpdateDecision, createUpdateScheduler, normalizeUpdatePrefs, parseUpdatePush, shouldPromptUpdate, updateKey } from './update-policy.mjs';
+import { MAX_SIGNED_MANIFEST_BYTES, UPDATE_ORIGIN_DOWNLOAD, UPDATE_ORIGIN_MANIFEST, createUpdateChannel, customUpdateSource, isOriginAsset, isUpdateOrigin, verifySignedManifest } from './update-channel.mjs';
 import { normalizeAppearance, resolveAppearance } from './appearance.mjs';
 import { normalizeSidebarWidth } from '../../desktop/window-layout.mjs';
 import { confirmResearchQuestion } from '../research-question.mjs';
@@ -58,10 +61,11 @@ import {
 
 const APP_VERSION = '0.9.0';
 const DEFAULT_MOBILE_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
-const GITHUB_MOBILE_UPDATE_SOURCE = 'https://raw.githubusercontent.com/thewnz/sparkseed/main/updates.json';
 const updateChannelHooks = new WeakMap();
 const updateChannelEnabled = new WeakMap();
-const FALLBACK_GITHUB_RELEASE_API = 'https://api.github.com/repos/thewnz/sparkseed/releases/latest';
+const cloudRelays = new WeakMap();
+const accountClients = new WeakMap();
+const usageReporters = new WeakMap();
 const LEGACY_SINGLE_PROMPT_OVERHEAD = 120;
 const GLOBAL_CACHE_MAX_ENTRIES = 600;
 
@@ -92,11 +96,6 @@ function normalizeHttpsUrl(raw) {
   return u.href;
 }
 
-function githubDigest(asset) {
-  const digest = String(asset?.digest || '').replace(/^sha256:/i, '').toLowerCase();
-  return /^[a-f0-9]{64}$/.test(digest) ? { sha256: digest } : {};
-}
-
 function pickMobileInstaller(manifest, requireHash = false) {
   const assets = manifest?.assets;
   if (!assets || typeof assets !== 'object') return null;
@@ -110,6 +109,7 @@ function pickMobileInstaller(manifest, requireHash = false) {
   if ((sha256 || requireHash) && !/^[a-f0-9]{64}$/.test(sha256)) return null;
   try {
     const url = normalizeHttpsUrl(candidate.url);
+    if (requireHash && !isOriginAsset(url)) return null;
     return {
       name: String(candidate.name || (isAndroid ? 'Sparkseed-Mobile.apk' : 'Sparkseed-Mobile-PWA.zip')),
       url,
@@ -192,6 +192,33 @@ export function createMobileBridge(options = {}) {
   const fetchImpl = options.fetchImpl || ((...args) => globalThis.fetch(...args));
   const openExternal = options.openExternal || (url => {
     if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
+  });
+  const account = createAccountClient({
+    ...(options.cloudRelayUrl ? { baseUrl: options.cloudRelayUrl } : {}),
+    // The WebView's own fetch streams large encrypted payloads more reliably than CapacitorHttp.
+    fetchImpl: options.fetchImpl || ((...args) => (globalThis.CapacitorWebFetch || globalThis.fetch).apply(globalThis, args)),
+    loadState: () => store.get('accountConfig', {}),
+    saveState: value => store.set('accountConfig', value),
+    deviceName: deviceLabel,
+    kind: 'mobile',
+  });
+  const usageStats = createUsageStats({
+    ...(options.cloudRelayUrl ? { baseUrl: options.cloudRelayUrl } : {}),
+    fetchImpl: options.fetchImpl || ((...args) => (globalThis.CapacitorWebFetch || globalThis.fetch).apply(globalThis, args)),
+    account,
+    loadState: () => store.get('usageStatsConfig', {}),
+    saveState: value => store.set('usageStatsConfig', value),
+    platform: globalThis.Capacitor?.getPlatform?.() || 'web',
+    version: APP_VERSION,
+    live: options.usageStatsLive === true,
+  });
+  const cloudRelay = createCloudRelay({
+    account,
+    loadState: () => store.get('cloudSyncConfig', {}),
+    saveState: value => store.set('cloudSyncConfig', value),
+    exportSnapshot: async () => (await bridge.exportPeerSyncBundle()).data,
+    importSnapshot: incoming => bridge.importPeerSyncBundle(incoming),
+    autoMs: options.cloudRelayPollMs || 90_000,
   });
 
   const bus = new Map();
@@ -560,9 +587,7 @@ export function createMobileBridge(options = {}) {
     ]);
     const entries = buildMobileProviderEntries(configs, customApis, diagStates);
     const resolvedProvider = provider && entries.some(e => e.id === provider) ? provider : '';
-    const effectiveUpdateSource = typeof savedUpdateSource === 'string' && savedUpdateSource.trim()
-      ? savedUpdateSource.trim()
-      : DEFAULT_MOBILE_UPDATE_SOURCE;
+    const effectiveUpdateSource = customUpdateSource(savedUpdateSource) || DEFAULT_MOBILE_UPDATE_SOURCE;
     return {
       platform: 'mobile',
       apiKeyOnly: true,
@@ -892,9 +917,7 @@ export function createMobileBridge(options = {}) {
     setResearchNotifications: async enabled => { await store.set('researchNotifications', Boolean(enabled)); },
     checkRelease: async sourceArg => {
       const saved = await store.get('updateSource', '');
-      const rawUrl = (typeof sourceArg === 'string' && sourceArg.trim())
-        ? sourceArg.trim()
-        : (typeof saved === 'string' && saved.trim() ? saved.trim() : DEFAULT_MOBILE_UPDATE_SOURCE);
+      const rawUrl = customUpdateSource((typeof sourceArg === 'string' && sourceArg.trim()) ? sourceArg : saved) || DEFAULT_MOBILE_UPDATE_SOURCE;
       const url = normalizeHttpsUrl(rawUrl);
       if (typeof sourceArg === 'string' && sourceArg.trim()) {
         await store.set('updateSource', url === DEFAULT_MOBILE_UPDATE_SOURCE ? '' : url);
@@ -929,7 +952,7 @@ export function createMobileBridge(options = {}) {
       try {
         if (isUpdateOrigin(url)) {
           const seen = Number(await store.get('updateSequence', 0)) || 0;
-          const verified = await verifySignedManifest(await fetchJson(url, 6_000), {
+          const verified = await verifySignedManifest(await fetchJson(url), {
             ...(options.updatePublicKey ? { publicKey: options.updatePublicKey } : {}),
             minSequence: seen,
           });
@@ -942,43 +965,6 @@ export function createMobileBridge(options = {}) {
         }
       } catch (primaryErr) {
         lastErr = primaryErr?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : (primaryErr?.message || '无法连接主更新源');
-        if (url === DEFAULT_MOBILE_UPDATE_SOURCE) {
-          try {
-            const github = await fetchJson(GITHUB_MOBILE_UPDATE_SOURCE);
-            if (hasVersion(github)) manifest = github;
-          } catch { /* try the next fallback */ }
-        }
-        if (!manifest && (url === DEFAULT_MOBILE_UPDATE_SOURCE || url === GITHUB_MOBILE_UPDATE_SOURCE)) {
-          try {
-            const gh = await fetchJson(FALLBACK_GITHUB_RELEASE_API);
-            const tag = String(gh?.tag_name || '').trim().replace(/^v/i, '');
-            if (parseSemverParts(tag)) {
-              const ghAssets = Array.isArray(gh?.assets) ? gh.assets : [];
-              const apk = ghAssets.find(a => /\.apk$/i.test(a?.name || ''));
-              const pwa = ghAssets.find(a => /PWA\.zip$/i.test(a?.name || ''));
-              const fallback = parseReleaseBodyPush(gh?.body);
-              manifest = {
-                version: tag,
-                downloadUrl: gh?.html_url || `https://github.com/thewnz/sparkseed/releases/tag/v${tag}`,
-                notes: fallback.notes.slice(0, 800),
-                ...(fallback.push ? { push: fallback.push } : {}),
-                assets: {
-                  ...(apk?.browser_download_url ? { 'android-apk': { name: apk.name, url: apk.browser_download_url, size: Number(apk.size) || 0, ...githubDigest(apk) } } : {}),
-                  ...(pwa?.browser_download_url ? { 'mobile-pwa': { name: pwa.name, url: pwa.browser_download_url, size: Number(pwa.size) || 0, ...githubDigest(pwa) } } : {}),
-                },
-              };
-            }
-          } catch { /* fallback failed too */ }
-        }
-      }
-      if (signed && url === DEFAULT_MOBILE_UPDATE_SOURCE && compareSemver(manifest.version, APP_VERSION) <= 0) {
-        try {
-          const github = await fetchJson(GITHUB_MOBILE_UPDATE_SOURCE, 5_000);
-          if (hasVersion(github) && compareSemver(github.version, APP_VERSION) > 0) {
-            manifest = github;
-            signed = false;
-          }
-        } catch { /* keep the signed result */ }
       }
       if (!manifest) {
         const msg = lastErr.startsWith('HTTP ') ? `更新源暂不可用（${lastErr}）。` : (lastErr || '无法连接更新源，请检查网络或更新地址。');
@@ -996,8 +982,11 @@ export function createMobileBridge(options = {}) {
       const installer = available ? pickMobileInstaller(manifest, signed) : null;
       let downloadUrl = '';
       if (available) {
-        try { downloadUrl = normalizeHttpsUrl(manifest?.downloadUrl || 'https://github.com/thewnz/sparkseed/releases/latest'); }
-        catch { downloadUrl = 'https://github.com/thewnz/sparkseed/releases/latest'; }
+        if (signed) downloadUrl = UPDATE_ORIGIN_DOWNLOAD;
+        else {
+          try { downloadUrl = normalizeHttpsUrl(manifest?.downloadUrl); }
+          catch { downloadUrl = installer?.url || ''; }
+        }
       }
       const push = available ? parseUpdatePush(manifest?.push, { current: APP_VERSION, latest, platform: 'mobile' }) : null;
       const release = {
@@ -1060,13 +1049,19 @@ export function createMobileBridge(options = {}) {
     onUpdateProgress: cb => on('updates:progress', cb),
     onUpdateAvailable: cb => on('updates:available', cb),
     getLanSyncStatus: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
-    startLanSync: async () => { throw new Error('请在电脑上开启跨端同步，再在这里选择电脑。'); },
+    startLanSync: async () => { throw new Error('请在电脑上开启局域网同步，再在这里选择电脑。'); },
     stopLanSync: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
     rotateLanSyncPin: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
     configureLanSync: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
     respondLanSyncRequest: async () => ({ running: false, port: 0, pin: '', url: '', pairCode: '', addresses: [] }),
     onLanSyncChanged: () => () => {},
     ...createLanClient({ store, fetchImpl, bridge: () => bridge, uid, nowIso }),
+    cloudSyncCall: async (action, payload) => cloudRelay.call(String(action || ''), payload),
+    onCloudSyncChanged: cb => cloudRelay.subscribe(cb),
+    accountCall: async (action, payload) => account.call(String(action || ''), payload),
+    onAccountChanged: cb => account.subscribe(cb),
+    usageStatsCall: async (action, payload) => usageStats.call(String(action || ''), payload),
+    onUsageStatsChanged: cb => usageStats.subscribe(cb),
     exportPeerSyncBundle: async () => {
       const [ideas, notes, papers, trAll, qaAll, annAll, pNotesAll] = await Promise.all([
         listIdeasRaw(),
@@ -1958,6 +1953,7 @@ export function createMobileBridge(options = {}) {
       };
       papers.unshift(record);
       await savePapersRaw(papers);
+      usageStats.track('papers');
       return {
         paperId: record.id,
         downloaded: false,
@@ -2251,6 +2247,7 @@ export function createMobileBridge(options = {}) {
         });
         if (ctrl.signal.aborted) return null;
         await saveBlockTranslationRecord(paperId, page, blockId, sourceHash, translated);
+        usageStats.translated(paperId);
         await clearTranslationFailureItem(paperId, page, blockId);
         return translated;
       } catch (err) {
@@ -2411,6 +2408,7 @@ export function createMobileBridge(options = {}) {
               }
               if (saveEntries.length) {
                 await saveBlockTranslationsBatch(paperId, page, saveEntries);
+                usageStats.translated(paperId);
                 await putTranslationCache(cacheEntries);
                 await clearTranslationFailureItems(paperId, page, saveEntries.map(e => e.blockId));
                 emit('translation:batch', { paperId, page, request: reqId, blocks: clone(updates) });
@@ -2486,6 +2484,7 @@ export function createMobileBridge(options = {}) {
         if (ctrl.signal.aborted) return null;
         if (!isSelection) {
           await savePageTranslationRecord(paperId, page, hash, text, source);
+          usageStats.translated(paperId);
         }
         return text;
       } catch (err) {
@@ -2566,6 +2565,7 @@ export function createMobileBridge(options = {}) {
             if (ctrl.signal.aborted) break;
             rolling = buildContextTail(text);
             await savePageTranslationRecord(paperId, page, hash, text, source);
+            usageStats.translated(paperId);
             done += 1;
             emitProgress(page, 'running', `第 ${page} 页已翻译并写入本地数据库`);
           } catch (err) {
@@ -3202,9 +3202,33 @@ export function createMobileBridge(options = {}) {
     listMcpServerTools: async id => bridge.diagnoseMcpServer(id),
   };
 
+  cloudRelays.set(bridge, cloudRelay);
+  accountClients.set(bridge, account);
+  usageReporters.set(bridge, usageStats);
+  for (const [method, usage] of Object.entries({
+    create: (args, res) => (res ? ['ideas'] : null),
+    saveNote: (args, res) => (res && !args[0]?.id ? ['notes'] : null),
+    importPaperFiles: (args, res) => (res?.added > 0 ? ['papers', res.added] : null),
+    searchPapers: (args, res) => (res?.results && (Number(args[0]?.page) || 1) <= 1 ? ['searches'] : null),
+    askPaperQuestion: (args, res) => (res?.answer ? ['questions'] : null),
+    sendAgentMessage: (args, res) => (res?.session && !res.stopped ? ['agent'] : null),
+    createStudioProject: (args, res) => (res ? ['studio'] : null),
+    assistLatex: (args, res) => (res ? ['latex'] : null),
+  })) {
+    const original = bridge[method];
+    if (typeof original !== 'function') continue;
+    bridge[method] = async (...args) => {
+      const result = await original.apply(bridge, args);
+      try {
+        const hit = usage(args, result);
+        if (hit) usageStats.track(hit[0], hit[1] ?? 1);
+      } catch { /* counting must not affect the action */ }
+      return result;
+    };
+  }
   updateChannelEnabled.set(bridge, async () => {
     const [auto, source] = await Promise.all([store.get('autoCheckUpdates', true), store.get('updateSource', '')]);
-    return auto !== false && !(typeof source === 'string' && source.trim());
+    return auto !== false && !customUpdateSource(source);
   });
   return bridge;
 }
@@ -3214,10 +3238,36 @@ export function installMobileBridge(options = {}) {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.platform = 'mobile';
   }
-  const bridge = createMobileBridge(options);
+  const host = typeof location !== 'undefined' ? location.hostname : '';
+  const native = globalThis.Capacitor?.isNativePlatform?.() === true;
+  const bridge = createMobileBridge({
+    usageStatsLive: native || (typeof location !== 'undefined' && location.protocol === 'https:' && host !== 'localhost'),
+    ...options,
+  });
   globalThis.recorder = bridge;
   if (typeof window !== 'undefined') {
     window.recorder = bridge;
+    void accountClients.get(bridge)?.status().catch(() => {});
+    const usage = usageReporters.get(bridge);
+    if (usage) {
+      usage.track('launches');
+      usage.start();
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) { void usage.flushIfDue(); usage.stop(); } else usage.start(60_000);
+        });
+      }
+    }
+    const relay = cloudRelays.get(bridge);
+    if (relay && options.disableCloudAutoSync !== true) {
+      relay.startAuto();
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) relay.stopAuto();
+          else { relay.startAuto(); relay.nudge(); }
+        });
+      }
+    }
     if (options.disableAutoUpdateCheck !== true) {
       const scheduler = createUpdateScheduler({
         initialDelayMs: 3500,

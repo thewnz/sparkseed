@@ -1,7 +1,7 @@
 // Sparkseed update origin. Runs behind nginx on localhost.
 // Public side is read-only. Publishing goes through a private Unix socket.
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +11,107 @@ export const ALGORITHM = 'ECDSA-P256-SHA256';
 export const CHANNEL = 'sparkseed-stable';
 const MAX_ENVELOPE = 96 * 1024;
 const VERSION = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
+
+export const RELEASES_DIR = '/var/www/sparkseed-releases';
+const ASSET_NAME = /^[A-Za-z0-9][\w.-]{0,150}\.(?:exe|msi|dmg|zip|apk|ipa|AppImage)$/;
+const MAX_ASSET = 600 * 1024 * 1024;
+const PLATFORM_LABELS = {
+  'win32-x64': 'Windows', 'darwin-arm64': 'macOS（Apple 芯片）', 'darwin-x64': 'macOS（Intel 芯片）',
+  'android-apk': 'Android', 'mobile-pwa': '网页版', ios: 'iPhone / iPad',
+};
+
+export function assetPath(releasesDir, version, name) {
+  if (!VERSION.test(String(version)) || !ASSET_NAME.test(String(name))) throw new Error('invalid asset name');
+  return join(releasesDir, version, name);
+}
+
+/** Maps a manifest asset URL onto the local release directory. */
+export function localAsset(releasesDir, manifest, asset) {
+  const url = new URL(asset.url);
+  const match = url.pathname.match(/\/releases\/([0-9.]+)\/([^/]+)$/);
+  if (!match || match[1] !== manifest.version) throw new Error(`asset ${asset.name || ''} is not hosted on this server`);
+  return assetPath(releasesDir, match[1], decodeURIComponent(match[2]));
+}
+
+async function fileSha(path) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+export async function storeAsset(releasesDir, version, name, sha256, input) {
+  const target = assetPath(releasesDir, version, name);
+  if (!/^[a-f0-9]{64}$/.test(String(sha256))) throw new Error('invalid sha256');
+  mkdirSync(join(releasesDir, version), { recursive: true, mode: 0o755 });
+  chmodSync(join(releasesDir, version), 0o755);
+  const fs = statfsSync(releasesDir);
+  if (fs.bavail * fs.bsize < 2 * 1024 * 1024 * 1024) throw new Error('not enough disk space on the update server');
+  const tmp = join(releasesDir, version, `.upload-${process.pid}`);
+  const out = createWriteStream(tmp, { mode: 0o644 });
+  const hash = createHash('sha256');
+  let size = 0;
+  try {
+    for await (const chunk of input) {
+      size += chunk.length;
+      if (size > MAX_ASSET) throw new Error('asset too large');
+      hash.update(chunk);
+      if (!out.write(chunk)) await new Promise((ok, no) => { out.once('drain', ok); out.once('error', no); });
+    }
+    await new Promise((ok, no) => { out.once('error', no); out.end(ok); });
+    if (hash.digest('hex') !== sha256) throw new Error('uploaded asset does not match sha256');
+    chmodSync(tmp, 0o644);
+    renameSync(tmp, target);
+  } catch (error) {
+    out.destroy();
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+  return { ok: true, name, size, sha256 };
+}
+
+export async function listAssets(releasesDir, version) {
+  if (!VERSION.test(String(version))) throw new Error('invalid version');
+  const dir = join(releasesDir, version);
+  const assets = {};
+  if (existsSync(dir)) {
+    for (const name of readdirSync(dir)) {
+      if (ASSET_NAME.test(name)) assets[name] = { sha256: await fileSha(join(dir, name)), size: statSync(join(dir, name)).size };
+    }
+  }
+  return { ok: true, version, assets };
+}
+
+/** Keeps the published version and the newest previous one; older installers are removed. */
+export function pruneAssets(releasesDir, keepVersion, keep = 2) {
+  if (!existsSync(releasesDir)) return { ok: true, removed: [] };
+  const cmp = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+  const versions = readdirSync(releasesDir).filter(v => VERSION.test(v) && v !== keepVersion).sort(cmp).reverse();
+  const removed = versions.slice(Math.max(0, keep - 1));
+  for (const v of removed) rmSync(join(releasesDir, v), { recursive: true, force: true });
+  return { ok: true, removed };
+}
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export function downloadPage(manifest) {
+  const rows = Object.entries(manifest?.assets || {}).filter(([, asset]) => {
+    try { localAsset('', manifest, asset); return true; } catch { return false; }
+  }).map(([key, asset]) => {
+    const size = Number(asset.size) > 0 ? `${(Number(asset.size) / 1048576).toFixed(1)} MB` : '';
+    return `<li><a href="${escapeHtml(asset.url)}" download><b>${escapeHtml(PLATFORM_LABELS[key] || key)}</b><span>${escapeHtml(asset.name || '')}</span><em>${size}</em></a></li>`;
+  }).join('');
+  const body = manifest
+    ? `<h1>Sparkseed v${escapeHtml(manifest.version)}</h1><p>${escapeHtml(manifest.notes || '')}</p>${rows ? `<ul>${rows}</ul>` : '<p>这个版本暂时没有可下载的安装包。</p>'}`
+    : '<h1>Sparkseed</h1><p>暂时没有可下载的版本。</p>';
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>下载 Sparkseed</title><style>
+:root{color-scheme:light dark;--bg:#f5f5f2;--card:#fff;--ink:#1d1e22;--muted:#6b6d75;--line:#e2e2dc}
+@media (prefers-color-scheme:dark){:root{--bg:#191a1e;--card:#222328;--ink:#ececef;--muted:#a0a2ab;--line:#33343b}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:560px;margin:0 auto;padding:48px 20px}h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);white-space:pre-wrap;margin:0 0 24px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}a{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;text-decoration:none}
+a:hover,a:focus-visible{border-color:var(--ink)}span{grid-row:2;color:var(--muted);font-size:12px;overflow-wrap:anywhere}em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;color:var(--muted);font-size:13px}
+</style></head><body><main>${body}</main></body></html>`;
+}
 
 const isHttps = value => {
   try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; }
@@ -57,7 +158,7 @@ function readBody(req, limit) {
 }
 
 export function createUpdateOrigin({
-  stateDir, publicKey, heartbeatMs = 45_000, maxClients = 250, maxPerIp = 12, maxStreamMs = 6 * 60 * 60_000,
+  stateDir, publicKey, releasesDir = '', heartbeatMs = 45_000, maxClients = 250, maxPerIp = 12, maxStreamMs = 6 * 60 * 60_000,
 }) {
   mkdirSync(stateDir, { recursive: true });
   const file = join(stateDir, 'updates.json');
@@ -118,6 +219,13 @@ export function createUpdateOrigin({
       send(req, res, 200, current.text);
       return;
     }
+    if (path === '/download') {
+      send(req, res, 200, downloadPage(current?.body.manifest), {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      return;
+    }
     if (path === '/events' && req.method === 'GET') {
       const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
       let same = 0;
@@ -144,6 +252,14 @@ export function createUpdateOrigin({
       if (req.method === 'POST' && req.url === '/publish') {
         const next = load(JSON.parse(await readBody(req, MAX_ENVELOPE)));
         if (current && next.body.sequence <= current.body.sequence) throw new Error('sequence must increase');
+        if (releasesDir) {
+          const manifest = next.body.manifest;
+          for (const [key, asset] of Object.entries(manifest.assets || {})) {
+            const path = localAsset(releasesDir, manifest, asset);
+            if (!existsSync(path)) throw new Error(`asset ${key} has not been uploaded`);
+            if (asset.size && statSync(path).size !== Number(asset.size)) throw new Error(`asset ${key} size mismatch`);
+          }
+        }
         const tmp = `${file}.${process.pid}.tmp`;
         writeFileSync(tmp, next.text, { mode: 0o600 });
         renameSync(tmp, file);
@@ -199,18 +315,32 @@ export function adminRequest(socketPath, method, path, body = '') {
   });
 }
 
-async function main([command, arg]) {
+async function main([command, arg, ...rest]) {
   const socketPath = process.env.SPARKSEED_UPDATE_SOCKET || '/run/sparkseed-update/admin.sock';
+  const releasesDir = process.env.SPARKSEED_RELEASES_DIR || RELEASES_DIR;
   if (command === 'serve') {
     const origin = createUpdateOrigin({
       stateDir: process.env.STATE_DIRECTORY || '/var/lib/sparkseed-update',
       publicKey: process.env.SPARKSEED_UPDATE_PUBLIC_KEY,
+      releasesDir: existsSync(releasesDir) ? releasesDir : '',
     });
     const port = await origin.listen({ port: Number(process.env.PORT || 3030), socketPath });
     console.log(`sparkseed update origin listening on 127.0.0.1:${port}`);
     const stop = () => { void origin.close().then(() => process.exit(0)); };
     process.on('SIGTERM', stop);
     process.on('SIGINT', stop);
+    return;
+  }
+  if (command === 'upload' || command === 'assets' || command === 'prune') {
+    let body;
+    if (command === 'upload') body = await storeAsset(releasesDir, arg, rest[0], rest[1], process.stdin);
+    else if (command === 'assets') body = await listAssets(releasesDir, arg);
+    else {
+      const status = await adminRequest(socketPath, 'GET', '/status');
+      if (!status.body.version) throw new Error('no published version');
+      body = pruneAssets(releasesDir, status.body.version);
+    }
+    console.log(JSON.stringify(body));
     return;
   }
   let result;
@@ -220,7 +350,7 @@ async function main([command, arg]) {
     const chunks = [];
     for await (const chunk of process.stdin) chunks.push(chunk);
     result = await adminRequest(socketPath, 'POST', '/publish', Buffer.concat(chunks).toString('utf8'));
-  } else throw new Error('usage: server.mjs serve|status|publish|test [nonce]');
+  } else throw new Error('usage: server.mjs serve|status|publish|test [nonce]|assets <version>|upload <version> <name> <sha256>|prune');
   console.log(JSON.stringify(result.body));
   if (result.status !== 200) process.exitCode = 1;
 }

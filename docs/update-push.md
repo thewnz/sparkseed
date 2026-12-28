@@ -1,11 +1,13 @@
 # 推送更新（维护者说明）
 
-Sparkseed 的主更新源部署在 `https://47.111.94.122/sparkseed/`。桌面端和移动端在运行期间保持一条推送连接，维护者发布新清单后，在线客户端会立即检查更新。
+Sparkseed 的更新检查、推送和安装包下载全部由 `https://47.111.94.122/sparkseed/` 提供，客户端不再访问 GitHub。桌面端和移动端在运行期间保持一条推送连接，维护者发布新清单后，在线客户端会立即检查更新。
 
 | 地址 | 用途 |
 | --- | --- |
 | `https://47.111.94.122/sparkseed/updates.json` | 带签名的更新清单 |
 | `https://47.111.94.122/sparkseed/events` | 实时推送通道（SSE） |
+| `https://47.111.94.122/sparkseed/download` | 下载页面 |
+| `https://47.111.94.122/sparkseed/releases/<版本>/<文件名>` | 安装包 |
 | `https://47.111.94.122/sparkseed/health` | 服务状态 |
 
 ## 准备发布环境
@@ -29,13 +31,16 @@ Sparkseed 的主更新源部署在 `https://47.111.94.122/sparkseed/`。桌面�
 
 ## 推送一个版本
 
-先确认 `updates.json` 里的版本号和安装包信息正确，然后在仓库根目录执行：
+把安装包放进 `安装包/Sparkseed-<版本>/` 和 `安装包/Sparkseed-Mobile-<版本>/`，然后在仓库根目录执行：
 
 ```bash
-# 只检查清单和签名，不连接服务器
+# 根据本机安装包生成 updates.json
+npm run manifest:updates
+
+# 只检查清单、签名和安装包，不连接服务器
 npm run publish:update -- --dry-run
 
-# 原样发布 updates.json
+# 上传安装包，再签名并发布 updates.json
 npm run publish:update
 
 # 普通推送：用户可以安装、稍后提醒或跳过
@@ -60,7 +65,9 @@ npm run publish:update -- --test
 
 `--push` 只作用于本次发布，不会改写本地的 `updates.json`。发布比服务器上更低的版本会被拒绝，确需回退时加 `--force`。
 
-GitHub Actions 的发布流程不会自动同步到这台服务器。发版完成后请手动执行一次 `npm run publish:update`。
+`npm run publish:update` 会先通过 SSH 上传安装包并核对 SHA-256，全部上传成功后才发布清单。服务器上已有相同文件时会跳过上传。安装包在其他目录时，用 `--artifacts-dir <目录>` 指定。
+
+GitHub Actions 只负责构建和存档安装包，不会向用户推送更新。macOS 安装包需要先从 Actions 产物下载到 `安装包/Sparkseed-<版本>/`，再生成清单。
 
 ## 字段
 
@@ -88,23 +95,11 @@ GitHub Actions 的发布流程不会自动同步到这台服务器。发版完�
 - 对外接口只读。发布只能通过 SSH 登录服务器后，经服务器本机的私有套接字完成，服务器也会再次验签。
 - 桌面端下载安装包时校验 SHA-256，启动安装前再校验一次。移动端会拒绝缺少或格式错误的校验值，下载交给系统浏览器完成。
 
-## 备用通道
+## 更新来源
 
-主更新源无法访问或验签失败时，客户端依次改用 GitHub `main` 分支上的 `updates.json` 和 GitHub Releases API。主更新源显示没有新版本时，客户端也会查看 GitHub 上的 `updates.json`，如果那里有更新的版本，同样会提醒。
-
-要让 GitHub 备用通道带上推送信息，先写入本地清单，再提交并推送到 `main` 分支：
-
-```bash
-npm run manifest:updates -- --push-only --push pushed --push-message "修复了文献翻译偶尔中断的问题，建议更新。"
-```
-
-也可以在 GitHub Actions 里手动运行 `Build & Push Sparkseed Release`，填写 `push_level` 和 `push_message`。
-
-需要让 GitHub Releases API 也带上推送信息时，在 GitHub Release 说明里加一行：
-
-```html
-<!-- sparkseed-push: pushed | 修复了文献翻译偶尔中断的问题。 -->
-```
+- 客户端只接受更新服务器上的清单和安装包。签名清单里的安装包如果指向其他地址，会被拒绝。
+- 更新服务器暂时无法访问时，客户端会在下一次检查时重试。
+- 旧版本里保存的 GitHub 更新地址会自动换回内置的更新服务器。
 
 ## 客户端行为
 
@@ -127,11 +122,14 @@ npm run manifest:updates -- --push-only --push pushed --push-message "修复了�
 | 程序 | `/opt/sparkseed-update/server.mjs` |
 | 当前清单 | `/var/lib/sparkseed-update/updates.json` |
 | 管理套接字 | `/run/sparkseed-update/admin.sock` |
-| nginx | 443 站点配置中的 `location ^~ /sparkseed/` |
+| 安装包 | `/var/www/sparkseed-releases/<版本>/` |
+| nginx | 443 站点配置中的 `location ^~ /sparkseed/releases/` 和 `location ^~ /sparkseed/` |
 
 ```bash
 systemctl status sparkseed-update
 journalctl -u sparkseed-update -n 50
 ```
+
+服务器只保留当前版本和上一个版本的安装包，发布后自动清理更早的版本。磁盘剩余空间不足 2 GB 时拒绝上传。
 
 修改 nginx 前先备份 `/etc/nginx`，`nginx -t` 通过后再 reload。不要改动同一台服务器上的其他站点。

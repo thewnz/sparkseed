@@ -1,4 +1,4 @@
-name: Build & Push Sparkseed Release
+name: Build Sparkseed Release
 
 on:
   push:
@@ -10,23 +10,6 @@ on:
         description: 'Target release tag (e.g. v0.7.5)'
         required: true
         default: 'v0.7.5'
-      release_notes:
-        description: 'Short Chinese release notes shown in-app for auto-update'
-        required: false
-        default: ''
-      push_level:
-        description: 'In-app push level for this release'
-        type: choice
-        options: [none, pushed, required]
-        default: none
-      push_message:
-        description: 'Short Chinese message shown in the update prompt'
-        required: false
-        default: ''
-      push_updates_manifest:
-        description: 'Commit updated updates.json to main so existing clients receive direct push'
-        type: boolean
-        default: true
 
 permissions:
   contents: write
@@ -116,7 +99,7 @@ jobs:
           path: mac-release/*
 
   publish-release:
-    name: Publish GitHub Release & Push updates.json
+    name: Archive installers on GitHub Release
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
@@ -125,11 +108,6 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
 
       - name: Download Windows installers
         uses: actions/download-artifact@v4
@@ -143,12 +121,9 @@ jobs:
           name: sparkseed-mac-installers
           path: release-assets/mac
 
-      - name: Generate verified updates.json manifest
+      - name: Resolve release tag
         id: manifest
         shell: bash
-        env:
-          PUSH_LEVEL: ${{ inputs.push_level || 'none' }}
-          PUSH_MESSAGE: ${{ inputs.push_message || '' }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "push" ]; then
@@ -156,19 +131,7 @@ jobs:
           else
             TAG="${{ inputs.release_tag }}"
           fi
-          VERSION="${TAG#v}"
-          NOTES="${{ inputs.release_notes }}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          if [ -n "${NOTES}" ]; then
-            node scripts/generate-updates-manifest.mjs --version "${VERSION}" --repo "${GITHUB_REPOSITORY}" --notes "${NOTES}" --artifacts-dir release-assets/win --artifacts-dir release-assets/mac --output updates.json
-          else
-            node scripts/generate-updates-manifest.mjs --version "${VERSION}" --repo "${GITHUB_REPOSITORY}" --artifacts-dir release-assets/win --artifacts-dir release-assets/mac --output updates.json
-          fi
-          if [ "${PUSH_LEVEL}" != "none" ]; then
-            node scripts/generate-updates-manifest.mjs --push-only --push "${PUSH_LEVEL}" --push-message "${PUSH_MESSAGE}" --output updates.json
-          fi
-          cat updates.json
 
       - name: Create or update GitHub Release with direct installers
         env:
@@ -186,18 +149,4 @@ jobs:
             release-assets/mac/*.dmg \
             release-assets/mac/*.zip \
             release-assets/mac/SHA256SUMS-mac.txt \
-            updates.json \
             --clobber
-
-      - name: Push updates.json to main for direct in-app update delivery
-        if: ${{ github.event_name == 'push' || inputs.push_updates_manifest }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add updates.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(release): publish updates.json for ${{ steps.manifest.outputs.tag }}"
-            git push origin HEAD:main
-          fi

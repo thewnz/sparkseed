@@ -164,7 +164,7 @@ function renderMobilePairHtml({ deviceName, pairCode, pin, counts }) {
     document.getElementById('copyBtn').onclick = async () => {
       let ok = false;
       try { await navigator.clipboard.writeText(PAIR); ok = true; } catch { ok = legacyCopy(); }
-      st.textContent = ok ? '已复制配对链接。回到 Sparkseed 的跨端同步，在「其他连接方式」里粘贴。' : '请长按上方配对码复制。';
+      st.textContent = ok ? '已复制配对链接。回到 Sparkseed 的局域网同步，在「其他连接方式」里粘贴。' : '请长按上方配对码复制。';
     };
     document.getElementById('dlBtn').onclick = async () => {
       st.textContent = '正在打包电脑端数据…';

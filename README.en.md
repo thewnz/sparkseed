@@ -24,7 +24,7 @@ Sparkseed keeps your PDFs, bilingual translations, annotations, notes, conversat
 - **More reliable PDF segmentation and academic translation**: Segmentation stays stable across zoom levels and splits references entry by entry. Translation protects formulas and citations, repairs missing placeholders, and retries untranslated or malformed segments. Saved translations are realigned to the new segments by content.
 - **Redesigned interface**: Settings, model access, automation rules, the user guide, the task board, and the reader have been redesigned, with smoother page switching.
 - **Researcher-friendly Agent panel**: Tool activity, results, and approvals are described in plain language.
-- **LAN sync**: Android phones and tablets can automatically discover nearby computers, and devices pair by confirming a matching code. Trusted devices can resync and can be revoked at any time. Cloud Sync Pro is currently a placeholder and is not available yet.
+- **LAN sync**: Android phones and tablets can automatically discover nearby computers, and devices pair by confirming a matching code. Trusted devices can resync and can be revoked at any time. Devices signed in to the same account can also sync across networks through cloud relay.
 - **Real-time update push**: Running clients keep a push connection and are notified as soon as a new version is published. Update manifests are signature-checked, and users can install, postpone, or skip.
 - **Simpler AAU Token鲨 setup**: Paste a key and Sparkseed cleans it up, checks the campus network, and picks an available model.
 - **Workspace privacy lock removed**: The in-app PIN lock is no longer included.
@@ -105,7 +105,7 @@ Download `v0.9.0` packages from the [official website](https://thewnz.github.io/
 | **iPhone / iPad (sideload)** | `Sparkseed-Mobile-0.9.0-ios-unsigned.ipa` | Unsigned IPA; sign and install with AltStore, Sideloadly, or a similar tool |
 | **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.9.0-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
 
-Desktop stores all data in a local SQLite database (37 tables, 16 MB page cache) alongside original PDF files; mobile and tablet store data in isolated local IndexedDB with one-click JSON backup/restore. Zero cloud uploads and zero client telemetry.
+Desktop stores all data in a local SQLite database (37 tables, 16 MB page cache) alongside original PDF files; mobile and tablet store data in isolated local IndexedDB with one-click JSON backup/restore. The client uploads no research data. Anonymous usage statistics, on by default, send only feature counts, the platform and the app version. They contain no content, are not linked to an account, and can be turned off in Preferences → General & Data.
 
 ## Run from Source
 
@@ -145,7 +145,7 @@ sparkseed/
 **Current Scope & Notes**:
 - Due to mobile OS sandboxing, phone and tablet builds intentionally omit local CLIs, local disk directory mounting, and desktop computer control, keeping direct API-Key and remote HTTP MCP connections only.
 - macOS builds are currently unsigned; if Gatekeeper blocks first launch, run `xattr -cr /Applications/Sparkseed.app`.
-- Cloud Sync Pro is a placeholder; the open-source core ships without a cloud sync service.
+- Account and cloud relay deployment is described in [Cloud sync](docs/cloud-sync.md). The server only forwards encrypted content and does not store research data.
 - Maintainers can find update publishing instructions in [docs/update-push.md](docs/update-push.md) (Chinese).
 
 ## License (Open Core) & Contributing

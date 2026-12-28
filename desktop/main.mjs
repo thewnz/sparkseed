@@ -17,6 +17,9 @@ import { TOKENSHARK_BASE, TOKENSHARK_ID, isTokenShark, normalizeTokenSharkKey, n
 import { buildPaperQaPrompt, extractCitedPages, formatPaperQaContext, isLikelyReferencePageText, retrievePaperQaSnippets, stitchPageBlockTranslations } from './paper-qa.mjs';
 import { buildContextTail, extractAutoTerminology, prepareSourceForTranslation, shouldSkipAcademicTranslation, translationCacheKey } from './scientific-translator.mjs';
 import { createLanSyncServer } from './lan-sync.mjs';
+import { createCloudRelay } from './cloud-relay.mjs';
+import { createAccountClient } from './account-client.mjs';
+import { createUsageStats } from './usage-stats.mjs';
 import { annotationKey } from './sync-core.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
@@ -29,8 +32,8 @@ import { fitMainWindow, isWindowBounds, normalizeSidebarWidth } from './window-l
 import { packagedPaths } from './runtime-paths.mjs';
 import { compileTex, printHtmlToPdf } from './latex-pdf.mjs';
 import { applyUpdateDecision, createUpdateScheduler, isRequiredUpdate, normalizeUpdatePrefs, shouldPromptUpdate, updateKey, updatePromptTitle } from './update-policy.mjs';
-import { checkReleaseWithFallback, DEFAULT_UPDATE_SOURCE, downloadReleaseInstaller, updateUrl, verifyInstallerHash, verifyLocalInstallerPath } from './release-check.mjs';
-import { createUpdateChannel } from './update-channel.mjs';
+import { checkRelease as checkReleaseSource, DEFAULT_UPDATE_SOURCE, downloadReleaseInstaller, updateUrl, verifyInstallerHash, verifyLocalInstallerPath } from './release-check.mjs';
+import { createUpdateChannel, customUpdateSource } from './update-channel.mjs';
 import { createPaperQueue, importPaper, importPaperBytes, paperPath } from './papers.mjs';
 import { collectLiterature, fetchArxivPdf, localLiterature } from './literature.mjs';
 import { downloadPdf, fetchOpenAlexVenueMetrics, mergeResults, resultMeta, searchAll, searchOpenAlexFlagship, SOURCE_IDS, validateDownloadUrl } from './paper-search.mjs';
@@ -231,7 +234,7 @@ function notifyUpdate(release) {
 
 function checkRelease(url, current) {
   const seen = Number(store?.setting('updateSequence')) || 0;
-  return checkReleaseWithFallback(url, current, fetch, {
+  return checkReleaseSource(url, current, fetch, {
     minSequence: seen,
     onSequence: sequence => { if (store && sequence > seen) store.set('updateSequence', sequence); },
   });
@@ -239,14 +242,14 @@ function checkRelease(url, current) {
 
 function syncUpdateChannel() {
   if (!updateChannel) return;
-  const enabled = !quitting && store && store.setting('autoCheckUpdates') !== false && !store.setting('updateSource');
+  const enabled = !quitting && store && store.setting('autoCheckUpdates') !== false && !customUpdateSource(store.setting('updateSource'));
   if (enabled) updateChannel.start();
   else updateChannel.stop();
 }
 
 async function pollForUpdate() {
   if (quitting || !store || updateDownloadController || store.setting('autoCheckUpdates') === false) return;
-  const url = store.setting('updateSource') || DEFAULT_UPDATE_SOURCE;
+  const url = customUpdateSource(store.setting('updateSource')) || DEFAULT_UPDATE_SOURCE;
   const result = await checkRelease(url, app.getVersion());
   if (quitting || !store || updateDownloadController || store.setting('autoCheckUpdates') === false) return;
   rememberRelease(result);
@@ -935,12 +938,33 @@ function normalizeLatexAssist(result, model) {
   return { model: clean(model, 80), summary: clean(result?.summary, 280) || '已看过当前文稿。', suggestions };
 }
 
+let usageStats = null;
+const USAGE_CHANNELS = {
+  'ideas:create': (args, res) => (res ? ['ideas'] : null),
+  'notes:save': (args, res) => (res && !args[0]?.id ? ['notes'] : null),
+  'papers:import': (args, res) => (res?.added > 0 ? ['papers', res.added] : null),
+  'papers:save-arxiv': (args, res) => (res ? ['papers'] : null),
+  'papers:search-sources': (args, res) => (res?.results && (Number(args[0]?.page) || 1) <= 1 ? ['searches'] : null),
+  'papers:ask-qa': (args, res) => (res?.answer ? ['questions'] : null),
+  'agent:send': (args, res) => (res?.session && !res.error ? ['agent'] : null),
+  'studio:project-create': (args, res) => (res ? ['studio'] : null),
+  'latex:assist': (args, res) => (res ? ['latex'] : null),
+};
+
 function handle(channel, windows, callback) {
   ipcMain.handle(channel, (event, ...args) => {
     if (!windows().some(window => window?.webContents === event.sender && event.senderFrame === window.webContents.mainFrame)) {
       throw new Error('请求来源不可用。');
     }
-    return callback(...args);
+    const usage = USAGE_CHANNELS[channel];
+    if (!usage || !usageStats) return callback(...args);
+    return Promise.resolve(callback(...args)).then(result => {
+      try {
+        const hit = usage(args, result);
+        if (hit) usageStats?.track(hit[0], hit[1] ?? 1);
+      } catch { /* counting must not affect the action */ }
+      return result;
+    });
   });
 }
 
@@ -2532,6 +2556,7 @@ function installHandlers() {
       sendToMain('papers:changed');
       paperQueue.run();
     }
+    if (!existing && paperId) usageStats?.track('papers');
     return { paperId, downloaded, reason };
   });
   handle('paper-categories:list', workspace, () => store.papers.categories.list());
@@ -2778,6 +2803,7 @@ function installHandlers() {
       if (quitting) return null;
       controller.signal.throwIfAborted();
       store.papers.blockTranslations.save(id, page, blockId, sourceHash, text);
+      usageStats?.translated(id);
       indexBlockPage(id, page);
       return text;
     } catch (error) {
@@ -2868,6 +2894,7 @@ function installHandlers() {
             for (const blockId of groups.get(item.hash)) failed.push({ blockId, page, reason });
           }
           if (done.length) {
+            usageStats?.translated(id);
             indexBlockPage(id, page);
             sendToMain('papers:translation-batch', { paperId: id, page, request, blocks: updates });
           }
@@ -2919,6 +2946,7 @@ function installHandlers() {
       if (quitting) return null;
       controller.signal.throwIfAborted();
       store.papers.saveTranslation(id, page, key, text);
+      usageStats?.translated(id);
       if (!isSelection) store.papers.qaIndex.upsertPage(id, page, source, text);
       return text;
     } catch (error) {
@@ -3007,6 +3035,7 @@ function installHandlers() {
           );
           if (quitting || controller.signal.aborted) break;
           store.papers.saveTranslation(id, page, key, text);
+          usageStats?.translated(id);
           store.papers.qaIndex.upsertPage(id, page, source, text);
           rollingPageContext = buildContextTail(text);
           done += 1;
@@ -3263,7 +3292,7 @@ function installHandlers() {
     researchNotifications: store.setting('researchNotifications') !== false,
     dataFolder: app.getPath('userData'),
     appVersion: app.getVersion(),
-    updateSource: store.setting('updateSource') || DEFAULT_UPDATE_SOURCE,
+    updateSource: customUpdateSource(store.setting('updateSource')) || DEFAULT_UPDATE_SOURCE,
     defaultUpdateSource: DEFAULT_UPDATE_SOURCE,
     autoCheckUpdates: store.setting('autoCheckUpdates') !== false,
     updateState: updateSnapshot(),
@@ -3325,7 +3354,7 @@ function installHandlers() {
   handle('settings:get', workspace, buildSettingsSnapshot);
   handle('notifications:research', workspace, enabled => store.set('researchNotifications', enabled === true));
   handle('updates:check', workspace, async source => {
-    const raw = typeof source === 'string' && source.trim() ? source.trim() : (store.setting('updateSource') || DEFAULT_UPDATE_SOURCE);
+    const raw = typeof source === 'string' && source.trim() ? (customUpdateSource(source) || DEFAULT_UPDATE_SOURCE) : (customUpdateSource(store.setting('updateSource')) || DEFAULT_UPDATE_SOURCE);
     const url = updateUrl(raw);
     const result = await checkRelease(url, app.getVersion());
     store.set('updateSource', url === DEFAULT_UPDATE_SOURCE ? '' : url);
@@ -3370,11 +3399,11 @@ function installHandlers() {
     if (updateDownloadController) throw new Error('正在下载更新安装包，请稍候。');
     let release = updateState.release;
     if (!release?.available) {
-      const url = updateUrl(store.setting('updateSource') || DEFAULT_UPDATE_SOURCE);
+      const url = updateUrl(customUpdateSource(store.setting('updateSource')) || DEFAULT_UPDATE_SOURCE);
       release = await checkRelease(url, app.getVersion());
     }
     if (!release?.available) throw new Error('当前已是最新版本，无需下载。');
-    if (!release.installer?.url) throw new Error('当前版本暂未提供当前系统的直连安装包，请点击「打开发布页」查看。');
+    if (!release.installer?.url) throw new Error('当前版本暂未提供当前系统的直连安装包，请点击「前往下载」查看。');
     const updatesDir = join(app.getPath('userData'), 'updates');
     if (updateState.state === 'downloaded' && updateState.version === release.latest && updateState.filePath) {
       try {
@@ -3474,12 +3503,15 @@ function installHandlers() {
     return { launched: true, restarting: false };
   });
   let lanSyncNotified = '';
-  const lanSync = createLanSyncServer({
+  let lanSyncedAt = store.setting('lanSync')?.history?.[0]?.at || '';
+  const lanSyncOptions = {
     appVersion: app.getVersion(),
     loadState: () => store.setting('lanSync'),
     saveState: value => store.set('lanSync', value),
     onChange: status => {
       sendToMain('lan-sync:changed', status);
+      const syncedAt = status.history?.[0]?.at || '';
+      if (syncedAt && syncedAt !== lanSyncedAt) { lanSyncedAt = syncedAt; usageStats?.track('lanSyncs'); }
       const request = status.pending?.[0];
       if (request && request.id !== lanSyncNotified) {
         lanSyncNotified = request.id;
@@ -3677,8 +3709,73 @@ function installHandlers() {
       if (mergedPapers > 0 || mergedTranslations > 0 || mergedAnnotations > 0) sendToMain('papers:changed');
       return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers, translations: mergedTranslations, annotations: mergedAnnotations };
     },
-  });
+  };
+  const lanSync = createLanSyncServer(lanSyncOptions);
   app.once('before-quit', () => { void lanSync.stop().catch(() => {}); });
+
+  const sealedSetting = (name, secretKeys) => {
+    let cache = { plain: '', sealed: '' };
+    return {
+      loadState: () => {
+        const saved = store.setting(name);
+        if (!saved || typeof saved !== 'object') return {};
+        const { secret, ...rest } = saved;
+        const plain = unseal(secret);
+        if (!plain) return rest;
+        cache = { plain, sealed: secret };
+        try { return { ...rest, ...JSON.parse(plain) }; } catch { return rest; }
+      },
+      saveState: value => {
+        const rest = { ...value };
+        const secrets = {};
+        for (const key of secretKeys) { if (rest[key]) secrets[key] = rest[key]; delete rest[key]; }
+        const plain = Object.keys(secrets).length ? JSON.stringify(secrets) : '';
+        if (plain !== cache.plain) cache = { plain, sealed: plain ? seal(plain) : '' };
+        store.set(name, { ...rest, secret: cache.sealed });
+      },
+    };
+  };
+  const account = createAccountClient({
+    deviceName: lanSync.status().deviceName,
+    kind: 'desktop',
+    ...sealedSetting('account', ['token']),
+    onChange: status => sendToMain('account:changed', status),
+  });
+  handle('account:call', workspace, async (action, payload) => {
+    try { return { ok: true, value: await account.call(String(action || ''), payload) }; }
+    catch (error) { return { ok: false, error: error?.message || '账户操作没有完成，请稍后重试。', code: error?.code || '' }; }
+  });
+  const stats = createUsageStats({
+    account,
+    loadState: () => store.setting('usageStats'),
+    saveState: value => store.set('usageStats', value),
+    platform: { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform] || 'web',
+    version: app.getVersion(),
+    live: app.isPackaged,
+  });
+  stats.subscribe(next => sendToMain('usage-stats:changed', next));
+  usageStats = stats;
+  handle('usage-stats:call', workspace, async (action, payload) => {
+    try { return { ok: true, value: await stats.call(String(action || ''), payload) }; }
+    catch (error) { return { ok: false, error: error?.message || '设置没有保存，请稍后重试。' }; }
+  });
+  stats.track('launches');
+  stats.start();
+  void account.status().catch(() => {});
+  const cloudRelay = createCloudRelay({
+    account,
+    ...sealedSetting('cloudSync', ['priv']),
+    exportSnapshot: scopes => lanSyncOptions.getExportSnapshot({ summaryOnly: false, scopes }),
+    importSnapshot: incoming => lanSyncOptions.applyImportSnapshot(incoming),
+    onChange: status => sendToMain('cloud-sync:changed', status),
+  });
+  handle('cloud-sync:call', workspace, async (action, payload) => {
+    try { return { ok: true, value: await cloudRelay.call(String(action || ''), payload) }; }
+    catch (error) { return { ok: false, error: error?.message || '云端互联没有完成，请稍后重试。', code: error?.code || '' }; }
+  });
+  cloudRelay.startAuto();
+  app.on('browser-window-focus', () => cloudRelay.nudge());
+  app.once('before-quit', () => { usageStats = null; void stats.dispose(); cloudRelay.dispose(); account.dispose(); });
 
   handle('lan-sync:status', workspace, () => lanSync.status());
   handle('lan-sync:start', workspace, async () => lanSync.start());

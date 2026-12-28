@@ -11,10 +11,10 @@ const IDLE_OPTIONS = [[0, '一直保持开启'], [10, '10 分钟没有同步后�
 
 function friendly(err) {
   const text = errorText(err);
-  return /[\u4e00-\u9fff]/.test(text) ? text : '跨端同步暂时无法开启，请稍后重试。';
+  return /[\u4e00-\u9fff]/.test(text) ? text : '局域网同步暂时无法开启，请稍后重试。';
 }
 
-export function DesktopLanSyncSection() {
+export function DesktopLanSyncSection({ reload, onAccount }) {
   const [st, setSt] = useCachedState('lan-sync', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -58,7 +58,8 @@ export function DesktopLanSyncSection() {
   const address = st?.url ? st.url.replace(/^https?:\/\//, '') : '';
 
   return <>
-    <SettingsGroup title="跨端同步" description="在同一个 Wi-Fi 下，让电脑和手机、平板上的灵感、笔记和文献保持一致。已经翻译过的文献会直接带过去，不用重新翻译。"
+    <CloudSyncCard reload={reload} onAccount={onAccount} />
+    <SettingsGroup title="局域网同步" description="在同一个 Wi-Fi 下，让电脑和手机、平板直接互传灵感、笔记和文献。已经翻译过的文献会直接带过去，不用重新翻译。"
       action={<span className="settings-status" data-on={running || undefined}>{running ? '已开启' : '未开启'}</span>}>
       <div className="sync-hero" data-on={running || undefined}>
         <span className="sync-hero-icon" aria-hidden="true"><Icon name="laptop" /></span>
@@ -66,12 +67,12 @@ export function DesktopLanSyncSection() {
           <strong>{st?.deviceName || '这台电脑'}</strong>
           <p role="status">{st?.transfer
             ? `正在与 ${st.transfer.peer} 同步，${st.transfer.stage === 'receiving' ? '接收内容中…' : '发送内容中…'}`
-            : running ? '在手机或平板上打开「偏好设置 → 通用与数据 → 跨端同步」，选择这台电脑即可连接。'
+            : running ? '在手机或平板上打开「偏好设置 → 通用与数据 → 局域网同步」，选择这台电脑即可连接。'
               : st?.stoppedReason === 'idle' ? '一段时间没有同步，已自动关闭。需要时再开启即可。'
                 : '开启后，同一网络里的手机或平板就能找到这台电脑。'}</p>
         </div>
         <button type="button" className={running ? 'quiet' : 'primary'} disabled={busy}
-          onClick={() => void run(() => (running ? api.stopLanSync?.() : api.startLanSync?.()), next => (next?.running ? '跨端同步已开启' : '跨端同步已关闭'))}>
+          onClick={() => void run(() => (running ? api.stopLanSync?.() : api.startLanSync?.()), next => (next?.running ? '局域网同步已开启' : '局域网同步已关闭'))}>
           {busy ? '请稍候…' : running ? '关闭' : '开启同步'}
         </button>
       </div>
@@ -144,6 +145,5 @@ export function DesktopLanSyncSection() {
         </details>
       )}
     </SettingsGroup>
-    <CloudSyncCard />
   </>;
 }

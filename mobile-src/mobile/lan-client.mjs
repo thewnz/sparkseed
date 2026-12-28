@@ -12,7 +12,7 @@ export function nativeLanPlugin() {
   return globalThis.Capacitor?.Plugins?.LanSync || null;
 }
 
-function deviceLabel() {
+export function deviceLabel() {
   const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
   const model = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/)?.[1]?.trim();
   if (model && model !== 'K' && model !== 'wv') return model.slice(0, 40);
