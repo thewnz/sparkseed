@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { stitchPageBlockTranslations } from './paper-qa.mjs';
 
 const pageKey = source => createHash('sha256').update('zh-CN\0').update(source).digest('hex');
 
@@ -661,13 +662,19 @@ export function createPaperStore(db) {
       const pages = db.prepare('SELECT page, text FROM paper_pages WHERE paper_id = ? ORDER BY page').all(id);
       const rows = db.prepare('SELECT page, text FROM paper_translations WHERE paper_id = ? ORDER BY page, rowid DESC').all(id);
       const result = {};
-      for (const row of rows) {
-        const text = row.text || '';
-        if (!result[row.page] || text.length > result[row.page].length) {
-          result[row.page] = text;
-        }
+      const put = (page, text) => {
+        const clean = String(text || '').trim();
+        if (clean && (!result[page] || clean.length > result[page].length)) result[page] = clean;
+      };
+      for (const row of rows) put(row.page, row.text);
+      const blocksByPage = this.blockTranslations.list(id);
+      for (const [page, blocks] of Object.entries(blocksByPage)) {
+        put(Number(page), stitchPageBlockTranslations(blocks));
       }
-      return { pageCount: pages.length, translations: result };
+      const qaRows = db.prepare("SELECT page, translated_text FROM paper_qa_chunks WHERE paper_id = ? AND translated_text != '' ORDER BY page").all(id);
+      for (const row of qaRows) put(row.page, row.translated_text);
+      const maxTrPage = Object.keys(result).reduce((m, p) => Math.max(m, Number(p) || 0), 0);
+      return { pageCount: Math.max(pages.length, maxTrPage), translations: result };
     },
     saveTranslation(id, page, key, text) {
       if (key !== 'synced' && this.translation(id, page, 'synced')) {

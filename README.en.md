@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed</h1>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.10.1</a>
+  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://thewnz.github.io/sparkseed-website/">Website</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">Download v0.10.2</a>
 </p>
 
 A local-first multi-agent research workbench across Windows, macOS, Android Phone/Tablet, and iPad PWA—combining offline capture, bilingual PDF reading, full-paper translation Q&A, live LaTeX writing, linked notes, and editable vector figures.
@@ -18,13 +18,12 @@ Research work is routinely split across half a dozen disconnected apps: a scratc
 
 Sparkseed keeps your PDFs, bilingual translations, annotations, notes, conversations, and figure drafts entirely on your own device (37 local SQLite tables on desktop; isolated IndexedDB on mobile and tablet). Without an internet connection or any AI account, you can still capture notes, read PDFs, write linked Markdown/LaTeX, and draw figures. When you want Socratic critique, full-paper translation, or source-grounded Q&A, connect your local CLIs, campus servers, or compatible API keys on demand.
 
-## What's New in v0.10.1
+## What's New in v0.10.2
 
-- **Redesigned Account Page & Local Research Overview**: Rebuilt email OTP sign-in (6-box code input) and profile hero with on-device, never-uploaded research statistics (translated papers/pages/characters, annotations, ideas, notes, 30-day bar chart, reading progress, and recent translations).
-- **Full-Stack Security Hardening**: Changing API base URLs clears existing keys on both desktop and mobile; unified mobile backup `BACKUP_KEYS` allowlist with a 50 MB import limit; approval cards expand to show all fields and full arguments; LAN sync enforces private-LAN hosts, disables redirects, and displays the pairing target host on deep links; prototype-pollution guards across backup/sync imports; DNS-rebinding SSRF checks on PDF downloads and agent `web_fetch`; Electron default session denies sensitive permissions.
-- **PDF Segmentation & Scientific Translation Fixes**: Fixed narrow-gutter 2-column merges, leading superscript baseline shifts, split centered 2-line titles, first-page body-as-author misclassification, CJK cross-column continuations, `[[F0]]` placeholder restoration, post-bisection placeholder retries, and short untranslated prose detection.
-- **Desktop & Mobile UX Polish**: Fixed sidebar filter/sort overlap in Discussion and sticky footer occlusion in Diagramming; mobile toasts now clear the bottom dock, the Notes Markdown toolbar scrolls cleanly on a single row, and desktop-only Academic Browser controls are hidden on mobile.
-- **Email Accounts, Cloud Relay & Direct Updates**: Email OTP accounts, E2EE cross-device cloud relay, login-free LAN sync, and signature-verified direct updates.
+- **Complete Cloud Relay Sync (Translations, Notes & Annotations)**: Fixed linked papers synced over Cloud Relay or LAN showing only the title; desktop and mobile `LinkedPaper` views now display tabbed synced translations (page selector, KaTeX/rich formatting, copy), reading notes, and annotations without requiring the local PDF, and snapshots merge block translations and QA translation chunks end-to-end.
+- **Faster, Lower-Cost Scientific Translation Engine**: Integrated patterns from `BabelDOC`, `PDFMathTranslate`, and `pdf-craft`—3-worker concurrent batch translation pool, larger packed batches, a 0-token built-in academic heading dictionary (`Abstract`, `3.2 Ablation Study`, etc.), in-batch deduplication, and 52 selectively injected core academic terms.
+- **Cleaner PDF Segmentation & Math-Safe Formatting**: Strips outer-margin line numbers, isolates tables and bottom small-font footnotes, splits `Abstract`/`Keywords` boundaries accurately, protects formulas/inline code before punctuation normalization, repairs unbalanced bold markers, and falls back gracefully on malformed KaTeX instead of red error markup.
+- **Includes All v0.10.1 Account & Security Upgrades**: Email OTP sign-in, on-device research statistics, full-stack SSRF/prototype-pollution/key-hygiene hardening, and direct domestic downloads.
 
 ## Offline Capture, Socratic Critique & Source Verification
 
@@ -91,16 +90,16 @@ As of `v0.8.0`, Desktop (`src/` + `desktop/`) and Mobile/Tablet (`mobile-src/` +
 
 ## Downloads & Local Data
 
-Download `v0.10.1` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
+Download `v0.10.2` packages from the [official website](https://thewnz.github.io/sparkseed-website/#download) or [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) and verify integrity against the published `SHA256SUMS` files:
 
 | Platform | Artifact | Notes |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.1.exe` | NSIS installer with custom path, preserved local data, and in-app update push |
-| **macOS Apple Silicon** | `Sparkseed-0.10.1-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
-| **macOS Intel (x64)** | `Sparkseed-0.10.1-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
-| **Android Phone & Pad** | `Sparkseed-Mobile-0.10.1-android-debug.apk` | Standalone (build 88), real-time update push, full-ratio reader & LAN sync |
-| **iPhone / iPad (sideload)** | `Sparkseed-Mobile-0.10.1-ios-unsigned.ipa` | Unsigned IPA; sign and install with AltStore, Sideloadly, or a similar tool |
-| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.10.1-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.2.exe` | NSIS installer with custom path, preserved local data, and in-app update push |
+| **macOS Apple Silicon** | `Sparkseed-0.10.2-mac-arm64.dmg` / `.zip` | Native M1–M4 build; run `xattr -cr /Applications/Sparkseed.app` on first launch |
+| **macOS Intel (x64)** | `Sparkseed-0.10.2-mac-x64.dmg` / `.zip` | Native x64 build; same first-launch command |
+| **Android Phone & Pad** | `Sparkseed-Mobile-0.10.2-android-debug.apk` | Standalone (build 89), real-time update push, full-ratio reader & LAN sync |
+| **iPhone / iPad (sideload)** | `Sparkseed-Mobile-0.10.2-ios-unsigned.ipa` | Unsigned IPA; sign and install with AltStore, Sideloadly, or a similar tool |
+| **iPad / iPhone / Universal PWA** | `Sparkseed-Mobile-0.10.2-PWA.zip` | Extract and run `node serve-mobile.mjs` (default `:4178`) or host statically |
 
 Desktop stores all data in a local SQLite database (37 tables, 16 MB page cache) alongside original PDF files; mobile and tablet store data in isolated local IndexedDB with one-click JSON backup/restore. The client uploads no research data. Anonymous usage statistics, on by default, send only feature counts, the platform and the app version. They contain no content, are not linked to an account, and can be turned off in Preferences → General & Data.
 

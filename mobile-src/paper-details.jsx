@@ -46,6 +46,37 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
   const [notice, setNotice] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [syncedTr, setSyncedTr] = useState({});
+  const [syncedNote, setSyncedNote] = useState(null);
+  const [syncedAnns, setSyncedAnns] = useState([]);
+  const [activeTab, setActiveTab] = useState('translations');
+  const [activePage, setActivePage] = useState('all');
+
+  useEffect(() => {
+    let live = true;
+    setSyncedTr({});
+    setSyncedNote(null);
+    setSyncedAnns([]);
+    setActivePage('all');
+    Promise.all([
+      api.listPaperTranslations?.(paper.id).catch(() => null),
+      api.getPaperNote?.(paper.id).catch(() => null),
+      api.listAnnotations?.(paper.id).catch(() => []),
+    ]).then(([trRes, noteRes, annRes]) => {
+      if (!live) return;
+      const trMap = trRes?.translations && typeof trRes.translations === 'object' ? trRes.translations : {};
+      setSyncedTr(trMap);
+      setSyncedNote(noteRes && (noteRes.text || noteRes.html) ? noteRes : null);
+      const anns = Array.isArray(annRes) ? annRes : [];
+      setSyncedAnns(anns);
+      const hasTr = Object.keys(trMap).length > 0;
+      const hasNote = Boolean(noteRes?.text?.trim());
+      if (hasTr) setActiveTab('translations');
+      else if (hasNote) setActiveTab('note');
+      else if (anns.length) setActiveTab('annotations');
+    });
+    return () => { live = false; };
+  }, [paper.id]);
 
   useEffect(() => {
     if (!confirmRemove) return undefined;
@@ -56,6 +87,8 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
     return () => window.removeEventListener('keydown', cancel);
   }, [confirmRemove]);
   const isTrustedOa = Boolean(paper.pdf_url && /^https?:\/\/(?:www\.)?(?:arxiv\.org|europepmc\.org|pmc\.ncbi\.nlm\.nih\.gov|doaj\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|proceedings\.mlr\.press|openaccess\.thecvf\.com)\//i.test(paper.pdf_url));
+  const trPages = Object.keys(syncedTr).map(Number).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+  const hasSyncedContent = trPages.length > 0 || Boolean(syncedNote?.text?.trim()) || syncedAnns.length > 0;
   function open(url) {
     if (url) void api.openSourceLink(url).catch(err => setNotice(errorText(err)));
   }
@@ -64,6 +97,13 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
     try {
       await navigator.clipboard.writeText(url);
       setNotice('已复制官方访问地址。');
+    } catch { setNotice('剪贴板写入失败，请手动选中复制。'); }
+  }
+  async function copySyncedText(text, label) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(`已复制${label}。`);
     } catch { setNotice('剪贴板写入失败，请手动选中复制。'); }
   }
   async function retry() {
@@ -94,20 +134,22 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
     <div className="paper-page linked-paper">
       <div className="dossier-card">
         <div className="dossier-card-head">
-          <h2><Icon name="dossier" />题录档案</h2>
-          <span className="mini-tag">{isTrustedOa ? '开放获取 · 仅题录' : '仅保存题录'}</span>
+          <h2><Icon name="dossier" />{hasSyncedContent ? '已同步文献与译文' : '题录档案'}</h2>
+          <span className="mini-tag">{hasSyncedContent ? `已同步 ${trPages.length} 页译文${syncedNote?.text?.trim() ? ' · 笔记' : ''}${syncedAnns.length ? ` · ${syncedAnns.length} 批注` : ''}` : isTrustedOa ? '开放获取 · 仅题录' : '仅保存题录'}</span>
         </div>
         <p className="paper-linked-note">
           <Icon name="notice" />
-          {isTrustedOa
-            ? '开放获取 · 仅题录'
-            : '版权受限'}
+          {hasSyncedContent
+            ? '已同步该文献的译文、笔记与批注（PDF 原文件不随跨端同步传输，可随时在下方阅读译文或手动关联本地 PDF）。'
+            : isTrustedOa
+              ? '开放获取 · 仅题录'
+              : '仅保存题录信息（无本地 PDF 原文件）'}
         </p>
         <dl className="linked-paper-facts">
           <div><dt>作者</dt><dd>{paper.author || '未填写'}</dd></div>
           <div><dt>年份</dt><dd>{paper.year || '未填写'}</dd></div>
           <div><dt>出处</dt><dd>{paper.venue || '未填写'}</dd></div>
-          <div><dt>馆藏</dt><dd>{isTrustedOa ? '开放获取' : '仅题录'}</dd></div>
+          <div><dt>馆藏</dt><dd>{hasSyncedContent ? '已同步译文/笔记' : isTrustedOa ? '开放获取' : '仅题录'}</dd></div>
           {paper.doi && <div><dt>DOI</dt><dd>{paper.doi}</dd></div>}
           {paper.arxiv_id && <div><dt>arXiv</dt><dd>{paper.arxiv_id}</dd></div>}
         </dl>
@@ -148,10 +190,67 @@ function LinkedPaper({ paper, back, backLabel = '文献库', onRemove }) {
           再次点击「确认删除」会移出这篇题录。关联的批注、读书笔记、术语和自测卡片会一起删除。已绑定的证据引文快照会保留。按 Esc 取消。
         </p>}
         {notice && <p className="success" role="status">{notice}</p>}
-        {isTrustedOa && paper.abstract && <section className="linked-paper-section">
+        {paper.abstract && <section className="linked-paper-section">
           <h2>论文摘要</h2>
           <p className="linked-paper-abstract">{paper.abstract}</p>
         </section>}
+        {hasSyncedContent && (
+          <section className="linked-paper-section linked-synced-body" aria-label="已同步研读内容">
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+              <div className="segmented-pills" role="tablist" aria-label="已同步内容切换">
+                {trPages.length > 0 && <button type="button" role="tab" aria-selected={activeTab === 'translations'} onClick={() => setActiveTab('translations')}>已同步译文（{trPages.length} 页）</button>}
+                {syncedNote?.text?.trim() && <button type="button" role="tab" aria-selected={activeTab === 'note'} onClick={() => setActiveTab('note')}>读书笔记</button>}
+                {syncedAnns.length > 0 && <button type="button" role="tab" aria-selected={activeTab === 'annotations'} onClick={() => setActiveTab('annotations')}>批注（{syncedAnns.length}）</button>}
+              </div>
+              {activeTab === 'translations' && trPages.length > 1 && (
+                <select aria-label="选择译文页码" value={activePage} onChange={e => setActivePage(e.target.value)} style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}>
+                  <option value="all">全部 {trPages.length} 页</option>
+                  {trPages.map(p => <option key={p} value={String(p)}>第 {p} 页</option>)}
+                </select>
+              )}
+              {activeTab === 'translations' && trPages.length > 0 && (
+                <button type="button" className="quiet icon-label" onClick={() => void copySyncedText(trPages.map(p => `### 第 ${p} 页\n\n${syncedTr[p]}`).join('\n\n'), '全部译文')}>
+                  <Icon name="copy" />复制译文
+                </button>
+              )}
+              {activeTab === 'note' && syncedNote?.text?.trim() && (
+                <button type="button" className="quiet icon-label" onClick={() => void copySyncedText(syncedNote.text, '读书笔记')}>
+                  <Icon name="copy" />复制笔记
+                </button>
+              )}
+            </div>
+            {activeTab === 'translations' && trPages.length > 0 && (
+              <div style={{ display: 'grid', gap: '16px' }}>
+                {(activePage === 'all' ? trPages : trPages.filter(p => String(p) === activePage)).map(p => (
+                  <div key={p} style={{ padding: '14px 16px', borderRadius: '10px', border: '1px solid var(--line)', background: 'var(--surface-subtle)' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--muted)', marginBottom: '8px' }}>第 {p} 页译文</div>
+                    <div style={{ display: 'grid', gap: '10px', fontSize: '14px', lineHeight: 1.75, color: 'var(--ink)' }}>
+                      {String(syncedTr[p] || '').split(/\n{2,}/).filter(Boolean).map((para, idx) => (
+                        <p key={idx} style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{renderRichAcademicChunk(para, `sync-p${p}-${idx}`)}</p>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activeTab === 'note' && syncedNote?.text?.trim() && (
+              <div style={{ padding: '14px 16px', borderRadius: '10px', border: '1px solid var(--line)', background: 'var(--surface-subtle)', whiteSpace: 'pre-wrap', fontSize: '14px', lineHeight: 1.75, color: 'var(--ink)' }}>
+                {syncedNote.text}
+              </div>
+            )}
+            {activeTab === 'annotations' && syncedAnns.length > 0 && (
+              <ul style={{ display: 'grid', gap: '10px', listStyle: 'none', padding: 0, margin: 0 }}>
+                {syncedAnns.map(a => (
+                  <li key={a.id} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--line)', background: 'var(--surface-subtle)', display: 'grid', gap: '6px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)' }}>第 {a.page} 页 · {a.target === 'translation' ? '译文批注' : '原文批注'}</div>
+                    {a.quote && <blockquote style={{ margin: 0, paddingLeft: '10px', borderLeft: '2px solid var(--accent)', fontSize: '13px', color: 'var(--ink-secondary)' }}>{a.quote}</blockquote>}
+                    {a.note && <p style={{ margin: 0, fontSize: '13px', color: 'var(--ink)' }}>{a.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
     </div>
   </article>;

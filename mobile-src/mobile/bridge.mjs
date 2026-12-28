@@ -2296,17 +2296,26 @@ export function createMobileBridge(options = {}) {
       };
     },
     listPaperTranslations: async paperId => {
-      const papers = await listPapersRaw();
+      const [papers, all, qaAll] = await Promise.all([listPapersRaw(), readStructuredTranslations(), readQaChunksMap()]);
       const paper = papers.find(p => p.id === paperId);
-      const all = await readStructuredTranslations();
       const entry = all[paperId] || { pages: {}, blocks: {} };
       const translations = {};
+      const put = (p, text) => {
+        const clean = String(text || '').trim();
+        if (clean && (!translations[p] || clean.length > translations[p].length)) translations[p] = clean;
+      };
       for (const [p, val] of Object.entries(entry.pages || {})) {
-        if (val?.text) translations[p] = val.text;
-        else if (typeof val === 'string') translations[p] = val;
+        put(p, typeof val === 'string' ? val : val?.text);
       }
+      for (const [p, blocks] of Object.entries(entry.blocks || {})) {
+        put(p, stitchPageBlockTranslations(blocks));
+      }
+      for (const [p, chunk] of Object.entries(qaAll?.[paperId] || {})) {
+        put(p, chunk?.translatedText);
+      }
+      const maxTrPage = Object.keys(translations).reduce((m, p) => Math.max(m, Number(p) || 0), 0);
       return {
-        pageCount: paper?.page_count || Object.keys(translations).length,
+        pageCount: Math.max(Number(paper?.page_count) || 0, maxTrPage),
         translations,
         blocks: clone(entry.blocks || {}),
       };

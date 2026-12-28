@@ -4,16 +4,24 @@ import {
   buildAcademicBatchPrompt,
   buildAcademicTranslationPrompt,
   buildContextTail,
+  BUILTIN_ACADEMIC_GLOSSARY,
   extractAutoTerminology,
+  lookupBuiltinTranslation,
+  polishTranslation,
   prepareSourceForTranslation,
   protectAcademicTokens,
   restoreAcademicTokens,
   runAcademicTranslation,
+  runBlockBatches,
   sanitizeTranslationOutput,
   selectMatchingTerms,
   validateTranslationQuality,
 } from '../desktop/scientific-translator.mjs';
 import { extractPageBlocks } from '../src/pdf-layout.mjs';
+import { openStore } from '../desktop/store.mjs';
+import { createSyncSnapshot } from '../desktop/sync-snapshot.mjs';
+import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
+import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
 import {
   protectInlineTokens,
   restoreInlineTokens,
@@ -164,4 +172,93 @@ test('pdf-layout preserves narrow-gutter 2-column order, centered 2-line titles,
   // Left column text must NOT be merged horizontally with right column text on the same line
   assert.ok(!bodyBlocks[0].text.includes('Right column'), 'left column must not merge right column lines');
   assert.ok(bodyBlocks.some(b => b.text.includes('Right column')));
+});
+
+test('built-in academic dictionary, deduplication, concurrent worker pool, and math-safe polish work together', async () => {
+  assert.equal(lookupBuiltinTranslation('Abstract'), '摘要');
+  assert.equal(lookupBuiltinTranslation('3.2 Ablation Study'), '3.2 消融实验');
+  assert.equal(lookupBuiltinTranslation('A. Implementation Details:'), 'A. 实现细节');
+
+  // Built-in glossary automatically matches academic terminology
+  const autoTerms = selectMatchingTerms(BUILTIN_ACADEMIC_GLOSSARY, 'We run an ablation study on fine-tuning robustness.');
+  assert.ok(autoTerms.some(t => t.source === 'ablation study' && t.target === '消融实验'));
+  assert.ok(autoTerms.some(t => t.source === 'fine-tuning' && t.target === '微调'));
+
+  // Math-safe polish preserves inline LaTeX commas/colons and fixes unbalanced **
+  const polished = polishTranslation('**核心结果：模型在 $f(x, y): a, b$ 上表现优异, 效果显著');
+  assert.ok(polished.includes('$f(x, y): a, b$'));
+  assert.ok(polished.includes('优异，效果显著'));
+  assert.equal((polished.match(/\*\*/g) || []).length % 2, 0);
+
+  // Concurrent worker pool + 0-token heading bypass + duplicate dedup
+  const items = [
+    { id: 'b0', text: '1. Introduction' },
+    { id: 'b1', text: 'Repeated sentence for cost-saving deduplication check.' },
+    { id: 'b2', text: 'Repeated sentence for cost-saving deduplication check.' },
+    { id: 'b3', text: 'First unique paragraph discussing attention mechanism in transformers.' },
+    { id: 'b4', text: 'Second unique paragraph evaluating generalization on benchmarks.' },
+  ];
+  let inFlight = 0;
+  let peakInFlight = 0;
+  const results = new Map();
+  const calls = await runBlockBatches(items, {
+    maxBatchChars: 80,
+    maxItems: 2,
+    concurrency: 3,
+    buildPrompt: batch => JSON.stringify(batch.map(b => b.text)),
+    request: async prompt => {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await new Promise(r => setTimeout(r, 15));
+      inFlight -= 1;
+      const arr = JSON.parse(prompt);
+      return JSON.stringify(arr.map(t => `译文：${t}`));
+    },
+    translateOne: async item => {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await new Promise(r => setTimeout(r, 15));
+      inFlight -= 1;
+      return `译文：${item.text}`;
+    },
+    onBatch: ({ done }) => {
+      for (const { item, text } of done) results.set(item.id, text);
+    },
+  });
+  assert.equal(results.get('b0'), '1. 引言');
+  assert.equal(results.get('b1'), results.get('b2'));
+  assert.equal(results.size, 5);
+  assert.ok(peakInFlight >= 2, `expected concurrent execution, got peak=${peakInFlight}`);
+  assert.ok(calls <= 3, `expected dedup + dict bypass to keep calls <= 3, got ${calls}`);
+});
+
+test('cloud sync transfers block translations, paper notes, annotations, and exposes them via listPaperTranslations', async () => {
+  const store = openStore(':memory:');
+  try {
+    store.papers.create({ id: 'p1', hash: 'h1', filename: 'paper.pdf', title: 'Synced Paper Title' });
+    store.papers.finish('p1', 'ready');
+    store.papers.blockTranslations.save('p1', 1, 'p1-b0', 'hash0', '第一段译文内容');
+    store.papers.blockTranslations.save('p1', 1, 'p1-b1', 'hash1', '第二段译文内容');
+    store.papers.notes.save('p1', { html: '<p>核心读书笔记</p>', text: '核心读书笔记' });
+    store.papers.annotations.save({ paperId: 'p1', kind: 'highlight', page: 1, quote: 'important quote', note: '关键批注' });
+
+    const snap = createSyncSnapshot(() => store).getExportSnapshot();
+    assert.ok(snap.paperBlockTranslations.p1?.[1]?.['p1-b0']?.text?.includes('第一段译文内容'));
+    assert.ok(snap.paperNotes.p1?.text?.includes('核心读书笔记'));
+
+    const bridge = createMobileBridge({ storage: createMobileStorage({ memoryOnly: true }), fetchImpl: globalThis.fetch });
+    await bridge.importPeerSyncBundle(snap);
+    const papers = await bridge.listPapers();
+    assert.equal(papers.length, 1);
+    const tr = await bridge.listPaperTranslations(papers[0].id);
+    assert.ok(tr.translations[1].includes('第一段译文内容'));
+    assert.ok(tr.translations[1].includes('第二段译文内容'));
+    const note = await bridge.getPaperNote(papers[0].id);
+    assert.equal(note.text, '核心读书笔记');
+    const anns = await bridge.listAnnotations(papers[0].id);
+    assert.equal(anns.length, 1);
+    assert.equal(anns[0].note, '关键批注');
+  } finally {
+    store.close();
+  }
 });

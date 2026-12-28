@@ -27,14 +27,26 @@ export function createSyncSnapshot(getStore, notify = () => {}) {
     if (summaryOnly) return { counts };
     const paperTranslations = {};
     const paperBlockTranslations = {};
+    const paperQaChunks = {};
     const paperAnnotations = {};
     const paperNotes = {};
     for (const p of scopes && !scopes.includes('papers') ? [] : papers.slice(0, MAX_DETAILED_PAPERS)) {
       try {
-        const tr = store.papers.translationsAll(p.id).translations;
-        if (filled(tr)) paperTranslations[p.id] = tr;
         const blocks = store.papers.blockTranslations.list(p.id);
         if (filled(blocks)) paperBlockTranslations[p.id] = blocks;
+        const trAll = store.papers.translationsAll(p.id).translations;
+        const tr = Object.fromEntries(Object.entries(trAll).filter(([pg]) => !blocks[pg]));
+        if (filled(tr)) paperTranslations[p.id] = tr;
+        const qaList = store.papers.qaIndex.listByPaper(p.id);
+        if (qaList.length) {
+          const qaMap = {};
+          for (const row of qaList) {
+            if (row.sourceText || row.translatedText) {
+              qaMap[row.page] = { sourceText: row.sourceText || '', translatedText: row.translatedText || '', updated: row.updated || '' };
+            }
+          }
+          if (filled(qaMap)) paperQaChunks[p.id] = qaMap;
+        }
         const ann = store.papers.annotations.list(p.id);
         if (ann.length) paperAnnotations[p.id] = ann;
         const pn = store.papers.notes.get(p.id);
@@ -48,6 +60,7 @@ export function createSyncSnapshot(getStore, notify = () => {}) {
       papers: papers.slice(0, MAX_PAPERS),
       paperTranslations,
       paperBlockTranslations,
+      paperQaChunks,
       paperAnnotations,
       paperNotes,
     };

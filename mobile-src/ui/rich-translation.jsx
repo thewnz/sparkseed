@@ -21,7 +21,7 @@ function renderKatexHtml(rawExpr, displayMode) {
   try {
     const html = katex.renderToString(expr, {
       displayMode,
-      throwOnError: false,
+      throwOnError: true,
       strict: 'ignore',
       trust: false,
       maxSize: 20,

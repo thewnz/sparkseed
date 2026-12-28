@@ -6,6 +6,8 @@ const headingPattern = /^(?:abstract|introduction|related\s+work|background|prel
 const captionPattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm|Listing|图|表|算法)\s*\d+[a-z]?[\s:：.\-—]/i;
 const captionReferencePattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm)\s*\d+[a-z]?\s+(?:shows?|illustrates?|presents?|reports?|summari[sz]es?|compares?|demonstrates?|depicts?|lists?|is|are|and|in|of|we)\b/i;
 const listItemPattern = /^(?:[•◦▪▫▸►–—-]\s+|\(\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})\s*\)\s+|\d{1,2}[.)]\s+(?=[A-Z\u4e00-\u9fa5]))/i;
+const abstractLeadPattern = /^(?:abstract|keywords|index\s+terms|摘要|关键词)(?:\s*[:：—–.-]|\s+$|$)/i;
+const footnoteStartPattern = /^(?:\d{1,2}|[*†‡§])\s+\S/;
 const referenceStartPattern = /^\[\d{1,3}\]\s*\S/;
 const runningBoilerplatePattern = /^(?:\d{1,4}|(?:preprint|under\s+review|published\s+as\s+a\s+conference\s+paper|proceedings\s+of|accepted\s+at|copyright|©|arxiv:\d{4}\.\d+).*)$/i;
 const formulaHintPattern = /(?:=|∑|∫|∏|≈|≤|≥|∈|∀|∃|→|⇒|⇔|∂|∇|α|β|γ|Δ|θ|λ|σ|ω|ℝ|ℕ|ℤ|𝔼|softmax|argmin|argmax|log\s*p|\(\d+(?:\.\d+)?\)\s*$)/;
@@ -58,6 +60,18 @@ function isFormulaLine(line, colLeft, colRight) {
   return false;
 }
 
+function isTableLine(line) {
+  if (!line?.items || line.items.length < 3) return false;
+  let wideGaps = 0;
+  for (let i = 1; i < line.items.length; i++) {
+    const gap = line.items[i].x - (line.items[i - 1].x + line.items[i - 1].w);
+    if (gap > 0.024) wideGaps += 1;
+  }
+  if (wideGaps < 2) return false;
+  const nums = (line.text.match(/\b\d+(?:\.\d+)?%?\b/g) || []).length;
+  return wideGaps >= 3 || nums >= 3;
+}
+
 const percentile = (values, p) => {
   const sorted = values.slice().sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length * p)];
@@ -101,6 +115,8 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     // Filter running headers, page numbers, conference footers in extreme top/bottom margins
     if ((y < 0.036 || y > 0.952) && trimmed.length <= 72) continue;
     if ((y < 0.056 || y > 0.932) && trimmed.length <= 96 && runningBoilerplatePattern.test(trimmed)) continue;
+    // Filter review manuscript margin line numbers (ICLR/NeurIPS/CVPR 001..999 in outer margins)
+    if ((x < 0.068 || x > 0.932) && w < 0.042 && /^\d{1,3}$/.test(trimmed)) continue;
 
     glyphs.push({ str, x, y, w, h, baseline, fontSize, em: fontSize / unitW });
   }
@@ -315,6 +331,10 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       let kind = 'paragraph';
       if (current.isFormula) {
         kind = 'formula';
+      } else if (current.isTable) {
+        kind = 'table';
+      } else if (current.isFootnote) {
+        kind = 'footnote';
       } else if (pageNumber === 1 && blocks.length === 0 && current.domFont >= bodyFont * 1.22 && text.length <= 200) {
         kind = 'title';
       } else if (isCaption(text)) {
@@ -352,7 +372,7 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     current = null;
   }
 
-  const startBlock = (line, isFormula) => ({
+  const startBlock = (line, isFormula, isTable = false, isFootnote = false) => ({
     lines: [line.text],
     x: line.x,
     right: line.right,
@@ -363,6 +383,8 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     domFont: line.domFont,
     colId: line.colId,
     isFormula,
+    isTable,
+    isFootnote,
     isReference: referenceStartPattern.test(line.text),
     isList: listItemPattern.test(line.text),
     isCaption: isCaption(line.text),
@@ -371,9 +393,11 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
   for (const line of orderedLines) {
     const stats = colStats.get(line.colId);
     const lineFormula = isFormulaLine(line, stats.colLeft, stats.colRight);
+    const lineTable = !lineFormula && isTableLine(line);
+    const lineFootnote = !lineFormula && !lineTable && line.y > 0.78 && line.domFont <= bodyFont * 0.86 && footnoteStartPattern.test(line.text);
 
     if (!current) {
-      current = startBlock(line, lineFormula);
+      current = startBlock(line, lineFormula, lineTable, lineFootnote);
       continue;
     }
 
@@ -386,6 +410,7 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     const largeGap = vGap > gapThreshold;
     const fontJump = Math.abs(line.domFont - current.domFont) > bodyFont * 0.2;
     const startsHeading = line.text.length <= 78 && headingPattern.test(line.text);
+    const startsAbstract = abstractLeadPattern.test(line.text);
     const startsCaption = isCaption(line.text);
     const startsList = listItemPattern.test(line.text);
     const prevText = current.lines.at(-1);
@@ -393,6 +418,8 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     const head = current.lines.length <= 2 ? current.lines.join(' ') : '';
     const prevWasHeading = head !== '' && head.length <= 78 && headingPattern.test(head);
     const formulaBoundary = lineFormula !== current.isFormula;
+    const tableBoundary = lineTable !== current.isTable;
+    const footnoteBoundary = lineFootnote || (current.isFootnote && line.domFont > bodyFont * 0.9);
 
     const prevEnded = endsSentence(prevText);
     const hanging = current.isReference || current.isList;
@@ -408,18 +435,21 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
       || largeGap
       || fontJump
       || startsHeading
+      || startsAbstract
       || startsCaption
       || startsList
       || startsReference
       || prevWasHeading
       || formulaBoundary
+      || tableBoundary
+      || footnoteBoundary
       || indentedStart
       || shortEndedPrev
       || listEnded
       || captionEnded
     ) {
       flush();
-      current = startBlock(line, lineFormula);
+      current = startBlock(line, lineFormula, lineTable, lineFootnote);
     } else {
       current.lines.push(line.text);
       current.x = Math.min(current.x, line.x);
