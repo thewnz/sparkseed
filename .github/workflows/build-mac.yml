@@ -11,6 +11,11 @@ on:
         description: 'Upload generated .dmg/.zip installers to the GitHub Release'
         type: boolean
         default: true
+      runner:
+        description: 'macOS runner label (use an Intel runner when arm64 capacity is constrained)'
+        type: choice
+        options: [macos-latest, macos-15, macos-26-intel, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: write
@@ -18,7 +23,7 @@ permissions:
 jobs:
   build-macos:
     name: Build macOS (arm64 + x64)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -12,6 +12,11 @@ on:
         description: 'Optional GitHub Release tag to attach the unsigned IPA to (e.g. v0.8.1)'
         required: false
         default: ''
+      runner:
+        description: 'macOS runner label (use an Intel runner when arm64 capacity is constrained)'
+        type: choice
+        options: [macos-latest, macos-15, macos-26-intel, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: write
@@ -19,7 +24,7 @@ permissions:
 jobs:
   ios:
     name: Build Unsigned iOS IPA
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
