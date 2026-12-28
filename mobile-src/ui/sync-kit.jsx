@@ -85,6 +85,7 @@ export function CloudSyncCard({ reload, onAccount }) {
   const [st, setSt] = useCachedState('cloud-sync', null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [result, setResult] = useState(null);
   const lastSync = useRef(null);
   const reloadRef = useRef(reload);
@@ -97,13 +98,18 @@ export function CloudSyncCard({ reload, onAccount }) {
     const apply = next => {
       if (!live || !next) return;
       setSt(next);
+      if (next.devices?.length || !next.joined) setLoadError('');
       if (next.lastSyncAt && lastSync.current !== null && next.lastSyncAt !== lastSync.current) void reloadRef.current?.();
       lastSync.current = next.lastSyncAt || '';
     };
     void api.cloudSyncCall('status').then(next => {
       apply(next);
-      if (live && next?.joined) void api.cloudSyncCall('refresh').then(apply).catch(() => {});
-    }).catch(() => {});
+      if (live && next?.joined) void api.cloudSyncCall('refresh').then(apply).catch(err => { if (live) setLoadError(cloudError(err)); });
+    }).catch(err => {
+      if (!live) return;
+      setSt(prev => prev || { signedIn: false, joined: false });
+      setError(cloudError(err));
+    });
     const off = api.onCloudSyncChanged?.(apply);
     const offAccount = api.onAccountChanged?.(() => { void api.cloudSyncCall('status').then(apply).catch(() => {}); });
     return () => { live = false; off?.(); offAccount?.(); };
@@ -112,6 +118,7 @@ export function CloudSyncCard({ reload, onAccount }) {
   async function act(action, payload, done) {
     setBusy(action);
     setError('');
+    setLoadError('');
     setResult(null);
     try {
       const next = action === 'sync' ? await runCloudSync() : await api.cloudSyncCall(action, payload);
@@ -140,7 +147,8 @@ export function CloudSyncCard({ reload, onAccount }) {
   const devices = st?.devices || [];
   const others = devices.filter(d => !d.self);
   const onlineCount = others.filter(d => d.online).length;
-  const message = error || st?.error || '';
+  const message = error || (st?.error ? cloudError(st.error) : '') || (joined ? loadError : '');
+  const listed = devices.length > 0;
 
   return (
     <SettingsGroup title="云端互联" description="不在同一个网络也能同步。在几台设备上登录同一个账户，灵感、笔记和文献会自动合并。"
@@ -217,15 +225,19 @@ export function CloudSyncCard({ reload, onAccount }) {
             {devices.map(device => (
               <SyncDevice key={device.id} icon={device.kind === 'desktop' ? 'laptop' : 'phone'} name={device.self ? `${device.name}（本机）` : device.name}
                 online={device.self || device.online}
-                detail={device.self ? '正在使用' : device.online ? '在线' : `离线 · 最近在线 ${formatSyncTime(device.lastSeenAt)}`} />
+                detail={device.self ? '正在使用' : device.online ? '在线' : device.lastSeenAt ? `离线 · 最近在线 ${formatSyncTime(device.lastSeenAt)}` : '离线'} />
             ))}
-            <p className="sync-empty">{others.length
-              ? '两台设备同时打开 Sparkseed 时才会同步。服务器只负责转发，不保存你的资料。'
+            <p className="sync-empty">{!listed ? (message ? '暂时读不到设备列表。' : '正在读取设备列表…')
+              : others.length
+              ? '两台设备同时打开 Sparkseed 时才会同步。文献只同步题录、译文和批注，PDF 原文件留在原设备上。'
               : '在另一台设备上登录同一个账户并开启云端互联，它就会出现在这里。'}</p>
           </div>
 
           <SyncScopes value={st.scopes} disabled={working} onChange={scopes => void act('configure', { scopes })} />
-          <SyncHistory items={st.history} render={item => `收到 ${describeCounts(item.pulled)}；发出 ${describeCounts(item.pushed)}`} />
+          <SyncHistory items={st.history} render={item => [
+            countAll(item.pulled) ? `收到 ${describeCounts(item.pulled)}` : '',
+            countAll(item.pushed) ? `发出 ${describeCounts(item.pushed)}` : '',
+          ].filter(Boolean).join('；') || '内容已经是最新的'} />
 
           <details className="settings-disclosure">
             <summary><Icon name="chevronRight" />更多选项</summary>
@@ -234,7 +246,7 @@ export function CloudSyncCard({ reload, onAccount }) {
                 checked={st.auto} disabled={Boolean(busy)} onChange={checked => void act('configure', { auto: checked })} />
               {st.month && <SettingsRow title="本月已用流量" description={`${formatBytes(st.month.bytes)} / ${formatBytes(st.month.limit)}`} />}
               <SettingsRow title="关闭这台设备的云端互联" description="这台设备上的内容会保留，账户仍保持登录" className="settings-row-wrap">
-                <ConfirmButton disabled={working} confirmLabel="确认关闭" onConfirm={() => void act('disable', undefined, '已关闭云端互联')}>关闭</ConfirmButton>
+                <ConfirmButton disabled={Boolean(busy)} confirmLabel="确认关闭" onConfirm={() => void act('disable', undefined, '已关闭云端互联')}>关闭</ConfirmButton>
               </SettingsRow>
             </div>
           </details>

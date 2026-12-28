@@ -19,7 +19,7 @@ import { notify } from './ui/toast.jsx';
 import './preferences.css';
 
 const api = window.recorder;
-const FALLBACK_VERSION = '0.9.0';
+const FALLBACK_VERSION = '0.10.0';
 const themes = [
   ['system', '跟随系统'],
   ['light', '清透浅色'],

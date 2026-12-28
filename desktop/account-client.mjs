@@ -205,16 +205,19 @@ export function createAccountClient({
     status: async () => { await ensure(); return status(); },
     refresh: async () => {
       await ensure();
-      await loadMeta().catch(err => { if (!state.token) throw err; });
       const token = state.token;
-      if (token) {
-        const res = await authed('/v2/account');
-        if (state.token === token) {
-          state = { ...state, account: res.account };
-          await persist();
-          const next = (await authed('/v2/account/usage').catch(() => null))?.usage;
-          if (state.token === token) usage = next || usage;
-        }
+      if (!token) {
+        await loadMeta();
+        return changed();
+      }
+      const metaLoad = loadMeta().catch(() => {});
+      const usageLoad = authed('/v2/account/usage').then(r => r.usage, () => null);
+      const res = await authed('/v2/account');
+      const [, next] = await Promise.all([metaLoad, usageLoad]);
+      if (state.token === token) {
+        state = { ...state, account: res.account };
+        await persist();
+        if (state.token === token) usage = next || usage;
       }
       return changed();
     },
@@ -286,7 +289,9 @@ export function createAccountClient({
       if (!state.account?.featureStats || !Object.keys(features).length || now() - lastFlush < 15 * 60_000) return;
       lastFlush = now();
       for (const k of Object.keys(features)) delete pending[k];
+      const token = state.token;
       await authed('/v2/account/usage', { method: 'POST', body: { features } }).catch(() => {
+        if (state.token !== token || !state.account?.featureStats) return;
         for (const [k, v] of Object.entries(features)) pending[k] = (pending[k] || 0) + v;
       });
     },

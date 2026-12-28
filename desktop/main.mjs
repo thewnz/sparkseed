@@ -20,7 +20,7 @@ import { createLanSyncServer } from './lan-sync.mjs';
 import { createCloudRelay } from './cloud-relay.mjs';
 import { createAccountClient } from './account-client.mjs';
 import { createUsageStats } from './usage-stats.mjs';
-import { annotationKey } from './sync-core.mjs';
+import { SYNCED_TRANSLATION, createSyncSnapshot } from './sync-snapshot.mjs';
 import { openStore } from './store.mjs';
 import { normalizeAppearance, palettes, resolveAppearance } from './appearance.mjs';
 import { appendMemoryProfile, learnedResearch, readResearchProfile, relevantMemory, rememberExplicitRequest, saveResearchSection } from './research.mjs';
@@ -943,7 +943,6 @@ const USAGE_CHANNELS = {
   'ideas:create': (args, res) => (res ? ['ideas'] : null),
   'notes:save': (args, res) => (res && !args[0]?.id ? ['notes'] : null),
   'papers:import': (args, res) => (res?.added > 0 ? ['papers', res.added] : null),
-  'papers:save-arxiv': (args, res) => (res ? ['papers'] : null),
   'papers:search-sources': (args, res) => (res?.results && (Number(args[0]?.page) || 1) <= 1 ? ['searches'] : null),
   'papers:ask-qa': (args, res) => (res?.answer ? ['questions'] : null),
   'agent:send': (args, res) => (res?.session && !res.error ? ['agent'] : null),
@@ -2716,6 +2715,7 @@ function installHandlers() {
     const data = await fetchArxivPdf(paper.arxiv, appSignal(25000));
     if (quitting) return null;
     const result = await importPaperBytes(store.papers, paperDirectory, paper.arxiv.replace(/[^\w.-]+/g, '-') + '.pdf', data);
+    if (!result.duplicate) usageStats?.track('papers');
     if (!quitting) {
       sendToMain('papers:changed');
       paperQueue.run();
@@ -2764,7 +2764,7 @@ function installHandlers() {
     if (page <= 1) return '';
     const prevSource = store.papers.page(id, page - 1)?.text;
     const lookup = text => store.papers.translation(id, page - 1, createHash('sha256').update('zh-CN\0').update(text).digest('hex'));
-    const prev = prevSource ? (lookup(prevSource) || lookup(prevSource.trim())) : '';
+    const prev = prevSource ? (lookup(prevSource) || lookup(prevSource.trim()) || store.papers.translation(id, page - 1, SYNCED_TRANSLATION)) : '';
     return buildContextTail(prev || stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page - 1)));
   };
   handle('papers:translate-block', workspace, async input => {
@@ -2920,7 +2920,7 @@ function installHandlers() {
     if (!source) return null;
     if (source.length > 24000) throw new Error('选区过长，请缩小选择范围。');
     const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
-    const saved = store.papers.translation(id, page, key);
+    const saved = store.papers.translation(id, page, key) || (isSelection || input?.force === true ? null : store.papers.translation(id, page, SYNCED_TRANSLATION));
     if (saved || lookup) return saved || null;
     if (!request || [...translations.values()].some(item => item.paperId === id)) {
       throw new Error('这篇论文已有翻译任务在运行，请稍后再试。');
@@ -3015,7 +3015,7 @@ function installHandlers() {
           continue;
         }
         const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
-        const existing = !force ? store.papers.translation(id, page, key) : null;
+        const existing = !force ? (store.papers.translation(id, page, key) || store.papers.translation(id, page, SYNCED_TRANSLATION)) : null;
         if (existing) {
           store.papers.qaIndex.upsertPage(id, page, source, existing);
           rollingPageContext = buildContextTail(existing);
@@ -3522,193 +3522,7 @@ function installHandlers() {
         }
       }
     },
-    getExportSnapshot: ({ summaryOnly, scopes } = {}) => {
-      const ideas = store.list();
-      const notes = store.notes?.list ? store.notes.list() : [];
-      const papers = store.papers?.list ? store.papers.list() : [];
-      if (summaryOnly) {
-        return { counts: { ideas: ideas.length, notes: notes.length, papers: papers.length } };
-      }
-      const paperTranslations = {};
-      const paperBlockTranslations = {};
-      const paperAnnotations = {};
-      const paperNotes = {};
-      for (const p of scopes && !scopes.includes('papers') ? [] : papers.slice(0, 80)) {
-        try {
-          const tr = store.papers.translationsAll?.(p.id);
-          if (tr?.translations && Object.keys(tr.translations).length) {
-            paperTranslations[p.id] = tr.translations;
-          }
-          const blocks = store.papers.blockTranslations?.list?.(p.id);
-          if (blocks && Object.keys(blocks).length) {
-            paperBlockTranslations[p.id] = blocks;
-          }
-          const ann = store.papers.annotations?.list?.(p.id);
-          if (Array.isArray(ann) && ann.length) {
-            paperAnnotations[p.id] = ann;
-          }
-          const pn = store.papers.notes?.get?.(p.id);
-          if (pn?.text || pn?.html) {
-            paperNotes[p.id] = pn;
-          }
-        } catch { /* skip */ }
-      }
-      return {
-        counts: { ideas: ideas.length, notes: notes.length, papers: papers.length },
-        ideas: ideas.slice(0, 300),
-        notes: notes.slice(0, 300),
-        papers: papers.slice(0, 200),
-        paperTranslations,
-        paperBlockTranslations,
-        paperAnnotations,
-        paperNotes,
-      };
-    },
-    applyImportSnapshot: incoming => {
-      let mergedIdeas = 0;
-      let mergedNotes = 0;
-      let mergedPapers = 0;
-      let mergedTranslations = 0;
-      const existingIdeas = store.list();
-      const existingIdeaIds = new Set(existingIdeas.map(i => i.id));
-      const existingIdeaBodies = new Set(existingIdeas.map(i => String(i.body || '').trim()));
-      for (const item of Array.isArray(incoming?.ideas) ? incoming.ideas.slice(0, 300) : []) {
-        const body = String(item?.body || '').trim();
-        if (!body || existingIdeaIds.has(item?.id) || existingIdeaBodies.has(body)) continue;
-        try {
-          store.add({
-            body: body.slice(0, 8000),
-            excerpt: String(item?.excerpt || '').slice(0, 8000),
-            paper: String(item?.paper || '').slice(0, 300),
-            page: String(item?.page || '').slice(0, 40),
-          });
-          existingIdeaBodies.add(body);
-          mergedIdeas += 1;
-        } catch { /* skip invalid */ }
-      }
-      if (store.notes?.list && store.notes?.create) {
-        const existingNotes = store.notes.list();
-        const noteKeys = new Set(existingNotes.map(n => `${String(n.title || '').trim()}\0${String(n.content || '').slice(0, 120)}`));
-        for (const n of Array.isArray(incoming?.notes) ? incoming.notes.slice(0, 300) : []) {
-          const title = String(n?.title || '').trim();
-          const content = String(n?.content || '');
-          const key = `${title}\0${content.slice(0, 120)}`;
-          if ((!title && !content.trim()) || noteKeys.has(key)) continue;
-          try {
-            store.notes.create({ title: title || '移动端同步笔记', content, format: n?.format || 'md' });
-            noteKeys.add(key);
-            mergedNotes += 1;
-          } catch { /* skip */ }
-        }
-      }
-      const paperIdMap = new Map();
-      if (store.papers?.list && store.papers?.saveLinked) {
-        const existingPapers = store.papers.list();
-        const byTitle = new Map(existingPapers.map(p => [String(p.title || '').trim().toLowerCase(), p.id]));
-        for (const p of Array.isArray(incoming?.papers) ? incoming.papers.slice(0, 200) : []) {
-          const title = String(p?.title || '').trim();
-          if (!title) continue;
-          const key = title.toLowerCase();
-          if (byTitle.has(key)) {
-            if (p.id) paperIdMap.set(p.id, byTitle.get(key));
-            continue;
-          }
-          try {
-            const saved = store.papers.saveLinked({
-              title,
-              author: String(p?.author || ''),
-              year: p?.year || null,
-              venue: String(p?.venue || ''),
-              doi: String(p?.doi || ''),
-              arxivId: String(p?.arxiv_id || ''),
-              abstract: String(p?.abstract || ''),
-              sourceUrl: String(p?.source_url || ''),
-              pdfUrl: String(p?.pdf_url || ''),
-            });
-            const localId = saved?.id || saved;
-            if (localId) {
-              byTitle.set(key, localId);
-              if (p.id) paperIdMap.set(p.id, localId);
-            }
-            mergedPapers += 1;
-          } catch { /* skip */ }
-        }
-      }
-      // Merge translated pages & block translations + QA index so desktop never re-translates mobile/pad work
-      const incomingTr = incoming?.paperTranslations && typeof incoming.paperTranslations === 'object' ? incoming.paperTranslations : {};
-      for (const [remotePid, pageMap] of Object.entries(incomingTr)) {
-        const localPid = paperIdMap.get(remotePid) || (store.papers?.get?.(remotePid) ? remotePid : '');
-        if (!localPid || !pageMap || typeof pageMap !== 'object') continue;
-        for (const [pageStr, trText] of Object.entries(pageMap)) {
-          const pageNum = Number(pageStr);
-          const text = String(trText || '').trim();
-          if (!Number.isInteger(pageNum) || pageNum < 1 || !text) continue;
-          try {
-            const src = store.papers.page?.(localPid, pageNum)?.text || '';
-            const hash = createHash('sha256').update('zh-CN\0').update(src || text).digest('hex');
-            if (!store.papers.translation?.(localPid, pageNum, hash)) {
-              store.papers.saveTranslation?.(localPid, pageNum, hash, text);
-              store.papers.qaIndex?.upsertPage?.(localPid, pageNum, src, text);
-              mergedTranslations += 1;
-            }
-          } catch { /* skip */ }
-        }
-      }
-      const incomingBlocks = incoming?.paperBlockTranslations && typeof incoming.paperBlockTranslations === 'object' ? incoming.paperBlockTranslations : {};
-      for (const [remotePid, pagesObj] of Object.entries(incomingBlocks)) {
-        const localPid = paperIdMap.get(remotePid) || (store.papers?.get?.(remotePid) ? remotePid : '');
-        if (!localPid || !pagesObj || typeof pagesObj !== 'object') continue;
-        for (const [pageStr, blkMap] of Object.entries(pagesObj)) {
-          const pageNum = Number(pageStr);
-          if (!Number.isInteger(pageNum) || pageNum < 1 || !blkMap || typeof blkMap !== 'object') continue;
-          for (const [blockId, rec] of Object.entries(blkMap)) {
-            const text = String(rec?.text || '').trim();
-            if (!text) continue;
-            try {
-              const existing = store.papers.blockTranslations?.get?.(localPid, pageNum, blockId);
-              if (!existing?.text) {
-                store.papers.blockTranslations?.save?.(localPid, pageNum, blockId, rec?.source_hash || rec?.sourceHash || 'synced', text);
-                mergedTranslations += 1;
-              }
-            } catch { /* skip */ }
-          }
-        }
-      }
-      let mergedAnnotations = 0;
-      const localPaper = remotePid => paperIdMap.get(remotePid) || (store.papers?.get?.(remotePid) ? remotePid : '');
-      const incomingAnn = incoming?.paperAnnotations && typeof incoming.paperAnnotations === 'object' ? incoming.paperAnnotations : {};
-      for (const [remotePid, list] of Object.entries(incomingAnn)) {
-        const localPid = localPaper(remotePid);
-        if (!localPid || !Array.isArray(list) || !store.papers?.annotations) continue;
-        const seen = new Set(store.papers.annotations.list(localPid).map(annotationKey));
-        for (const a of list.slice(0, 500)) {
-          const key = annotationKey(a);
-          if (!a || seen.has(key)) continue;
-          try {
-            store.papers.annotations.save({ ...a, id: undefined, paperId: localPid });
-            seen.add(key);
-            mergedAnnotations += 1;
-            sendToMain('annotations:changed', localPid);
-          } catch { /* skip invalid */ }
-        }
-      }
-      const incomingPNotes = incoming?.paperNotes && typeof incoming.paperNotes === 'object' ? incoming.paperNotes : {};
-      for (const [remotePid, pn] of Object.entries(incomingPNotes)) {
-        const localPid = localPaper(remotePid);
-        if (!localPid || !(pn?.text || pn?.html) || !store.papers?.notes) continue;
-        try {
-          const current = store.papers.notes.get(localPid);
-          if (current?.text || current?.html) continue;
-          store.papers.notes.save(localPid, { text: String(pn.text || ''), html: String(pn.html || '') });
-          sendToMain('paper-notes:changed', localPid);
-          mergedAnnotations += 1;
-        } catch { /* skip invalid */ }
-      }
-      if (mergedIdeas > 0) sendToMain('ideas:changed');
-      if (mergedNotes > 0) sendToMain('notes:changed');
-      if (mergedPapers > 0 || mergedTranslations > 0 || mergedAnnotations > 0) sendToMain('papers:changed');
-      return { ideas: mergedIdeas, notes: mergedNotes, papers: mergedPapers, translations: mergedTranslations, annotations: mergedAnnotations };
-    },
+    ...createSyncSnapshot(() => store, sendToMain),
   };
   const lanSync = createLanSyncServer(lanSyncOptions);
   app.once('before-quit', () => { void lanSync.stop().catch(() => {}); });

@@ -236,7 +236,11 @@ export function AccountSettings({ onSync }) {
     if (!api?.accountCall) return undefined;
     const apply = next => { if (live && next) setSt(next); };
     void api.accountCall('status').then(apply).catch(() => {});
-    void api.accountCall('refresh').then(apply).catch(err => { if (live) setError(friendly(err)); }).finally(() => { if (live) setLoaded(true); });
+    void api.accountCall('refresh').then(apply).catch(err => {
+      if (!live) return;
+      setSt(prev => prev || { signedIn: false, account: null, meta: null });
+      setError(friendly(err));
+    }).finally(() => { if (live) setLoaded(true); });
     const off = api.onAccountChanged?.(apply);
     return () => { live = false; off?.(); };
   }, []);
@@ -265,6 +269,14 @@ export function AccountSettings({ onSync }) {
     if (signedIn && !st.usage) { setLoaded(false); void api.accountCall('refresh').then(setSt).catch(() => {}).finally(() => setLoaded(true)); }
     if (!signedIn) { setPanel(''); setNickname(null); }
   }, [signedIn]);
+
+  const needMeta = Boolean(st && !signedIn && !st.meta && loaded && !error && !busy);
+  useEffect(() => {
+    if (!needMeta) return undefined;
+    let live = true;
+    void api.accountCall('refresh').then(next => { if (live && next) setSt(next); }).catch(err => { if (live) setError(friendly(err)); });
+    return () => { live = false; };
+  }, [needMeta]);
 
   async function exportData() {
     const res = await act('exportData');
@@ -304,10 +316,10 @@ export function AccountSettings({ onSync }) {
     {!st ? <PageSkeleton variant="settings" label="正在读取账户" rows={3} /> : !signedIn ? (
       <SettingsGroup title="登录或注册" description="不登录也可以继续使用本机功能和局域网同步。">
         {(st.meta || !message) && <SignIn st={st} act={act} busy={busy} openPolicy={setPolicy} />}
-        <SyncError message={message} onRetry={!st.meta ? () => void act('refresh') : null} />
+        <SyncError message={message} onRetry={!st.meta && !busy ? () => void act('refresh') : null} />
       </SettingsGroup>
     ) : <>
-      {!panel && <SyncError message={message} />}
+      {!panel && <SyncError message={message} onRetry={!st.meta && !busy ? () => void act('refresh') : null} />}
       <SettingsGroup title="个人资料">
         <div className="account-profile">
           <span className="account-avatar" aria-hidden="true">{[...(account.nickname || '研')][0]}</span>
@@ -317,7 +329,8 @@ export function AccountSettings({ onSync }) {
               <span>{account.email} · {new Date(account.createdAt).toLocaleDateString('zh-CN')} 注册</span>
             </> : (
               <form className="account-rename" onSubmit={async e => { e.preventDefault(); if (await act('update', { nickname }, '昵称已更新')) setNickname(null); }}>
-                <input type="text" aria-label="昵称" value={nickname} maxLength={24} autoFocus onChange={e => setNickname(e.target.value)} />
+                <input type="text" aria-label="昵称" value={nickname} maxLength={24} autoFocus onChange={e => setNickname(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setNickname(null); } }} />
                 <button type="submit" className="primary" disabled={Boolean(busy) || !nickname.trim()}>保存</button>
                 <button type="button" className="quiet" onClick={() => setNickname(null)}>取消</button>
               </form>

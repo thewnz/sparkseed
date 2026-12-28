@@ -106,7 +106,7 @@ const previewUsageListeners = new Set();
 async function previewAccountCall(action, payload = {}) {
   if (action === 'status') return structuredClone(previewAccount);
   if (['sendCode', 'sendVerifyCode', 'sendBindCode'].includes(action)) return { ...emitPreviewAccount(), resendAfter: 60 };
-  const maskMail = e => `${e.slice(0, 2)}***@${e.split('@')[1]}`;
+  const maskMail = e => { const [name, host] = e.split('@'); return `${name.slice(0, 2)}***@${host}`; };
   if (action === 'loginEmail') { previewSignIn(maskMail(payload.email)); return { ...emitPreviewAccount(), created: true }; }
   if (action === 'bindEmail') previewAccount.account.email = maskMail(payload.email);
   if (action === 'update') Object.assign(previewAccount.account, payload);
@@ -1790,10 +1790,10 @@ if (!('workHealth' in window.recorder)) {
   const level = new URLSearchParams(globalThis.location?.search || '').get('update');
   if (!['normal', 'pushed', 'required'].includes(level)) return;
   const release = {
-    current: previewVersion, latest: '0.9.1', status: 'available', available: true,
+    current: previewVersion, latest: '0.10.1', status: 'available', available: true,
     downloadUrl: 'https://47.111.94.122/sparkseed/download',
     notes: '改进了跨端同步，并修复了若干阅读问题。',
-    installer: { name: 'Sparkseed-0.9.1.exe', url: 'https://47.111.94.122/sparkseed/releases/0.9.1/Sparkseed-0.9.1.exe', size: 160 * 1024 * 1024 },
+    installer: { name: 'Sparkseed-0.10.1.exe', url: 'https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-0.10.1.exe', size: 160 * 1024 * 1024 },
     ...(level === 'normal' ? {} : { push: { level, id: 'preview', message: '这个版本修复了文献翻译偶尔中断的问题。' } }),
   };
   let prefs = {};

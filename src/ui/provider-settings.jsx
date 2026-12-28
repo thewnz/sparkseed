@@ -91,10 +91,11 @@ function providerLogo(entry) {
   return (host && HOST_LOGOS.find(([pattern]) => pattern.test(host))?.[1]) || fixed;
 }
 
-function ProviderMark({ entry }) {
+function ProviderMark({ entry, fallback }) {
   const logo = providerLogo(entry);
-  if (!logo) return providerMonogram(entry);
-  return <img className="ps-logo" data-logo={logo.split('.')[0]} src={`${import.meta.env.BASE_URL}provider-logos/${logo}`} alt="" draggable="false" />;
+  const [broken, setBroken] = useState('');
+  if (!logo || broken === logo) return fallback ?? providerMonogram(entry);
+  return <img className="ps-logo" data-logo={logo.split('.')[0]} src={`${import.meta.env.BASE_URL}provider-logos/${logo}`} alt="" draggable="false" onError={() => setBroken(logo)} />;
 }
 
 function providerMonogram(entry) {
@@ -187,7 +188,7 @@ function DetailHero({ entry, avatar, title, badge, isDefault, meta, facts, actio
             </button>
           )}
           <span className="ps-avatar" data-cli={entry && !entry.api ? 'true' : undefined} data-logo={providerLogo(entry) ? 'true' : undefined} aria-hidden="true">
-            {providerLogo(entry) ? <ProviderMark entry={entry} /> : avatar}
+            {providerLogo(entry) ? <ProviderMark entry={entry} fallback={avatar} /> : avatar}
           </span>
           <div className="ps-title-stack">
             <div className="ps-title-line">
@@ -797,7 +798,7 @@ function ApiDetailPanel({
   return (
     <div className="ps-detail-shell" ref={detailTopRef}>
       <DetailHero
-        entry={entry}
+        entry={isNewCustom ? { id: '', api: true, base: form.base.trim() } : { ...entry, base: form.base.trim() || entry.base }}
         avatar={isNewCustom ? <Icon name="plus" /> : providerMonogram(entry)}
         title={isNewCustom ? '添加自定义服务' : entry.label}
         badge={form.protocol === 'anthropic' ? 'Anthropic 协议' : 'OpenAI 协议'}

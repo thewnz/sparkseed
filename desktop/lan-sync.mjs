@@ -251,7 +251,7 @@ export function createLanSyncServer({
   getExportSnapshot,
   applyImportSnapshot,
   deviceName = os.hostname(),
-  appVersion = '0.9.0',
+  appVersion = '0.10.0',
   loadState,
   saveState,
   onChange,

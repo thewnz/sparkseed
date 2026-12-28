@@ -1,4 +1,7 @@
-import { annotationKey } from './sync-core.mjs';
+import {
+  annotationKey, syncEntries, syncIdeaKey, syncList, syncNote, syncPage, syncPaperKey, syncRating,
+  syncRichText, syncText, syncUrl, syncYear, translationText,
+} from './sync-core.mjs';
 import { createLanClient, deviceLabel } from './lan-client.mjs';
 import { createCloudRelay } from './cloud-relay.mjs';
 import { createAccountClient } from './account-client.mjs';
@@ -59,7 +62,7 @@ import {
   translationCacheKey,
 } from './translation-optimizer.mjs';
 
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.10.0';
 const DEFAULT_MOBILE_UPDATE_SOURCE = UPDATE_ORIGIN_MANIFEST;
 const updateChannelHooks = new WeakMap();
 const updateChannelEnabled = new WeakMap();
@@ -100,7 +103,9 @@ function pickMobileInstaller(manifest, requireHash = false) {
   const assets = manifest?.assets;
   if (!assets || typeof assets !== 'object') return null;
   const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
-  const isAndroid = /Android/i.test(ua) || Boolean(typeof window !== 'undefined' && window.Capacitor?.getPlatform?.() === 'android');
+  const native = typeof window !== 'undefined' ? window.Capacitor?.getPlatform?.() : '';
+  if (native === 'ios') return null;
+  const isAndroid = native === 'android' || /Android/i.test(ua);
   const candidate = isAndroid
     ? (assets['android-apk'] || assets.android || assets['mobile-pwa'])
     : (assets['mobile-pwa'] || assets.pwa || assets['android-apk']);
@@ -612,7 +617,14 @@ export function createMobileBridge(options = {}) {
 
   async function listIdeasRaw() {
     const rows = await store.get('ideas', []);
-    return Array.isArray(rows) ? rows : [];
+    if (!Array.isArray(rows)) return [];
+    for (const row of rows) {
+      if (!row?.ratings) continue;
+      for (const [field, column] of [['importance', 'importance'], ['researchValue', 'research_value'], ['usability', 'usability']]) {
+        if (row[column] === undefined && Number.isInteger(row.ratings[field])) row[column] = row.ratings[field];
+      }
+    }
+    return rows;
   }
 
   async function saveIdeasRaw(rows) {
@@ -967,7 +979,7 @@ export function createMobileBridge(options = {}) {
         lastErr = primaryErr?.name === 'AbortError' ? '检查更新超时，请稍后重试。' : (primaryErr?.message || '无法连接主更新源');
       }
       if (!manifest) {
-        const msg = lastErr.startsWith('HTTP ') ? `更新源暂不可用（${lastErr}）。` : (lastErr || '无法连接更新源，请检查网络或更新地址。');
+        const msg = lastErr.startsWith('HTTP ') ? `更新源暂不可用（${lastErr}）。` : (/[\u4e00-\u9fff]/.test(lastErr) ? lastErr : '无法连接更新源，请检查网络或更新地址。');
         if (!mobileUpdateState.release?.available) {
           mobileUpdateState = { state: 'error', version: APP_VERSION, error: msg };
           emit('updates:progress', await updateSnapshot());
@@ -1065,18 +1077,30 @@ export function createMobileBridge(options = {}) {
     exportPeerSyncBundle: async () => {
       const [ideas, notes, papers, trAll, qaAll, annAll, pNotesAll] = await Promise.all([
         listIdeasRaw(),
-        store.get('notes', []),
+        listNotesRaw(),
         listPapersRaw(),
         readStructuredTranslations(),
         readQaChunksMap(),
         store.get('annotations', {}),
         store.get('paperNotes', {}),
       ]);
+      const shared = papers.slice(0, 200);
       const paperTranslations = {};
       const paperBlockTranslations = {};
-      for (const [pid, rec] of Object.entries(trAll || {})) {
-        if (rec?.pages && Object.keys(rec.pages).length) paperTranslations[pid] = rec.pages;
-        if (rec?.blocks && Object.keys(rec.blocks).length) paperBlockTranslations[pid] = rec.blocks;
+      const paperQaChunks = {};
+      const paperAnnotations = {};
+      const paperNotes = {};
+      for (const { id } of shared.slice(0, 80)) {
+        const pages = {};
+        for (const [page, value] of syncEntries(trAll[id]?.pages)) {
+          const text = translationText(value);
+          if (text) pages[page] = text;
+        }
+        if (Object.keys(pages).length) paperTranslations[id] = pages;
+        if (Object.keys(trAll[id]?.blocks || {}).length) paperBlockTranslations[id] = trAll[id].blocks;
+        if (Object.keys(qaAll[id] || {}).length) paperQaChunks[id] = qaAll[id];
+        if (annAll?.[id]?.length) paperAnnotations[id] = annAll[id];
+        if (pNotesAll?.[id]?.text || pNotesAll?.[id]?.html) paperNotes[id] = pNotesAll[id];
       }
       return clone({
         format: 'sparkseed-sync-v1',
@@ -1084,215 +1108,279 @@ export function createMobileBridge(options = {}) {
         appVersion: APP_VERSION,
         data: {
           ideas: ideas.slice(0, 300),
-          notes: (Array.isArray(notes) ? notes : []).slice(0, 300),
-          papers: papers.slice(0, 200),
+          notes: notes.slice(0, 300),
+          papers: shared.map(({ sha256: _hash, ...paper }) => paper),
           paperTranslations,
           paperBlockTranslations,
-          paperQaChunks: qaAll || {},
-          paperAnnotations: annAll || {},
-          paperNotes: pNotesAll || {},
+          paperQaChunks,
+          paperAnnotations,
+          paperNotes,
         },
       });
     },
     importPeerSyncBundle: async rawBundle => {
       const incoming = rawBundle?.data && typeof rawBundle.data === 'object' ? rawBundle.data : (rawBundle || {});
-      const merged = { ideas: 0, notes: 0, papers: 0, translations: 0 };
+      const merged = { ideas: 0, notes: 0, papers: 0, translations: 0, annotations: 0 };
+      const now = nowIso();
+      const stamp = v => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : now);
+      const freshId = (wanted, used, prefix) => {
+        const id = typeof wanted === 'string' && /^[\w-]{1,80}$/.test(wanted) && !used.has(wanted) ? wanted : uid(prefix);
+        used.add(id);
+        return id;
+      };
 
       const curIdeas = await listIdeasRaw();
       const ideaIds = new Set(curIdeas.map(i => i.id));
-      const ideaBodies = new Set(curIdeas.map(i => String(i.body || '').trim()));
-      for (const row of Array.isArray(incoming.ideas) ? incoming.ideas : []) {
-        const body = String(row?.body || '').trim();
-        if (!body || ideaIds.has(row?.id) || ideaBodies.has(body)) continue;
-        curIdeas.unshift({
-          id: row.id || uid('idea'),
+      const ideaBodies = new Map(curIdeas.map(i => [syncIdeaKey(i), i.id]));
+      const ideaMap = new Map();
+      const newIdeas = [];
+      for (const row of syncList(incoming.ideas).slice(0, 300)) {
+        const body = syncIdeaKey(row);
+        if (!body) continue;
+        const known = ideaIds.has(row.id) ? row.id : ideaBodies.get(body);
+        if (known) { if (row.id) ideaMap.set(row.id, known); continue; }
+        const id = freshId(row.id, ideaIds, 'idea');
+        const discussion = syncList(row.discussion).slice(-40);
+        const last = discussion.at(-1);
+        const ratings = {};
+        for (const field of ['importance', 'researchValue', 'usability']) {
+          const value = syncRating(row, field);
+          if (value) ratings[field] = value;
+        }
+        newIdeas.push({
+          id,
           body,
-          excerpt: String(row.excerpt || ''),
-          paper: String(row.paper || ''),
-          page: String(row.page || ''),
-          created: row.created || nowIso(),
-          updated: row.updated || nowIso(),
-          status: row.status || 'recorded',
-          pinned_at: row.pinned_at || null,
-          discussion: Array.isArray(row.discussion) ? row.discussion : [],
-          analysis: row.analysis || null,
-          ratings: row.ratings || {},
+          excerpt: syncText(row.excerpt, 16000),
+          paper: syncText(row.paper, 1000),
+          page: syncText(row.page, 80),
+          paper_id: '',
+          created: stamp(row.created),
+          updated: stamp(row.updated || row.created),
+          status: last?.question && !last.answer ? 'waiting' : 'recorded',
+          pinned_at: row.pinned_at ? stamp(row.pinned_at) : null,
+          discussion,
+          analysis: row.analysis && typeof row.analysis === 'object' ? row.analysis : null,
+          ratings,
+          importance: ratings.importance ?? null,
+          research_value: ratings.researchValue ?? null,
+          usability: ratings.usability ?? null,
         });
-        ideaBodies.add(body);
+        ideaBodies.set(body, id);
+        if (row.id) ideaMap.set(row.id, id);
         merged.ideas += 1;
       }
-      if (merged.ideas > 0) await saveIdeasRaw(curIdeas);
+      if (newIdeas.length) await saveIdeasRaw([...newIdeas, ...curIdeas]);
 
-      const curNotes = await store.get('notes', []);
-      const safeNotes = Array.isArray(curNotes) ? curNotes : [];
-      const noteKeys = new Set(safeNotes.map(n => `${String(n.title || '').trim()}\0${String(n.content || '').slice(0, 120)}`));
-      for (const n of Array.isArray(incoming.notes) ? incoming.notes : []) {
-        const title = String(n?.title || '').trim();
-        const content = String(n?.content || '');
-        const key = `${title}\0${content.slice(0, 120)}`;
-        if ((!title && !content.trim()) || noteKeys.has(key)) continue;
-        safeNotes.unshift({
-          id: n.id || uid('note'),
-          title: title || '跨端同步笔记',
-          content,
-          format: n.format || 'md',
-          created: n.created || nowIso(),
-          updated: n.updated || nowIso(),
+      const curNotes = await listNotesRaw();
+      const noteIds = new Set(curNotes.map(n => n.id));
+      const noteKeys = new Set(curNotes.map(n => syncNote(n)?.key));
+      const linkedIdeas = new Set(curNotes.filter(n => n.sourceType === 'idea').map(n => n.sourceId));
+      const newNotes = [];
+      for (const raw of syncList(incoming.notes).slice(0, 300)) {
+        const note = syncNote(raw);
+        if (!note || noteIds.has(raw.id) || noteKeys.has(note.key)) continue;
+        if (raw.sourceType === 'idea' && !note.text.trim()) continue;
+        const ideaId = raw.sourceType === 'idea' ? ideaMap.get(raw.sourceId) : '';
+        const linked = Boolean(ideaId && !linkedIdeas.has(ideaId));
+        if (linked) linkedIdeas.add(ideaId);
+        newNotes.push({
+          id: freshId(raw.id, noteIds, 'note'),
+          title: note.title,
+          html: note.html,
+          text: note.text,
+          sourceType: linked ? 'idea' : 'manual',
+          sourceId: linked ? ideaId : '',
+          tags: note.tags,
+          pinned: raw.pinned ? 1 : 0,
+          created: stamp(raw.created),
+          updated: stamp(raw.updated || raw.created),
         });
-        noteKeys.add(key);
+        noteKeys.add(note.key);
         merged.notes += 1;
       }
-      if (merged.notes > 0) {
-        await store.set('notes', safeNotes);
-        emit('notes:changed');
-      }
+      if (newNotes.length) await saveNotesRaw([...newNotes, ...curNotes]);
 
       const curPapers = await listPapersRaw();
-      const paperByTitle = new Map(curPapers.map(p => [String(p.title || '').trim().toLowerCase(), p.id]));
+      const paperIds = new Set(curPapers.map(p => p.id));
+      const byTitle = new Map(curPapers.map(p => [syncPaperKey(p), p.id]));
+      const byDoi = new Map(curPapers.filter(p => p.doi).map(p => [String(p.doi).toLowerCase(), p.id]));
+      const byArxiv = new Map(curPapers.filter(p => p.arxiv_id).map(p => [String(p.arxiv_id).toLowerCase(), p.id]));
       const paperIdMap = new Map();
-      for (const p of Array.isArray(incoming.papers) ? incoming.papers : []) {
-        const title = String(p?.title || '').trim();
-        if (!title) continue;
-        const key = title.toLowerCase();
-        if (paperByTitle.has(key)) {
-          if (p.id) paperIdMap.set(p.id, paperByTitle.get(key));
-          continue;
+      const newPapers = [];
+      for (const p of syncList(incoming.papers).slice(0, 200)) {
+        const key = syncPaperKey(p);
+        if (!key) continue;
+        const doi = syncText(p.doi, 200).trim().toLowerCase();
+        const arxiv = syncText(p.arxiv_id || p.arxivId, 80).trim();
+        let localId = byTitle.get(key) || (doi && byDoi.get(doi)) || (arxiv && byArxiv.get(arxiv.toLowerCase()));
+        if (!localId) {
+          localId = freshId(p.id, paperIds, 'paper');
+          // The PDF itself is not transferred, so the paper arrives as a catalogue entry.
+          newPapers.push({
+            id: localId,
+            filename: '',
+            title: syncText(p.title, 1000).trim(),
+            author: syncText(p.author, 1000).trim(),
+            page_count: 0,
+            status: 'linked',
+            error: null,
+            imported: stamp(p.imported),
+            doi: /^10\.\d{4,9}\/\S+$/.test(doi) ? doi : '',
+            arxiv_id: arxiv,
+            year: syncYear(p.year),
+            venue: syncText(p.venue, 300).trim(),
+            abstract: syncText(p.abstract, 8000).trim(),
+            source_url: syncUrl(p.source_url),
+            pdf_url: syncUrl(p.pdf_url),
+            favorite: p.favorite ? 1 : 0,
+            rating: Number.isInteger(p.rating) && p.rating >= 1 && p.rating <= 5 ? p.rating : null,
+            read_status: ['reading', 'done'].includes(p.read_status) ? p.read_status : 'unread',
+            categoryIds: [],
+          });
+          if (doi) byDoi.set(doi, localId);
+          if (arxiv) byArxiv.set(arxiv.toLowerCase(), localId);
+          merged.papers += 1;
         }
-        const localId = p.id || uid('paper');
-        curPapers.unshift({
-          id: localId,
-          filename: p.filename || `${title}.pdf`,
-          title,
-          author: String(p.author || ''),
-          page_count: Number(p.page_count) || 0,
-          status: p.status === 'ready' ? 'ready' : 'linked',
-          imported: p.imported || nowIso(),
-          doi: String(p.doi || ''),
-          arxiv_id: String(p.arxiv_id || ''),
-          year: p.year || null,
-          venue: String(p.venue || ''),
-          abstract: String(p.abstract || ''),
-          source_url: String(p.source_url || ''),
-          pdf_url: String(p.pdf_url || ''),
-          favorite: p.favorite ? 1 : 0,
-          read_status: p.read_status || 'unread',
-          categoryIds: [],
-        });
-        paperByTitle.set(key, localId);
-        if (p.id) paperIdMap.set(p.id, localId);
-        merged.papers += 1;
+        byTitle.set(key, localId);
+        if (p.id) paperIdMap.set(String(p.id), localId);
       }
-      if (merged.papers > 0) await savePapersRaw(curPapers);
+      if (newPapers.length) await savePapersRaw([...newPapers, ...curPapers]);
 
-      // Merge page translations, block translations, and QA chunks so papers never need re-translation
       const trAll = await readStructuredTranslations();
       const qaAll = await readQaChunksMap();
       let trDirty = false;
       let qaDirty = false;
-      const resolvePid = remotePid => paperIdMap.get(remotePid) || (curPapers.some(p => p.id === remotePid) ? remotePid : '');
+      const resolvePid = remotePid => paperIdMap.get(remotePid) || '';
+      const trOf = pid => {
+        const rec = trAll[pid] || (trAll[pid] = {});
+        rec.pages ||= {};
+        rec.blocks ||= {};
+        return rec;
+      };
+      const indexPage = (pid, page, sourceText, translatedText) => {
+        const pages = qaAll[pid] || (qaAll[pid] = {});
+        const prev = pages[page] || {};
+        const source = prev.sourceText || sourceText || '';
+        const translated = prev.translatedText || translatedText || '';
+        if (source === (prev.sourceText || '') && translated === (prev.translatedText || '')) return;
+        pages[page] = { sourceText: source, translatedText: translated, updated: now };
+        qaDirty = true;
+      };
 
-      const incomingPages = incoming.paperTranslations && typeof incoming.paperTranslations === 'object' ? incoming.paperTranslations : {};
-      for (const [remotePid, pageMap] of Object.entries(incomingPages)) {
+      for (const [remotePid, pageMap] of syncEntries(incoming.paperTranslations)) {
         const localPid = resolvePid(remotePid);
-        if (!localPid || !pageMap || typeof pageMap !== 'object') continue;
-        if (!trAll[localPid]) trAll[localPid] = { pages: {}, blocks: {} };
-        if (!qaAll[localPid]) qaAll[localPid] = {};
-        for (const [pageStr, trText] of Object.entries(pageMap)) {
-          const text = String(trText || '').trim();
-          if (!text || trAll[localPid].pages[pageStr]) continue;
-          trAll[localPid].pages[pageStr] = text;
+        if (!localPid) continue;
+        for (const [pageKey, value] of syncEntries(pageMap)) {
+          const page = syncPage(pageKey);
+          const text = translationText(value);
+          if (!page || !text) continue;
+          const rec = trOf(localPid);
+          if (translationText(rec.pages[page])) continue;
+          rec.pages[page] = { text, source_hash: 'synced', updated: now };
           trDirty = true;
           merged.translations += 1;
-          if (!qaAll[localPid][pageStr]?.translatedText) {
-            qaAll[localPid][pageStr] = {
-              sourceText: qaAll[localPid][pageStr]?.sourceText || '',
-              translatedText: text,
-              updated: nowIso(),
-            };
-            qaDirty = true;
-          }
+          indexPage(localPid, page, '', text);
         }
       }
 
-      const incomingBlocks = incoming.paperBlockTranslations && typeof incoming.paperBlockTranslations === 'object' ? incoming.paperBlockTranslations : {};
-      for (const [remotePid, pagesObj] of Object.entries(incomingBlocks)) {
+      for (const [remotePid, pagesObj] of syncEntries(incoming.paperBlockTranslations)) {
         const localPid = resolvePid(remotePid);
-        if (!localPid || !pagesObj || typeof pagesObj !== 'object') continue;
-        if (!trAll[localPid]) trAll[localPid] = { pages: {}, blocks: {} };
-        for (const [pageStr, blkMap] of Object.entries(pagesObj)) {
-          if (!blkMap || typeof blkMap !== 'object') continue;
-          if (!trAll[localPid].blocks[pageStr]) trAll[localPid].blocks[pageStr] = {};
-          for (const [blockId, rec] of Object.entries(blkMap)) {
-            const text = String(rec?.text || '').trim();
-            if (!text || trAll[localPid].blocks[pageStr][blockId]?.text) continue;
-            trAll[localPid].blocks[pageStr][blockId] = {
-              text,
-              source_hash: rec?.source_hash || rec?.sourceHash || 'synced',
-              updated: rec?.updated || nowIso(),
-            };
+        if (!localPid) continue;
+        for (const [pageKey, blkMap] of syncEntries(pagesObj)) {
+          const page = syncPage(pageKey);
+          if (!page) continue;
+          let added = false;
+          for (const [blockId, rec] of syncEntries(blkMap).slice(0, 400)) {
+            const text = translationText(rec);
+            if (!text || blockId.length > 80) continue;
+            const blocks = trOf(localPid).blocks;
+            blocks[page] ||= {};
+            if (blocks[page][blockId]?.text) continue;
+            blocks[page][blockId] = { text, source_hash: syncText(rec.source_hash || rec.sourceHash, 128) || 'synced', updated: stamp(rec.updated) };
             trDirty = true;
+            added = true;
             merged.translations += 1;
           }
+          if (added) indexPage(localPid, page, '', stitchPageBlockTranslations(trOf(localPid).blocks[page]));
         }
       }
 
-      const incomingQa = incoming.paperQaChunks && typeof incoming.paperQaChunks === 'object' ? incoming.paperQaChunks : {};
-      for (const [remotePid, pagesObj] of Object.entries(incomingQa)) {
+      for (const [remotePid, pagesObj] of syncEntries(incoming.paperQaChunks)) {
         const localPid = resolvePid(remotePid);
-        if (!localPid || !pagesObj || typeof pagesObj !== 'object') continue;
-        if (!qaAll[localPid]) qaAll[localPid] = {};
-        for (const [pageStr, chunk] of Object.entries(pagesObj)) {
-          if (!chunk || qaAll[localPid][pageStr]?.translatedText) continue;
-          if (chunk.sourceText || chunk.translatedText) {
-            qaAll[localPid][pageStr] = {
-              sourceText: String(chunk.sourceText || ''),
-              translatedText: String(chunk.translatedText || ''),
-              updated: chunk.updated || nowIso(),
-            };
-            qaDirty = true;
-          }
+        if (!localPid) continue;
+        for (const [pageKey, chunk] of syncEntries(pagesObj)) {
+          const page = syncPage(pageKey);
+          if (!page || !chunk || typeof chunk !== 'object') continue;
+          indexPage(localPid, page, syncText(chunk.sourceText, 60_000), syncText(chunk.translatedText, 60_000));
         }
       }
 
       if (trDirty) await store.set('translationsV2', trAll);
       if (qaDirty) await store.set('paperQaChunks', qaAll);
 
-      // Merge annotations & paper reading notes
-      const incomingAnn = incoming.paperAnnotations && typeof incoming.paperAnnotations === 'object' ? incoming.paperAnnotations : {};
-      if (Object.keys(incomingAnn).length) {
+      const incomingAnn = syncEntries(incoming.paperAnnotations);
+      if (incomingAnn.length) {
         const annAll = await store.get('annotations', {});
-        let annDirty = false;
-        for (const [remotePid, list] of Object.entries(incomingAnn)) {
+        const usedAnn = new Set(Object.values(annAll).flatMap(list => syncList(list).map(a => a.id)));
+        const touched = [];
+        for (const [remotePid, list] of incomingAnn) {
           const localPid = resolvePid(remotePid);
-          if (!localPid || !Array.isArray(list)) continue;
+          if (!localPid) continue;
           const existing = Array.isArray(annAll[localPid]) ? annAll[localPid] : [];
           const seenIds = new Set(existing.map(a => a.id));
           const seenKeys = new Set(existing.map(annotationKey));
-          for (const a of list) {
-            if (!a || (a.id && seenIds.has(a.id)) || seenKeys.has(annotationKey(a))) continue;
-            existing.push({ ...a, id: a.id || uid('ann') });
-            if (a.id) seenIds.add(a.id);
-            seenKeys.add(annotationKey(a));
-            annDirty = true;
+          let added = false;
+          for (const a of syncList(list).slice(0, 500)) {
+            const page = syncPage(a.page);
+            const quote = syncText(a.quote, 4000).trim();
+            if (!page || !['highlight', 'underline', 'note', 'question', 'bookmark'].includes(a.kind)) continue;
+            if (!quote && a.kind !== 'bookmark') continue;
+            const key = annotationKey(a);
+            if ((a.id && seenIds.has(a.id)) || seenKeys.has(key)) continue;
+            existing.push({
+              id: freshId(a.id, usedAnn, 'ann'),
+              paperId: localPid,
+              kind: a.kind,
+              page,
+              color: /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : '',
+              quote: quote || `第 ${page} 页`,
+              prefix: syncText(a.prefix, 120),
+              suffix: syncText(a.suffix, 120),
+              rects: syncList(a.rects).slice(0, 120),
+              note: syncText(a.note, 6000),
+              tags: (Array.isArray(a.tags) ? a.tags : []).map(t => syncText(t, 30).trim()).filter(Boolean).slice(0, 8),
+              target: a.target === 'translation' ? 'translation' : 'source',
+              created: stamp(a.created),
+              updated: stamp(a.updated || a.created),
+            });
+            seenKeys.add(key);
+            merged.annotations += 1;
+            added = true;
           }
-          annAll[localPid] = existing;
+          if (added) { annAll[localPid] = existing; touched.push(localPid); }
         }
-        if (annDirty) await store.set('annotations', annAll);
+        if (touched.length) {
+          await store.set('annotations', annAll);
+          for (const pid of touched) emit('annotations:changed', pid);
+        }
       }
 
-      const incomingPNotes = incoming.paperNotes && typeof incoming.paperNotes === 'object' ? incoming.paperNotes : {};
-      if (Object.keys(incomingPNotes).length) {
+      const incomingPNotes = syncEntries(incoming.paperNotes);
+      if (incomingPNotes.length) {
         const pNotesAll = await store.get('paperNotes', {});
-        let pnDirty = false;
-        for (const [remotePid, pn] of Object.entries(incomingPNotes)) {
+        const touched = [];
+        for (const [remotePid, pn] of incomingPNotes) {
           const localPid = resolvePid(remotePid);
-          if (!localPid || !pn || pNotesAll[localPid]?.text) continue;
-          if (pn.text || pn.html) {
-            pNotesAll[localPid] = pn;
-            pnDirty = true;
-          }
+          const next = syncRichText(pn);
+          if (!localPid || !next.text.trim() || pNotesAll[localPid]?.text || pNotesAll[localPid]?.html) continue;
+          pNotesAll[localPid] = { ...next, updated: stamp(pn.updated) };
+          touched.push(localPid);
+          merged.annotations += 1;
         }
-        if (pnDirty) await store.set('paperNotes', pNotesAll);
+        if (touched.length) {
+          await store.set('paperNotes', pNotesAll);
+          for (const pid of touched) emit('paper-notes:changed', pid);
+        }
       }
 
       if (trDirty || qaDirty) emit('papers:changed');
@@ -1447,7 +1535,11 @@ export function createMobileBridge(options = {}) {
       const rows = await listIdeasRaw();
       const idea = rows.find(item => item.id === id);
       if (!idea) return null;
+      const column = { importance: 'importance', researchValue: 'research_value', usability: 'usability' }[field];
+      if (!column) throw new Error('无法为这条想法评分。');
+      if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) throw new Error('请选择 1 到 5 分。');
       idea.ratings = { ...(idea.ratings || {}), [field]: rating };
+      idea[column] = rating;
       idea.updated = nowIso();
       await saveIdeasRaw(rows);
       return clone(idea);
@@ -2452,7 +2544,7 @@ export function createMobileBridge(options = {}) {
       const hash = translationCacheKey(source, 'zh-CN');
       const all = await readStructuredTranslations();
       const savedPage = !isSelection ? all[paperId]?.pages?.[page] : null;
-      if (savedPage?.text && savedPage.source_hash === hash && input.force !== true) {
+      if (savedPage?.text && (savedPage.source_hash === hash || savedPage.source_hash === 'synced') && input.force !== true) {
         return savedPage.text;
       }
       if (lookup) {
@@ -2549,7 +2641,7 @@ export function createMobileBridge(options = {}) {
           }
           const hash = translationCacheKey(source, 'zh-CN');
           const saved = !force ? savedPages[page] : null;
-          if (saved?.text && saved.source_hash === hash) {
+          if (saved?.text && (saved.source_hash === hash || saved.source_hash === 'synced')) {
             await upsertQaChunk(paperId, page, source, saved.text);
             rolling = buildContextTail(saved.text);
             cached += 1;

@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+
+const pageKey = source => createHash('sha256').update('zh-CN\0').update(source).digest('hex');
 
 const safeJson = (value, fallback) => {
   try {
@@ -654,6 +656,12 @@ export function createPaperStore(db) {
       return { pageCount: pages.length, translations: result };
     },
     saveTranslation(id, page, key, text) {
+      if (key !== 'synced' && this.translation(id, page, 'synced')) {
+        const source = this.page(id, page)?.text;
+        if (source && (key === pageKey(source) || key === pageKey(source.trim()))) {
+          db.prepare("DELETE FROM paper_translations WHERE paper_id = ? AND page = ? AND source_key = 'synced'").run(id, page);
+        }
+      }
       db.prepare('INSERT INTO paper_translations (paper_id, page, source_key, text) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
         .run(id, page, key, text);
     },

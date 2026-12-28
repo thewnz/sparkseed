@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed · 火种</h1>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.9.0</a>
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.10.0</a>
 </p>
 
 本地优先的多智能体科研工作台，覆盖 Windows、macOS、Android 手机/平板与 iPad PWA，将灵感捕捉、双语 PDF 精读、全文翻译入库问答、LaTeX 写作、双链笔记与矢量科研制图收束在同一套本地工具内。
@@ -18,16 +18,16 @@
 
 Sparkseed 把论文原文件、双语译文、批注、笔记、对话与科研图稿全部保存在本机（桌面端采用 37 张 SQLite 表，移动端采用独立 IndexedDB）。不联网、不配置任何 AI 账号，也能正常快记、阅读 PDF、管理双链笔记与编写 LaTeX；需要思辨追问、全文翻译或文献核验时，再按需接入本机 CLI、校园网或任意兼容 API。
 
-## v0.9.0 更新要点
+## v0.10.0 更新要点
 
-- **Open Core 许可**：自 `v0.9.0` 起，公开核心采用 AGPL-3.0，商业使用可选择商业许可。`v0.8.1` 及更早版本仍沿用发布时的 MIT 许可。
-- **更稳的 PDF 分段与学术翻译**：分段结果不随缩放变化，参考文献按条目拆分；翻译会保护公式与引文、修复丢失的占位符，并自动重试未译或格式异常的段落。已保存的译文会按内容对齐到新的分段。
-- **界面重新设计**：设置、模型接入、自动化规则、使用指南、任务看板与阅读器均已改版，页面切换更加顺滑。
-- **面向研究者的 Agent 面板**：工具调用、执行结果和审批内容改用易懂的中文说明。
-- **局域网同步**：Android 手机和平板可以自动发现附近的电脑，各端核对确认码后配对；已信任的设备可再次同步，也可随时撤销。登录同一账户的设备还可以通过云端互联跨网络同步。
-- **实时更新推送**：客户端运行期间保持推送连接，新版本发布后即时提醒。更新清单经过签名校验，可选择安装、稍后提醒或跳过。
-- **安农 Token鲨接入简化**：粘贴密钥后自动清理格式、检测校园网并挑选可用模型。
-- **移除工作区隐私锁**：不再提供应用内 PIN 锁屏。
+- **邮箱账户**：设置中新增账户页，支持邮箱验证码注册和登录，并可管理设备、查看使用量、导出个人信息和注销账户。不登录也能使用全部基础功能。官方服务的邮箱注册将在发信邮箱配置完成后开放。
+- **同账户云端互联**：登录同一账户的设备可以跨网络同步。内容在设备之间端到端加密，服务器只负责转发，不保存研究资料。
+- **同步修复**：灵感、评分、笔记、文献条目、译文和批注现在可以在电脑、手机和平板之间正确合并。同步只补充内容，不会覆盖已有资料；PDF 原文件不随同步传输。
+- **局域网同步对所有人开放**：无需登录即可在同一网络内配对和同步。
+- **更新直达**：应用内更新和安装包下载统一由 Sparkseed 更新服务器提供，更新清单经过签名校验。
+- **模型服务图标**：接入列表显示各服务商的官方图标，Token鲨使用安徽农业大学校徽。
+- **移动端开机动画**：手机和平板启动时播放适配屏幕的开机动画。
+- **匿名使用统计**：只统计功能使用次数，不包含内容，也不与账户关联，可随时在设置中关闭。
 
 ## 灵感快记、苏格拉底思辨与证据核验
 
@@ -94,16 +94,16 @@ Sparkseed 保持算力中立，不绑定任何单一厂商，同时把本地文�
 
 ## 下载与本地数据
 
-可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.9.0` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
+可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.10.0` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.9.0.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
-| **macOS Apple Silicon** | `Sparkseed-0.9.0-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
-| **macOS Intel (x64)** | `Sparkseed-0.9.0-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
-| **Android 手机 & 平板** | `Sparkseed-Mobile-0.9.0-android-debug.apk` | 独立运行（build 86），支持实时更新推送、全比例阅读与局域网同步 |
-| **iPhone / iPad 侧载版** | `Sparkseed-Mobile-0.9.0-ios-unsigned.ipa` | 未签名 IPA，需使用 AltStore、Sideloadly 等工具自行签名安装 |
-| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.9.0-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.0.exe` | NSIS 安装包，支持自定义路径、卸载保留数据与应用内更新推送 |
+| **macOS Apple Silicon** | `Sparkseed-0.10.0-mac-arm64.dmg` / `.zip` | M1–M4 原生构建；未公证提示请执行 `xattr -cr /Applications/Sparkseed.app` |
+| **macOS Intel (x64)** | `Sparkseed-0.10.0-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
+| **Android 手机 & 平板** | `Sparkseed-Mobile-0.10.0-android-debug.apk` | 独立运行（build 87），支持实时更新推送、全比例阅读与局域网同步 |
+| **iPhone / iPad 侧载版** | `Sparkseed-Mobile-0.10.0-ios-unsigned.ipa` | 未签名 IPA，需使用 AltStore、Sideloadly 等工具自行签名安装 |
+| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.10.0-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
 
 桌面端全部数据以 SQLite（37 张表，16 MB 页缓存）与本地原文件形式保存在系统应用数据目录，支持在「偏好设置 → 通用与数据」中一键打开数据目录；移动端保存在本机隔离 IndexedDB 中，支持脱敏或含密钥的 JSON 一键备份迁移。客户端不上传研究资料。默认开启的匿名使用统计只发送功能使用次数、系统类型和软件版本，不包含内容，也不与账户关联，可以在「偏好设置 → 通用与数据」中关闭。
 
@@ -121,7 +121,7 @@ npm start
 常用开发、测试与打包命令：
 
 ```powershell
-npm test              # 运行全量 425 项自动化单元与回归测试
+npm test              # 运行全量 457 项自动化单元与回归测试
 npm run build         # 构建桌面端前端（src/ -> dist/）
 npm run build:mobile  # 构建移动与平板端前端（mobile-src/ -> dist-mobile/）
 npm run dist:win      # 打包 Windows NSIS 安装包
@@ -138,7 +138,7 @@ sparkseed/
 ├── mobile-src/   # 独立手机端与平板端 React 界面、API-Key 内核与 IndexedDB 存储
 ├── mobile/       # Capacitor Android / iOS 原生工程壳层
 ├── scripts/      # 构建、校验、更新发布与本地预览脚本
-├── test/         # 425 项自动化单元、安全与跨端回归测试
+├── test/         # 457 项自动化单元、安全与跨端回归测试
 └── docs/         # 实机截图与说明文档
 ```
 

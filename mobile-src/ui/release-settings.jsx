@@ -5,7 +5,7 @@ import { SettingsGroup, SettingsRow, SettingsToggle } from './settings-kit.jsx';
 import { notify } from './toast.jsx';
 
 const api = window.recorder;
-const FALLBACK_VERSION = '0.9.0';
+const FALLBACK_VERSION = '0.10.0';
 
 function formatBytes(bytes) {
   const n = Number(bytes) || 0;

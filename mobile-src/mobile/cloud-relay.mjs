@@ -4,7 +4,7 @@
  * Content is compressed and sealed end to end between the two devices; the relay
  * only forwards ciphertext while both devices are online and stores none of it.
  */
-import { annotationKey, filterSnapshot, normalizeScopes, randomNonce, sha256Hex, syncTotal } from './sync-core.mjs';
+import { annotationKey, filterSnapshot, normalizeScopes, randomNonce, sha256Hex, syncIdeaKey, syncNote, syncPaperKey, syncTotal } from './sync-core.mjs';
 import { ACCOUNT_SERVICE_URL, serviceError as failure } from './account-client.mjs';
 
 export const CLOUD_RELAY_URL = ACCOUNT_SERVICE_URL;
@@ -94,8 +94,15 @@ export async function encryptSnapshot(rawKey, accountId, context, snapshot) {
 export async function decryptSnapshot(rawKey, accountId, context, text) {
   const key = typeof rawKey === 'string' ? await aesKey(fromBase64(rawKey)) : rawKey;
   const { plain, flag } = await open(key, text, `sparkseed-cloud-v2|${accountId}|${context}`);
-  const bytes = flag === 1 ? await pipeBytes(plain, new DecompressionStream('gzip'), MAX_PLAIN_BYTES) : plain;
-  const data = JSON.parse(dec.decode(bytes));
+  if (flag === 1 && typeof DecompressionStream !== 'function') throw failure('这台设备的系统版本较旧，无法读取同步内容。请更新系统后重试。', 'unsupported');
+  let data;
+  try {
+    const bytes = flag === 1 ? await pipeBytes(plain, new DecompressionStream('gzip'), MAX_PLAIN_BYTES) : plain;
+    data = JSON.parse(dec.decode(bytes));
+  } catch (err) {
+    if (err.code === 'too-large') throw err;
+    throw failure('同步内容无法识别。', 'decrypt');
+  }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw failure('同步内容无法识别。', 'decrypt');
   return data;
 }
@@ -106,13 +113,9 @@ const map = v => (isObj(v) ? v : {});
 const safeKey = k => k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
 const entries = v => Object.entries(map(v)).filter(([k]) => safeKey(k));
 
-const ideaKey = i => String(i?.body || '').trim();
-const noteKey = n => {
-  const title = String(n?.title || '').trim();
-  const content = String(n?.content || '');
-  return title || content.trim() ? `${title}\0${content.slice(0, 120)}` : '';
-};
-const paperKey = p => String(p?.title || '').trim().toLowerCase();
+const ideaKey = syncIdeaKey;
+const noteKey = n => syncNote(n)?.key || '';
+const paperKey = syncPaperKey;
 
 function unionList(base, extra, keyOf, counter) {
   const out = [];
@@ -282,6 +285,7 @@ export function createCloudRelay({
   let failures = 0;
   let lastNudge = 0;
   let inbox = null;
+  let transfer = null;
   let mergeChain = Promise.resolve();
   const keys = new Map();
   const synced = new Map();
@@ -311,6 +315,7 @@ export function createCloudRelay({
     const session = await account.session();
     if ((session?.sessionId || '') !== state.sessionId) {
       stopInbox();
+      transfer?.abort();
       keys.clear();
       synced.clear();
       remote = null;
@@ -386,10 +391,23 @@ export function createCloudRelay({
     await persist();
   }
 
+  async function loadPeers() {
+    const sessionId = state.sessionId;
+    let next;
+    try { next = await account.authed('/v2/relay/peers'); }
+    catch (err) {
+      if (err.code !== 'relay-off' || state.sessionId !== sessionId || !joined()) throw err;
+      next = await account.authed('/v2/relay/key', { method: 'PUT', body: { pub: state.pub } });
+    }
+    if (state.sessionId === sessionId && joined()) remote = next;
+    return next;
+  }
+
   async function refresh() {
     await ensure();
     if (!joined()) return changed();
-    remote = await account.authed('/v2/relay/peers');
+    await loadPeers();
+    if (autoOn) startInbox();
     return changed();
   }
 
@@ -411,7 +429,7 @@ export function createCloudRelay({
       changed();
     } catch (err) {
       await account.authed(`/v2/relay/reply/${event.id}`, { method: 'DELETE', timeout: 8_000 }).catch(() => {});
-      if (err.code === 'bad-key') { error = err.message; changed(); }
+      if (err.code === 'bad-key' || err.code === 'unsupported') { error = err.message; changed(); }
     }
   }
 
@@ -437,6 +455,7 @@ export function createCloudRelay({
             await account.authed('/v2/account', { timeout: 8_000 }).catch(() => {});
             await ensure();
             changed();
+            if (inbox === ctrl && joined()) { misses += 1; await new Promise(r => { const t = setTimeout(r, retryMs); t.unref?.(); }); continue; }
             break;
           } else if (event?.type === 'replaced') break;
         } catch (err) {
@@ -462,9 +481,10 @@ export function createCloudRelay({
   async function runSync(background) {
     const sessionId = state.sessionId;
     const alive = () => { if (state.sessionId !== sessionId || !joined()) throw failure('云端互联已关闭。', 'cancelled'); };
-    remote = await account.authed('/v2/relay/peers');
+    const view = await loadPeers();
     alive();
-    const others = remote.peers.filter(p => p.id !== sessionId);
+    if (autoOn) startInbox();
+    const others = list(view.peers).filter(p => p.id !== sessionId);
     const peers = others.filter(p => p.online);
     if (!peers.length) {
       if (background) return null;
@@ -483,7 +503,7 @@ export function createCloudRelay({
         const sealed = await sealFor(peer.id, peer.pub, `${id}|ask`, local);
         alive();
         const res = await account.authed(`/v2/relay/exchange/${peer.id}`, {
-          method: 'POST', text: sealed, raw: true, timeout: 110_000, headers: { 'X-Sparkseed-Exchange': id },
+          method: 'POST', text: sealed, raw: true, timeout: 110_000, headers: { 'X-Sparkseed-Exchange': id }, signal: transfer?.signal,
         });
         alive();
         setStage('pulling');
@@ -508,7 +528,7 @@ export function createCloudRelay({
     }
     alive();
     await record(pulled, pushed, background);
-    remote = await account.authed('/v2/relay/peers').catch(() => remote);
+    await loadPeers().catch(() => {});
     return { pulled, pushed, devices: done, syncedAt: state.lastSyncAt };
   }
 
@@ -522,6 +542,7 @@ export function createCloudRelay({
     }
     if (!background) error = '';
     stage = background ? '' : 'connecting';
+    transfer = new AbortController();
     syncing = runSync(background);
     if (!background) changed();
     try {
@@ -529,13 +550,16 @@ export function createCloudRelay({
       failures = 0;
       if (result) error = '';
       syncing = null;
+      transfer = null;
       stage = '';
       return { ...changed(), result };
     } catch (err) {
       syncing = null;
+      transfer = null;
       stage = '';
       if (err.code !== 'offline') failures += 1;
-      if (!background || !['offline', 'timeout', 'peer-failed', 'busy', 'unreachable', 'aborted', 'cancelled', 'rate-limited'].includes(err.code)) error = err.message;
+      if (!/[\u4e00-\u9fff]/.test(err?.message || '')) err = failure('云端互联没有完成，请稍后重试。', err?.code || '');
+      if (joined() && (!background || !['offline', 'timeout', 'peer-failed', 'busy', 'unreachable', 'aborted', 'cancelled', 'rate-limited', 'not-found'].includes(err.code))) error = err.message;
       if (err.code === 'signed-out' || err.code === 'disabled') await ensure();
       changed();
       throw err;
@@ -584,17 +608,20 @@ export function createCloudRelay({
       await persist();
       startInbox();
       changed();
-      if (remote.peers.some(p => p.id !== state.sessionId && p.online)) await sync().catch(() => {});
+      if (list(remote.peers).some(p => p.id !== state.sessionId && p.online)) await sync({ background: true }).catch(() => {});
       return status();
     }),
     sync: () => sync(),
     disable: () => exclusive(async () => {
       if (!joined()) return status();
-      if (syncing) await syncing.catch(() => {});
-      stopInbox();
-      await account.authed('/v2/relay/key', { method: 'DELETE', timeout: 8_000 });
       // Keep the device key so peers that already trust this device accept it again.
       state = { ...state, enabled: false };
+      stopInbox();
+      transfer?.abort();
+      if (syncing) await syncing.catch(() => {});
+      await mergeChain;
+      // Turning off must work offline too; the server stops seeing this device once it is quiet.
+      await account.authed('/v2/relay/key', { method: 'DELETE', timeout: 8_000 }).catch(() => {});
       keys.clear();
       synced.clear();
       remote = null;
@@ -640,6 +667,7 @@ export function createCloudRelay({
       autoOn = false;
       clearTimeout(autoTimer);
       stopInbox();
+      transfer?.abort();
       offAccount?.();
       listeners.clear();
     },

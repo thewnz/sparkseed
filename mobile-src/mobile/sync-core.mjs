@@ -78,6 +78,58 @@ export function annotationKey(a) {
   return [a?.page, a?.kind, a?.target === 'translation' ? 'translation' : 'source', quote].join('\0');
 }
 
+const isRecord = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+export const syncList = v => (Array.isArray(v) ? v.filter(isRecord) : []);
+export const syncEntries = v => (isRecord(v) ? Object.entries(v).filter(([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype') : []);
+export const syncText = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
+export const syncUrl = v => {
+  const text = syncText(v, 1000).trim();
+  return /^https?:\/\/[^\s]+$/i.test(text) ? text : '';
+};
+export const syncYear = v => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1000 && n <= 2200 ? n : null;
+};
+export const syncPage = v => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 5000 ? n : 0;
+};
+
+/** Page translations travel as plain text or as { text }. */
+export const translationText = v => syncText(isRecord(v) ? v.text : v, 60_000).trim();
+
+const plainOf = html => html.replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6])>/gi, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim();
+const htmlOf = text => text.split(/\n/).map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') || '<br>'}</p>`).join('');
+
+export function syncRichText(raw) {
+  const r = isRecord(raw) ? raw : {};
+  let html = syncText(r.html, 100_000);
+  let text = syncText(r.text, 100_000) || syncText(r.content, 100_000);
+  if (!text.trim() && html) text = plainOf(html).slice(0, 100_000);
+  if (!html.trim() && text.trim()) html = htmlOf(text).slice(0, 100_000);
+  return { html, text };
+}
+
+export function syncNote(raw) {
+  const r = isRecord(raw) ? raw : {};
+  const { html, text } = syncRichText(r);
+  const given = syncText(r.title, 120).trim();
+  if (!given && !text.trim()) return null;
+  const title = given || text.slice(0, 4000).trim().split('\n')[0].trim().slice(0, 80) || '未命名笔记';
+  const tags = (Array.isArray(r.tags) ? r.tags : []).map(t => syncText(t, 30).trim()).filter(Boolean).slice(0, 20);
+  return { title, html, text, tags, key: `${title}\0${text.trim().slice(0, 200)}` };
+}
+
+export const syncIdeaKey = idea => syncText(idea?.body, 8000).trim();
+export const syncPaperKey = paper => syncText(paper?.title, 1000).trim().toLowerCase();
+
+export function syncRating(idea, field) {
+  const column = field === 'researchValue' ? 'research_value' : field;
+  const value = idea?.[column] ?? idea?.ratings?.[field];
+  return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
+}
+
 export function syncTotal(counts) {
   return ['ideas', 'notes', 'papers', 'translations', 'annotations'].reduce((sum, key) => sum + (Number(counts?.[key]) || 0), 0);
 }

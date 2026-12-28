@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const VERSION = pkg.version || '0.9.0';
+const VERSION = pkg.version || '0.10.0';
 const DIST_MOBILE = join(ROOT, 'dist-mobile');
 const OUT_ROOT = join(ROOT, '安装包', `Sparkseed-Mobile-${VERSION}`);
 const BUNDLE_NAME = `Sparkseed-Mobile-${VERSION}-PWA`;

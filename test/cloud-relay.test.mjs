@@ -15,6 +15,8 @@ import { createMobileBridge } from '../mobile-src/mobile/bridge.mjs';
 import { createMobileStorage } from '../mobile-src/mobile/store-idb.mjs';
 import { getCloudSyncState, registerCloudSyncProvider, runCloudSync } from '../src/cloud-sync.mjs';
 import { accountPolicies } from '../src/account-policy.mjs';
+import { openStore } from '../desktop/store.mjs';
+import { createSyncSnapshot } from '../desktop/sync-snapshot.mjs';
 
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const MAIL = 'reader@example.com';
@@ -606,4 +608,45 @@ test('a registered commercial provider can still gate cloud sync', async () => {
     assert.deepEqual(await getCloudSyncState(), { status: 'locked', canCheckout: true });
     await assert.rejects(runCloudSync(), /开通/);
   } finally { registerCloudSyncProvider(null); }
+});
+
+test('cloud sync merges into the real desktop store and recovers from a lost registration', async () => {
+  await withRelay(async ctx => {
+    const store = openStore(':memory:');
+    try {
+      const snap = createSyncSnapshot(store);
+      store.create({ body: 'desk idea', excerpt: '', paper: '', page: '' });
+      store.notes.save({ title: 'desk note', text: 'desk body' });
+      let offline = false;
+      const desk = desktopClient(ctx, {}, {
+        fetchImpl: (...args) => (offline ? Promise.reject(new TypeError('fetch failed')) : fetch(...args)),
+        exportSnapshot: scopes => snap.getExportSnapshot({ scopes }),
+        importSnapshot: incoming => snap.applyImportSnapshot(incoming),
+      });
+      const phone = mobileClient(ctx);
+      await phone.bridge.create({ body: 'phone idea' });
+      await phone.bridge.saveNote({ title: 'phone note', text: 'phone body' });
+      await desk.signIn();
+      await phone.signIn();
+      await desk.client.call('enable');
+      await phone.call('enable');
+      assert.equal(store.list().length, 2);
+      assert.equal(store.notes.list().find(n => n.title === 'phone note').text, 'phone body');
+      assert.equal((await phone.bridge.listNotes()).find(n => n.title === 'desk note').text, 'desk body');
+
+      await desk.account.authed('/v2/relay/key', { method: 'DELETE' });
+      const again = await desk.client.call('sync');
+      assert.equal(again.error, '');
+      assert.equal(again.devices.length, 2);
+
+      offline = true;
+      const off = await desk.client.call('disable');
+      assert.equal(off.joined, false);
+      assert.equal(off.error, '');
+      offline = false;
+      assert.equal((await desk.client.call('enable')).joined, true);
+    } finally {
+      store.close();
+    }
+  });
 });

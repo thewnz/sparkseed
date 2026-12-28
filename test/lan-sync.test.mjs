@@ -193,13 +193,13 @@ test('Desktop LAN Sync server <-> Mobile Bridge bidirectional sync merges ideas,
 test('mobile checkRelease only talks to the update server', async () => {
   const storage = createMobileStorage({ memoryOnly: true });
   const calls = [];
-  const name = 'Sparkseed-Mobile-0.9.5-android-debug.apk';
-  const manifest = { version: '0.9.5', downloadUrl: originDownload, notes: '说明', assets: { 'android-apk': { name, url: originAsset('0.9.5', name), sha256: 'a'.repeat(64), size: 21000000 } } };
+  const name = 'Sparkseed-Mobile-0.10.5-android-debug.apk';
+  const manifest = { version: '0.10.5', downloadUrl: originDownload, notes: '说明', assets: { 'android-apk': { name, url: originAsset('0.10.5', name), sha256: 'a'.repeat(64), size: 21000000 } } };
   const mobile = createMobileBridge({ storage, updatePublicKey: testUpdateKey, fetchImpl: async url => { calls.push(String(url)); return Response.json(signedUpdate(manifest)); } });
   const rel = await mobile.checkRelease();
   assert.equal(rel.available, true);
-  assert.equal(rel.latest, '0.9.5');
-  assert.equal(rel.installer?.url, originAsset('0.9.5', name));
+  assert.equal(rel.latest, '0.10.5');
+  assert.equal(rel.installer?.url, originAsset('0.10.5', name));
   assert.deepEqual(calls, ['https://47.111.94.122/sparkseed/updates.json']);
 });
 
