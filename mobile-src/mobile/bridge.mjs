@@ -557,10 +557,10 @@ export function createMobileBridge(options = {}) {
       ? entries.find(e => e.id === target)
       : entries.find(e => e.ready && e.enabled !== false);
     if (entry && entry.enabled === false) {
-      throw new Error(`${entry.label} 当前已停用，请在「偏好设置 → Agent 接入」中重新启用。`);
+      throw new Error(`${entry.label} 当前已停用，请在「偏好设置 → 模型选择」中重新启用。`);
     }
     if (!entry || !entry.ready) {
-      throw new Error('请先在「偏好设置 → Agent 接入」中配置可用的 API Key 服务（手机端仅支持 API Key 接入）。');
+      throw new Error('请先在「偏好设置 → 模型选择」中配置可用的 API Key 服务（手机端仅支持 API Key 接入）。');
     }
     const cfg = configs[entry.id] || {};
     return {
@@ -1880,6 +1880,15 @@ export function createMobileBridge(options = {}) {
       if (paper?.source_url) openExternal(normalizeUrlForOpen(paper.source_url));
     },
     removePaper: async id => {
+      const runningFull = activeFullTranslations.get(id);
+      if (runningFull) {
+        activeFullTranslations.delete(id);
+        if (runningFull.request) {
+          activeTranslationControllers.get(runningFull.request)?.abort();
+          activeTranslationControllers.delete(runningFull.request);
+        }
+      }
+      await automation.removeSubject?.('paper', id).catch(() => {});
       await store.removePdf(id);
       const dropByPaperKey = async (kvKey, prefixMatch = false) => {
         const map = await store.get(kvKey, {});
@@ -3167,12 +3176,43 @@ export function createMobileBridge(options = {}) {
       return '';
     },
     dictate: async id => {
+      const nativeVoice = typeof globalThis !== 'undefined' ? globalThis.Capacitor?.Plugins?.VoiceDictation : null;
+      if (nativeVoice && typeof nativeVoice.startDictation === 'function') {
+        let stopped = false;
+        activeDictations.set(id, () => {
+          stopped = true;
+          void nativeVoice.stopDictation?.().catch(() => {});
+        });
+        try {
+          const res = await nativeVoice.startDictation({ lang: 'zh-CN' });
+          activeDictations.delete(id);
+          return stopped ? '' : String(res?.text || '').trim();
+        } catch (err) {
+          activeDictations.delete(id);
+          const msg = String(err?.message || err || '');
+          if (!msg.includes('NO_NATIVE_SPEECH_SERVICE')) {
+            throw new Error(msg || '语音识别失败，请重试。');
+          }
+          // Fall through to Web Speech API if available
+        }
+      }
       const Recognition = typeof globalThis !== 'undefined'
         ? (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition)
         : null;
       if (!Recognition) {
-        throw new Error('当前手机浏览器不支持实时语音听写，请使用系统输入法语音按键。');
+        throw new Error(nativeVoice
+          ? '当前手机未安装系统语音识别服务，请在系统设置开启语音引擎（如小爱/小艺/讯飞语音）或使用输入法语音按键。'
+          : '当前手机浏览器不支持实时语音听写，请使用系统输入法语音按键。');
       }
+      const mapWebSpeechError = code => {
+        const c = String(code || '').toLowerCase();
+        if (c === 'not-allowed' || c === 'service-not-allowed') return '未获得麦克风权限，请在浏览器或系统设置中允许麦克风访问。';
+        if (c === 'no-speech') return '';
+        if (c === 'audio-capture') return '未检测到可用麦克风，请检查设备录音权限。';
+        if (c === 'network') return '浏览器语音服务网络连接失败，建议使用 Android 客户端或系统输入法语音按键。';
+        if (c === 'aborted') return '';
+        return code ? `语音识别失败（${code}）` : '语音识别失败';
+      };
       return new Promise((resolve, reject) => {
         const rec = new Recognition();
         rec.lang = 'zh-CN';
@@ -3187,7 +3227,12 @@ export function createMobileBridge(options = {}) {
           if (!settled) { settled = true; activeDictations.delete(id); resolve(text); }
         };
         rec.onerror = event => {
-          if (!settled) { settled = true; activeDictations.delete(id); reject(new Error(event?.error || '语音识别失败')); }
+          if (settled) return;
+          settled = true;
+          activeDictations.delete(id);
+          const friendly = mapWebSpeechError(event?.error);
+          if (!friendly) resolve('');
+          else reject(new Error(friendly));
         };
         rec.onend = () => {
           if (!settled) { settled = true; activeDictations.delete(id); resolve(''); }

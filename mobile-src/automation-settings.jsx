@@ -93,7 +93,7 @@ export function AutomationSettings() {
       const added = (next?.jobs || []).filter(job => !before.has(job.id)).length;
       if (added) notify.success(`找到 ${added} 项可以准备的内容`);
       else if (!AUTOMATION_RULES.some(rule => data?.[rule.key])) notify.info('请先选择要准备的内容');
-      else notify.info('没有新的任务。如果还没接入 AI 模型，请先到「Agent 接入」设置');
+      else notify.info('没有新的任务。如果还没接入 AI 模型，请先到「模型选择」设置');
     }
     catch (error) { setError(errorText(error)); }
     finally { setBusy(''); }

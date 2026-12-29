@@ -54,7 +54,7 @@ function isPng(encoded) {
 
 export async function makeGptFigure({ prompt, title, key, signal, reference, model = defaultModel, request = fetch }) {
   const text = typeof prompt === 'string' ? prompt.trim() : '';
-  if (!key) throw new Error('请在偏好设置的 Agent 接入中配置官方 OpenAI 连接，并确认 API Key 有图像生成权限。');
+  if (!key) throw new Error('请在偏好设置的 模型选择中配置官方 OpenAI 连接，并确认 API Key 有图像生成权限。');
   if (!text || text.length > 32000) throw new Error('请输入不超过 32,000 字符的插图描述。');
   const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(185000)]) : AbortSignal.timeout(185000);
   let response;

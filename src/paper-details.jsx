@@ -438,6 +438,13 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
   }, [page, total]);
 
   useEffect(() => {
+    globalThis.__sparkseedActivePaperId = paper.id;
+    return () => {
+      if (globalThis.__sparkseedActivePaperId === paper.id) globalThis.__sparkseedActivePaperId = '';
+    };
+  }, [paper.id]);
+
+  useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;

@@ -1215,7 +1215,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
     <div className="ps-shell" data-phone-view={phone ? (showDetailOnPhone ? 'detail' : 'list') : 'split'}>
       <header className="ps-top-banner">
         <div className="ps-banner-copy">
-          <h2>Agent 接入</h2>
+          <h2>模型选择</h2>
           <p className="ps-banner-sub">
             管理本机 CLI 与 API 服务；停用的服务不会出现在对话模型切换器中。
           </p>

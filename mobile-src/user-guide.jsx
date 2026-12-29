@@ -12,8 +12,8 @@ const topics = [
     steps: [
       { title: '快速记录', scene: 'journey', action: ['capture', '打开快速记录'],
         body: '快速记录：Ctrl+Shift+Space。检索：Ctrl+K。' },
-      { title: 'Agent 接入', scene: 'agent', action: ['agents', '前往 Agent 接入'],
-        body: '偏好设置 → Agent 接入。' },
+      { title: '模型选择', scene: 'agent', action: ['agents', '前往 模型选择'],
+        body: '偏好设置 → 模型选择。' },
     ],
   },
   {
@@ -99,9 +99,9 @@ const topics = [
     steps: [
       { title: 'Agent 工作台', scene: 'agent-workbench', action: ['agent', '打开 Agent'],
         body: '对话 / 工作双模式。统一发送与截停（Esc）。消息支持复制、分支、回退与赞踩。' },
-      { title: 'CLI 与 API', scene: 'agent', action: ['agents', '前往 Agent 接入'],
+      { title: 'CLI 与 API', scene: 'agent', action: ['agents', '前往 模型选择'],
         body: '本机 CLI。API 预设。' },
-      { title: 'API 预设', scene: 'api-preset', action: ['agents', '前往 Agent 接入'],
+      { title: 'API 预设', scene: 'api-preset', action: ['agents', '前往 模型选择'],
         body: 'API 预设。默认引擎。' },
       { title: '技能', scene: 'skills', action: ['skills', '打开技能管理'],
         body: '科研技能。制图技能。SKILL.md。' },

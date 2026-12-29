@@ -3,12 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 export function useDictation(enabled = true) {
   const request = useRef(null);
   const [listening, setListening] = useState(false);
+  const [partial, setPartial] = useState('');
 
   function stop() {
     const id = request.current;
     if (!id) return;
     request.current = null;
     setListening(false);
+    setPartial('');
     void window.recorder.stopDictation(id).catch(() => {});
   }
 
@@ -17,7 +19,26 @@ export function useDictation(enabled = true) {
   }, [enabled]);
 
   useEffect(() => {
-    const onVisibility = () => { if (document.hidden) stop(); };
+    const nativeVoice = typeof globalThis !== 'undefined' ? globalThis.Capacitor?.Plugins?.VoiceDictation : null;
+    if (!nativeVoice || typeof nativeVoice.addListener !== 'function') return undefined;
+    let handle = null;
+    let active = true;
+    void Promise.resolve(nativeVoice.addListener('dictationPartial', ev => {
+      if (active && request.current) setPartial(String(ev?.text || '').trim());
+    })).then(h => {
+      if (active) handle = h;
+      else h?.remove?.();
+    }, () => {});
+    return () => {
+      active = false;
+      handle?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && !globalThis.Capacitor?.Plugins?.VoiceDictation) stop();
+    };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
@@ -32,6 +53,7 @@ export function useDictation(enabled = true) {
     const id = crypto.randomUUID();
     request.current = id;
     setListening(true);
+    setPartial('');
     try {
       const text = await window.recorder.dictate(id);
       return request.current === id ? String(text || '').trim() : '';
@@ -42,9 +64,10 @@ export function useDictation(enabled = true) {
       if (request.current === id) {
         request.current = null;
         setListening(false);
+        setPartial('');
       }
     }
   }
 
-  return { listen, listening, stop };
+  return { listen, listening, partial, stop };
 }

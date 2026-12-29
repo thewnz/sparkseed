@@ -1220,7 +1220,7 @@ export function ProviderSettingsWorkbench({ data, reload }) {
     <div className="ps-shell" data-phone-view={phone ? (showDetailOnPhone ? 'detail' : 'list') : 'split'}>
       <header className="ps-top-banner">
         <div className="ps-banner-copy">
-          <h2>Agent 接入</h2>
+          <h2>模型选择</h2>
           <p className="ps-banner-sub">
             {mobile
               ? '通过 API Key 直连模型服务，可实时预览接口地址并拉取模型列表。'

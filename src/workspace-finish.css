@@ -152,8 +152,9 @@
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--muted);
+  white-space: pre-line;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

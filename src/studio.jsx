@@ -258,7 +258,7 @@ function StudioSettings({ config, entries, close, save, openAgents, imageContext
         onChange={event => capabilityOverride('imageApi', event.target.checked ? true : undefined)} />该连接提供图像生成</label>
     </div>}
     {settings.reasoningAdvice && <p className="muted">{settings.reasoningAdvice}</p>}
-    {openAgents && <button type="button" className="quiet studio-connect-agent" disabled={busy} onClick={openAgents}>前往 Agent 接入管理 →</button>}
+    {openAgents && <button type="button" className="quiet studio-connect-agent" disabled={busy} onClick={openAgents}>前往 模型选择管理 →</button>}
   </>;
 
   const imageSettings = <>
@@ -287,7 +287,7 @@ function StudioSettings({ config, entries, close, save, openAgents, imageContext
     <p className="muted">{imageContext !== 'concept' && settings.imageMode === 'minimax'
       ? settings.hasImageKey ? '已连接 MiniMax' : '未连接 MiniMax'
       : settings.hasGptImage ? '已连接 GPT Image' : '未连接图片服务'}</p>
-    {openAgents && <button type="button" className="quiet studio-connect-agent" disabled={busy} onClick={openAgents}>Agent 接入</button>}
+    {openAgents && <button type="button" className="quiet studio-connect-agent" disabled={busy} onClick={openAgents}>模型选择</button>}
   </>;
 
   return <StudioDialog title="制图与生成引擎设置" close={() => { if (!busy) close(); }}>

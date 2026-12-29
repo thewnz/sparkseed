@@ -2079,6 +2079,20 @@ function App() {
       });
     return () => { current = false; off(); };
   }, []);
+  useEffect(() => {
+    const announced = new Set();
+    return api.onFullTranslationProgress?.(event => {
+      if (!event || event.status !== 'done') return;
+      const key = event.request || `${event.paperId}:${event.done}`;
+      if (announced.has(key)) return;
+      announced.add(key);
+      if (announced.size > 40) announced.clear();
+      if (globalThis.__sparkseedActivePaperId === event.paperId) return;
+      const name = String(event.title || '').trim();
+      const label = name ? `《${name.slice(0, 26)}${name.length > 26 ? '…' : ''}》` : '文献';
+      notify.success(`${label}后台全文翻译已完成（${event.done || 0}/${event.total || 0} 页），可直接阅读与问答`);
+    });
+  }, []);
   if (!appearance) return null;
   return <>
     <WorkspaceErrorBoundary><ResearchWorkspace appearance={appearance} /></WorkspaceErrorBoundary>

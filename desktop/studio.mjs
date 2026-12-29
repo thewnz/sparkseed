@@ -30,7 +30,7 @@ export function normalizeStudioDiagram(value) {
 }
 
 export async function makeMiniMaxImage(prompt, key, signal, request = fetch, model = 'image-01', base = 'https://api.minimax.io/v1') {
-  if (!key) throw new Error('请在偏好设置的 Agent 接入中配置 MiniMax 连接（api.minimax.io 或 api.minimax.chat）的 API Key。');
+  if (!key) throw new Error('请在偏好设置的 模型选择中配置 MiniMax 连接（api.minimax.io 或 api.minimax.chat）的 API Key。');
   const effectiveSignal = signal || AbortSignal.timeout(120_000);
   const endpoint = base.replace(/\/+$/, '').replace(/\/image_generation$/, '') + '/image_generation';
   const ask = async useModel => {

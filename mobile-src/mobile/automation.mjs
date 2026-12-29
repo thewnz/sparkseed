@@ -113,6 +113,9 @@ export function createMobileAutomation({ store, bridge, uid, nowIso, emit, hasMo
 
   return {
     scan,
+    removeSubject: (subjectType, subjectId) => mutate(state => {
+      state.jobs = state.jobs.filter(job => !(job.subject_type === subjectType && job.subject_id === subjectId));
+    }),
     methods: {
       getAutomation: async () => {
         const state = await load();

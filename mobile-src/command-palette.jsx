@@ -341,8 +341,8 @@ function CommandPaletteContent({
       }] : []),
       {
         id: 'set:agents', scope: 'actions', group: '设置', icon: 'agent',
-        title: 'Agent 接入',
-        keywords: ['Agent 接入', 'api', '模型', 'settings'],
+        title: '模型选择',
+        keywords: ['模型选择', 'Agent 接入', 'api', '模型', 'settings'],
         previewTitle: 'Agent 与模型接入设置',
         previewMeta: ['偏好设置', '模型 · CLI · API Key'],
         previewBody: isMobileRuntime()

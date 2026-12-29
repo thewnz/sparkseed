@@ -296,7 +296,7 @@ function IdeaComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showSources, setShowSources] = useState(false);
-  const { listen, listening, stop } = useDictation(enabled);
+  const { listen, listening, partial, stop } = useDictation(enabled);
   const [voiceSaving, setVoiceSaving] = useState(false);
   const body = useRef(null);
   const saving = useRef(false);
@@ -396,7 +396,9 @@ function IdeaComposer({
 
       {listening && <p className="voice-live-banner" role="status">
         <span className="pulse-dot" aria-hidden="true" />
-        {voiceSaving ? '正在听写，识别结束后自动保存…' : '正在听写，识别结果将填入草稿…'}
+        {partial
+          ? `正在听写：${partial}`
+          : (voiceSaving ? '正在听写，识别结束后自动保存…' : '正在听写，识别结果将填入草稿…')}
       </p>}
       {error && <p className="error voice-feedback" role="alert">{error}</p>}
 
@@ -413,7 +415,7 @@ function IdeaComposer({
           <button className="quiet" type="button" title="从文献库选择并引用论文片段" onClick={onPickPaper}>
             <Icon name="book" />论文
           </button>
-          <button className="quiet" type="button" aria-pressed={listening && !voiceSaving} title="使用 Windows 本地听写到草稿"
+          <button className="quiet" type="button" aria-pressed={listening && !voiceSaving} title="使用语音听写到草稿"
             disabled={busy || (listening && voiceSaving)} onClick={() => void dictate(false)}>
             <Icon name="microphone" />{listening && !voiceSaving ? '停止听写' : '听写'}
           </button>
@@ -555,7 +557,7 @@ function ReplyInput({ waiting, draft, setDraft, custom = false }) {
 function Reply({ enabled, provider, entries, pending, waiting, selected, choices = [], custom, send, onSettings, onRefreshSettings, historyTokens = 0, paper, onPickPaper, onRemovePaper, draft, setDraft, artifact, removeArtifact, autoFollowup, setAutoFollowup }) {
   const [sending, setSending] = useState(false);
   const [voiceError, setVoiceError] = useState('');
-  const { listen, listening, stop } = useDictation(enabled && !pending);
+  const { listen, listening, partial, stop } = useDictation(enabled && !pending);
   const latest = useRef({ draft, selected, paper, artifact });
   useEffect(() => { latest.current = { draft, selected, paper, artifact }; }, [draft, selected, paper, artifact]);
   const canSend = Boolean(draft.trim() || selected.length || paper || artifact);
@@ -611,7 +613,9 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, choices
     {voiceError && <p className="error voice-feedback" role="alert">{voiceError}</p>}
     {listening && <p className="voice-live-banner" role="status">
       <span className="pulse-dot" aria-hidden="true" />
-      {voiceSends ? '正在听写，识别结束后自动发送…' : '正在听写，识别结果将填入草稿…'}
+      {partial
+        ? `正在听写：${partial}`
+        : (voiceSends ? '正在听写，识别结束后自动发送…' : '正在听写，识别结果将填入草稿…')}
     </p>}
     <div className="composer-bottom-bar">
       <div className="attachment-actions composer-tools" role="group" aria-label="输入和引用">
@@ -634,7 +638,7 @@ function Reply({ enabled, provider, entries, pending, waiting, selected, choices
         </button>}
         <button className="quiet" type="button" title="引用本地文献片段" onClick={onPickPaper}><Icon name="book" />论文</button>
         <button className="quiet" type="button" disabled={pending || sending || (listening && voiceSends)}
-          title={listening && !voiceSends ? '取消听写' : '使用 Windows 本地听写到草稿'}
+          title={listening && !voiceSends ? '取消听写' : '使用语音听写到草稿'}
           aria-pressed={listening && !voiceSends} onClick={() => void replyByVoice(false)}>
           <Icon name="microphone" />{listening && !voiceSends ? '停止听写' : '听写'}
         </button>
@@ -2081,6 +2085,20 @@ function App() {
         if (current && !changed) apply(next);
       });
     return () => { current = false; off(); };
+  }, []);
+  useEffect(() => {
+    const announced = new Set();
+    return api.onFullTranslationProgress?.(event => {
+      if (!event || event.status !== 'done') return;
+      const key = event.request || `${event.paperId}:${event.done}`;
+      if (announced.has(key)) return;
+      announced.add(key);
+      if (announced.size > 40) announced.clear();
+      if (globalThis.__sparkseedActivePaperId === event.paperId) return;
+      const name = String(event.title || '').trim();
+      const label = name ? `《${name.slice(0, 26)}${name.length > 26 ? '…' : ''}》` : '文献';
+      notify.success(`${label}后台全文翻译已完成（${event.done || 0}/${event.total || 0} 页），可直接阅读与问答`);
+    });
   }, []);
   if (!appearance) return null;
   return <>

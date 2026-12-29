@@ -227,7 +227,8 @@ function run(command, args, cwd, timeout) {
     const timer = setTimeout(() => {
       try {
         if (process.platform === 'win32' && child.pid) {
-          spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          killer.on('error', () => {});
         } else {
           child.kill('SIGKILL');
         }

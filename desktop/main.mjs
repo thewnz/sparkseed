@@ -769,7 +769,7 @@ async function processAutomation() {
   } catch (error) {
     if (!quitting) {
       try {
-        if (automationController?.signal.aborted) {
+        if (automationController?.signal.aborted || error?.aborted) {
           store.automation.update(job.id, { status: 'waiting', stage: '已停止，等待确认', requires_attention: true });
         } else {
           store.automation.update(job.id, { status: 'failed', stage: '失败',
@@ -3594,6 +3594,7 @@ function installHandlers() {
         stdio: 'ignore',
         windowsHide: false,
       });
+      child.on('error', err => logRuntimeError('update:install-spawn', err));
       child.unref();
       setTimeout(() => app.quit(), 450);
       return { launched: true, restarting: true };

@@ -13,7 +13,7 @@ const screens = {
   notes: ['document', '笔记库'], research: ['search', '后台任务'], merge: ['constellation', '灵感库'],
   papers: ['book', '文献库'], reader: ['book', '文献研读'], memory: ['memory', '研究记忆'],
   studio: ['layers', '科研制图'], agent: ['agent', '偏好设置'], skills: ['skill', '科研技能'], tasks: ['queue', '后台任务'],
-  figure: ['layers', '科研制图'], api: ['agent', 'Agent 接入'], automation: ['bolt', '自动化规则'],
+  figure: ['layers', '科研制图'], api: ['agent', '模型选择'], automation: ['bolt', '自动化规则'],
   figureSkills: ['skill', '制图技能'], citations: ['connection', '论文详情'], compare: ['split', '跨篇对比'],
   evidence: ['shield', '证据台'], translation: ['book', '研读'], flow: ['flow', '科研制图'],
   agentWorkbench: ['agent', 'Agent 工作台'], latex: ['document', 'LaTeX 学术写作'],
@@ -451,7 +451,7 @@ function DemoScreen({ name, state: s, action, typed }) {
         </div>;
     case 'agent':
       return <>
-        {tabs(control('Agent 接入', 'agent', s.tab ? 'selected' : undefined), control('外观与排版'), control('通用与数据'))}
+        {tabs(control('模型选择', 'agent', s.tab ? 'selected' : undefined), control('外观与排版'), control('通用与数据'))}
         {s.model ? <div className="demo-panel"><strong>Codex CLI 模型</strong>
           {field('模型', '', '模型')}{bar(control('取消'), control('保存模型', null, 'primary'))}</div>
           : s.tab ? <div className="demo-panel"><div className="demo-row"><strong>Codex CLI</strong>
@@ -460,7 +460,7 @@ function DemoScreen({ name, state: s, action, typed }) {
           {(s.testing || s.tested) && <div className="demo-diagnostics">{['安装', '登录', '实际生成', '取消请求'].map((label, idx) =>
             <span key={label}>{label}<small>{s.testing && idx > 1 ? '检测中…' : '通过'}</small></span>)}</div>}
           {bar(control('模型'), control(s.testing ? '停止测试' : '测试'), ...(!s.primary ? [control('设为默认', null, 'primary')] : []))}
-        </div> : field('偏好设置', 'Agent 接入')}
+        </div> : field('偏好设置', '模型选择')}
       </>;
     case 'skills':
       return <>

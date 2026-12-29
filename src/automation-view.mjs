@@ -59,7 +59,7 @@ export function jobNotice(notice, data) {
 export function jobError(error) {
   const text = String(error || '').trim();
   if (!text) return '';
-  if (/Agent/.test(text)) return '还没有接入 AI 模型，请先在「Agent 接入」里完成设置。';
+  if (/Agent/.test(text)) return '还没有接入 AI 模型，请先在「模型选择」里完成设置。';
   if (/[\u4e00-\u9fff]/.test(text) && text.length <= 120) return text;
   return '这次没有完成，可能是网络或 AI 模型暂时不可用。可以重试一次。';
 }

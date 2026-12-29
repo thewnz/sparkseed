@@ -1,9 +1,47 @@
 import { installMobileBridge } from './bridge.mjs';
 import { isNativeMobileContainer } from '../platform.mjs';
+import { notify } from '../ui/toast.jsx';
 import './mobile.css';
 
 // Install real IndexedDB + API-Key-only bridge BEFORE React modules capture window.recorder.
 installMobileBridge();
+
+// Android WebView ignores <a download href="blob:..."> clicks; bridge them to native FileExport -> Download/Sparkseed/.
+(function installAndroidBlobExportInterceptor() {
+  const exporter = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.FileExport : null;
+  if (!exporter || typeof exporter.saveFile !== 'function' || typeof HTMLAnchorElement === 'undefined') return;
+  const nativeClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function patchedAnchorClick(...args) {
+    const href = String(this.href || '');
+    if (this.hasAttribute('download') && (href.startsWith('blob:') || href.startsWith('data:'))) {
+      const filename = String(this.getAttribute('download') || '').trim() || 'sparkseed-export.txt';
+      void (async () => {
+        try {
+          const resp = await fetch(href);
+          const blob = await resp.blob();
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(reader.error || new Error('读取导出文件失败'));
+            reader.readAsDataURL(blob);
+          });
+          const comma = dataUrl.indexOf(',');
+          const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+          const saved = await exporter.saveFile({
+            filename,
+            base64,
+            mimeType: blob.type || 'application/octet-stream',
+          });
+          notify.success(`已保存到 ${saved?.path || `Download/Sparkseed/${filename}`}`);
+        } catch (err) {
+          notify.error(err?.message || '导出文件失败，请重试');
+        }
+      })();
+      return;
+    }
+    return nativeClick.apply(this, args);
+  };
+})();
 
 function syncFormFactorAttr() {
   const width = window.innerWidth || 1024;

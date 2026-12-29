@@ -147,13 +147,13 @@ export const guideScenes = {
   ],
   agent: [
     ['workspace', {}, click('偏好设置', '打开偏好设置')],
-    ['agent', {}, click('Agent 接入', '进入 Agent 接入配置')],
+    ['agent', {}, click('模型选择', '进入 模型选择配置')],
     ['agent', { tab: true }, click('测试', '运行本机连接诊断')],
     ['agent', { tab: true, testing: true }, wait('逐项检查安装、登录与生成')],
     ['agent', { tab: true, tested: true }, click('设为默认', '设为默认执行引擎')],
     ['agent', { tab: true, tested: true, primary: true }, click('模型', '调整默认模型')],
     ['agent', { model: true }, click('保存模型', '保存模型选择')],
-    ['agent', { tab: true, primary: true }, wait('Agent 接入已就绪')],
+    ['agent', { tab: true, primary: true }, wait('模型选择已就绪')],
   ],
   skills: [
     ['skills', {}, type('技能检索', '文献综述', '输入技能关键词')],

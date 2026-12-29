@@ -217,4 +217,15 @@ public class AppUpdatePlugin extends Plugin {
             call.reject("无法拉起系统安装器：" + (e.getMessage() != null ? e.getMessage() : "未知错误"));
         }
     }
+
+    @Override
+    protected void handleOnDestroy() {
+        cancelled.set(true);
+        HttpURLConnection conn = activeConn.getAndSet(null);
+        if (conn != null) {
+            try { conn.disconnect(); } catch (Exception ignored) {}
+        }
+        executor.shutdownNow();
+        super.handleOnDestroy();
+    }
 }

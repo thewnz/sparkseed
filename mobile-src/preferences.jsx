@@ -57,7 +57,7 @@ const navGroups = [
   {
     label: '模型与自动化',
     items: [
-      ['agents', 'Agent 接入', 'agent', '模型 api key cli 服务 密钥'],
+      ['agents', '模型选择', 'agent', '模型选择 agent 接入 api key cli 服务 密钥'],
       ['automation', '自动化规则', 'bolt', '自动 摘要 自测 任务'],
     ],
   },
@@ -435,7 +435,7 @@ export function Preferences({
       <div className="preferences-brand">
         <span className="preferences-brand-icon"><Icon name="preferences" /></span>
         <h1>偏好设置</h1>
-        <button type="button" className="preferences-engine-pill" title="管理 Agent 接入" onClick={() => onSection('agents')}>
+        <button type="button" className="preferences-engine-pill" title="管理模型选择" onClick={() => onSection('agents')}>
           <i aria-hidden="true" data-on={data.provider ? 'true' : undefined} />{activeAgentLabel}
         </button>
       </div>

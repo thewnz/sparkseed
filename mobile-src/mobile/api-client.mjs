@@ -104,7 +104,7 @@ export function mobileProviderLabel(id, config) {
 
 export function assertMobileApiProvider(id) {
   if (isCliProviderId(id)) {
-    throw new Error('手机端与平板端不支持本机 CLI，请在「偏好设置 → Agent 接入」中配置 API Key 服务。');
+    throw new Error('手机端与平板端不支持本机 CLI，请在「偏好设置 → 模型选择」中配置 API Key 服务。');
   }
   if (!isApiProvider(id)) {
     throw new Error('请选择有效的 API Key 服务预设或自定义 API。');
@@ -212,7 +212,7 @@ export function buildApiHeaders(id, config, extra = {}) {
 export function buildApiRequest({ id, config, messages, maxTokens = 1024, system = '', tools = undefined, stream = false }) {
   assertMobileApiProvider(id);
   if (!config?.base || !config?.model) {
-    throw new Error('请先在「偏好设置 → Agent 接入」中填写 API 地址、模型与 API Key。');
+    throw new Error('请先在「偏好设置 → 模型选择」中填写 API 地址、模型与 API Key。');
   }
   const anthropic = apiProtocol(id, config) === 'anthropic';
   const { url } = buildApiEndpoint(id, config, anthropic ? '/messages' : '/chat/completions');
