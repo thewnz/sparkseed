@@ -1,6 +1,7 @@
 export const workRuleLabels = {
   'paper-plain': '新论文摘要',
   'paper-quiz': '新论文自测',
+  'paper-translate': '后台全文翻译',
   'initial-research': '新记录文献初查',
   'synthesis': '讨论整理',
   'deep-research': '文献深查',

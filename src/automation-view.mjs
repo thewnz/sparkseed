@@ -7,6 +7,7 @@ export const AUTOMATION_MODES = [
 export const AUTOMATION_RULES = [
   { key: 'autoPlain', kind: 'paper-plain', label: '论文摘要', icon: 'document', hint: '用通俗的话概括新论文的要点' },
   { key: 'autoQuiz', kind: 'paper-quiz', label: '复习自测', icon: 'guide', hint: '根据论文内容出几道复习题' },
+  { key: 'autoTranslate', kind: 'paper-translate', label: '后台全文翻译', icon: 'papers', hint: '导入新论文后自动在后台翻译全文并入库问答' },
 ];
 
 const STATUS = { queued: '排队中', running: '进行中', waiting: '等你确认', failed: '没有完成', ended: '已结束' };

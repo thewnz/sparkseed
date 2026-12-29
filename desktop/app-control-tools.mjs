@@ -167,7 +167,7 @@ export function createAppControlTools(ctx) {
     },
     {
       name: 'app_update_automation',
-      description: '修改后台自动化规则（mode: off/record/act, autoPlain, autoQuiz）。需用户确认后生效。',
+      description: '修改后台自动化规则（mode: off/record/act, autoPlain, autoQuiz, autoTranslate）。需用户确认后生效。',
       requiresApproval: true,
       parameters: {
         type: 'object',
@@ -175,6 +175,7 @@ export function createAppControlTools(ctx) {
           mode: { type: 'string', enum: ['off', 'record', 'act'] },
           autoPlain: { type: 'boolean' },
           autoQuiz: { type: 'boolean' },
+          autoTranslate: { type: 'boolean' },
         },
       },
       async preview(args) {
@@ -183,9 +184,10 @@ export function createAppControlTools(ctx) {
         if (['off', 'record', 'act'].includes(args?.mode)) patch.mode = args.mode;
         if (typeof args?.autoPlain === 'boolean') patch.autoPlain = args.autoPlain;
         if (typeof args?.autoQuiz === 'boolean') patch.autoQuiz = args.autoQuiz;
+        if (typeof args?.autoTranslate === 'boolean') patch.autoTranslate = args.autoTranslate;
         return {
           summary: '修改后台自动化规则',
-          before: { mode: current?.mode, autoPlain: current?.autoPlain, autoQuiz: current?.autoQuiz },
+          before: { mode: current?.mode, autoPlain: current?.autoPlain, autoQuiz: current?.autoQuiz, autoTranslate: current?.autoTranslate },
           after: patch,
         };
       },
@@ -194,9 +196,10 @@ export function createAppControlTools(ctx) {
         if (['off', 'record', 'act'].includes(args?.mode)) patch.mode = args.mode;
         if (typeof args?.autoPlain === 'boolean') patch.autoPlain = args.autoPlain;
         if (typeof args?.autoQuiz === 'boolean') patch.autoQuiz = args.autoQuiz;
+        if (typeof args?.autoTranslate === 'boolean') patch.autoTranslate = args.autoTranslate;
         if (!Object.keys(patch).length) throw new Error('未提供有效的自动化规则字段。');
         const next = await ctx.updateAutomation(patch);
-        return { ok: true, mode: next?.mode, autoPlain: next?.autoPlain, autoQuiz: next?.autoQuiz };
+        return { ok: true, mode: next?.mode, autoPlain: next?.autoPlain, autoQuiz: next?.autoQuiz, autoTranslate: next?.autoTranslate };
       },
     },
     {

@@ -120,6 +120,7 @@ const connectionResults = new Map();
 const skillRequests = new Set();
 const combinationRequests = new Map();
 const translations = new Map();
+const activeFullTranslations = new Map();
 const searchControllers = new Map();
 const classifyRequests = new Set();
 const memoryTimers = new Map();
@@ -469,6 +470,7 @@ function currentWorkPolicy() {
     rules: {
       'paper-plain': store.setting('autoPlain') !== false,
       'paper-quiz': store.setting('autoQuiz') === true,
+      'paper-translate': store.setting('autoTranslate') === true,
       'initial-research': store.setting('automaticResearch') !== false,
       synthesis: true,
       'deep-research': true,
@@ -502,9 +504,16 @@ function schedulePaperAutomation({ manual = false } = {}) {
   const policy = currentWorkPolicy();
   const autoPlain = store.setting('autoPlain') !== false;
   const autoQuiz = store.setting('autoQuiz') === true;
+  const autoTranslate = store.setting('autoTranslate') === true;
+  const needsTranslate = row => {
+    const total = Math.max(1, Number(row.page_count) || 0);
+    const qa = store.papers.qaIndex.status(row.id);
+    return (qa?.indexedPages || 0) < total;
+  };
   const candidates = store.papers.list().filter(row => row.status === 'ready').filter(row =>
     (autoPlain && !store.papers.insights.get(row.id, 1, 'plain')) ||
-    (autoQuiz && store.papers.review.list(row.id).length === 0));
+    (autoQuiz && store.papers.review.list(row.id).length === 0) ||
+    (autoTranslate && needsTranslate(row)));
   for (const paper of candidates.slice(0, 30)) {
     if (autoPlain && !store.papers.insights.get(paper.id, 1, 'plain')) {
       const event = store.work.recordEvent({ source: 'automation', subjectType: 'paper', subjectId: paper.id,
@@ -519,6 +528,13 @@ function schedulePaperAutomation({ manual = false } = {}) {
       store.automation.enqueue({ kind: 'paper-quiz', subjectType: 'paper', subjectId: paper.id,
         title: '为《' + paper.title.slice(0, 50) + '》生成自测题', mode, originEventId: event.id,
         mandate: workMandate({ policy, strength: 'inferred', rules: ['paper-quiz'], source: 'paper', subject: paper.id }) });
+    }
+    if (autoTranslate && needsTranslate(paper)) {
+      const event = store.work.recordEvent({ source: 'automation', subjectType: 'paper', subjectId: paper.id,
+        kind: 'automation:paper-translate', actor: 'system', payload: { mode, provider: store.setting('provider') } });
+      store.automation.enqueue({ kind: 'paper-translate', subjectType: 'paper', subjectId: paper.id,
+        title: '后台翻译《' + paper.title.slice(0, 50) + '》全文', mode, originEventId: event.id,
+        mandate: workMandate({ policy, strength: 'inferred', rules: ['paper-translate'], source: 'paper', subject: paper.id }) });
     }
   }
   publishAutomation();
@@ -569,6 +585,138 @@ async function generateQuizForPaper(paper, signal) {
   return cards.length;
 }
 
+function glossaryForPaper(paperId, paperRow, autoLimit = 12) {
+  const savedTerms = typeof store.papers.glossary?.list === 'function' ? store.papers.glossary.list(paperId) : [];
+  const seedText = `${paperRow?.title || ''}\n${paperRow?.abstract || ''}\n${(store.papers.page(paperId, 1)?.text || '').slice(0, 2400)}`;
+  return [...(Array.isArray(savedTerms) ? savedTerms : []), ...extractAutoTerminology(seedText, autoLimit)];
+}
+
+async function runFullPaperTranslation(input = {}, { externalSignal = null, onProgress = null } = {}) {
+  const id = clean(input?.id, 80);
+  const request = clean(input?.request, 80) || randomUUID();
+  const skipReferences = input?.skipReferences !== false;
+  const force = input?.force === true;
+  const maxPages = Number.isInteger(input?.pageLimit) && input.pageLimit > 0 ? input.pageLimit : 0;
+  const paper = store.papers.get(id);
+  if (!paper) throw new Error('论文不存在。');
+  const provider = store.setting('provider');
+  if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始全文翻译入库。');
+  if ([...translations.values()].some(item => item.paperId === id)) {
+    throw new Error('这篇论文已有翻译任务在运行，请稍后再试。');
+  }
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const entry = { controller, paperId: id };
+  translations.set(request, entry);
+  const totalPages = Number(paper.page_count) || store.papers.translationsAll(id).pageCount || 0;
+  const targetTotal = maxPages > 0 ? Math.min(totalPages, maxPages) : totalPages;
+  let done = 0;
+  let cached = 0;
+  let skipped = 0;
+  const failedPages = [];
+  const readingSkill = skillGuidanceFor(store, 'reading', 220);
+  const fullGlossary = glossaryForPaper(id, paper, 14);
+  let rollingPageContext = '';
+  const emitProgress = (page, status, message = '') => {
+    const payload = {
+      paperId: id,
+      title: paper.title || '',
+      request,
+      done,
+      total: targetTotal,
+      page,
+      cached,
+      skipped,
+      failed: failedPages.length,
+      status,
+      message,
+    };
+    if (status === 'running') activeFullTranslations.set(id, payload);
+    else activeFullTranslations.delete(id);
+    sendToMain('papers:full-translation-progress', payload);
+    onProgress?.(payload);
+  };
+  try {
+    emitProgress(0, 'running', `准备解析并翻译全文（共 ${targetTotal} 页）`);
+    const pageQueue = [];
+    for (let page = 1; page <= targetTotal; page++) {
+      if (quitting || controller.signal.aborted) break;
+      const source = (store.papers.page(id, page)?.text || '').trim();
+      if (!source) {
+        skipped += 1;
+        done += 1;
+        emitProgress(page, 'running', `第 ${page} 页无可用文本，已跳过`);
+        continue;
+      }
+      if (skipReferences && isLikelyReferencePageText(source)) {
+        skipped += 1;
+        done += 1;
+        store.papers.qaIndex.upsertPage(id, page, source, '');
+        emitProgress(page, 'running', `第 ${page} 页为参考文献页，已跳过翻译并保留原文索引`);
+        continue;
+      }
+      if (!force && shouldSkipAcademicTranslation(source, { skipReferences }).skip) {
+        skipped += 1;
+        done += 1;
+        store.papers.qaIndex.upsertPage(id, page, source, source);
+        emitProgress(page, 'running', `第 ${page} 页无需翻译，已跳过并保留原文索引`);
+        continue;
+      }
+      const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
+      const stitchedBlocks = !force ? stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page)) : '';
+      const existing = !force
+        ? (store.papers.translation(id, page, key) || store.papers.translation(id, page, SYNCED_TRANSLATION) || stitchedBlocks || store.papers.findTranslationByKey(key) || null)
+        : null;
+      if (existing) {
+        store.papers.qaIndex.upsertPage(id, page, source, existing);
+        rollingPageContext = buildContextTail(existing);
+        cached += 1;
+        done += 1;
+        emitProgress(page, 'running', `第 ${page} 页命中数据库缓存`);
+        continue;
+      }
+      pageQueue.push({ page, source, key });
+    }
+    await runConcurrentPool(pageQueue, 3, async ({ page, source, key }) => {
+      try {
+        const text = await translatePaperText(
+          provider,
+          configFor(provider),
+          source.slice(0, 24000),
+          appSignal(0, controller.signal),
+          readingSkill,
+          { glossary: fullGlossary, contextTail: rollingPageContext, paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false }
+        );
+        if (quitting || controller.signal.aborted) return;
+        store.papers.saveTranslation(id, page, key, text);
+        usageStats?.translated(id);
+        store.papers.qaIndex.upsertPage(id, page, source, text);
+        rollingPageContext = buildContextTail(text);
+        done += 1;
+        emitProgress(page, 'running', `第 ${page} 页已翻译并写入数据库`);
+      } catch (err) {
+        if (quitting || controller.signal.aborted) return;
+        store.papers.qaIndex.upsertPage(id, page, source, '');
+        failedPages.push({ page, error: err?.message || '翻译失败' });
+        done += 1;
+        emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
+      }
+    }, { signal: controller.signal, shouldStop: () => quitting });
+    const status = store.papers.qaIndex.status(id);
+    const stopped = controller.signal.aborted || quitting;
+    emitProgress(done, stopped ? 'cancelled' : 'done', stopped ? '已停止全文入库' : `全文入库完成（已索引 ${status.indexedPages}/${status.pageCount} 页）`);
+    return { ...status, request, done, total: targetTotal, cached, skipped, failedPages, stopped };
+  } finally {
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+    activeFullTranslations.delete(id);
+    if (translations.get(request) === entry) translations.delete(request);
+  }
+}
+
 async function processAutomation() {
   if (automationRunning || quitting || !store) return;
   let job;
@@ -588,8 +736,13 @@ async function processAutomation() {
     store.automation.update(job.id, { status: 'running', stage: '正在执行', attempts: job.attempts + 1 });
     publishAutomation();
     if (decision === 'wait') {
+      const proposal = job.kind === 'paper-plain'
+        ? '生成第 1 页摘要'
+        : job.kind === 'paper-translate'
+          ? '在后台翻译全文并入库问答'
+          : '生成自测';
       store.automation.update(job.id, { status: 'waiting', stage: '待确认', requires_attention: true,
-        checkpoint: { proposal: job.kind === 'paper-plain' ? '生成第 1 页摘要' : '生成自测' } });
+        checkpoint: { proposal } });
       return;
     }
     if (!store.setting('provider')) throw new Error('请先在偏好设置中接入 Agent。');
@@ -599,6 +752,17 @@ async function processAutomation() {
     const signal = appSignal(50000, automationController.signal);
     if (job.kind === 'paper-plain') await generatePlainForPaper(paper, 1, signal);
     else if (job.kind === 'paper-quiz') await generateQuizForPaper(paper, signal);
+    else if (job.kind === 'paper-translate') {
+      const res = await runFullPaperTranslation({ id: paper.id }, {
+        externalSignal: automationController.signal,
+        onProgress: ev => {
+          if (ev.status !== 'running' || quitting) return;
+          store.automation.update(job.id, { stage: `正在后台翻译 ${ev.done}/${ev.total} 页` });
+          publishAutomation();
+        },
+      });
+      if (res.stopped) throw Object.assign(new Error('已停止后台翻译'), { aborted: true });
+    }
     else throw new Error('未知的自动化任务。');
     if (quitting) return;
     store.automation.update(job.id, { status: 'ended', stage: '已完成', requires_attention: false, result: { ok: true } });
@@ -2750,11 +2914,6 @@ function installHandlers() {
       blocks: store.papers.blockTranslations.list(paper.id),
     };
   });
-  const glossaryForPaper = (paperId, paperRow, autoLimit = 12) => {
-    const savedTerms = typeof store.papers.glossary?.list === 'function' ? store.papers.glossary.list(paperId) : [];
-    const seedText = `${paperRow?.title || ''}\n${paperRow?.abstract || ''}\n${(store.papers.page(paperId, 1)?.text || '').slice(0, 2400)}`;
-    return [...(Array.isArray(savedTerms) ? savedTerms : []), ...extractAutoTerminology(seedText, autoLimit)];
-  };
   const blockHash = source => createHash('sha256').update('zh-CN\0block\0').update(source).digest('hex');
   const matchesBlockHash = (saved, source, hash) => Boolean(saved) && (saved === hash || saved === translationCacheKey(source));
   const indexBlockPage = (id, page) => {
@@ -2986,118 +3145,17 @@ function installHandlers() {
     }
   });
   handle('papers:translate-full', workspace, async input => {
-    const id = clean(input?.id, 80);
-    const request = clean(input?.request, 80) || randomUUID();
-    const skipReferences = input?.skipReferences !== false;
-    const force = input?.force === true;
-    const maxPages = Number.isInteger(input?.pageLimit) && input.pageLimit > 0 ? input.pageLimit : 0;
-    const paper = store.papers.get(id);
-    if (!paper) throw new Error('论文不存在。');
-    const provider = store.setting('provider');
-    if (!provider || !agentAvailable(provider)) throw new Error('请在设置中选择并配置可用的默认 Agent，再开始全文翻译入库。');
-    if ([...translations.values()].some(item => item.paperId === id)) {
-      throw new Error('这篇论文已有翻译任务在运行，请稍后再试。');
-    }
-    const controller = new AbortController();
-    const entry = { controller, paperId: id };
-    translations.set(request, entry);
-    const totalPages = Number(paper.page_count) || store.papers.translationsAll(id).pageCount || 0;
-    const targetTotal = maxPages > 0 ? Math.min(totalPages, maxPages) : totalPages;
-    let done = 0;
-    let cached = 0;
-    let skipped = 0;
-    const failedPages = [];
-    const readingSkill = skillGuidanceFor(store, 'reading', 220);
-    const fullGlossary = glossaryForPaper(id, paper, 14);
-    let rollingPageContext = '';
-    const emitProgress = (page, status, message = '') => {
-      sendToMain('papers:full-translation-progress', {
-        paperId: id,
-        request,
-        done,
-        total: targetTotal,
-        page,
-        cached,
-        skipped,
-        failed: failedPages.length,
-        status,
-        message,
-      });
-    };
-    try {
-      emitProgress(0, 'running', `准备解析并翻译全文（共 ${targetTotal} 页）`);
-      const pageQueue = [];
-      for (let page = 1; page <= targetTotal; page++) {
-        if (quitting || controller.signal.aborted) break;
-        const source = (store.papers.page(id, page)?.text || '').trim();
-        if (!source) {
-          skipped += 1;
-          done += 1;
-          emitProgress(page, 'running', `第 ${page} 页无可用文本，已跳过`);
-          continue;
-        }
-        if (skipReferences && isLikelyReferencePageText(source)) {
-          skipped += 1;
-          done += 1;
-          store.papers.qaIndex.upsertPage(id, page, source, '');
-          emitProgress(page, 'running', `第 ${page} 页为参考文献页，已跳过翻译并保留原文索引`);
-          continue;
-        }
-        if (!force && shouldSkipAcademicTranslation(source, { skipReferences }).skip) {
-          skipped += 1;
-          done += 1;
-          store.papers.qaIndex.upsertPage(id, page, source, source);
-          emitProgress(page, 'running', `第 ${page} 页无需翻译，已跳过并保留原文索引`);
-          continue;
-        }
-        const key = createHash('sha256').update('zh-CN\0').update(source).digest('hex');
-        const stitchedBlocks = !force ? stitchPageBlockTranslations(store.papers.blockTranslations.page(id, page)) : '';
-        const existing = !force
-          ? (store.papers.translation(id, page, key) || store.papers.translation(id, page, SYNCED_TRANSLATION) || stitchedBlocks || store.papers.findTranslationByKey(key) || null)
-          : null;
-        if (existing) {
-          store.papers.qaIndex.upsertPage(id, page, source, existing);
-          rollingPageContext = buildContextTail(existing);
-          cached += 1;
-          done += 1;
-          emitProgress(page, 'running', `第 ${page} 页命中数据库缓存`);
-          continue;
-        }
-        pageQueue.push({ page, source, key });
+    const res = await runFullPaperTranslation(input);
+    if (res && !res.stopped) {
+      const pending = store.automation.list().find(j => j.kind === 'paper-translate' && j.subject_id === clean(input?.id, 80) && ['queued', 'waiting'].includes(j.status));
+      if (pending) {
+        store.automation.update(pending.id, { status: 'ended', stage: '已完成', requires_attention: false, result: { ok: true } });
+        publishAutomation();
       }
-      await runConcurrentPool(pageQueue, 3, async ({ page, source, key }) => {
-        try {
-          const text = await translatePaperText(
-            provider,
-            configFor(provider),
-            source.slice(0, 24000),
-            appSignal(0, controller.signal),
-            readingSkill,
-            { glossary: fullGlossary, contextTail: rollingPageContext, paperTitle: paper.title || '', reflow: true, autoRetry: input?.autoRetry !== false }
-          );
-          if (quitting || controller.signal.aborted) return;
-          store.papers.saveTranslation(id, page, key, text);
-          usageStats?.translated(id);
-          store.papers.qaIndex.upsertPage(id, page, source, text);
-          rollingPageContext = buildContextTail(text);
-          done += 1;
-          emitProgress(page, 'running', `第 ${page} 页已翻译并写入数据库`);
-        } catch (err) {
-          if (quitting || controller.signal.aborted) return;
-          store.papers.qaIndex.upsertPage(id, page, source, '');
-          failedPages.push({ page, error: err?.message || '翻译失败' });
-          done += 1;
-          emitProgress(page, 'running', `第 ${page} 页翻译失败，已保留原文并继续`);
-        }
-      }, { signal: controller.signal, shouldStop: () => quitting });
-      const status = store.papers.qaIndex.status(id);
-      const stopped = controller.signal.aborted || quitting;
-      emitProgress(done, stopped ? 'cancelled' : 'done', stopped ? '已停止全文入库' : `全文入库完成（已索引 ${status.indexedPages}/${status.pageCount} 页）`);
-      return { ...status, request, done, total: targetTotal, cached, skipped, failedPages, stopped };
-    } finally {
-      if (translations.get(request) === entry) translations.delete(request);
     }
+    return res;
   });
+  handle('papers:active-translations', workspace, () => [...activeFullTranslations.values()]);
   handle('papers:qa-status', workspace, id => store.papers.qaIndex.status(clean(id, 80)));
   handle('papers:ask-qa', workspace, async input => {
     const id = clean(input?.id, 80);
@@ -3755,6 +3813,7 @@ function installHandlers() {
     mode: automationMode(),
     autoPlain: store.setting('autoPlain') !== false,
     autoQuiz: store.setting('autoQuiz') === true,
+    autoTranslate: store.setting('autoTranslate') === true,
     attention: store.automation.attention(),
     jobs: store.automation.list().map(job => ({ ...job, workStage: automationWorkStage(job),
       attention: attentionOf(job, 'automation'), canRetry: ['waiting', 'failed'].includes(job.status) })),
@@ -3765,6 +3824,7 @@ function installHandlers() {
     if (['off', 'record', 'act'].includes(input?.mode)) store.set('automationMode', input.mode);
     if (input?.autoPlain !== undefined) store.set('autoPlain', input.autoPlain === true);
     if (input?.autoQuiz !== undefined) store.set('autoQuiz', input.autoQuiz === true);
+    if (input?.autoTranslate !== undefined) store.set('autoTranslate', input.autoTranslate === true);
     if (automationMode() !== 'act') store.automation.downgradeAct();
     else schedulePaperAutomation();
     applyWorkPolicyChange(before, currentWorkPolicy());

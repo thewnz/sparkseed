@@ -249,6 +249,7 @@ export function createMobileBridge(options = {}) {
   const activeDiagControllers = new Map();
   const activeSearchControllers = new Map();
   const activeTranslationControllers = new Map();
+  const activeFullTranslations = new Map();
   const inFlightTranslations = new Map();
   const activeAgentControllers = new Map();
   const pendingApprovals = new Map();
@@ -2478,6 +2479,7 @@ export function createMobileBridge(options = {}) {
         await recordTranslationFailure({ paperId, page, blockId, reason: err?.message || '翻译失败', attempts: autoRetry ? 3 : 1 });
         throw err;
       } finally {
+        activeFullTranslations.delete(paperId);
         if (activeTranslationControllers.get(reqId) === ctrl) activeTranslationControllers.delete(reqId);
       }
     },
@@ -2663,6 +2665,7 @@ export function createMobileBridge(options = {}) {
           stats: { ...translationStats },
         };
       } finally {
+        activeFullTranslations.delete(paperId);
         if (activeTranslationControllers.get(reqId) === ctrl) activeTranslationControllers.delete(reqId);
       }
     },
@@ -2726,10 +2729,12 @@ export function createMobileBridge(options = {}) {
         if (ctrl.signal.aborted) return null;
         throw err;
       } finally {
+        activeFullTranslations.delete(paperId);
         if (activeTranslationControllers.get(reqId) === ctrl) activeTranslationControllers.delete(reqId);
       }
     },
     onFullTranslationProgress: cb => on('papers:full-translation-progress', cb),
+    getActiveTranslations: async () => [...activeFullTranslations.values()],
     getPaperQaStatus: async paperId => getPaperQaStatusInternal(String(paperId || '').trim()),
     translatePaperFull: async (input = {}) => {
       const paperId = String(input.id || input.paperId || '').trim();
@@ -2754,10 +2759,14 @@ export function createMobileBridge(options = {}) {
       let skipped = 0;
       const failedPages = [];
       const emitProgress = (page, status, message = '') => {
-        emit('papers:full-translation-progress', {
-          paperId, request: reqId, done, total: targetTotal, page, cached, skipped,
+        const payload = {
+          paperId, title: paper.title || '', request: reqId, done, total: targetTotal, page, cached, skipped,
           failed: failedPages.length, status, message,
-        });
+        };
+        if (status === 'running') activeFullTranslations.set(paperId, payload);
+        else activeFullTranslations.delete(paperId);
+        emit('papers:full-translation-progress', payload);
+        input.onProgress?.(payload);
       };
 
       try {
@@ -2828,6 +2837,7 @@ export function createMobileBridge(options = {}) {
         emit('translation:stats', { ...translationStats });
         return { ...status, request: reqId, done, total: targetTotal, cached, skipped, failedPages, stopped };
       } finally {
+        activeFullTranslations.delete(paperId);
         if (activeTranslationControllers.get(reqId) === ctrl) activeTranslationControllers.delete(reqId);
       }
     },

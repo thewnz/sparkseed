@@ -461,6 +461,10 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     return () => {
       mounted.current = false;
       if (active.current) {
+        if (active.current.scope === 'full-index') {
+          notify.info('全文翻译已转入后台继续运行，可自由切换去思辨或阅读其他文献');
+          return;
+        }
         active.current.stopped = true;
         if (active.current.request) void api.stopPaperTranslation(active.current.request).catch(() => {});
       }
@@ -476,6 +480,19 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
         if (res?.blocks) setBlockTranslations(res.blocks);
       }
     }, () => {});
+    void api.getActiveTranslations?.().then(list => {
+      if (!current || !Array.isArray(list)) return;
+      const running = list.find(item => item?.paperId === paper.id && item.status === 'running');
+      if (running) {
+        active.current = { stopped: false, request: running.request || '', scope: 'full-index', background: true };
+        setProgress({
+          scope: 'full-index',
+          done: running.done || 0,
+          total: running.total || 0,
+          message: running.message || '正在后台翻译全文…',
+        });
+      }
+    }, () => {});
     void api.getTranslationFailures?.(paper.id).then(rows => {
       if (current && Array.isArray(rows)) setFailedBlocks(rows);
     }, () => {});
@@ -488,12 +505,26 @@ function ReadablePaper({ paper, back, use, initialPage = 1, backLabel = '文献�
     const offFullProgress = api.onFullTranslationProgress?.(event => {
       if (!current || !event || event.paperId !== paper.id) return;
       if (event.status === 'running') {
+        if (!active.current || active.current.scope === 'full-index') {
+          active.current = { stopped: false, request: event.request || '', scope: 'full-index', background: true };
+        }
         setProgress({
           scope: 'full-index',
           done: event.done || 0,
           total: event.total || 0,
           message: event.message || '',
         });
+      } else if (event.status === 'done' || event.status === 'cancelled') {
+        if (active.current?.scope === 'full-index') active.current = null;
+        setProgress(null);
+        void api.listPaperTranslations?.(paper.id).then(res => {
+          if (current && res?.translations) {
+            setTranslationsMap(res.translations);
+            const cur = res.translations[currentPageNumber.current];
+            if (cur) setSaved({ page: currentPageNumber.current, text: cur });
+          }
+        }, () => {});
+        void refreshTranslationMeta();
       }
     });
     const offBatch = api.onTranslationBatch?.(event => {

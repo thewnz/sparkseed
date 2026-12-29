@@ -18,7 +18,7 @@ let previewResearchProfile = {
 let previewSkills = [
   { id: 'sk-1', name: '顶会方法拆解', description: '按假设-模块-损失函数拆解论文核心方法', text: '逐段提炼方法假设、模型输入输出与损失函数。', scope: 'research', enabled: true, origin: '内置示例' },
 ];
-let previewAutomationState = { mode: 'record', autoPlain: true, autoQuiz: false };
+let previewAutomationState = { mode: 'record', autoPlain: true, autoQuiz: false, autoTranslate: false };
 const previewLanSync = {
   running: false,
   port: 43210,
@@ -775,6 +775,7 @@ window.recorder = {
       mode: input?.mode || previewAutomationState.mode,
       autoPlain: input?.autoPlain !== undefined ? Boolean(input.autoPlain) : previewAutomationState.autoPlain,
       autoQuiz: input?.autoQuiz !== undefined ? Boolean(input.autoQuiz) : previewAutomationState.autoQuiz,
+      autoTranslate: input?.autoTranslate !== undefined ? Boolean(input.autoTranslate) : previewAutomationState.autoTranslate,
     };
     return {
       ...previewAutomationState,

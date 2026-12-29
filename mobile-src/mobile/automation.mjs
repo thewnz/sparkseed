@@ -1,6 +1,6 @@
 const KEY = 'automation';
 const MAX_JOBS = 60;
-const DEFAULTS = { mode: 'record', autoPlain: false, autoQuiz: false, rules: {}, jobs: [] };
+const DEFAULTS = { mode: 'record', autoPlain: false, autoQuiz: false, autoTranslate: false, rules: {}, jobs: [] };
 
 export function createMobileAutomation({ store, bridge, uid, nowIso, emit, hasModel }) {
   let chain = Promise.resolve();
@@ -47,6 +47,18 @@ export function createMobileAutomation({ store, bridge, uid, nowIso, emit, hasMo
         await patchJob(job.id, { status: 'running', stage: '正在执行', attempts: (job.attempts || 0) + 1 });
         try {
           if (job.kind === 'paper-plain') await bridge().generatePlain(job.subject_id, 1);
+          else if (job.kind === 'paper-translate') {
+            const res = await bridge().translatePaperFull({
+              id: job.subject_id,
+              onProgress: ev => {
+                if (ev?.status === 'running') void patchJob(job.id, { stage: `正在后台翻译 ${ev.done}/${ev.total} 页` });
+              },
+            });
+            if (res?.stopped) {
+              await patchJob(job.id, { status: 'waiting', stage: '已停止，等待确认', error: null });
+              continue;
+            }
+          }
           else await bridge().generateQuiz(job.subject_id);
           await patchJob(job.id, { status: 'ended', stage: '已完成', error: null, result: { ok: true } });
         } catch (err) {
@@ -62,8 +74,8 @@ export function createMobileAutomation({ store, bridge, uid, nowIso, emit, hasMo
 
   async function scan(papers) {
     const state = await load();
-    if (state.mode === 'off' || (!state.autoPlain && !state.autoQuiz) || !(await hasModel())) return view(state);
-    const [plains, quizzes] = await Promise.all([store.get('plains', {}), store.get('quizzes', {})]);
+    if (state.mode === 'off' || (!state.autoPlain && !state.autoQuiz && !state.autoTranslate) || !(await hasModel())) return view(state);
+    const [plains, quizzes, qaChunks] = await Promise.all([store.get('plains', {}), store.get('quizzes', {}), store.get('paperQaChunks', {})]);
     const list = (papers || await bridge().listPapers()).filter(p => p?.status === 'ready').slice(0, 30);
     const out = await mutate(current => {
       const add = (paper, kind, title) => {
@@ -78,6 +90,11 @@ export function createMobileAutomation({ store, bridge, uid, nowIso, emit, hasMo
         const name = String(paper.title || paper.filename || '论文').slice(0, 50);
         if (current.autoPlain && !plains[`${paper.id}:1`]?.text) add(paper, 'paper-plain', `生成《${name}》的摘要`);
         if (current.autoQuiz && !(quizzes[paper.id] || []).length) add(paper, 'paper-quiz', `为《${name}》生成自测题`);
+        if (current.autoTranslate) {
+          const total = Math.max(1, Number(paper.page_count) || 0);
+          const indexed = Object.keys(qaChunks?.[paper.id] || {}).length;
+          if (indexed < total) add(paper, 'paper-translate', `后台翻译《${name}》全文`);
+        }
       }
     });
     kick();
@@ -111,6 +128,7 @@ export function createMobileAutomation({ store, bridge, uid, nowIso, emit, hasMo
           if (['off', 'record', 'act'].includes(input?.mode)) state.mode = input.mode;
           if (input?.autoPlain !== undefined) state.autoPlain = input.autoPlain === true;
           if (input?.autoQuiz !== undefined) state.autoQuiz = input.autoQuiz === true;
+          if (input?.autoTranslate !== undefined) state.autoTranslate = input.autoTranslate === true;
           if (state.mode !== 'act') {
             for (const job of state.jobs) {
               if (job.status === 'queued' && job.mode === 'act' && job.stage !== '已批准，等待执行') Object.assign(job, { status: 'waiting', mode: 'record', stage: '已切换为只记录，等待确认' });

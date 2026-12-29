@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('recorder', {
   onTranslationBatch: callback => listen('papers:translation-batch', callback),
   translatePaper: input => ipcRenderer.invoke('papers:translate', input),
   translatePaperFull: input => ipcRenderer.invoke('papers:translate-full', input),
+  getActiveTranslations: () => ipcRenderer.invoke('papers:active-translations'),
   getPaperQaStatus: id => ipcRenderer.invoke('papers:qa-status', id),
   askPaperQuestion: input => ipcRenderer.invoke('papers:ask-qa', input),
   onFullTranslationProgress: callback => listen('papers:full-translation-progress', callback),

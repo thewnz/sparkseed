@@ -41,7 +41,7 @@ const ARG_LABELS = {
   text: '文本', target: '查找内容', replacement: '替换为', server: '扩展服务', tool: '能力名称',
   arguments: '参数', provider: '助手引擎', enabled: '启用', id: '项目', mode: '模式', combo: '快捷键',
   x: '横坐标', y: '纵坐标', button: '鼠标按键', delta: '滚动量', tasks: '任务列表', caseSensitive: '区分大小写',
-  key: '设置项', value: '新值', autoPlain: '自动整理', autoQuiz: '自动测验',
+  key: '设置项', value: '新值', autoPlain: '自动整理', autoQuiz: '自动测验', autoTranslate: '后台全文翻译',
 };
 
 const STATUS = {
