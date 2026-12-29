@@ -110,6 +110,7 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
   const [expandedId, setExpandedId] = useState('');
   const [viewMode, setViewMode] = useState('list');
   const [health, setHealth] = useCachedState('task-health', null);
+  const [activeTranslations, setActiveTranslations] = useState([]);
   const filters = useRef(null);
 
   const problems = health?.effects?.filter(row => row.state === 'error') || [];
@@ -136,6 +137,21 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
     const unsubscribe = window.recorder.onResearchWorkChanged(() => void reload());
     void reload();
     return () => { live = false; unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    void window.recorder.getActiveTranslations?.().then(list => {
+      if (live && Array.isArray(list)) setActiveTranslations(list.filter(item => item?.status === 'running'));
+    }, () => {});
+    const off = window.recorder.onFullTranslationProgress?.(ev => {
+      if (!live || !ev?.paperId) return;
+      setActiveTranslations(prev => {
+        const rest = prev.filter(item => item.paperId !== ev.paperId);
+        return ev.status === 'running' ? [ev, ...rest] : rest;
+      });
+    });
+    return () => { live = false; off?.(); };
   }, []);
 
   const byId = useMemo(() => new Map(ideas.map(idea => [idea.id, idea])), [ideas]);
@@ -244,7 +260,31 @@ export function ResearchDashboard({ ideas, entries, openJob }) {
       </p>}
       {rows === null && !error && <PageSkeleton label="正在准备任务" />}
 
-      {visible?.length === 0 && <div className="page-empty-state">
+      {activeTranslations.length > 0 && (
+        <ul className="tb-list" aria-label="进行中的后台翻译">
+          {activeTranslations.map(item => (
+            <li key={item.paperId} className="tb-item">
+              <div className="tb-row">
+                <div className="tb-main">
+                  <span className="tb-icon" data-tone="info" aria-hidden="true"><Icon name="papers" /></span>
+                  <span className="tb-copy">
+                    <strong>{item.title ? `后台全文翻译 · ${item.title}` : '后台全文翻译'}</strong>
+                    <span className="tb-line" data-tone="info">{item.message || `正在后台翻译 ${item.done || 0}/${item.total || 0} 页`}</span>
+                    <span className="tb-meta">后台全文翻译 · 已完成 {item.done || 0}/{item.total || 0} 页</span>
+                  </span>
+                  <span className="tb-status" data-tone="info"><i aria-hidden="true" />翻译中</span>
+                </div>
+                <button type="button" className="quiet tb-open" onClick={() => {
+                  if (item.request) void window.recorder.stopPaperTranslation?.(item.request).catch(() => {});
+                  notify.info('已请求停止后台翻译');
+                }}>停止</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {visible?.length === 0 && activeTranslations.length === 0 && <div className="page-empty-state">
         <Icon name="radar" />
         <h2>{refined ? '没有匹配的任务' : group.empty}</h2>
         <p className="muted">{refined ? '换个关键词，或清除筛选条件。' : '需要你确认或查看的研究任务会显示在这里。'}</p>

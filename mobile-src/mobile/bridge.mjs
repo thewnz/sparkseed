@@ -252,6 +252,7 @@ export function createMobileBridge(options = {}) {
   const activeFullTranslations = new Map();
   const inFlightTranslations = new Map();
   const activeAgentControllers = new Map();
+  const activeAgentSessionRuns = new Map();
   const pendingApprovals = new Map();
   const activeDictations = new Map();
   const diagStates = {};
@@ -3278,6 +3279,14 @@ export function createMobileBridge(options = {}) {
       return pickSessionSummary(s);
     },
     removeAgentSession: async id => {
+      const runIds = activeAgentSessionRuns.get(id);
+      if (runIds) {
+        for (const rid of runIds) {
+          activeAgentControllers.get(rid)?.abort();
+          activeAgentControllers.delete(rid);
+        }
+        activeAgentSessionRuns.delete(id);
+      }
       const rows = await listSessionsRaw();
       await saveSessionsRaw(rows.filter(s => s.id !== id));
       return true;
@@ -3362,6 +3371,8 @@ export function createMobileBridge(options = {}) {
       emit('agent:event', { type: 'run_start', runId, sessionId: s.id, mode: s.mode, userMessage: clone(userMsg) });
       const ctrl = new AbortController();
       activeAgentControllers.set(runId, ctrl);
+      if (!activeAgentSessionRuns.has(s.id)) activeAgentSessionRuns.set(s.id, new Set());
+      activeAgentSessionRuns.get(s.id).add(runId);
 
       try {
         emit('agent:event', { type: 'stage', runId, sessionId: s.id, stage: '正在通过 API Key 请求模型…' });
@@ -3396,6 +3407,10 @@ export function createMobileBridge(options = {}) {
           signal: ctrl.signal,
           fetchImpl,
         });
+        if (ctrl.signal.aborted) {
+          emit('agent:event', { type: 'run_end', runId, sessionId: s.id, stopped: true });
+          return { runId, session: clone(s), stopped: true };
+        }
 
         const latestRows = await listSessionsRaw();
         const target = latestRows.find(item => item.id === s.id);
@@ -3424,6 +3439,11 @@ export function createMobileBridge(options = {}) {
         throw err;
       } finally {
         if (activeAgentControllers.get(runId) === ctrl) activeAgentControllers.delete(runId);
+        const set = activeAgentSessionRuns.get(s.id);
+        if (set) {
+          set.delete(runId);
+          if (set.size === 0) activeAgentSessionRuns.delete(s.id);
+        }
       }
     },
 
