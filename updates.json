@@ -1,26 +1,26 @@
 {
-  "version": "0.10.1",
-  "publishedAt": "2026-12-28T14:53:42.962Z",
+  "version": "0.10.10",
+  "publishedAt": "2026-12-31T08:39:07.213Z",
   "downloadUrl": "https://47.111.94.122/sparkseed/download",
-  "notes": "账户页研究统计、全栈安全加固、PDF 分段与科学翻译修复、桌面与移动端布局适配优化。",
+  "notes": "修复全应用边框溢出与后台任务卡片排版；修复 PDF 翻译分段错乱、截断与残留格式符号；桌面端升级双栏结构化分块。",
   "assets": {
     "win32-x64": {
-      "name": "Sparkseed-0.10.1.exe",
-      "url": "https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-0.10.1.exe",
-      "sha256": "6ad29b4969bfde56e719d511a5a768c6e42bd1cf19a5b37fb68ec89a9e345e74",
-      "size": 171299098
+      "name": "Sparkseed-0.10.10.exe",
+      "url": "https://47.111.94.122/sparkseed/releases/0.10.10/Sparkseed-0.10.10.exe",
+      "sha256": "751d1ad5de15188e860e71888f1b70c0002b8931b2a057dbb44147767f4abeb9",
+      "size": 171333636
     },
     "android-apk": {
-      "name": "Sparkseed-Mobile-0.10.1-android-debug.apk",
-      "url": "https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-Mobile-0.10.1-android-debug.apk",
-      "sha256": "4d62ad956ef5d51112223e8d0c24134ac1e98f77429fb1beb3000b547129f268",
-      "size": 20929217
+      "name": "Sparkseed-Mobile-0.10.10-android-debug.apk",
+      "url": "https://47.111.94.122/sparkseed/releases/0.10.10/Sparkseed-Mobile-0.10.10-android-debug.apk",
+      "sha256": "3ac5788946e981f4fcfecb5caf15d7d6f9ef3822a187551e96db9ef631f93794",
+      "size": 20957545
     },
     "mobile-pwa": {
-      "name": "Sparkseed-Mobile-0.10.1-PWA.zip",
-      "url": "https://47.111.94.122/sparkseed/releases/0.10.1/Sparkseed-Mobile-0.10.1-PWA.zip",
-      "sha256": "dc26235202cdca463f0ad0805487bbc3e600a5bce48009a829943e87eb0c499d",
-      "size": 16477895
+      "name": "Sparkseed-Mobile-0.10.10-PWA.zip",
+      "url": "https://47.111.94.122/sparkseed/releases/0.10.10/Sparkseed-Mobile-0.10.10-PWA.zip",
+      "sha256": "f27491e8bda3c5bfc7ed378a75a88ea7d764ed8e872c28a7c28b646f09974121",
+      "size": 16491279
     }
   }
 }

@@ -5,7 +5,7 @@
 <h1 align="center">Sparkseed · 火种</h1>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.10.9</a>
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://thewnz.github.io/sparkseed-website/">官网</a> · <a href="https://github.com/thewnz/sparkseed/releases/latest">下载 v0.10.10</a>
 </p>
 
 本地优先的多智能体科研工作台，覆盖 Windows、macOS、Android 手机/平板与 iPad PWA，将灵感捕捉、双语 PDF 精读、全文翻译入库问答、LaTeX 写作、双链笔记与矢量科研制图收束在同一套本地工具内。
@@ -18,7 +18,7 @@
 
 Sparkseed 把论文原文件、双语译文、批注、笔记、对话与科研图稿全部保存在本机（桌面端采用 37 张 SQLite 表，移动端采用独立 IndexedDB）。不联网、不配置任何 AI 账号，也能正常快记、阅读 PDF、管理双链笔记与编写 LaTeX；需要思辨追问、全文翻译或文献核验时，再按需接入本机 CLI、校园网或任意兼容 API。
 
-## v0.10.9 更新要点
+## v0.10.10 更新要点
 
 - **修复云同步文献打开异常**：修复点击云端/局域网同步过来的仅题录文献（含已同步译文、笔记与批注）时页面异常报错的问题，确保三端稳定查阅已同步内容。
 - **云端互联原子传输与中断自动清缓存**：文献跨端同步未完全接收前绝不提前展示半成品条目；若传输中途中断或异常失败，自动回滚并清理全部残留缓存。
@@ -90,16 +90,16 @@ Sparkseed 保持算力中立，不绑定任何单一厂商，同时把本地文�
 
 ## 下载与本地数据
 
-可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.10.9` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
+可从[官网下载中心](https://thewnz.github.io/sparkseed-website/#download)或 [GitHub Releases](https://github.com/thewnz/sparkseed/releases/latest) 获取 `v0.10.10` 全端安装包，并对照各平台 `SHA256SUMS` 文件校验完整性：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.9.exe` | Windows 安装包，支持自定义路径、卸载保留数据与应用内一键直装更新 |
-| **macOS Apple Silicon** | `Sparkseed-0.10.9-mac-arm64.dmg` / `.zip` | M 系列芯片原生构建；首次启动若提示未公证请执行 `xattr -cr /Applications/Sparkseed.app` |
-| **macOS Intel (x64)** | `Sparkseed-0.10.9-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
-| **Android 手机 & 平板** | `Sparkseed-Mobile-0.10.9-android-debug.apk` | 独立运行（build 96），支持应用内原生直下直装更新、手机/平板自适应布局与跨端同步 |
-| **iPhone / iPad 侧载版** | `Sparkseed-Mobile-0.10.9-ios-unsigned.ipa` | 未签名 IPA，需使用 AltStore、Sideloadly 等工具自行签名安装 |
-| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.10.9-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
+| **Windows 10 / 11 (x64)** | `Sparkseed-0.10.10.exe` | Windows 安装包，支持自定义路径、卸载保留数据与应用内一键直装更新 |
+| **macOS Apple Silicon** | `Sparkseed-0.10.10-mac-arm64.dmg` / `.zip` | M 系列芯片原生构建；首次启动若提示未公证请执行 `xattr -cr /Applications/Sparkseed.app` |
+| **macOS Intel (x64)** | `Sparkseed-0.10.10-mac-x64.dmg` / `.zip` | Intel Mac 原生构建；首次启动命令同上 |
+| **Android 手机 & 平板** | `Sparkseed-Mobile-0.10.10-android-debug.apk` | 独立运行（build 97），支持应用内原生直下直装更新、手机/平板自适应布局与跨端同步 |
+| **iPhone / iPad 侧载版** | `Sparkseed-Mobile-0.10.10-ios-unsigned.ipa` | 未签名 IPA，需使用 AltStore、Sideloadly 等工具自行签名安装 |
+| **iPad / iPhone / 通用离线版** | `Sparkseed-Mobile-0.10.10-PWA.zip` | 解压后运行 `node serve-mobile.mjs`（默认 `:4178`）或静态托管，添加到主屏离线使用 |
 
 桌面端全部数据以 SQLite（37 张表，16 MB 页缓存）与本地原文件形式保存在系统应用数据目录，支持在「偏好设置 → 通用与数据」中一键打开数据目录；移动端保存在本机隔离 IndexedDB 中，支持脱敏或含密钥的 JSON 一键备份迁移。客户端不上传研究资料。默认开启的匿名使用统计只发送功能使用次数、系统类型和软件版本，不包含内容，也不与账户关联，可以在「偏好设置 → 通用与数据」中关闭。
 

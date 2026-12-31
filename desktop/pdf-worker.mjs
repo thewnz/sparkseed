@@ -3,6 +3,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
+let extractPageBlocks = null;
+try {
+  ({ extractPageBlocks } = await import('../src/pdf-layout.mjs'));
+} catch {
+  extractPageBlocks = null;
+}
+
 const bundled = process.env.SPARKSEED_PDFJS;
 const resources = bundled
   ? new URL(pathToFileURL(bundled).href + '/')
@@ -27,12 +34,15 @@ try {
   for (let number = 1; number <= pageLimit; number++) {
     const page = await document.getPage(number);
     try {
-      const { items } = await page.getTextContent();
+      const textContent = await page.getTextContent();
+      const { items } = textContent;
       const viewport = page.getViewport({ scale: 1 });
+      const blocks = typeof extractPageBlocks === 'function' ? extractPageBlocks(textContent, viewport, number) : [];
+      const structuredText = blocks.map(b => b.text).filter(Boolean).join('\n\n').trim();
       const vw = Math.max(1, viewport.width || 1);
       const vh = Math.max(1, viewport.height || 1);
       const boilerplateRe = /^(?:\d{1,4}|(?:preprint|under\s+review|published\s+as\s+a\s+conference\s+paper|proceedings\s+of|accepted\s+at|copyright|©|arxiv:\d{4}\.\d+).*)$/i;
-      const text = items.filter(item => {
+      const rawFallback = items.filter(item => {
         if (typeof item?.str !== 'string') return false;
         const trimmed = item.str.trim();
         if (!trimmed) return Boolean(item.hasEOL);
@@ -51,7 +61,8 @@ try {
           if ((nx < 0.068 || nx > 0.932) && nw < 0.042 && /^\d{1,3}$/.test(trimmed)) return false;
         }
         return true;
-      }).map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').replace(/[^\S\n]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 24000);
+      }).map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').replace(/[^\S\n]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+      const text = (structuredText || rawFallback).slice(0, 24000);
       containsText ||= Boolean(text);
       parentPort.postMessage({ type: 'page', page: number, text });
       if (workerData?.illustrations && figureCount < 1 && number <= 16) {

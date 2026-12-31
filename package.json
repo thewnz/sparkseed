@@ -1,6 +1,6 @@
 {
   "name": "idea-recorder",
-  "version": "0.10.9",
+  "version": "0.10.10",
   "private": true,
   "description": "Sparkseed（火种）· Windows 研究想法记录器",
   "author": "Sparkseed",
@@ -81,6 +81,7 @@
       "dist/**/*",
       "desktop/**/*",
       "src/idea-map.mjs",
+      "src/pdf-layout.mjs",
       "src/work-labels.mjs",
       "src/research-question.mjs",
       "LICENSE",
@@ -92,7 +93,7 @@
     ],
     "asar": true,
     "afterPack": "scripts/after-pack-canvas.mjs",
-    "buildVersion": "0.10.6",
+    "buildVersion": "0.10.10",
     "compression": "maximum",
     "npmRebuild": false,
     "publish": null,
@@ -108,6 +109,10 @@
       {
         "from": "desktop/pdf-worker.mjs",
         "to": "desktop/pdf-worker.mjs"
+      },
+      {
+        "from": "src/pdf-layout.mjs",
+        "to": "src/pdf-layout.mjs"
       },
       {
         "from": "node_modules/pdfjs-dist",

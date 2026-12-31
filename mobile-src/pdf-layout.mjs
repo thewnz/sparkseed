@@ -7,6 +7,8 @@ const captionPattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm|Listing|图|表|�
 const captionReferencePattern = /^(?:Figure|Fig\.|Table|Tab\.|Algorithm)\s*\d+[a-z]?\s+(?:shows?|illustrates?|presents?|reports?|summari[sz]es?|compares?|demonstrates?|depicts?|lists?|is|are|and|in|of|we)\b/i;
 const listItemPattern = /^(?:[•◦▪▫▸►–—-]\s+|\(\s*(?:\d{1,2}|[a-z]|[ivx]{1,4})\s*\)\s+|\d{1,2}[.)]\s+(?=[A-Z\u4e00-\u9fa5]))/i;
 const abstractLeadPattern = /^(?:abstract|keywords|index\s+terms|摘要|关键词)(?:\s*[:：—–.-]|\s+$|$)/i;
+const emailOrAffilPattern = /@[\w.-]+\.[a-z]{2,}|\b(?:university|institute|college|school|department|laboratory|lab|academy|center|centre|corp\.?|inc\.?|research\s+center|faculty\s+of)\b|大学|学院|研究所|实验室/i;
+const authorNameLinePattern = /^(?:[A-Z][a-zA-Z.'\-]+(?:\s+[A-Z][a-zA-Z.'\-]+){1,3}\s*[*†‡§\d,，]*(?:\s*(?:,|，|and|&|和)\s*)?){2,}$/;
 const footnoteStartPattern = /^(?:\d{1,2}|[*†‡§])\s+\S/;
 const referenceStartPattern = /^\[\d{1,3}\]\s*\S/;
 const runningBoilerplatePattern = /^(?:\d{1,4}|(?:preprint|under\s+review|published\s+as\s+a\s+conference\s+paper|proceedings\s+of|accepted\s+at|copyright|©|arxiv:\d{4}\.\d+).*)$/i;
@@ -329,6 +331,13 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     const text = joinLines(current.lines);
     if (text) {
       let kind = 'paragraph';
+      const inFrontMatter = pageNumber === 1
+        && blocks.length >= 1
+        && blocks[0]?.kind === 'title'
+        && !blocks.some(b => b.kind === 'heading')
+        && current.y < 0.44;
+      const looksLikeEmailOrAffil = emailOrAffilPattern.test(text) && !endsSentence(text) && text.length <= 380;
+      const looksLikeAuthorNames = authorNameLinePattern.test(text) && text.length <= 360;
       if (current.isFormula) {
         kind = 'formula';
       } else if (current.isTable) {
@@ -339,10 +348,14 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
         kind = 'title';
       } else if (isCaption(text)) {
         kind = 'caption';
-      } else if ((current.domFont >= bodyFont * 1.12 && text.length <= 105 && !sentenceEndPattern.test(text)) || (text.length <= 78 && headingPattern.test(text))) {
+      } else if (text.length <= 78 && headingPattern.test(text)) {
         kind = 'heading';
-      } else if (pageNumber === 1 && blocks.length <= 2 && blocks[0]?.kind === 'title' && !blocks.some(b => b.kind === 'heading') && !(isTwoColumn && current.colId < 100 && text.length > 160) && current.y < 0.36 && text.length <= 320) {
+      } else if (inFrontMatter && !(isTwoColumn && current.colId < 100 && text.length > 160) && text.length <= 420) {
         kind = 'author';
+      } else if (pageNumber === 1 && current.y < 0.48 && (looksLikeEmailOrAffil || looksLikeAuthorNames)) {
+        kind = 'author';
+      } else if (current.domFont >= bodyFont * 1.12 && text.length <= 92 && !sentenceEndPattern.test(text) && !looksLikeEmailOrAffil && !looksLikeAuthorNames && !/[,，]\s*$/.test(text)) {
+        kind = 'heading';
       } else if (listItemPattern.test(text)) {
         kind = 'list';
       } else if (current.lines.length <= 3 && text.length <= 150 && formulaHintPattern.test(text) && (text.match(/[a-zA-Z]{4,}/g) || []).length <= 4 && !cjkChar.test(text)) {
@@ -430,23 +443,47 @@ export function extractPageBlocks(textContent, viewport, pageNumber = 1) {
     const listEnded = current.isList && line.x < current.x - 0.004 && prevEnded;
     const captionEnded = current.isCaption && prevEnded && vGap > Math.max(0.006, stats.medianGap * 1.6);
 
+    const inPage1Header = pageNumber === 1
+      && blocks.length >= 1
+      && blocks[0]?.kind === 'title'
+      && !blocks.some(b => b.kind === 'heading')
+      && line.y < 0.42
+      && !startsHeading
+      && !startsAbstract
+      && !startsCaption
+      && !lineFormula
+      && !lineTable
+      && !lineFootnote;
+    const sameFrontMatterGroup = inPage1Header
+      && !prevWasHeading
+      && !(isTwoColumn && line.colId < 100)
+      && !startsList
+      && !startsReference
+      && line.colId === current.colId
+      && vGap >= -0.02
+      && vGap <= Math.max(current.lastH, line.h) * 1.15
+      && Math.abs(line.domFont - current.domFont) <= bodyFont * 0.35
+      && current.lines.length < 6;
+
     if (
-      colSwitch
-      || largeGap
-      || fontJump
-      || startsHeading
-      || startsAbstract
-      || startsCaption
-      || startsList
-      || startsReference
-      || prevWasHeading
-      || formulaBoundary
-      || tableBoundary
-      || footnoteBoundary
-      || indentedStart
-      || shortEndedPrev
-      || listEnded
-      || captionEnded
+      !sameFrontMatterGroup && (
+        colSwitch
+        || largeGap
+        || fontJump
+        || startsHeading
+        || startsAbstract
+        || startsCaption
+        || startsList
+        || startsReference
+        || prevWasHeading
+        || formulaBoundary
+        || tableBoundary
+        || footnoteBoundary
+        || indentedStart
+        || shortEndedPrev
+        || listEnded
+        || captionEnded
+      )
     ) {
       flush();
       current = startBlock(line, lineFormula, lineTable, lineFootnote);
@@ -718,56 +755,170 @@ export function attachCroppedFigures(blocks, canvas) {
   return result;
 }
 
+/** Sentinel marking a PDF block whose content was already included intact in an adjacent aligned paragraph. */
+export const LEGACY_COVERED = '\u2060';
+
+function splitLegacyParagraphs(legacyText) {
+  const repaired = String(legacyText || '')
+    .replace(/\r\n/g, '\n')
+    // Repair orphan bold markers split across blank lines: "**1 引言\n\n**" -> "**1 引言**"
+    .replace(/(^|\n)\*\*([^\n*]{1,72})\n{1,3}\*\*(?=\n|$)/g, '$1**$2**')
+    .replace(/(^|\n)\*\*\s*(?=\n|$)/g, '$1');
+
+  const rawParas = repaired.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  const headingLineRe = /^(?:#{1,6}\s+\S+|\*\*[^*\n]{1,48}\*\*|(?:摘要|引言|绪论|相关工作|研究背景|方法|实验|实验结果|结果与讨论|消融实验|讨论|局限性|结论|致谢|参考文献|附录)|(?:\d+(?:\.\d+){0,2}\.?|[IVX]+\.)\s+[\u4e00-\u9fffA-Za-z].{0,42})$/;
+  for (const para of rawParas) {
+    const lines = para.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length >= 2 && headingLineRe.test(lines[0]) && lines[0].length <= 48) {
+      out.push(lines[0]);
+      out.push(lines.slice(1).join('\n'));
+    } else {
+      out.push(para);
+    }
+  }
+  return out;
+}
+
+function cleanBlockAlignedText(text, kind) {
+  let s = String(text || '').trim();
+  if (!s) return '';
+  if (kind === 'heading' || kind === 'title') {
+    s = s.replace(/^#{1,6}\s+/, '').trim();
+    if (/^\*\*[^*\n]+\*\*$/.test(s)) s = s.slice(2, -2).trim();
+  }
+  return s;
+}
+
+/** Finds safe sentence break indices outside inline code, LaTeX math, and **bold** spans. */
+function safeSentenceBreaks(text) {
+  const blocked = [];
+  const spanRe = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]{1,220}?\$|`[^`\n]{1,120}`|\*\*[^*\n]{1,180}\*\*/g;
+  for (const m of text.matchAll(spanRe)) blocked.push([m.index, m.index + m[0].length]);
+  const inBlocked = pos => blocked.some(([a, b]) => pos > a && pos < b);
+  const cuts = [];
+  for (const m of text.matchAll(/[。！？；!?][”’」』）)]*|\.\s+(?=[A-Z\u4e00-\u9fff])/g)) {
+    const pos = m.index + m[0].length;
+    if (pos >= 36 && text.length - pos >= 36 && !inBlocked(pos)) cuts.push(pos);
+  }
+  return cuts;
+}
+
 /**
- * Aligns a legacy whole-page translation string onto structured page blocks so previously
- * translated pages immediately benefit from bbox hover sync and structured bilingual typesetting.
+ * Aligns a legacy whole-page translation string onto structured page blocks WITHOUT
+ * ever slicing mid-word, mid-email, mid-Chinese-phrase, mid-LaTeX, or mid-Markdown.
+ * Redundant fragmented blocks absorbed by an intact paragraph receive LEGACY_COVERED.
  */
 export function alignLegacyTranslationToBlocks(legacyText = '', blocks = []) {
-  const paras = String(legacyText || '').split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+  const paras = splitLegacyParagraphs(legacyText);
   const textBlocks = blocks.filter(b => b.kind !== 'figure');
   if (!paras.length || !textBlocks.length) return {};
+
   const map = {};
   if (paras.length === textBlocks.length) {
-    textBlocks.forEach((b, i) => { map[b.id] = paras[i]; });
+    textBlocks.forEach((b, i) => { map[b.id] = cleanBlockAlignedText(paras[i], b.kind); });
     return map;
   }
-  const fullTr = paras.join('\n\n');
-  // Candidate cut points: paragraph breaks are preferred, sentence ends are the fallback.
-  const paraCuts = [];
-  for (let i = fullTr.indexOf('\n\n'); i >= 0; i = fullTr.indexOf('\n\n', i + 2)) paraCuts.push(i + 2);
-  const sentCuts = [];
-  for (const m of fullTr.matchAll(/[。！？；!?][”’」』）)]*|\.\s/g)) sentCuts.push(m.index + m[0].length);
 
-  const nearest = (cuts, target, min, window) => {
-    let lo = 0;
-    let hi = cuts.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (cuts[mid] < target) lo = mid + 1; else hi = mid; }
-    let best = -1;
-    for (const c of [cuts[lo - 1], cuts[lo]]) {
-      if (c === undefined || c <= min || Math.abs(c - target) > window) continue;
-      if (best < 0 || Math.abs(c - target) < Math.abs(best - target)) best = c;
+  // Expand only genuinely long multi-sentence prose paragraphs when there are more textBlocks than paras,
+  // strictly at safe sentence boundaries (never arbitrary character offsets!).
+  let units = paras.slice();
+  while (units.length < textBlocks.length) {
+    let bestIdx = -1;
+    let bestCut = -1;
+    let bestLen = 0;
+    for (let i = 0; i < units.length; i++) {
+      if (units[i].length < 180 || units[i].length <= bestLen) continue;
+      const cuts = safeSentenceBreaks(units[i]);
+      if (!cuts.length) continue;
+      const mid = units[i].length / 2;
+      let nearest = cuts[0];
+      for (const c of cuts) if (Math.abs(c - mid) < Math.abs(nearest - mid)) nearest = c;
+      bestIdx = i;
+      bestCut = nearest;
+      bestLen = units[i].length;
     }
-    return best;
-  };
+    if (bestIdx < 0) break;
+    const left = units[bestIdx].slice(0, bestCut).trim();
+    const right = units[bestIdx].slice(bestCut).trim();
+    if (!left || !right) break;
+    units.splice(bestIdx, 1, left, right);
+  }
 
-  let remainingSrc = textBlocks.reduce((s, b) => s + Math.max(10, b.text.length), 0);
-  let cursor = 0;
+  if (units.length === textBlocks.length) {
+    textBlocks.forEach((b, i) => { map[b.id] = cleanBlockAlignedText(units[i], b.kind); });
+    return map;
+  }
+
+  if (units.length < textBlocks.length) {
+    // Fewer intact translation paragraphs than fragmented PDF blocks:
+    // place each intact paragraph on its proportional primary block and mark covered siblings LEGACY_COVERED.
+    const totalSrc = textBlocks.reduce((s, b) => s + Math.max(10, b.text.length), 0);
+    const totalTr = units.reduce((s, u) => s + Math.max(10, u.length), 0);
+    const srcCum = [];
+    let accS = 0;
+    for (const b of textBlocks) { srcCum.push(accS / totalSrc); accS += Math.max(10, b.text.length); }
+
+    let minSlot = 0;
+    let accT = 0;
+    for (let i = 0; i < units.length; i++) {
+      const remaining = units.length - 1 - i;
+      const maxSlot = textBlocks.length - 1 - remaining;
+      const ratio = accT / totalTr;
+      accT += Math.max(10, units[i].length);
+      let slot = minSlot;
+      if (i === 0) slot = 0;
+      else if (i === units.length - 1) {
+        // Place last paragraph on the block closest to its proportional start within [minSlot..maxSlot]
+        let best = minSlot;
+        let bestDist = Infinity;
+        for (let k = minSlot; k <= maxSlot; k++) {
+          const d = Math.abs(srcCum[k] - ratio);
+          if (d < bestDist) { bestDist = d; best = k; }
+        }
+        slot = best;
+      } else {
+        let best = minSlot;
+        let bestDist = Infinity;
+        for (let k = minSlot; k <= maxSlot; k++) {
+          const d = Math.abs(srcCum[k] - ratio);
+          if (d < bestDist) { bestDist = d; best = k; }
+        }
+        slot = best;
+      }
+      map[textBlocks[slot].id] = cleanBlockAlignedText(units[i], textBlocks[slot].kind);
+      minSlot = slot + 1;
+    }
+    for (const b of textBlocks) {
+      if (!(b.id in map)) map[b.id] = LEGACY_COVERED;
+    }
+    return map;
+  }
+
+  // More translated paragraphs than PDF blocks: group consecutive intact paragraphs proportionally.
+  const totalSrc = textBlocks.reduce((s, b) => s + Math.max(10, b.text.length), 0);
+  const totalTr = units.reduce((s, u) => s + Math.max(10, u.length), 0);
+  let uIdx = 0;
+  let accS = 0;
+  let accT = 0;
   for (let i = 0; i < textBlocks.length; i++) {
     const b = textBlocks[i];
     if (i === textBlocks.length - 1) {
-      map[b.id] = fullTr.slice(cursor).trim();
+      map[b.id] = cleanBlockAlignedText(units.slice(uIdx).join('\n\n'), b.kind);
       break;
     }
-    const weight = Math.max(10, b.text.length);
-    const share = Math.round((weight / remainingSrc) * (fullTr.length - cursor));
-    remainingSrc -= weight;
-    const target = Math.min(fullTr.length, cursor + share);
-    const window = Math.max(24, Math.min(140, share * 0.45));
-    let cut = nearest(paraCuts, target, cursor, window);
-    if (cut < 0) cut = nearest(sentCuts, target, cursor, Math.max(16, Math.min(90, share * 0.35)));
-    if (cut < 0) cut = target;
-    map[b.id] = fullTr.slice(cursor, cut).trim();
-    cursor = cut;
+    accS += Math.max(10, b.text.length);
+    const targetTr = (accS / totalSrc) * totalTr;
+    const minTake = 1;
+    const maxEnd = units.length - (textBlocks.length - 1 - i);
+    const group = [];
+    while (uIdx < maxEnd) {
+      group.push(units[uIdx]);
+      accT += Math.max(10, units[uIdx].length);
+      uIdx += 1;
+      if (group.length >= minTake && accT >= targetTr) break;
+    }
+    map[b.id] = cleanBlockAlignedText(group.join('\n\n'), b.kind);
   }
   return map;
 }

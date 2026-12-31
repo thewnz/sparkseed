@@ -42,21 +42,23 @@
 .tb-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tb-item { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden; }
 .tb-item[data-expanded] { border-color: var(--edge-strong); }
-.tb-row { display: flex; align-items: center; gap: 12px; padding-right: 16px; }
+.tb-row { display: flex; align-items: center; gap: 12px; padding-right: 16px; min-width: 0; overflow: hidden; }
 
-.task-board button.tb-main {
+.task-board .tb-main {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 16px 4px 16px 16px;
+  color: var(--ink);
+  text-align: left;
+}
+.task-board button.tb-main {
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--ink);
-  text-align: left;
   transform: none;
 }
 .task-board button.tb-main:hover:not(:disabled) { background: transparent; }
@@ -78,7 +80,7 @@
 .tb-line[data-tone] { color: var(--tone); }
 .tb-item[data-expanded] .tb-copy > strong,
 .tb-item[data-expanded] .tb-line { white-space: normal; overflow-wrap: anywhere; }
-.tb-meta { color: var(--muted); font-size: 12px; }
+.tb-meta { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tb-status { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--ink-secondary); font-size: 12px; white-space: nowrap; }
 .tb-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
@@ -129,7 +131,7 @@
   .research-dashboard.task-board .tb-toolbar .dashboard-search { flex-basis: 100%; }
   .task-board button.tb-view { display: none; }
   .tb-row { flex-wrap: wrap; gap: 0; padding: 0 0 12px; }
-  .task-board button.tb-main { flex-basis: 100%; flex-wrap: wrap; align-items: flex-start; gap: 10px 12px; padding: 14px 14px 10px; }
+  .task-board .tb-main { flex-basis: 100%; flex-wrap: wrap; align-items: flex-start; gap: 10px 12px; padding: 14px 14px 10px; }
   .tb-copy { flex-basis: calc(100% - 48px); }
   .tb-copy > strong, .tb-line { white-space: normal; }
   .tb-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

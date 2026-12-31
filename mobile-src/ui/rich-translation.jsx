@@ -42,8 +42,19 @@ function renderKatexHtml(rawExpr, displayMode) {
  * Renders a prose segment with KaTeX math formulas, bold/italic/code formatting,
  * and interactive [n] citation chips. Safe for use inside highlighted translation blocks.
  */
-export function renderRichAcademicChunk(chunk, keyPrefix, refMap, onCiteClick) {
-  if (!chunk) return null;
+export function renderRichAcademicChunk(rawChunk, keyPrefix, refMap, onCiteClick) {
+  if (!rawChunk) return null;
+  let chunk = String(rawChunk)
+    .replace(/^#{1,6}\s+(?=\S)/gm, '')
+    .replace(/(^|\n)\*\*\s*(?=\n|$)/g, '$1');
+  // Strip any unbalanced stray ** per line so raw asterisks never leak into translated prose.
+  if (chunk.includes('**')) {
+    chunk = chunk.split('\n').map(line => {
+      const count = (line.match(/\*\*/g) || []).length;
+      if (count % 2 === 1) return line.replace(/\*\*/g, '');
+      return line;
+    }).join('\n');
+  }
   if (!/[$\\`*\[]/.test(chunk)) return chunk;
 
   const out = [];

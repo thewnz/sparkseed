@@ -119,6 +119,79 @@
   font-size: 13px;
   color: var(--accent);
 }
+/* Global border-containment guards across cards, translation panes, formulas, and flex panels */
+.desk-translated-page,
+.reader-page-block,
+.reader-page-prose,
+.reader-para-row,
+.reader-formula-block,
+.awb-msg,
+.awb-msg-content,
+.awb-md,
+.awb-approval-card,
+.paper-row,
+.library-card,
+.auto-job,
+.auto-mode,
+.auto-rule,
+.settings-row,
+.settings-row-copy {
+  min-width: 0;
+  max-width: 100%;
+}
+.reader-page-prose,
+.reader-para-row,
+.awb-msg-content,
+.awb-md-p,
+.auto-job-meta,
+.auto-job-note,
+.auto-job-error,
+.auto-mode-copy strong,
+.auto-mode-copy small,
+.settings-row-desc,
+.paper-meta-grid dd {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.reader-katex-display {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+.reader-figure-block img,
+.awb-md img,
+.vault-prose img {
+  max-width: 100%;
+  height: auto;
+}
+.translated-pane-head h2,
+.notes-rail-title h2,
+.latex-paper-fig-label,
+.flow-compare-pane header strong,
+.workbench-pane-title h2,
+.paper-evidence-label,
+.library-heading-group h1,
+.library-card-meta,
+.chat-subtitle-meta {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paper-row,
+.auto-job,
+.library-card {
+  overflow: hidden;
+}
+.command-palette-body,
+.library-empty-stage,
+.dock-primary-nav,
+.library-heading-group {
+  min-width: 0;
+}
+
 .update-push-banner {
   position: fixed;
   right: 20px;

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
-import { alignLegacyTranslationToBlocks, extractReferenceMap } from './pdf-layout.mjs';
+import { alignLegacyTranslationToBlocks, extractReferenceMap, LEGACY_COVERED } from './pdf-layout.mjs';
 import { safeSet } from './safe-storage.mjs';
 import { errorText } from './ui-utils.mjs';
 import { SelectionFloatingBar } from './ui/floating.jsx';
@@ -93,7 +93,7 @@ const ReaderPage = memo(function ReaderPage({
       const synced = activeId === block.id || undefined;
       if (block.kind === 'figure') {
         if (query) continue;
-        const figCaption = (block.captionBlockId && (savedBlockMap[block.captionBlockId]?.text || legacyAligned[block.captionBlockId])) || block.caption;
+        const figCaption = (block.captionBlockId && (savedBlockMap[block.captionBlockId]?.text || (legacyAligned[block.captionBlockId] !== LEGACY_COVERED ? legacyAligned[block.captionBlockId] : ''))) || block.caption;
         rows.push(
           <figure key={block.id} className="reader-block reader-figure-block" data-block-id={block.id}
             data-synced={synced}
@@ -106,7 +106,22 @@ const ReaderPage = memo(function ReaderPage({
         );
         continue;
       }
-      const trText = savedBlockMap[block.id]?.text || legacyAligned[block.id] || '';
+      const savedText = savedBlockMap[block.id]?.text || '';
+      const rawLegacy = legacyAligned[block.id] || '';
+      const isCoveredByLegacy = !savedText && rawLegacy === LEGACY_COVERED;
+      if (isCoveredByLegacy) {
+        // Content already displayed intact in its primary aligned block; never emit broken fragments or raw duplicates.
+        if (!isReflow) continue;
+        if (query && !String(block.text || '').toLowerCase().includes(query)) continue;
+        rows.push(
+          <div key={block.id} className="reader-block reader-para-row" data-block-id={block.id} data-kind={block.kind} data-state="done" data-synced={synced}
+            onMouseEnter={() => api.hover(block)} onMouseLeave={() => api.hover(null)}>
+            <p className="reader-reflow-source" lang="en">{block.text}</p>
+          </div>
+        );
+        continue;
+      }
+      const trText = savedText || rawLegacy;
       if (query && !`${trText} ${block.text || ''}`.toLowerCase().includes(query)) continue;
       const busy = busyId === block.id;
       const isFormula = block.kind === 'formula';
